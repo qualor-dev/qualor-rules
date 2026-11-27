@@ -359,8 +359,8 @@ The binding text is `CLEAN-ROOM.md`. In short:
 - **Never open:** semgrep-rules, opengrep-rules, the semgrep.dev registry, CodeQL queries,
   SonarSource rule descriptions, any other vendor's or project's rule set, blog posts that
   reproduce rules.
-- Backlog and map entries name categories, CWEs and official doc pages only, never another
-  vendor's rule id or text.
+- Backlog and map entries of security rules name categories, CWEs and official doc pages only,
+  never another vendor's rule id or text (quality rows follow "Code-quality rules" below).
 
 ## Code-quality rules
 
@@ -425,7 +425,8 @@ these; a new category is added here first.
   steps. Within a block: certain failures, then wrong results, then risky shapes; precise before broad.
 - `source` may name a project of another language (PMD, Error Prone or ESLint in a C# row) when the
   defect is the same; the notes then also give the language's own docs.
-- Overlap in the notes names the engines the scanner runs:
+- Overlap in the notes always starts with `Overlap:` (C# and Java rows alike) and names the engines
+  the scanner runs; an overlap that names no engine, or "none known", means no overlap is known:
 
   | engine | how a note names it |
   |---|---|
