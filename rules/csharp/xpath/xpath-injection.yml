@@ -12,6 +12,7 @@ rules:
       number.
     metadata:
       title: XPath expression built from HTTP request data (C#)
+      quality: security
       cwe: ['CWE-643']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

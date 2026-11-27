@@ -19,6 +19,7 @@ rules:
       its certificate holds (`server_hostname=`, urllib3 `assert_hostname='name'`).
     metadata:
       title: TLS certificate or host name verification disabled (Python)
+      quality: security
       cwe: ['CWE-295']
       owasp: ['A07:2025', 'A07:2021']
       kind: issue

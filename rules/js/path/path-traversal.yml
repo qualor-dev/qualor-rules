@@ -11,6 +11,7 @@ rules:
       name through an allow-list.
     metadata:
       title: File path built from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-22']
       owasp: ['A01:2025', 'A01:2021']
       kind: issue

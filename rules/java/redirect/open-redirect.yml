@@ -10,6 +10,7 @@ rules:
       value to an allow-list of targets; a path must not start with "//" or "/\".
     metadata:
       title: Redirect to a URL from HTTP request data (Java)
+      quality: security
       cwe: ['CWE-601']
       owasp: ['A01:2025', 'A01:2021']
       kind: issue

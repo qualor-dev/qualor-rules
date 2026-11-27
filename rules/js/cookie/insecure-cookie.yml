@@ -10,6 +10,7 @@ rules:
       true }` in the cookie options; `cookie: { secure: true }` for express-session).
     metadata:
       title: Cookie without Secure or HttpOnly (Node.js)
+      quality: security
       cwe: ['CWE-614', 'CWE-1004']
       owasp: ['A02:2025', 'A05:2021']
       kind: hotspot

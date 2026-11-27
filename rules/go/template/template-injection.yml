@@ -11,6 +11,7 @@ rules:
       pass the request data to Execute as data.
     metadata:
       title: Go template text built from HTTP request data (Go)
+      quality: security
       cwe: ['CWE-1336']
       owasp: []
       kind: issue

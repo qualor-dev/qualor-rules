@@ -12,6 +12,7 @@ rules:
       allow-list, or match the request data against a constant pattern instead.
     metadata:
       title: Regular expression built from HTTP request data (Java)
+      quality: security
       cwe: ['CWE-1333', 'CWE-400']
       owasp: []
       kind: issue

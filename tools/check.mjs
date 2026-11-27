@@ -12,9 +12,15 @@ import { readRule, ruleFiles, VERSION } from './rules.mjs';
 const MAX_LANGUAGES = 16;
 const MAX_RULES = 2000;
 
-export function checkRepository(root) {
+/** The metadata schema as a function: a metadata object to the messages checkRepository prints. */
+export function metadataValidator(root) {
   const schema = JSON.parse(readFileSync(path.join(root, 'schema/rule-metadata.json'), 'utf8'));
   const validate = new Ajv2020({ allErrors: true, strict: true }).compile(schema);
+  return (metadata) => (validate(metadata) ? [] : (validate.errors ?? []).map((e) => `metadata${e.instancePath} ${e.message}`));
+}
+
+export function checkRepository(root) {
+  const validateMetadata = metadataValidator(root);
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
   const problems = [];
   if (!VERSION.test(pkg.version)) problems.push(`package.json: version ${pkg.version} is not YYYY.M.patch`);
@@ -40,11 +46,7 @@ export function checkRepository(root) {
     if (Array.isArray(r.rule.languages) && r.rule.languages.length > MAX_LANGUAGES) {
       problems.push(`${file}: more than ${MAX_LANGUAGES} languages`);
     }
-    if (!validate(r.rule.metadata)) {
-      for (const e of validate.errors ?? []) {
-        problems.push(`${file}: metadata${e.instancePath} ${e.message}`);
-      }
-    }
+    for (const message of validateMetadata(r.rule.metadata)) problems.push(`${file}: ${message}`);
     if (seen.has(r.qualorId)) problems.push(`${file}: id ${r.qualorId} also in ${seen.get(r.qualorId)}`);
     seen.set(r.qualorId, file);
     if (typeof r.rule.id === 'string') ids.add(r.rule.id);

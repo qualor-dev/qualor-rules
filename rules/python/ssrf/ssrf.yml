@@ -9,6 +9,7 @@ rules:
       path`), or check the parsed host against an allow-list of servers before sending.
     metadata:
       title: Server-side request to a URL from HTTP request data (Python)
+      quality: security
       cwe: ['CWE-918']
       owasp: ['A01:2025', 'A10:2021']
       kind: issue

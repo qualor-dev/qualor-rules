@@ -12,6 +12,7 @@ rules:
       ValidatingObjectInputStream with accepted classes. Never give XMLDecoder untrusted input.
     metadata:
       title: Java deserialization of HTTP request data
+      quality: security
       cwe: ['CWE-502']
       owasp: ['A08:2025', 'A08:2021']
       kind: issue

@@ -14,6 +14,7 @@ rules:
       `shutil.unpack_archive()`, which refuses such members on every Python that has filters.
     metadata:
       title: Tar archive extracted without a safe extraction filter (Python)
+      quality: security
       cwe: ['CWE-22']
       owasp: ['A01:2025', 'A01:2021']
       kind: hotspot

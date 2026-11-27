@@ -10,6 +10,7 @@ rules:
       Flask's `send_from_directory()`, or pick the file from an allow-list.
     metadata:
       title: File path built from HTTP request data (Python)
+      quality: security
       cwe: ['CWE-22']
       owasp: ['A01:2025', 'A01:2021']
       kind: issue

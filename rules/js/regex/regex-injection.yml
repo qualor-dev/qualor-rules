@@ -12,6 +12,7 @@ rules:
       pattern (`/^[a-z]+$/.test(value)`, `value.includes(term)`).
     metadata:
       title: Regular expression built from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-1333', 'CWE-400']
       owasp: []
       kind: issue

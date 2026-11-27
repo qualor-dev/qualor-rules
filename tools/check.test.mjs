@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkRepository } from './check.mjs';
+import { checkRepository, metadataValidator } from './check.mjs';
 import { AST_GREP_VERSION } from './install-ast-grep.mjs';
 import { forbiddenSource } from './rules.mjs';
 import { testProblems } from './test-rules.mjs';
@@ -42,11 +42,24 @@ test('refuses metadata outside the schema', () => {
   assert.match(withChange(RULE, (s) => s.replace("cwe: ['CWE-89']", "cwe: ['CWE-12345678']")).join('\n'), /metadata\/cwe/);
   const cwes = Array.from({ length: 17 }, (_, i) => `'CWE-${i + 1}'`).join(', ');
   assert.match(withChange(RULE, (s) => s.replace("cwe: ['CWE-89']", `cwe: [${cwes}]`)).join('\n'), /metadata\/cwe/);
+  assert.match(withChange(RULE, (s) => s.replace('      quality: security\n', '')).join('\n'), /quality/);
   const langs = Array.from({ length: 17 }, () => 'python').join(', ');
   assert.match(
     withChange(RULE, (s) => s.replace('languages: [python]', `languages: [${langs}]`)).join('\n'),
     /more than 16 languages/,
   );
+});
+
+test('the metadata schema knows quality and origin', () => {
+  const v = metadataValidator(root);
+  const base = { title: 't', quality: 'reliability', kind: 'issue', severity: 'medium', confidence: 'high', frameworks: ['stdlib'], sources: ['https://learn.microsoft.com/x'], since: '2026.12.0' };
+  assert.deepEqual(v(base), []);
+  assert.match(v({ ...base, quality: undefined }).join(), /quality/);
+  assert.match(v({ ...base, quality: 'bug' }).join(), /quality/);
+  assert.match(v({ ...base, quality: 'security' }).join(), /cwe|owasp/);
+  assert.match(v({ ...base, kind: 'hotspot' }).join(), /kind/);
+  assert.match(v({ ...base, origin: { project: 'pylint', licence: 'GPL-2.0', url: 'https://x' } }).join(), /licence/);
+  assert.match(v({ ...base, cwe: ['CWE-1077'], owasp: [], quality: 'security', origin: { project: 'PMD', licence: 'LicenseRef-PMD', url: 'https://docs.pmd-code.org/x' } }).join(), /origin/);
 });
 
 test('refuses an id that does not match the path, and a rule without an ok line', () => {

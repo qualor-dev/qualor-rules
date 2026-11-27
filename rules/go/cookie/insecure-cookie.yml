@@ -10,6 +10,7 @@ rules:
       on the `http.Cookie`; `secure` and `httpOnly` true in Gin's `SetCookie`).
     metadata:
       title: Cookie without Secure or HttpOnly (Go)
+      quality: security
       cwe: ['CWE-614', 'CWE-1004']
       owasp: ['A02:2025', 'A05:2021']
       kind: hotspot

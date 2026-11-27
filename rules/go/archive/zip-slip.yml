@@ -10,6 +10,7 @@ rules:
       skip entries whose name fails `filepath.IsLocal`.
     metadata:
       title: Archive entry name used as an extraction path (Go)
+      quality: security
       cwe: ['CWE-22']
       owasp: ['A01:2025', 'A01:2021']
       kind: issue

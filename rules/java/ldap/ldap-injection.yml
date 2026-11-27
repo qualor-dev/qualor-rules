@@ -11,6 +11,7 @@ rules:
       EqualsFilter), or escape it with `LdapEncoder.filterEncode` or ESAPI `encodeForLDAP`.
     metadata:
       title: LDAP search filter built from HTTP request data (Java)
+      quality: security
       cwe: ['CWE-90']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

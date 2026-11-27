@@ -11,6 +11,7 @@ rules:
       never unpickle what a client sent.
     metadata:
       title: Unsafe deserialization of HTTP request data (Python)
+      quality: security
       cwe: ['CWE-502']
       owasp: ['A08:2025', 'A08:2021']
       kind: issue

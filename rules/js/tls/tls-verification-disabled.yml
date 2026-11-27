@@ -14,6 +14,7 @@ rules:
       certificate, add a `checkServerIdentity` check and leave rejectUnauthorized on.
     metadata:
       title: TLS certificate verification disabled (Node.js)
+      quality: security
       cwe: ['CWE-295']
       owasp: ['A07:2025', 'A07:2021']
       kind: issue
