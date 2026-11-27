@@ -8,6 +8,7 @@ import { backlogProblems, parseTable, referenceProblems, BACKLOG_HEADER } from '
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HEAD = '| id | lang | category | cwe | kind | frameworks and APIs | status | notes |\n|---|---|---|---|---|---|---|---|\n';
+const QHEAD = '\n## Quality rules\n\n| id | lang | category | quality | source | status | notes |\n|---|---|---|---|---|---|---|\n';
 const DONE = [
   '| js.sql-injection | js | sql | CWE-89 | issue | express | done | |',
   '| python.sql-injection | python | sql | CWE-89 | issue | flask | done | |',
@@ -24,7 +25,7 @@ function backlog(rows) {
   for (const lang of ['js', 'python', 'java', 'go']) {
     cpSync(path.join(root, 'rules', lang, 'sql'), path.join(dir, 'rules', lang, 'sql'), { recursive: true });
   }
-  writeFileSync(path.join(dir, 'BACKLOG.md'), `# Backlog\n\n${HEAD}${rows.join('\n')}\n\nAfter the table.\n`);
+  writeFileSync(path.join(dir, 'BACKLOG.md'), `# Backlog\n\n${HEAD}${rows.join('\n')}\n${QHEAD}\nAfter the table.\n`);
   return backlogProblems(dir).join('\n');
 }
 
@@ -110,10 +111,63 @@ test('accepts csharp rows', () => {
   mkdirSync(path.join(dir, 'rules'));
   writeFileSync(
     path.join(dir, 'BACKLOG.md'),
-    `# Backlog\n\n${HEAD}| csharp.sql-injection | csharp | sql | CWE-89 | issue | aspnetcore; ado-net | todo | |\n| csharp.sql-injection#dapper | csharp | sql | CWE-89 | issue | dapper | todo | |\n\nAfter.\n`,
+    `# Backlog\n\n${HEAD}| csharp.sql-injection | csharp | sql | CWE-89 | issue | aspnetcore; ado-net | todo | |\n| csharp.sql-injection#dapper | csharp | sql | CWE-89 | issue | dapper | todo | |\n${QHEAD}\nAfter.\n`,
   );
   // Both ids parse; the only complaint is that the maintenance row has no written rule yet.
   assert.deepEqual(backlogProblems(dir), [
     'BACKLOG.md:6: maintenance item csharp.sql-injection#dapper names no existing rule csharp.sql-injection',
   ]);
+});
+
+const DEMO = (extra = '') => `id: csharp.demo
+language: csharp
+severity: warning
+message: demo
+metadata:
+  severity: medium
+  quality: reliability
+${extra}rule:
+  pattern: foo()
+`;
+
+/** backlogProblems of the four SQL rules plus quality rows; `edit(dir)` may write quality rule files. */
+function backlog2(securityRows, qualityRows, edit) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-backlog2-'));
+  for (const lang of ['js', 'python', 'java', 'go']) {
+    cpSync(path.join(root, 'rules', lang, 'sql'), path.join(dir, 'rules', lang, 'sql'), { recursive: true });
+  }
+  writeFileSync(path.join(dir, 'BACKLOG.md'), `# Backlog\n\n${HEAD}${securityRows.join('\n')}\n${QHEAD}${qualityRows.join('\n')}\n\nAfter.\n`);
+  edit?.(dir);
+  return backlogProblems(dir).join('\n');
+}
+
+const addDemo = (dir, extra) => {
+  mkdirSync(path.join(dir, 'quality', 'csharp', 'conditions'), { recursive: true });
+  writeFileSync(path.join(dir, 'quality', 'csharp', 'conditions', 'demo.yml'), DEMO(extra));
+};
+
+test('the quality table checks its rows against quality/', () => {
+  const Q = '| csharp.demo | csharp | conditions | reliability | docs | done | |';
+  assert.equal(backlog2(DONE, [Q], addDemo), '');
+  assert.match(backlog2(DONE, [Q.replace('reliability', 'security')], addDemo), /quality must be reliability or maintainability/);
+  assert.match(backlog2(DONE, [Q.replace('| docs |', '| pylint |')], addDemo), /source must be docs or/);
+  assert.match(backlog2(DONE, [Q.replace('reliability', 'maintainability')], addDemo), /quality maintainability, but .*demo\.yml says reliability/);
+  assert.match(backlog2(DONE, [Q.replace('| docs |', '| PMD |')], addDemo), /source PMD, but .*demo\.yml has no origin/);
+  assert.match(backlog2(DONE, [], addDemo), /quality\/csharp\/conditions\/demo\.yml: no BACKLOG\.md row csharp\.demo/);
+  assert.match(backlog2(DONE, ['| js.unused | js | dead-code | maintainability | docs | todo | |']), /"js\.unused" is not <lang>\.<name>/);
+  assert.match(backlog2([...DONE, '| csharp.demo | csharp | conditions | CWE-1 | issue | x | done | |'], [Q], addDemo), /csharp\.demo is in both tables/);
+  assert.match(backlog2(DONE, [Q, Q], addDemo), /also on line/);
+  assert.match(backlog2(DONE, [Q.replace('done', 'todo')], addDemo), /csharp\.demo has a rule file but status todo/);
+  assert.match(backlog2(DONE, [Q]), /csharp\.demo is done but quality\/csharp\/conditions\/demo\.yml is missing/);
+  assert.match(backlog2(DONE, [Q.replace('| conditions |', '| other |')], addDemo), /category other, but the rule is in quality\/csharp\/conditions/);
+  // A ported rule: source is the origin project.
+  const origin = (dir) => addDemo(dir, '  origin:\n    project: PMD\n    licence: LicenseRef-PMD\n    url: https://docs.pmd-code.org/x\n');
+  assert.equal(backlog2(DONE, [Q.replace('| docs |', '| PMD |')], origin), '');
+  assert.match(backlog2(DONE, [Q], origin), /source docs, but .*demo\.yml says origin PMD/);
+});
+
+test('refuses a BACKLOG.md without the quality table', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-backlog-nq-'));
+  writeFileSync(path.join(dir, 'BACKLOG.md'), `# Backlog\n\n${HEAD}`);
+  assert.deepEqual(backlogProblems(dir), ['BACKLOG.md: no table with the header | id | lang | category | quality | source | status | notes |']);
 });

@@ -7,6 +7,7 @@ and `.claude/skills/write-rules/SKILL.md` for the procedure.
 - **id**: the rule id, `<lang>.<name>` (the rule is `rules/<lang>/<category>/<name>.yml`). An id
   `<lang>.<name>#<topic>` is a maintenance item on an existing rule: a documented limit to record,
   a framework to add, a false-positive shape to fix.
+- A second table, `## Quality rules`, queues the code-quality rules (`quality/<lang>/<category>/<name>.yml`, ast-grep). Its rows come from COVERAGE.md "Code-quality rules". **quality**: `reliability` or `maintainability` (the rule's `metadata.quality`). **source**: `docs` when the rule is written from the language's own documentation, otherwise the `origin.project` of the rule. An id is in one table only. Status and notes work as below; a row has no CWE or kind.
 - **kind**: `issue` for taint data flow and definite misuse, `hotspot` for "review this usage"
   where context decides (ruling M1 of 6A; see COVERAGE.md "Kind and severity").
 - **status**: `todo` → `in-progress` (a run took it) → `done` (merged into `main`) or `blocked`
@@ -289,3 +290,8 @@ and `.claude/skills/write-rules/SKILL.md` for the procedure.
 | js.sql-injection#ts-type-arguments | js | sql | CWE-89 | issue | Express, Node http; pg, mysql2, knex raw, Sequelize, Prisma *Unsafe, TypeORM | done | OpenGrep 1.30.0 reads an awaited call with type arguments (`await pool.query<Row>(sql)`) as `(await pool.query)(sql)`, so the sink patterns missed it. Sink alternatives for the awaited form of query, execute, knex raw and Prisma *Unsafe; ruleid and ok lines for the typed forms; `!f<T>()` stays a limit. |
 | js.nosql-injection#ts-type-arguments | js | nosql | CWE-943 | issue | Express, Fastify, Next.js; MongoDB Node driver (find, findOne, updateOne, deleteMany, aggregate), Mongoose (Model.find, findOne, where, $where) | done | Same parser reading: `await posts.findOne<Row>({...})`, `await db.collection<Row>('x').findOne(f)` and the chained forms were missed. Sink alternatives for the awaited operation and collection call; ruleid and ok lines for the typed forms; `!f<T>()` stays a limit. |
 | js.path-traversal#spread-field-taint | js | path | CWE-22 | issue | fs and fs/promises (readFile, createReadStream, writeFile, unlink, readdir, …), Express res.sendFile and res.download, path.join and path.resolve | todo | Taint is not field-sensitive through an object spread. In qualor-cc 89553b2e, `cli/src/scan/upload-flow.test.ts:560` was reported: a test's fake HTTP server keeps `req.url` in `paths`, a helper returns `{ ...out, server, calls }`, and `readdirSync(late.temp)` reads a field that never held request data. A false positive in a test file; qualor-cc 0.12.1 rewrote the test (the temp directory is the test's own variable), so the code being released is clean. Narrow the propagation through spreads and object literals, or leave JS test files out as the C# models do. Source: the 2026.10.6 release probe (LOG.md, 2026-10-29). |
+
+## Quality rules
+
+| id | lang | category | quality | source | status | notes |
+|---|---|---|---|---|---|---|
