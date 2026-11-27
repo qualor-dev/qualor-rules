@@ -24,12 +24,12 @@
 // main tree). Containers are named qr-<mode>-<pid> and run with --rm. tools/measure.mjs reuses the
 // exported parts.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { astGrep, checkAstGrep, matchLine, scan as astScan, stageQuality } from './astgrep.mjs';
+import { astGrep, checkAstGrep, matchLine, scan as astScan, stageQuality, writeConfig } from './astgrep.mjs';
 import { referenceProjects } from './backlog.mjs';
 import { engine, modeName } from './engine.mjs';
 import { AST_GREP_VERSION } from './install-ast-grep.mjs';
@@ -248,13 +248,16 @@ export function checkImage() {
 
 /**
  * The rules named on the command line, as --config arguments, and their languages: files or
- * directories under rules/, or a scratch rule file (.yml) under .tmp/ such as a reviewer's mutant.
+ * directories under rules/, or a scratch rule file (.yml) under .tmp/ such as a reviewer's mutant. A scratch
+ * file with a top-level `language:` and no `rules:` is an ast-grep quality rule (`scratch`: its path and
+ * language); any other scratch file is an OpenGrep config.
  */
 export function configs(list, base = root) {
   if (list.length === 0) throw new Error('name at least one rule file or directory under rules/ or quality/ (or a .yml file under .tmp/)');
   const langs = new Set();
   const args = [];
   const quality = [];
+  const scratch = [];
   for (const c of list) {
     const r = relTo(base, path.resolve(base, c));
     if (/^quality(\/|$)/.test(r)) {
@@ -267,11 +270,21 @@ export function configs(list, base = root) {
     const full = path.join(base, r);
     const ok = /^rules(\/|$)/.test(r) ? existsSync(full) : /^\.tmp\/.+\.ya?ml$/.test(r) && existsSync(full) && statSync(full).isFile();
     if (!ok) throw new Error(`${c} is not a rule file or directory under rules/ or quality/, or a .yml file under .tmp/`);
+    if (r.startsWith('.tmp/')) {
+      const doc = parse(readFileSync(full, 'utf8'));
+      if (doc !== null && typeof doc === 'object' && typeof doc.language === 'string' && !('rules' in doc)) {
+        const l = Object.keys(QUALITY_LANGS).find((k) => QUALITY_LANGS[k].language === doc.language.toLowerCase());
+        if (l === undefined) throw new Error(`${c}: ast-grep rule language ${doc.language} is not one of ${Object.keys(QUALITY_LANGS).join(', ')}`);
+        langs.add(l);
+        scratch.push({ file: r, lang: l });
+        continue;
+      }
+    }
     const lang = r.startsWith('rules/') ? r.split('/')[1] : undefined;
     for (const l of lang ? [lang] : Object.keys(LANGS)) langs.add(l);
     args.push('--config', `/src/${r}`);
   }
-  return { args, langs, quality };
+  return { args, langs, quality, scratch };
 }
 
 /** The options of `probe`: --recall, --only a,b (each a REFERENCE.md project or qualor-cc), the rules. */
@@ -417,17 +430,25 @@ function qualityOnly(quality, lang) {
 }
 
 /** The languages the quality paths name. */
-const qualityLangs = (quality) => new Set(quality.flatMap((q) => (q === 'quality' ? Object.keys(QUALITY_LANGS) : [q.split('/')[1]])));
+const qualityLangs = (quality, scratch = []) => new Set([...quality.flatMap((q) => (q === 'quality' ? Object.keys(QUALITY_LANGS) : [q.split('/')[1]])), ...scratch.map((x) => x.lang)]);
 
 /** The quality rules of `quality` staged per language under `tmp`: Map language → { config, rules }; throws when none is valid. */
-function stagePerLanguage(quality, tmp) {
-  const langs = qualityLangs(quality);
+export function stagePerLanguage(quality, tmp, scratch = [], base = root) {
+  const langs = qualityLangs(quality, scratch);
   const staged = new Map();
   for (const lang of Object.keys(QUALITY_LANGS)) {
     const only = qualityOnly(quality, lang);
     if (!langs.has(lang) || only.length === 0) continue;
     const s = stageQuality(root, path.join(tmp, lang), { only });
     if (s.rules.length > 0) staged.set(lang, s);
+  }
+  for (const x of scratch) {
+    // A scratch rule runs next to the staged ones of its language, in the same temporary config.
+    const dir = path.join(tmp, x.lang);
+    if (!staged.has(x.lang)) staged.set(x.lang, { config: writeConfig(dir, { rules: [] }), rules: [] });
+    const file = path.join(dir, 'rules', 'scratch', path.basename(x.file));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, readFileSync(path.join(base, x.file), 'utf8'));
   }
   if (staged.size === 0) throw new Error(`no valid quality rule under ${quality.join(', ')}`);
   return staged;
@@ -441,13 +462,13 @@ const findingLine = (m) => `  ${m.ruleId}  ${m.file.replaceAll('\\', '/').replac
  * language (qualor-cc: of every staged language), without the target's excludes and the language's TEST_GLOBS.
  * Prints every finding and each rule's density; returns true when a rule is over the bar.
  */
-function probeQuality(quality, projects, targets) {
+function probeQuality(quality, projects, targets, scratch = []) {
   const ast = astGrep(root);
   checkAstGrep(ast.bin, ast.version);
   const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-quality-'));
   let failed = false;
   try {
-    const staged = stagePerLanguage(quality, tmp);
+    const staged = stagePerLanguage(quality, tmp, scratch);
     for (const t of targets) {
       const own = projects.find((p) => p.project === t.name)?.lang;
       const matches = [];
@@ -478,7 +499,7 @@ function probeQuality(quality, projects, targets) {
 function probe(argv) {
   const projects = referenceProjects(root);
   const { recall, only, list } = probeArgs(argv, projects.map((p) => p.project));
-  const { args, langs, quality } = configs(list);
+  const { args, langs, quality, scratch } = configs(list);
   if (args.length > 0) checkImage();
   const main = mainTree();
   const cache = path.join(main, '.tmp');
@@ -506,15 +527,15 @@ function probe(argv) {
     }
     console.log(`results: ${out} (OpenGrep ${pinned}, ${modeName(ENGINE.taintIntrafile)})`);
   }
-  if (quality.length > 0) {
+  if (quality.length > 0 || scratch.length > 0) {
     // The quality part takes the projects of the quality rules' languages only, not those of the OpenGrep rules.
-    const targets = probeTargets(projects, { recall, only, langs: qualityLangs(quality) }, clone, ccClone);
+    const targets = probeTargets(projects, { recall, only, langs: qualityLangs(quality, scratch) }, clone, ccClone);
     const ccTarget = targets.find((t) => t.name === 'qualor-cc');
     if (args.length === 0 && ccTarget && JSON.stringify(ccTarget.builtin) !== JSON.stringify(PRODUCT_EXCLUDES)) {
       console.log("PRODUCT_EXCLUDES (tools/scanner.mjs) differs from qualor-cc's BUILTIN_EXCLUDES (packages/shared/src/config/schema.ts): copy them again.");
       failed = true;
     }
-    if (probeQuality(quality, projects, targets)) failed = true;
+    if (probeQuality(quality, projects, targets, scratch)) failed = true;
   }
   return failed ? 1 : 0;
 }
@@ -522,7 +543,7 @@ function probe(argv) {
 function scan(argv) {
   const dash = argv.indexOf('--');
   if (dash < 0 || dash === argv.length - 1) throw new Error('scan: <rule.yml|directory>... -- <file|directory>...');
-  const { args, quality } = configs(argv.slice(0, dash));
+  const { args, quality, scratch } = configs(argv.slice(0, dash));
   const targets = argv.slice(dash + 1).map((t) => {
     const r = relTo(root, t);
     if (r.startsWith('..') || path.isAbsolute(r) || !existsSync(path.join(root, r))) throw new Error(`${t} is not a file or directory of this tree`);
@@ -541,12 +562,12 @@ function scan(argv) {
     for (const l of reportLines(res, targets.join(' '))) console.log(l);
     if (res === undefined) failed = true;
   }
-  if (quality.length > 0) {
+  if (quality.length > 0 || scratch.length > 0) {
     const ast = astGrep(root);
     checkAstGrep(ast.bin, ast.version);
     const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-quality-'));
     try {
-      const staged = stagePerLanguage(quality, tmp);
+      const staged = stagePerLanguage(quality, tmp, scratch);
       const matches = [];
       // Named targets under the git-ignored .tmp/ must still be scanned.
       const extra = ['--no-ignore', 'vcs', '--no-ignore', 'parent', '--no-ignore', 'hidden'];

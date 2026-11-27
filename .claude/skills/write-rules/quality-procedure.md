@@ -54,7 +54,8 @@ The spike found no costly shape, so there is no list of costly shapes: calls, co
 | drop one alternative | its case missing |
 | widen a constraint | a `valid` case noisy |
 
-Restore after each.
+Restore after each. A reviewer, who does not edit `quality/`, mutates a copy under `.tmp/review/<name>/`
+and runs `npm run scan -- .tmp/review/<name>/mutant.yml -- <files>`.
 
 ## 5. Time
 
@@ -66,11 +67,14 @@ also on a large real file of a reference clone (`--file <path>`). Above that the
 `npm run probe -- quality/<lang>/<category>/<name>.yml`; review per REFERENCE.md "Code-quality
 rules" (the false-finding and density bars, and what qualor-cc true positives mean, are stated there).
 
-## 7. Metadata
+## 7. Metadata and overlap
 
 `title`, `quality`, `kind: issue`, `severity`, `confidence`, `frameworks` (`[stdlib]` for the
 language and its standard library), `cwe` only when one CWE names the defect exactly, `sources`,
 `origin` (`project`, `licence`, `url`), `since`.
+
+Overlap: record in the row's notes (`Overlap:`, COVERAGE.md "Candidate rows") the equivalence pair
+with the engines the scanner runs, or "none known". Do not check it against a forbidden source.
 
 ## 8. Page
 
@@ -104,6 +108,7 @@ One block per row, in this shape and nothing else:
 - perf: <ms> per 1 000 lines
 - probe: <project> <n> (<tp> TP, <fp> FP: <reason>; "<k> of <n> reviewed" if sampled); ... (density <d> per 1 000 lines); qualor-cc <n>
 - origin: <project or docs>
+- overlap: <engine and rule id, or none known>
 - limits: <one line per todo case>
 - docs: <n> URLs in metadata.sources
 - proposals: <or none>

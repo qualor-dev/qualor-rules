@@ -121,10 +121,15 @@ REFERENCE.md "Code-quality rules":
 - **Test not vacuous:** at least 5 `invalid` and 5 `valid` snippets; the `valid` ones are near
   misses, not unrelated code; each snippet is a whole compilable unit; limits are
   `todoInvalid`/`todoValid` plus a "Known limits" comment, not dropped cases. Break the main
-  pattern: `invalid` cases go missing.
-- **Origin:** `metadata.origin` and its `NOTICE` block are present and the project is on the
-  CLEAN-ROOM.md "Quality rules" list; `sources` holds the URLs read; no code copied from a
-  reference project or from the origin project's tests.
+  pattern: `invalid` cases go missing. A reviewer does not edit `quality/`: copy the rule to
+  `.tmp/review/<name>/mutant.yml`, break it there, put the rule's `invalid` snippets into a file
+  next to it and run `npm run scan -- .tmp/review/<name>/mutant.yml -- <files>`. A `.yml` under
+  `.tmp/` with a top-level `language:` and no `rules:` runs on ast-grep; the snippets that were
+  found before must go missing.
+- **Origin:** when `source` is not `docs`, `metadata.origin` and its `NOTICE` block are present and
+  the project is on the CLEAN-ROOM.md "Quality rules" list; `sources` holds the URLs read. No code
+  is copied from a reference project; cases ported from the origin project's tests are allowed
+  only with that attribution (CLEAN-ROOM.md).
 - **Density and false findings:** `npm run probe -- quality/<lang>/...`, judged by the bars in
   REFERENCE.md "Code-quality rules"; list qualor-cc true positives for fixing.
 - **Timing:** `npm run time:quality -- <rule>` at most 10 ms per 1 000 lines, also on a large real

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { builtinExcludesOf, configs, countLines, globToRegExp, probeArgs, probeTargets, PRODUCT_EXCLUDES, qualityReport, reportLines, scanScript, sq, targetExcludes, TEST_GLOBS } from './scanner.mjs';
+import { builtinExcludesOf, configs, countLines, globToRegExp, probeArgs, probeTargets, PRODUCT_EXCLUDES, qualityReport, reportLines, scanScript, sq, stagePerLanguage, targetExcludes, TEST_GLOBS } from './scanner.mjs';
 
 function tree() {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-scanner-'));
@@ -13,6 +13,7 @@ function tree() {
   mkdirSync(path.join(dir, '.tmp/review'), { recursive: true });
   writeFileSync(path.join(dir, '.tmp/review/mutant.yml'), 'rules: []\n');
   writeFileSync(path.join(dir, '.tmp/review/fp.go'), 'package x\n');
+  writeFileSync(path.join(dir, '.tmp/review/mutant-ast.yml'), 'id: qualor-x\nlanguage: csharp\nrule:\n  pattern: Foo()\n');
   return dir;
 }
 
@@ -165,4 +166,25 @@ test('qualityReport gives counts and density per rule and flags only medium and 
   assert.ok(!text.includes('csharp.c'));
   assert.equal(qualityReport([hit('csharp.c')], rules, 1000, 'x').over.length, 0); // exactly 1 per 1 000 lines is within the bar
   assert.deepEqual(qualityReport([hit('csharp.c')], rules, 0, 'x').over, []);
+});
+
+test('a scratch rule under .tmp/ with a top-level language: goes to ast-grep, a rules: file stays OpenGrep', () => {
+  const dir = tree();
+  const ast = configs(['.tmp/review/mutant-ast.yml'], dir);
+  assert.deepEqual(ast.args, []);
+  assert.deepEqual(ast.scratch, [{ file: '.tmp/review/mutant-ast.yml', lang: 'csharp' }]);
+  assert.deepEqual([...ast.langs], ['csharp']);
+  const og = configs(['.tmp/review/mutant.yml'], dir);
+  assert.deepEqual(og.args, ['--config', '/src/.tmp/review/mutant.yml']);
+  assert.deepEqual(og.scratch, []);
+  writeFileSync(path.join(dir, '.tmp/review/odd.yml'), ['id: x', 'language: cobol', 'rule: {}', ''].join('\n'));
+  assert.throws(() => configs(['.tmp/review/odd.yml'], dir), /not one of/);
+});
+
+test('stagePerLanguage stages a scratch rule into the temporary ast-grep config of its language', () => {
+  const dir = tree();
+  const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-stage-'));
+  const staged = stagePerLanguage([], tmp, [{ file: '.tmp/review/mutant-ast.yml', lang: 'csharp' }], dir);
+  assert.ok(existsSync(staged.get('csharp').config));
+  assert.match(readFileSync(path.join(tmp, 'csharp/rules/scratch/mutant-ast.yml'), 'utf8'), /id: qualor-x/);
 });
