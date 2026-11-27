@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { referenceProjects } from './backlog.mjs';
 import { engine, modeName } from './engine.mjs';
+import { AST_GREP_VERSION } from './install-ast-grep.mjs';
 import { LANGS } from './rules.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -298,6 +299,8 @@ export function scanTargets(args, targets, cache, out) {
 
 function test() {
   checkImage();
+  const astDir = path.join(root, '.tmp', 'ast-grep', AST_GREP_VERSION, 'linux-x64');
+  if (!existsSync(path.join(astDir, 'ast-grep'))) throw new Error('run node tools/install-ast-grep.mjs --platform linux-x64');
   const script = [
     'set -e',
     'mkdir /tmp/r',
@@ -308,7 +311,7 @@ function test() {
   ].join('\n');
   // A QUALOR_TAINT_INTRAFILE override reaches `npm test` in the container too.
   const mode = process.env.QUALOR_TAINT_INTRAFILE ? ['-e', 'QUALOR_TAINT_INTRAFILE'] : [];
-  return docker(['run', '--rm', '--name', `qr-test-${process.pid}`, '-e', 'HOME=/tmp', ...mode, '-v', `${root}:/src:ro`, '--entrypoint', 'sh', image, '-c', script]) ?? 1;
+  return docker(['run', '--rm', '--name', `qr-test-${process.pid}`, '-e', 'HOME=/tmp', '-e', 'AST_GREP=/opt/ast-grep/ast-grep', ...mode, '-v', `${root}:/src:ro`, '-v', `${astDir}:/opt/ast-grep:ro`, '--entrypoint', 'sh', image, '-c', script]) ?? 1;
 }
 
 function probe(argv) {

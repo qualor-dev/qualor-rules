@@ -1,7 +1,8 @@
 // Running ast-grep: which binary, a staged sgconfig.yml tree, and the JSON stream of a scan.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { qualityFiles, readQualityRule } from './rules.mjs';
 import { AST_GREP_ASSETS, AST_GREP_VERSION, hostPlatform } from './install-ast-grep.mjs';
 
 /** The pinned version and the binary to run: $AST_GREP, else the default install under `root`, else PATH. */
@@ -66,3 +67,26 @@ export function scan(bin, config, paths, { cwd, extra = [] } = {}) {
 
 /** The 1-based line of a match. */
 export const matchLine = (m) => m.range.start.line + 1;
+
+/**
+ * Copies the valid quality rules of `root` (and with `tests` their test files, as tests/<lang>/<cat>/<name>.yml)
+ * under `dir` via writeConfig; ast-grep reads every YAML under a rule folder as a rule, so the
+ * repository's rules/tests-next-to-each-other layout cannot be used directly. `only`: rule files or
+ * directories under quality/ to keep. Returns the config and each rule's id, lang, language, severity
+ * (its metadata severity), repository file, parsed test.
+ */
+export function stageQuality(root, dir, { tests = false, only } = {}) {
+  const keep = (file) => only === undefined || only.some((o) => file === o || file.startsWith(`${o.replace(/\/+$/, '')}/`));
+  const rules = [];
+  const ruleFiles = [];
+  const testFiles = [];
+  for (const file of qualityFiles(root).rules.filter(keep)) {
+    const r = readQualityRule(root, file);
+    if (r.problems.length > 0 || r.rule === undefined) continue;
+    const rel = file.slice('quality/'.length);
+    ruleFiles.push([rel, readFileSync(path.join(root, file), 'utf8')]);
+    if (tests && r.test !== undefined) testFiles.push([rel, readFileSync(path.join(root, r.testFile), 'utf8')]);
+    rules.push({ id: r.rule.id, lang: r.lang, language: r.rule.language, severity: r.rule.metadata?.severity, file, test: r.test });
+  }
+  return { config: writeConfig(dir, { rules: ruleFiles, tests: testFiles }), rules };
+}
