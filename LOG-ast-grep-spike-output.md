@@ -105,7 +105,7 @@ Help: Scan succeeded and found error level diagnostics in the codebase.
 
 ### broken
 $ ../ast-grep/0.51.3/win32-x64/ast-grep.exe scan --config d/broken/cfg/sgconfig.yml --json=stream --include-metadata -j 1 d/broken/a.js
-Error: Cannot parse rule \\?\E:\Personal\qualor\worktrees\qualor-rules-quality-plumbing\.tmp\spike\d\broken\cfg\rules\rule.yml
+Error: Cannot parse rule <spike dir>/d\broken\cfg\rules\rule.yml
 Help: The file is not a valid ast-grep rule. Please refer to doc and fix the error.
 See also: https://ast-grep.github.io/guide/rule-config.html
 
@@ -126,7 +126,7 @@ See also: https://ast-grep.github.io/guide/rule-config.html
 
 ## (c) test yaml under rules/
 $ ../ast-grep/0.51.3/win32-x64/ast-grep.exe scan --config c/cfg/sgconfig.yml --json=stream --include-metadata -j 1 src/a.js
-Error: Cannot parse rule \\?\E:\Personal\qualor\worktrees\qualor-rules-quality-plumbing\.tmp\spike\c\cfg\rules\q\no-eval-test.yml
+Error: Cannot parse rule <spike dir>/c\cfg\rules\q\no-eval-test.yml
 Help: The file is not a valid ast-grep rule. Please refer to doc and fix the error.
 See also: https://ast-grep.github.io/guide/rule-config.html
 
