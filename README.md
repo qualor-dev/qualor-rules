@@ -70,10 +70,16 @@ depend on the mode (same-file helpers and wrappers) are expected to fail.
 Versions are `YYYY.M.patch` (the first is `2026.10.0`). `npm run release` writes
 `dist/qualor-rules-<version>.tar.gz`, its `.sha256` and `dist/manifest.json`, and prints the
 SHA-256. The tarball holds `manifest.json`
-(`{ version, opengrep, taintIntrafile, rules: [{ id, path, sha256, languages, kind, severity, cwe, title }] }`),
-`LICENSE`, `NOTICE` and the rule YAML (no tests), and is byte for byte the same from the same
+(`{ version, opengrep, taintIntrafile, rules: [{ id, path, sha256, languages, kind, severity, cwe, title, quality, engine }], dotnetEngine, astGrep, astGrepRules }`),
+`LICENSE`, `NOTICE` and the rule YAML of `rules/` and `quality/` (no tests), and is byte for byte the same from the same
 commit on any machine with the same Node.js major version (the gzip stream comes from Node's
 zlib). Qualor's scanner pins that SHA-256.
+
+The manifest keeps the two engines apart. `rules[]` lists the OpenGrep security rules under `rules/` (`engine: opengrep`,
+`quality: security`); released Qualor CLIs read `rules[]` only, check each path against `rules/<lang>/<category>/<name>.yml`
+and ignore every other field. `astGrepRules[]` lists the ast-grep code-quality rules under `quality/` (`engine: ast-grep`,
+`quality: reliability` or `maintainability`, same fields, sorted by path), and `astGrep` is the pinned ast-grep version next to
+`opengrep`. A quality rule is never in `rules[]`: one `quality/` path there would make a released CLI refuse the whole pack.
 
 The tarball also carries the C# taint engine: `dotnet/engine/` (the published, framework-dependent
 `Qualor.Taint.Cli`, no `*.pdb`, with the licence text of every third-party DLL and the

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -10,12 +10,15 @@ import { gunzipSync } from 'node:zlib';
 import { buildRelease, tarGz } from './release.mjs';
 import { LANGS } from './rules.mjs';
 
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** A copy of the repository with a fake engine publish (the real one needs the .NET SDK: npm run build:engine). */
 function copyRepo({ engine = true } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-'));
-  for (const f of ['package.json', 'LICENSE', 'NOTICE', 'schema', 'rules', 'models/csharp', 'engine/dotnet/licenses']) {
+  for (const f of ['package.json', 'LICENSE', 'NOTICE', 'schema', 'rules', 'quality', 'models/csharp', 'engine/dotnet/licenses']) {
+    if (!existsSync(path.join(root, f))) continue; // quality/ arrives with its first rule
     cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
   }
   if (engine) {
@@ -27,6 +30,40 @@ function copyRepo({ engine = true } = {}) {
   }
   return dir;
 }
+
+const qualityRule = (lang, name) => `id: ${lang}.${name}
+language: ${lang}
+severity: warning
+message: Demo() is called; use Other() instead.
+rule:
+  pattern: Demo()
+metadata:
+  title: Demo is called
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [dotnet]
+  sources:
+    - https://learn.microsoft.com/dotnet/csharp/
+  since: 2026.12.0
+`;
+
+/** Writes quality/csharp/conditions/<name>.yml and its test for each name, in the given order. */
+function addQualityRules(dir, names) {
+  mkdirSync(path.join(dir, 'quality/csharp/conditions'), { recursive: true });
+  for (const n of names) {
+    writeFileSync(path.join(dir, `quality/csharp/conditions/${n}.yml`), qualityRule('csharp', n));
+    writeFileSync(path.join(dir, `quality/csharp/conditions/${n}.test.yml`), `id: csharp.${n}
+valid:
+  - Other();
+invalid:
+  - Demo();
+`);
+  }
+  return dir;
+}
+const addDemo = (dir) => addQualityRules(dir, ['demo']);
 
 const hex = (buf) => createHash('sha256').update(buf).digest('hex');
 
@@ -40,7 +77,7 @@ test('the same tree gives the same tarball, byte for byte', () => {
 });
 
 test('lists manifest.json, LICENSE, NOTICE and the rule YAML only, sorted, owner 0, mtime 0', () => {
-  const { tarball, manifestText } = buildRelease(copyRepo());
+  const { tarball, manifestText } = buildRelease(addDemo(copyRepo()));
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-tar-'));
   writeFileSync(path.join(dir, 'p.tar.gz'), tarball);
   const list = spawnSync('tar', ['-tvzf', 'p.tar.gz'], {
@@ -54,7 +91,8 @@ test('lists manifest.json, LICENSE, NOTICE and the rule YAML only, sorted, owner
   assert.deepEqual(names, [...names].sort());
   assert.ok(names.includes('manifest.json') && names.includes('LICENSE') && names.includes('NOTICE'));
   assert.ok(names.filter((n) => n.startsWith('rules/')).every((n) => n.endsWith('.yml')));
-  assert.ok(names.every((n) => ['manifest.json', 'LICENSE', 'NOTICE'].includes(n) || /^(rules|dotnet)\//.test(n)));
+  assert.ok(names.includes('quality/csharp/conditions/demo.yml') && !names.some((n) => n.endsWith('.test.yml')));
+  assert.ok(names.every((n) => ['manifest.json', 'LICENSE', 'NOTICE'].includes(n) || /^(rules|quality|dotnet)\//.test(n)));
   for (const l of lines) assert.match(l, /^-rw-r--r-- (root\/root|0\/0) .* 1970-01-01 00:00 /);
   const extracted = spawnSync('tar', ['-xzf', 'p.tar.gz', 'manifest.json'], { cwd: dir });
   assert.equal(extracted.status, 0);
@@ -68,7 +106,7 @@ test('the manifest names every rule with its own SHA-256, the pinned OpenGrep an
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.opengrep, pkg.opengrep);
   assert.equal(manifest.taintIntrafile, pkg.taintIntrafile);
-  assert.deepEqual(Object.keys(manifest), ['version', 'opengrep', 'taintIntrafile', 'rules', 'dotnetEngine']);
+  assert.deepEqual(Object.keys(manifest), ['version', 'opengrep', 'taintIntrafile', 'rules', 'dotnetEngine', 'astGrep', 'astGrepRules']);
   assert.ok(manifest.rules.length > 0);
   for (const r of manifest.rules) {
     const langs = Object.keys(LANGS).join('|');
@@ -134,8 +172,8 @@ test('the engine publish and the models go under dotnet/, each file with its SHA
 test('the engine part of the manifest does not change the older fields', () => {
   const dir = copyRepo();
   const withEngine = JSON.parse(buildRelease(dir).manifestText);
-  const { dotnetEngine, ...old } = withEngine;
-  assert.ok(dotnetEngine);
+  const { dotnetEngine, astGrep, astGrepRules, ...old } = withEngine;
+  assert.ok(dotnetEngine && astGrep && Array.isArray(astGrepRules));
   assert.deepEqual(Object.keys(old), ['version', 'opengrep', 'taintIntrafile', 'rules']);
 });
 
@@ -182,4 +220,34 @@ test('a DLL whose package carries third-party notices ships them, byte for byte 
   assert.throws(() => buildRelease(dir), /Microsoft\.AspNetCore\.Razor\.THIRD-PARTY-NOTICES\.TXT: SHA-256/);
   rmSync(notices);
   assert.throws(() => buildRelease(dir), /Microsoft\.AspNetCore\.Razor\.Language\.dll: its third-party notices/);
+});
+
+test('ast-grep rules go in astGrepRules, never in rules[] (released CLIs refuse a rules[] path outside rules/)', () => {
+  const dir = addDemo(copyRepo());
+  const m = JSON.parse(buildRelease(dir).manifestText);
+  assert.equal(m.astGrep, pkg.astGrep);
+  // released CLIs (qualor-cc packages/shared/src/rules/qualor.ts RULE_PATH) accept every rules[] path
+  for (const r of m.rules) {
+    assert.match(r.path, /^rules\/(js|python|java|go|csharp)\/[a-z0-9-]+\/[a-z0-9-]+\.yml$/);
+    assert.equal(r.engine, 'opengrep');
+    assert.equal(r.quality, 'security');
+  }
+  assert.deepEqual(m.astGrepRules.map((r) => [r.id, r.engine, r.quality, r.languages, r.cwe]), [['csharp/demo', 'ast-grep', 'reliability', ['csharp'], []]]);
+  assert.ok(m.astGrepRules.every((r) => r.quality !== 'security'));
+  const [e] = m.astGrepRules;
+  assert.equal(e.path, 'quality/csharp/conditions/demo.yml');
+  assert.equal(e.sha256, hex(readFileSync(path.join(dir, e.path))));
+  assert.deepEqual(Object.keys(e), ['id', 'path', 'sha256', 'languages', 'kind', 'severity', 'cwe', 'title', 'quality', 'engine']);
+});
+
+test('without quality/ the manifest has an empty astGrepRules', () => {
+  const m = JSON.parse(buildRelease(copyRepo()).manifestText);
+  assert.ok(Array.isArray(m.astGrepRules));
+});
+
+test('the reproducible release does not depend on the order the files were written in', () => {
+  const a = buildRelease(addQualityRules(copyRepo(), ['a', 'b', 'c']));
+  const b = buildRelease(addQualityRules(copyRepo(), ['c', 'b', 'a']));
+  assert.equal(a.sha256, b.sha256);
+  assert.deepEqual(JSON.parse(a.manifestText).astGrepRules.map((r) => r.id), ['csharp/a', 'csharp/b', 'csharp/c']);
 });
