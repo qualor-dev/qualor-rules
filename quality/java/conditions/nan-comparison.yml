@@ -1,0 +1,46 @@
+id: java.nan-comparison
+language: java
+severity: warning
+message: >-
+  This comparison with NaN never detects NaN: `==`, `<`, `<=`, `>` and `>=` are false and `!=` is
+  true whenever an operand is NaN, so the result is the same for every value. Test for NaN with
+  Double.isNaN(x) or Float.isNaN(x).
+# The defect (JLS 15.20.1 and 15.21.1, and the java.lang.Double and java.lang.Float javadoc): when
+# an operand is NaN, `==`, `<`, `<=`, `>` and `>=` give false and `!=` gives true, even for two
+# NaNs; the JLS names Double.isNaN, Float.isNaN and `x != x` as the tests for NaN. equals is not
+# reported: Double.equals and Float.equals treat two NaNs as equal.
+# Known limits (todoInvalid in the test):
+# - NaN imported with `import static java.lang.Double.NaN;` and written alone (`x == NaN`) is
+#   missed: a bare identifier named NaN can be anything.
+# - NaN held in a variable, a field or a constant of another name (`static final double MISSING =
+#   Double.NaN;` then `x == MISSING`) is missed: the rule sees one comparison, not where its
+#   operand came from.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^(==|!=|<|<=|>|>=)$
+    - any:
+        - has: { field: left, matches: nan }
+        - has: { field: right, matches: nan }
+utils:
+  # Double.NaN, Float.NaN, java.lang.Double.NaN, java.lang.Float.NaN.
+  nan:
+    kind: field_access
+    all:
+      - has: { field: field, regex: ^NaN$ }
+      - has: { field: object, regex: ^(java\.lang\.)?(Double|Float)$ }
+metadata:
+  title: Comparison with NaN that never detects NaN (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.20.1
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.1
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Double.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Float.html
+  since: 2026.12.0
