@@ -65,9 +65,6 @@ PASS no-eval  ..
 test result: ok. 1 passed; 0 failed;
 [exit 0]
 
-0000000   i   d   :       n   o   -   e   v   a   l  \r  \n   v   a   l
-0000020   i   d   :  \r  \n           -       "   f   o   o   (   x   )
-0000040   "  \r  \n   i   n   v   a   l   i   d   :  \r  \n           -
 ## test, CRLF
 $ ../ast-grep/0.51.3/win32-x64/ast-grep.exe test -c cfg/sgconfig.yml --skip-snapshot-tests --color never
 Running 1 tests
