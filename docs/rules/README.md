@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 69 security rules and 0 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 69 security rules and 1 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -110,3 +110,13 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:csharp/xpath-injection`](csharp/xpath-injection.md) | XPath expression built from HTTP request data (C#) | Issue | High | [CWE-643](https://cwe.mitre.org/data/definitions/643.html) |
 | [`qualor:csharp/xss`](csharp/xss.md) | HTML response built from HTTP request data (C#) | Issue | High | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:csharp/xxe`](csharp/xxe.md) | XML parser that resolves external entities (C#) | Issue | High | [CWE-611](https://cwe.mitre.org/data/definitions/611.html), [CWE-776](https://cwe.mitre.org/data/definitions/776.html) |
+
+## Code quality rules
+
+Reliability rules find code that does not do what it says; maintainability rules find code that is harder to read or change than it needs to be.
+
+### C#
+
+| Rule | Title | Quality | Severity |
+|---|---|---|---|
+| [`qualor:csharp/nan-comparison`](csharp/nan-comparison.md) | Comparison with NaN that never detects NaN (C#) | Reliability | Medium |

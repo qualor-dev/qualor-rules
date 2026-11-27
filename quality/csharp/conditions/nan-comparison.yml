@@ -1,0 +1,47 @@
+id: csharp.nan-comparison
+language: csharp
+severity: warning
+message: >-
+  This comparison with NaN never detects NaN: `==`, `<`, `<=`, `>` and `>=` are false and `!=` is
+  true whenever an operand is NaN, so the result is the same for every value. Test for NaN with
+  double.IsNaN(x) or float.IsNaN(x).
+# The defect (learn.microsoft.com, System.Double.NaN, System.Single.NaN and the C# comparison
+# operators): when an operand is NaN, `==`, `<`, `<=`, `>` and `>=` give false and `!=` gives true,
+# even for two NaNs; the docs say to use IsNaN. Equals is not reported: Double.Equals and
+# Single.Equals treat two NaNs as equal.
+# Known limits (todoInvalid in the test):
+# - NaN imported with `using static System.Double;` and written alone (`x == NaN`) is missed: a bare
+#   identifier named NaN can be anything.
+# - NaN held in a variable, a field or a constant of another name (`const double Missing =
+#   double.NaN;` then `x == Missing`) is missed: the rule sees one comparison, not where its operand
+#   came from.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^(==|!=|<|<=|>|>=)$
+    - any:
+        - has: { field: left, matches: nan }
+        - has: { field: right, matches: nan }
+utils:
+  # double.NaN, float.NaN, Double.NaN, Single.NaN, System.Double.NaN, System.Single.NaN.
+  nan:
+    kind: member_access_expression
+    all:
+      - has: { field: name, regex: ^NaN$ }
+      - has: { field: expression, regex: ^(double|float|(System\.)?(Double|Single))$ }
+metadata:
+  title: Comparison with NaN that never detects NaN (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.double.nan
+    - https://learn.microsoft.com/en-us/dotnet/api/system.double.isnan
+    - https://learn.microsoft.com/en-us/dotnet/api/system.single.nan
+    - https://learn.microsoft.com/en-us/dotnet/api/system.double.equals
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/comparison-operators
+  since: 2026.12.0
