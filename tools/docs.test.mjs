@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { docRules, docsState, examples, FENCES, handWritten, LANG_NAMES, OWASP, renderIndex, renderPage, SECTIONS, TODO } from './docs.mjs';
-import { exampleCases, exampleProblems } from './test-examples.mjs';
+import { astGrepHits, exampleCases, exampleProblems } from './test-examples.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = 'docs/rules/python/sql-injection.md';
@@ -131,6 +131,27 @@ test("judges the examples from OpenGrep's JSON", () => {
     /compliant\.go: OpenGrep could not analyse it/,
   );
   assert.match(exampleProblems({ results: [] }, [], dir).join('\n'), /no example was tested/);
+});
+
+test("judges the examples from ast-grep's JSON too", () => {
+  const dir = '/tmp/x';
+  const m = (file, id, line0) => ({ ruleId: id, file: `${dir}/${file}`, range: { start: { line: line0 } } });
+  assert.deepEqual(astGrepHits([m('csharp/demo/noncompliant.cs', 'csharp.demo', 2)], dir), [{ path: `${dir}/csharp/demo/noncompliant.cs`, check_id: 'csharp.demo', start: { line: 3 } }]);
+  assert.equal(astGrepHits([{ ruleId: 'a', file: 'x/y.cs', range: { start: { line: 0 } } }], dir)[0].path, `${dir}/x/y.cs`);
+  const qc = [
+    { id: 'csharp.demo', page: 'q.md', kind: 'noncompliant', file: 'csharp/demo/noncompliant.cs' },
+    { id: 'csharp.demo', page: 'q.md', kind: 'compliant', file: 'csharp/demo/compliant.cs' },
+  ];
+  assert.match(exampleProblems({ results: [] }, qc, dir).join(), /noncompliant example gets no csharp.demo finding/);
+  const bad = [...astGrepHits([m(qc[0].file, 'csharp.demo', 0)], dir), { path: `${dir}/${qc[1].file}`, check_id: 'csharp.xxe', start: { line: 4 } }];
+  assert.match(exampleProblems({ results: bad }, qc, dir).join(), /compliant example gets csharp.xxe findings/);
+  // a security page whose compliant block gets an ast-grep hit
+  const sc = [
+    { id: 'csharp.xxe', page: 's.md', kind: 'noncompliant', file: 'csharp/xxe/noncompliant.cs' },
+    { id: 'csharp.xxe', page: 's.md', kind: 'compliant', file: 'csharp/xxe/compliant.cs' },
+  ];
+  const mixed = [{ path: `${dir}/${sc[0].file}`, check_id: 'csharp.xxe', start: { line: 1 } }, ...astGrepHits([m(sc[1].file, 'csharp.demo', 1)], dir)];
+  assert.match(exampleProblems({ results: mixed }, sc, dir).join(), /compliant example gets csharp.demo findings on lines 2/);
 });
 
 test('names the csharp language and its example fence', () => {
