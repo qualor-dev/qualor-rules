@@ -8,9 +8,13 @@
 //     tree's git-ignored .tmp/ (shared by all worktrees), leaving out Qualor's built-in excludes
 //     (PRODUCT_EXCLUDES), and prints every finding. Exits 1 when a rule reports anything on qualor-cc,
 //     or when PRODUCT_EXCLUDES no longer equals qualor-cc's BUILTIN_EXCLUDES.
+//     Quality rules (files or directories under quality/) run on the host's ast-grep on the clones of
+//     their languages, without the language's test code (TEST_GLOBS), and are reported per rule with
+//     findings per 1 000 lines (qualityReport); a density over 1 for a severity other than info and low
+//     fails the probe. qualor-cc's zero-findings rule is for security rules only.
 //   node tools/scanner.mjs scan <rule.yml|directory>... -- <file|directory>...       (npm run scan --)
 //     Runs the named rules on files of this tree (a reviewer's probe files under .tmp/, say) and
-//     prints every finding.
+//     prints every finding; quality rules run on the host's ast-grep.
 //
 // Every scan runs in the taint mode package.json names ("taintIntrafile", tools/engine.mjs;
 // QUALOR_TAINT_INTRAFILE=1|0 overrides it, also for `test`).
@@ -20,14 +24,16 @@
 // main tree). Containers are named qr-<mode>-<pid> and run with --rm. tools/measure.mjs reuses the
 // exported parts.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { astGrep, checkAstGrep, matchLine, scan as astScan, stageQuality } from './astgrep.mjs';
 import { referenceProjects } from './backlog.mjs';
 import { engine, modeName } from './engine.mjs';
 import { AST_GREP_VERSION } from './install-ast-grep.mjs';
-import { LANGS } from './rules.mjs';
+import { LANGS, QUALITY_LANGS } from './rules.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The pinned OpenGrep and the taint mode the rules are tested in (package.json, tools/engine.mjs). */
@@ -88,6 +94,88 @@ export const PRODUCT_EXCLUDES = Object.freeze([
 /** A probe target's excludes: Qualor's built-in ones, then the target's own (qualor-cc's sources.exclude). */
 export function targetExcludes(own = []) {
   return [...PRODUCT_EXCLUDES, ...own];
+}
+
+// Test code per language, for the quality probe. Hand-translated from COVERAGE.md "Test code", whose lists
+// are fragments (`*_test.go`, `src/test/`, `*.Tests/`), not globs: a file fragment `*X` becomes `**/*X`
+// (anywhere in the tree), a directory fragment `d/` becomes `**/d/**` (a path fragment such as `src/test/`
+// keeps its parent: `**/src/test/**`). Matching is case-sensitive, as in COVERAGE.md. No js: quality/js
+// is refused until the 0.20 plan.
+export const TEST_GLOBS = Object.freeze({
+  go: ['**/*_test.go'],
+  python: ['**/test_*.py', '**/*_test.py', '**/conftest.py', '**/tests.py', '**/tests/**', '**/test/**'],
+  java: ['**/src/test/**', '**/src/testFixtures/**', '**/src/integrationTest/**', '**/src/intTest/**', '**/*Test.java', '**/*Tests.java', '**/*TestCase.java', '**/*IT.java', '**/*ITCase.java'],
+  csharp: ['**/test/**', '**/tests/**', '**/*.Tests/**', '**/*.UnitTests/**', '**/*.IntegrationTests/**', '**/*.Test/**', '**/*.Specs/**', '**/*Tests.cs', '**/*Test.cs'],
+});
+
+// A RegExp for a /-separated path from the glob forms PRODUCT_EXCLUDES and TEST_GLOBS use: `**/` (any
+// directories, also none) at the start or inside, `/**` at the end (everything below), `*` (within one
+// name), `?`. A glob without a leading `**/` is anchored at the root.
+export function globToRegExp(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; ) {
+    if (glob.startsWith('**/', i)) {
+      re += '(?:.*/)?';
+      i += 3;
+    } else if (glob.slice(i) === '/**') {
+      re += '/.*';
+      i += 3;
+    } else if (glob.startsWith('**', i)) {
+      re += '.*';
+      i += 2;
+    } else if (glob[i] === '*') {
+      re += '[^/]*';
+      i++;
+    } else if (glob[i] === '?') {
+      re += '[^/]';
+      i++;
+    } else {
+      re += glob[i].replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      i++;
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/**
+ * The lines of the git-tracked files of `dir` with one of `exts`, leaving out the paths the `excludes` globs
+ * match; a last line without a newline counts.
+ */
+export function countLines(dir, exts, excludes) {
+  const res = excludes.map(globToRegExp);
+  const out = run('git', ['-C', dir, 'ls-files', '-z']);
+  if (out.status !== 0) throw new Error(`git -C ${dir} ls-files: ${out.stderr.trim()}`);
+  let n = 0;
+  for (const f of out.stdout.split('\0')) {
+    if (f === '' || !exts.some((e) => f.endsWith(e)) || res.some((re) => re.test(f))) continue;
+    let text;
+    try {
+      text = readFileSync(path.join(dir, f), 'utf8');
+    } catch {
+      continue;
+    }
+    if (text !== '') n += text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+  }
+  return n;
+}
+
+/**
+ * The lines of a quality probe for one target: `matches` (ast-grep JSON objects), the staged `rules`
+ * ({ id, severity }) and the `lines` of the scanned code. Every rule with findings gets its count and its
+ * findings per 1 000 lines; `over` lists those above 1 per 1 000 unless the severity is info or low (design
+ * 7.5). Findings alone are never a failure here (qualor-cc's zero-findings rule is for security rules).
+ */
+export function qualityReport(matches, rules, lines, label) {
+  const out = [`${label}: ${matches.length} finding(s) in ${lines} lines`];
+  const over = [];
+  for (const r of rules) {
+    const count = matches.filter((m) => m.ruleId === r.id).length;
+    if (count === 0) continue;
+    const density = lines === 0 ? 0 : Math.round((count * 100000) / lines) / 100;
+    out.push(`  ${r.id} ${count} finding(s), ${density} per 1 000 lines`);
+    if (density > 1 && !['info', 'low'].includes(r.severity)) over.push({ id: r.id, density });
+  }
+  return { lines: out, over };
 }
 
 /**
@@ -163,19 +251,27 @@ export function checkImage() {
  * directories under rules/, or a scratch rule file (.yml) under .tmp/ such as a reviewer's mutant.
  */
 export function configs(list, base = root) {
-  if (list.length === 0) throw new Error('name at least one rule file or directory under rules/ (or a .yml file under .tmp/)');
+  if (list.length === 0) throw new Error('name at least one rule file or directory under rules/ or quality/ (or a .yml file under .tmp/)');
   const langs = new Set();
   const args = [];
+  const quality = [];
   for (const c of list) {
     const r = relTo(base, path.resolve(base, c));
+    if (/^quality(\/|$)/.test(r)) {
+      const lang = r.split('/')[1];
+      if (lang !== undefined && !Object.hasOwn(QUALITY_LANGS, lang)) throw new Error(`${c}: quality/ holds ${Object.keys(QUALITY_LANGS).join(', ')}`);
+      for (const l of lang ? [lang] : Object.keys(QUALITY_LANGS)) langs.add(l);
+      quality.push(r);
+      continue;
+    }
     const full = path.join(base, r);
     const ok = /^rules(\/|$)/.test(r) ? existsSync(full) : /^\.tmp\/.+\.ya?ml$/.test(r) && existsSync(full) && statSync(full).isFile();
-    if (!ok) throw new Error(`${c} is not a rule file or directory under rules/, or a .yml file under .tmp/`);
+    if (!ok) throw new Error(`${c} is not a rule file or directory under rules/ or quality/, or a .yml file under .tmp/`);
     const lang = r.startsWith('rules/') ? r.split('/')[1] : undefined;
     for (const l of lang ? [lang] : Object.keys(LANGS)) langs.add(l);
     args.push('--config', `/src/${r}`);
   }
-  return { args, langs };
+  return { args, langs, quality };
 }
 
 /** The options of `probe`: --recall, --only a,b (each a REFERENCE.md project or qualor-cc), the rules. */
@@ -314,54 +410,154 @@ function test() {
   return docker(['run', '--rm', '--name', `qr-test-${process.pid}`, '-e', 'HOME=/tmp', '-e', 'AST_GREP=/opt/ast-grep/ast-grep', ...mode, '-v', `${root}:/src:ro`, '-v', `${astDir}:/opt/ast-grep:ro`, '--entrypoint', 'sh', image, '-c', script]) ?? 1;
 }
 
+/** `quality` (paths under quality/) narrowed to one language's rules, as stageQuality's `only`. */
+function qualityOnly(quality, lang) {
+  const dir = `quality/${lang}`;
+  return quality.flatMap((q) => (q === 'quality' ? [dir] : q === dir || q.startsWith(`${dir}/`) ? [q] : []));
+}
+
+/** The languages the quality paths name. */
+const qualityLangs = (quality) => new Set(quality.flatMap((q) => (q === 'quality' ? Object.keys(QUALITY_LANGS) : [q.split('/')[1]])));
+
+/** The quality rules of `quality` staged per language under `tmp`: Map language → { config, rules }; throws when none is valid. */
+function stagePerLanguage(quality, tmp) {
+  const langs = qualityLangs(quality);
+  const staged = new Map();
+  for (const lang of Object.keys(QUALITY_LANGS)) {
+    const only = qualityOnly(quality, lang);
+    if (!langs.has(lang) || only.length === 0) continue;
+    const s = stageQuality(root, path.join(tmp, lang), { only });
+    if (s.rules.length > 0) staged.set(lang, s);
+  }
+  if (staged.size === 0) throw new Error(`no valid quality rule under ${quality.join(', ')}`);
+  return staged;
+}
+
+/** The first line of a finding, `rule  path:line  code`. */
+const findingLine = (m) => `  ${m.ruleId}  ${m.file.replaceAll('\\', '/').replace(/^\.\//, '')}:${matchLine(m)}  ${String(m.lines ?? m.text).split('\n')[0].trim().slice(0, 120)}`;
+
+/**
+ * The quality part of a probe: each target scanned by the host's ast-grep from its clone with the rules of its
+ * language (qualor-cc: of every staged language), without the target's excludes and the language's TEST_GLOBS.
+ * Prints every finding and each rule's density; returns true when a rule is over the bar.
+ */
+function probeQuality(quality, projects, targets) {
+  const ast = astGrep(root);
+  checkAstGrep(ast.bin, ast.version);
+  const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-quality-'));
+  let failed = false;
+  try {
+    const staged = stagePerLanguage(quality, tmp);
+    for (const t of targets) {
+      const own = projects.find((p) => p.project === t.name)?.lang;
+      const matches = [];
+      const rules = [];
+      let lines = 0;
+      for (const [lang, s] of staged) {
+        if (own !== undefined && own !== lang) continue;
+        const globs = [...t.excludes, ...TEST_GLOBS[lang]];
+        const extra = ['--no-ignore', 'parent', ...globs.flatMap((g) => ['--globs', `!${g}`])];
+        matches.push(...astScan(ast.bin, s.config, ['.'], { cwd: t.dir, extra }));
+        rules.push(...s.rules);
+        lines += countLines(t.dir, [QUALITY_LANGS[lang].ext], globs);
+      }
+      const report = qualityReport(matches, rules, lines, `${t.label ?? t.name} (ast-grep ${ast.version})`);
+      console.log(report.lines[0]);
+      for (const m of matches) console.log(findingLine(m));
+      for (const l of report.lines.slice(1)) console.log(l);
+      for (const o of report.over) console.log(`  ${o.id}: over 1 finding per 1 000 lines (${o.density}): rework (REFERENCE.md)`);
+      if (t.name === 'qualor-cc' && matches.length > 0) console.log('  fix it in qualor-cc before the release, or count it as a false positive (REFERENCE.md)');
+      if (report.over.length > 0) failed = true;
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  return failed;
+}
+
 function probe(argv) {
   const projects = referenceProjects(root);
   const { recall, only, list } = probeArgs(argv, projects.map((p) => p.project));
-  const { args, langs } = configs(list);
-  checkImage();
+  const { args, langs, quality } = configs(list);
+  if (args.length > 0) checkImage();
   const main = mainTree();
   const cache = path.join(main, '.tmp');
-  const targets = probeTargets(projects, { recall, only, langs }, (p) => referenceClone(cache, p), () => qualorCcClone(cache, main));
+  let cc;
+  const ccClone = () => (cc ??= qualorCcClone(cache, main));
+  const clone = (p) => referenceClone(cache, p);
   let failed = false;
-  const cc = targets.find((t) => t.name === 'qualor-cc');
-  if (cc && JSON.stringify(cc.builtin) !== JSON.stringify(PRODUCT_EXCLUDES)) {
-    console.log("PRODUCT_EXCLUDES (tools/scanner.mjs) differs from qualor-cc's BUILTIN_EXCLUDES (packages/shared/src/config/schema.ts): copy them again.");
-    failed = true;
-  }
-  const out = outDir();
-  scanTargets(args, targets, cache, out);
-  for (const t of targets) {
-    const res = readResult(path.join(out, `${t.name}.json`));
-    for (const l of reportLines(res, t.label ?? t.name)) console.log(l);
-    if (res === undefined) failed = true;
-    if (t.name === 'qualor-cc' && (res?.results?.length ?? 0) > 0) {
-      console.log('  qualor-cc must have zero findings: rework the rule (.claude/skills/write-rules/rule-procedure.md).');
+  if (args.length > 0) {
+    const targets = probeTargets(projects, { recall, only, langs }, clone, ccClone);
+    const ccTarget = targets.find((t) => t.name === 'qualor-cc');
+    if (ccTarget && JSON.stringify(ccTarget.builtin) !== JSON.stringify(PRODUCT_EXCLUDES)) {
+      console.log("PRODUCT_EXCLUDES (tools/scanner.mjs) differs from qualor-cc's BUILTIN_EXCLUDES (packages/shared/src/config/schema.ts): copy them again.");
       failed = true;
     }
+    const out = outDir();
+    scanTargets(args, targets, cache, out);
+    for (const t of targets) {
+      const res = readResult(path.join(out, `${t.name}.json`));
+      for (const l of reportLines(res, t.label ?? t.name)) console.log(l);
+      if (res === undefined) failed = true;
+      if (t.name === 'qualor-cc' && (res?.results?.length ?? 0) > 0) {
+        console.log('  qualor-cc must have zero findings: rework the rule (.claude/skills/write-rules/rule-procedure.md).');
+        failed = true;
+      }
+    }
+    console.log(`results: ${out} (OpenGrep ${pinned}, ${modeName(ENGINE.taintIntrafile)})`);
   }
-  console.log(`results: ${out} (OpenGrep ${pinned}, ${modeName(ENGINE.taintIntrafile)})`);
+  if (quality.length > 0) {
+    // The quality part takes the projects of the quality rules' languages only, not those of the OpenGrep rules.
+    const targets = probeTargets(projects, { recall, only, langs: qualityLangs(quality) }, clone, ccClone);
+    const ccTarget = targets.find((t) => t.name === 'qualor-cc');
+    if (args.length === 0 && ccTarget && JSON.stringify(ccTarget.builtin) !== JSON.stringify(PRODUCT_EXCLUDES)) {
+      console.log("PRODUCT_EXCLUDES (tools/scanner.mjs) differs from qualor-cc's BUILTIN_EXCLUDES (packages/shared/src/config/schema.ts): copy them again.");
+      failed = true;
+    }
+    if (probeQuality(quality, projects, targets)) failed = true;
+  }
   return failed ? 1 : 0;
 }
 
 function scan(argv) {
   const dash = argv.indexOf('--');
   if (dash < 0 || dash === argv.length - 1) throw new Error('scan: <rule.yml|directory>... -- <file|directory>...');
-  const { args } = configs(argv.slice(0, dash));
+  const { args, quality } = configs(argv.slice(0, dash));
   const targets = argv.slice(dash + 1).map((t) => {
     const r = relTo(root, t);
     if (r.startsWith('..') || path.isAbsolute(r) || !existsSync(path.join(root, r))) throw new Error(`${t} is not a file or directory of this tree`);
     return r;
   });
-  checkImage();
-  const out = outDir();
-  // Named targets under the git-ignored .tmp/ must still be scanned.
-  const cmd = ['scan', ...args, ...SCAN, '--no-git-ignore', '--output', '/out/scan.json', ...targets];
-  const script = `cd /src && opengrep ${cmd.map(sq).join(' ')} >/dev/null 2>/out/scan.err || echo "opengrep exited $?" >&2`;
-  const status = docker(['run', '--rm', '--name', `qr-scan-${process.pid}`, '-e', 'HOME=/tmp', ...GIT_SAFE, '-v', `${root}:/src:ro`, '-v', `${out}:/out`, '--entrypoint', 'sh', image, '-c', script]);
-  if (status !== 0) throw new Error(`docker exited ${status}`);
-  const res = readResult(path.join(out, 'scan.json'));
-  for (const l of reportLines(res, targets.join(' '))) console.log(l);
-  return res === undefined ? 1 : 0;
+  let failed = false;
+  if (args.length > 0) {
+    checkImage();
+    const out = outDir();
+    // Named targets under the git-ignored .tmp/ must still be scanned.
+    const cmd = ['scan', ...args, ...SCAN, '--no-git-ignore', '--output', '/out/scan.json', ...targets];
+    const script = `cd /src && opengrep ${cmd.map(sq).join(' ')} >/dev/null 2>/out/scan.err || echo "opengrep exited $?" >&2`;
+    const status = docker(['run', '--rm', '--name', `qr-scan-${process.pid}`, '-e', 'HOME=/tmp', ...GIT_SAFE, '-v', `${root}:/src:ro`, '-v', `${out}:/out`, '--entrypoint', 'sh', image, '-c', script]);
+    if (status !== 0) throw new Error(`docker exited ${status}`);
+    const res = readResult(path.join(out, 'scan.json'));
+    for (const l of reportLines(res, targets.join(' '))) console.log(l);
+    if (res === undefined) failed = true;
+  }
+  if (quality.length > 0) {
+    const ast = astGrep(root);
+    checkAstGrep(ast.bin, ast.version);
+    const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-quality-'));
+    try {
+      const staged = stagePerLanguage(quality, tmp);
+      const matches = [];
+      // Named targets under the git-ignored .tmp/ must still be scanned.
+      const extra = ['--no-ignore', 'vcs', '--no-ignore', 'parent', '--no-ignore', 'hidden'];
+      for (const s of staged.values()) matches.push(...astScan(ast.bin, s.config, targets, { cwd: root, extra }));
+      console.log(`${targets.join(' ')}: ${matches.length} finding(s) (ast-grep ${ast.version})`);
+      for (const m of matches) console.log(findingLine(m));
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  return failed ? 1 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -370,7 +566,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (mode === 'test') process.exit(test());
     else if (mode === 'probe') process.exit(probe(rest));
     else if (mode === 'scan') process.exit(scan(rest));
-    else throw new Error('usage: node tools/scanner.mjs test | probe [--recall] [--only a,b] <rules>... | scan <rules>... -- <paths>...');
+    else throw new Error('usage: node tools/scanner.mjs test | probe [--recall] [--only a,b] <rules|quality>... | scan <rules>... -- <paths>...');
   } catch (err) {
     console.error(`scanner: ${err.message}`);
     process.exit(1);

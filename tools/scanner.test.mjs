@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { builtinExcludesOf, configs, probeArgs, probeTargets, PRODUCT_EXCLUDES, reportLines, scanScript, sq, targetExcludes } from './scanner.mjs';
+import { spawnSync } from 'node:child_process';
+import { builtinExcludesOf, configs, countLines, globToRegExp, probeArgs, probeTargets, PRODUCT_EXCLUDES, qualityReport, reportLines, scanScript, sq, targetExcludes, TEST_GLOBS } from './scanner.mjs';
 
 function tree() {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-scanner-'));
@@ -105,3 +106,63 @@ test("qualor-cc's BUILTIN_EXCLUDES are read from its schema, so the probe can ch
   assert.equal(builtinExcludesOf('export const OTHER = [];'), undefined);
 });
 
+
+test('takes quality rules by file or directory and keeps them apart from OpenGrep rules', () => {
+  assert.deepEqual(configs(['quality/csharp']).quality, ['quality/csharp']);
+  const dir = tree();
+  const both = configs(['rules/go/sql/sql-injection.yml', 'quality/java/x/y.yml'], dir);
+  assert.deepEqual(both.args, ['--config', '/src/rules/go/sql/sql-injection.yml']);
+  assert.deepEqual(both.quality, ['quality/java/x/y.yml']);
+  assert.deepEqual([...both.langs].sort(), ['go', 'java']);
+  const only = configs(['quality'], dir);
+  assert.deepEqual(only.args, []);
+  assert.deepEqual([...only.langs].sort(), ['csharp', 'go', 'java', 'python']);
+  assert.throws(() => configs(['quality/js'], dir), /quality\/ holds/);
+});
+
+test('globToRegExp covers the forms of PRODUCT_EXCLUDES and TEST_GLOBS', () => {
+  for (const [glob, yes, no] of [['**/node_modules/**', 'a/node_modules/b.js', 'a/node_modulesx/b.js'], ['**/*.min.js', 'x/y.min.js', 'x/min.js'], ['.qualor/**', '.qualor/a', 'a/.qualor/b'], ['**/cmake-build-*/**', 'cmake-build-debug/x', 'cmake/x'], ['**/*Tests.cs', 'src/FooTests.cs', 'src/Tests.cs.bak']]) {
+    assert.ok(globToRegExp(glob).test(yes), `${glob} ${yes}`);
+    assert.ok(!globToRegExp(glob).test(no), `${glob} ${no}`);
+  }
+  assert.ok(globToRegExp('**/src/test/**').test('m/src/test/java/A.java'));
+  assert.ok(!globToRegExp('**/src/test/**').test('m/src/main/test/A.java'));
+  assert.ok(globToRegExp('**/*.Tests/**').test('Nop.Tests/A.cs'));
+  assert.ok(globToRegExp('**/db/schema.rb').test('db/schema.rb'));
+  assert.ok(!globToRegExp('**/db/schema.rb').test('db/schema.rbx'));
+  // every glob in use compiles; the test languages are the quality languages
+  for (const g of [...PRODUCT_EXCLUDES, ...Object.values(TEST_GLOBS).flat()]) assert.ok(globToRegExp(g) instanceof RegExp, g);
+  assert.deepEqual(Object.keys(TEST_GLOBS).sort(), ['csharp', 'go', 'java', 'python']);
+});
+
+test('countLines counts the tracked files of the extensions without the excluded paths', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-count-'));
+  const put = (f, text) => {
+    mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    writeFileSync(path.join(dir, f), text);
+  };
+  put('a.cs', 'x\ny\n');
+  put('src/B.cs', 'x\ny\nz'); // no newline at the end: still 3 lines
+  put('src/BTests.cs', 'x\n'.repeat(50));
+  put('obj/c.cs', 'x\n');
+  put('d.txt', 'x\n');
+  put('untracked.cs', 'x\n');
+  const git = (...a) => assert.equal(spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).status, 0, a.join(' '));
+  git('init', '-q');
+  git('add', 'a.cs', 'src/B.cs', 'src/BTests.cs', 'obj/c.cs', 'd.txt');
+  assert.equal(countLines(dir, ['.cs'], ['**/obj/**', '**/*Tests.cs']), 5);
+  assert.equal(countLines(dir, ['.cs'], []), 56);
+});
+
+test('qualityReport gives counts and density per rule and flags only medium and above over 1 per 1 000 lines', () => {
+  const hit = (ruleId) => ({ ruleId, file: 'a.cs', range: { start: { line: 0 } }, lines: 'x' });
+  const rules = [{ id: 'csharp.a', severity: 'medium' }, { id: 'csharp.b', severity: 'low' }, { id: 'csharp.c', severity: 'high' }];
+  const r = qualityReport([...Array(3)].map(() => hit('csharp.a')).concat([...Array(3)].map(() => hit('csharp.b'))), rules, 2000, 'eshop');
+  assert.deepEqual(r.over, [{ id: 'csharp.a', density: 1.5 }]); // low is exempt
+  const text = r.lines.join('\n');
+  assert.match(text, /csharp\.a .*1\.5 per 1 000 lines/);
+  assert.match(text, /csharp\.b 3 finding\(s\), 1\.5 per 1 000 lines/);
+  assert.ok(!text.includes('csharp.c'));
+  assert.equal(qualityReport([hit('csharp.c')], rules, 1000, 'x').over.length, 0); // exactly 1 per 1 000 lines is within the bar
+  assert.deepEqual(qualityReport([hit('csharp.c')], rules, 0, 'x').over, []);
+});
