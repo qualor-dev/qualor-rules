@@ -3,7 +3,7 @@
 
 # File path built from HTTP request data (Java)
 
-`qualor:java/path-traversal` · Issue · Severity: High · [CWE-22](https://cwe.mitre.org/data/definitions/22.html) · OWASP Top 10: [A01:2025 Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/), [A01:2021 Broken Access Control](https://top10.owasp.org/2021/A01_2021-Broken_Access_Control/)
+`qualor:java/path-traversal` · Security · Issue · Severity: High · [CWE-22](https://cwe.mitre.org/data/definitions/22.html) · OWASP Top 10: [A01:2025 Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/), [A01:2021 Broken Access Control](https://top10.owasp.org/2021/A01_2021-Broken_Access_Control/)
 
 ## What it finds
 

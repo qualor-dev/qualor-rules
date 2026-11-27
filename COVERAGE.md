@@ -1,6 +1,7 @@
 # Coverage map
 
-What the rules should cover, and how to choose the next rows of `BACKLOG.md`. `/write-rules`
+What the rules should cover, security rules (OpenGrep, `rules/`) and code-quality rules (ast-grep,
+`quality/`), and how to choose the next rows of `BACKLOG.md`. `/write-rules`
 reads this file when fewer `todo` rows remain than it was asked to write.
 
 ## Extending the backlog
@@ -358,5 +359,105 @@ The binding text is `CLEAN-ROOM.md`. In short:
 - **Never open:** semgrep-rules, opengrep-rules, the semgrep.dev registry, CodeQL queries,
   SonarSource rule descriptions, any other vendor's or project's rule set, blog posts that
   reproduce rules.
-- Backlog and map entries name categories, CWEs and official doc pages only, never another
-  vendor's rule id or text.
+- Backlog and map entries of security rules name categories, CWEs and official doc pages only,
+  never another vendor's rule id or text (quality rows follow "Code-quality rules" below).
+
+## Code-quality rules
+
+Quality rules (`quality/<lang>/<category>/<name>.yml`, ast-grep, tests in `<name>.test.yml` next to
+the rule) queue in the `## Quality rules` table of `BACKLOG.md`. Their procedure is
+`.claude/skills/write-rules/quality-procedure.md`, their acceptance is REFERENCE.md "Code-quality
+rules", their sources are CLEAN-ROOM.md "Quality rules".
+
+### Targets
+
+| language | rules | release |
+|---|---|---|
+| C# | 60–70 | 0.19 |
+| Java | 50–60 | 0.19 |
+| Python | 20–30 | 0.20 |
+| JS/TS | 20–30 | 0.20 |
+| Go | 15–20 | 0.20 |
+
+A target, not a quota.
+
+### Scope
+
+- Syntax only: no types, no flow across functions.
+- Priority: bugs (reliability) before smells; findings no editor engine gives before those it
+  does; precise before broad.
+- What the editor gives already: C# nothing while typing; Java PMD on save; Python Ruff; JS/TS
+  sonarjs; Go staticcheck and go vet on save. Overlaps with engines the scanner runs are noted in
+  the row (the qualor-cc equivalence pair is the batch plan's).
+- Test code is not a target: Qualor scans main files, and the probe leaves out `TEST_GLOBS`. A rule
+  has no `files` or `ignores`.
+- Candidate gate: the language's docs (or an allowed project's rule docs, CLEAN-ROOM.md "Quality
+  rules") describe the defect and its correct form.
+
+### Categories
+
+The `category` of a quality row is its directory, `quality/<lang>/<category>/`. A row takes one of
+these; a new category is added here first.
+
+| category | holds |
+|---|---|
+| `conditions` | comparisons, boolean logic, branches, loop headers, null checks |
+| `exceptions` | throwing, catching, finally blocks, exception types |
+| `concurrency` | async and await, tasks, threads, locks, thread-local state |
+| `collections` | collections, LINQ and streams, iteration |
+| `strings` | strings, format strings, regular expressions, culture and charsets |
+| `numbers` | arithmetic, floating point, shifts, numeric literals, random numbers |
+| `dates` | date and time APIs and patterns |
+| `contracts` | what overrides of Object members, Dispose, finalizers, compareTo, clone and serialization must do |
+| `members` | how members call each other: recursion, constructors, initialization order |
+| `dead-code` | code without effect: ignored results, self-assignment, empty blocks, calls dropped from Release builds |
+| `design` | type and API design: visible fields, static state, constructors, null collections, Optional |
+| `naming` | naming conventions |
+| `simplification` | code with a shorter equivalent |
+| `resources` | disposal, connection reuse, stack allocation, the garbage collector |
+| `logging` | logger calls |
+| `api-misuse` | standard-library calls that do not do what they read as |
+
+### Candidate rows
+
+- The C# and Java rows (2026-11-27) are ordered per language: C# reliability, then C# maintainability;
+  Java reliability without a PMD quickstart rule, then with one, then maintainability in the same two
+  steps. Within a block: certain failures, then wrong results, then risky shapes; precise before broad.
+- `source` may name a project of another language (PMD, Error Prone or ESLint in a C# row) when the
+  defect is the same; the notes then also give the language's own docs.
+- Overlap in the notes always starts with `Overlap:` (C# and Java rows alike) and names the engines
+  the scanner runs; an overlap that names no engine, or "none known", means no overlap is known:
+
+  | engine | how a note names it |
+  |---|---|
+  | Roslynator (C#) | rule id; "equivalence pair" |
+  | .NET SDK analyzers (C#, `AnalysisMode=All` in qualor/scanner-dotnet) | CA id; "to confirm" (the topic matches the rule's page on learn.microsoft.com; the pair is not decided) |
+  | PMD (Java) | "PMD quickstart" for a rule of the quickstart set, which the scanner runs; "PMD rule not run (not in quickstart)" otherwise |
+  | SonarAnalyzer.CSharp | topic only: "Sonar likely" (a common topic, unchecked; its rules are never opened) |
+  | SpotBugs (Java) | topic only: "SpotBugs likely (topic only, to confirm)" (LGPL, never opened) |
+
+  Pairs with Sonar and SpotBugs come from running the scanner on the reference projects.
+- `(all)` in the notes: the sub-rules share a metavariable. ast-grep 0.51.3 bound it when the
+  sub-rules were listed under `all`, not as sibling keys (checked 2026-11-27).
+- Expressibility marks in the notes:
+
+  | mark | meaning |
+  |---|---|
+  | not syntax-only | needs a text comparison across nodes: drop or defer |
+  | partly expressible | a fixed list of shapes, or one branch per argument count up to a limit |
+  | precision-bound | matched by method names, receiver types unknown: the probe decides |
+  | first-probe checkpoint | relies on a name shared between a declaration and its use under `all`: check it first |
+
+### Severity and metadata
+
+| shape | metadata `severity` | ast-grep `severity` |
+|---|---|---|
+| certain crash or data loss | `high` | `error` |
+| reliability defect | `medium` | `warning` |
+| maintainability | `low` | `info` |
+| maintainability, informational | `info` | `hint` |
+
+- `kind` is always `issue`.
+- `frameworks: [stdlib]` for rules about the language and its standard library.
+- `cwe` only when one CWE names exactly the defect.
+- `quality` is `reliability` or `maintainability`.

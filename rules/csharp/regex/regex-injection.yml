@@ -12,6 +12,7 @@ rules:
       value with Regex.Escape to match it literally, or choose the pattern from an allow-list.
     metadata:
       title: Regular expression pattern from HTTP request data (C#)
+      quality: security
       cwe: ['CWE-1333', 'CWE-400']
       owasp: []
       kind: issue

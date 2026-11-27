@@ -1,6 +1,13 @@
-# Qualor security rules
+# Qualor rules
 
-The security rules of [Qualor](https://qualor.dev)'s `qualor` engine: [OpenGrep](https://github.com/opengrep/opengrep)
+The rules of [Qualor](https://qualor.dev)'s `qualor` engine, of two kinds:
+
+| kind | engine | where |
+|---|---|---|
+| security rules | [OpenGrep](https://github.com/opengrep/opengrep) | `rules/` |
+| code-quality rules | [ast-grep](https://ast-grep.github.io) | `quality/` |
+
+The security rules are OpenGrep
 rules, mostly taint rules, that follow data from an HTTP request to a dangerous call in JavaScript
 and TypeScript, Python, Java, Go and C#. The `qualor/scanner` image runs them on every scan; for C#
 under `qualor dotnet end`, the pack's own Roslyn taint engine (`engine/dotnet`) runs the C# rules
@@ -34,10 +41,18 @@ finding to its rule's page, `docs/rules/<lang>/<name>.md`.
   `qualor:<lang>/<name>`, for example `qualor:java/sql-injection`.
 - Next to each rule, its test file `<name>.<ext>` with `ruleid: <id>` and `ok: <id>` comments on
   the line before each expected (or forbidden) finding, for `opengrep scan --test`.
+- `quality/<lang>/<category>/<name>.yml`: one ast-grep code-quality rule per file, `<lang>` as above
+  (`js` is not open yet), with its test `<name>.test.yml` next to it (the `ast-grep test` format;
+  known limits as `todoInvalid` and `todoValid` lists). Its `id` is `<lang>.<name>` too, and its
+  `metadata` carries `quality` (`reliability` or `maintainability`). The release lists these rules
+  in the manifest's separate `astGrepRules[]`.
 - `metadata` (checked against [`schema/rule-metadata.json`](schema/rule-metadata.json)): `title`,
-  `cwe`, `owasp`, `kind` (`issue` for taint and definite misuse, `hotspot` for "review this"),
-  `severity`, `confidence`, `frameworks`, `sources` (the documents the rule was written from; see
-  [`CLEAN-ROOM.md`](CLEAN-ROOM.md)) and `since` (the pack version that added it).
+  `quality` (required for every rule: `security` for the rules of `rules/`, `reliability` or
+  `maintainability` for `quality/`), `cwe`, `owasp`, `kind` (`issue` for taint and definite misuse,
+  `hotspot` for "review this"), `severity`, `confidence`, `frameworks`, `sources` (the documents the
+  rule was written from; see [`CLEAN-ROOM.md`](CLEAN-ROOM.md)), `origin` (a quality rule ported from
+  a permissively licensed project: `project`, `licence`, `url`) and `since` (the pack version that
+  added it).
 - `models/csharp/`: the models of the Roslyn taint engine (`engine/dotnet`) for the C# rules, one
   `<name>.yml` per rule `csharp.<name>` and the shared `sources.yml` and `propagators.yml`; the
   format is [`models/README.md`](models/README.md).
@@ -51,10 +66,13 @@ finding to its rule's page, `docs/rules/<lang>/<name>.md`.
 ```sh
 npm ci --ignore-scripts
 npm test          # check (layout, schema, ids, annotations, sources, pages), the tools' tests,
-                  # opengrep --test, and the pages' examples
+                  # opengrep --test, the ast-grep tests (test:quality), and the pages' examples
 ```
 
-`npm run test:rules` and `npm run test:examples` need OpenGrep of exactly the version
+`npm run test:quality` needs ast-grep of exactly the version `package.json` names (`"astGrep"`):
+set `AST_GREP` to its path, or run `node tools/install-ast-grep.mjs`.
+
+`npm run test:rules` and `npm run test:examples` (which also needs ast-grep) need OpenGrep of exactly the version
 `package.json` names (`"opengrep"`) on `PATH`, or its path in `OPENGREP`;
 `tools/install-opengrep.sh` installs it (Linux x86-64).
 
@@ -70,10 +88,16 @@ depend on the mode (same-file helpers and wrappers) are expected to fail.
 Versions are `YYYY.M.patch` (the first is `2026.10.0`). `npm run release` writes
 `dist/qualor-rules-<version>.tar.gz`, its `.sha256` and `dist/manifest.json`, and prints the
 SHA-256. The tarball holds `manifest.json`
-(`{ version, opengrep, taintIntrafile, rules: [{ id, path, sha256, languages, kind, severity, cwe, title }] }`),
-`LICENSE`, `NOTICE` and the rule YAML (no tests), and is byte for byte the same from the same
+(`{ version, opengrep, taintIntrafile, rules: [{ id, path, sha256, languages, kind, severity, cwe, title, quality, engine }], dotnetEngine, astGrep, astGrepRules }`),
+`LICENSE`, `NOTICE` and the rule YAML of `rules/` and `quality/` (no tests), and is byte for byte the same from the same
 commit on any machine with the same Node.js major version (the gzip stream comes from Node's
 zlib). Qualor's scanner pins that SHA-256.
+
+The manifest keeps the two engines apart. `rules[]` lists the OpenGrep security rules under `rules/` (`engine: opengrep`,
+`quality: security`); released Qualor CLIs read `rules[]` only, check each path against `rules/<lang>/<category>/<name>.yml`
+and ignore every other field. `astGrepRules[]` lists the ast-grep code-quality rules under `quality/` (`engine: ast-grep`,
+`quality: reliability` or `maintainability`, same fields, sorted by path), and `astGrep` is the pinned ast-grep version next to
+`opengrep`. A quality rule is never in `rules[]`: one `quality/` path there would make a released CLI refuse the whole pack.
 
 The tarball also carries the C# taint engine: `dotnet/engine/` (the published, framework-dependent
 `Qualor.Taint.Cli`, no `*.pdb`, with the licence text of every third-party DLL and the

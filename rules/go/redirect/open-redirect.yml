@@ -11,6 +11,7 @@ rules:
       a target from an allow-list.
     metadata:
       title: Redirect to a URL from HTTP request data (Go)
+      quality: security
       cwe: ['CWE-601']
       owasp: ['A01:2025', 'A01:2021']
       kind: issue

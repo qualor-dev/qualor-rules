@@ -11,6 +11,7 @@ rules:
       or allow only known keys (an allow-list lookup).
     metadata:
       title: Prototype pollution through keys from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-1321']
       owasp: []
       kind: issue

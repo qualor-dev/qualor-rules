@@ -1,0 +1,18 @@
+id: csharp.nan-comparison
+invalid:
+  - 'class A { bool F(double x) => x == double.NaN; }'
+  - 'class A { bool F(double x) => double.NaN != x; }'
+  - 'class A { bool F(float y) => y == float.NaN; }'
+  - 'class A { bool F(double x) => x == Double.NaN; }'
+  - 'class A { bool F(float y) => y != Single.NaN; }'
+  - 'class A { bool F(double x) => x == System.Double.NaN; }'
+  - 'class A { bool F(double x) => x < double.NaN; }'
+valid:
+  - 'class A { bool F(double x) => double.IsNaN(x); }'
+  - 'class A { bool F(float y) => float.IsNaN(y); }'
+  - 'class A { bool F(double x) => x.Equals(double.NaN); }'
+  - 'class A { double F() => double.NaN; }'
+  - 'class A { bool F(double x) => x == 0.0; }'
+  - 'class A { bool F(Point p) => p.X == p.NaN; }'
+todoInvalid:
+  - 'using static System.Double; class A { bool F(double x) => x == NaN; }'

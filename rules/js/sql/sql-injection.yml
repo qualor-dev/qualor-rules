@@ -9,6 +9,7 @@ rules:
       `literal()`, quote values with `sequelize.escape()` or use a `where` condition.
     metadata:
       title: SQL query built from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-89']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

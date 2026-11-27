@@ -12,6 +12,7 @@ rules:
       separator or in the query, or map the request value to an allow-list of targets.
     metadata:
       title: Redirect to a URL from HTTP request data (C#)
+      quality: security
       cwe: ['CWE-601']
       owasp: ['A01:2025', 'A01:2021']
       kind: issue

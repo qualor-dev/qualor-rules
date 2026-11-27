@@ -12,6 +12,7 @@ rules:
       allow-list.
     metadata:
       title: Template built from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-1336', 'CWE-94']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

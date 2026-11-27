@@ -2,7 +2,7 @@
 // docs/rules/README.md. Qualor links each finding to its page on GitHub, so the paths are fixed.
 //
 // A page has two kinds of text. Generated from the rule's YAML: the title, the header line (key,
-// kind, severity, CWE and OWASP links), the hotspot note, the frameworks, the references and the
+// quality, kind, severity, CWE and OWASP links), the hotspot note, the frameworks, the references and the
 // link to the test file. Hand-written: the sections between `<!-- begin: <section> -->` and
 // `<!-- end: <section> -->` (what it finds, why it matters, example, how to fix, known limits),
 // which `npm run docs` keeps from the existing page. A new rule gets a page with TODO lines in
@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LANGS, readRule, ruleFiles } from './rules.mjs';
+import { LANGS, qualityFiles, readQualityRule, readRule, ruleFiles } from './rules.mjs';
 
 export const DOCS = 'docs/rules';
 export const REPOSITORY = 'https://github.com/qualor-dev/qualor-rules';
@@ -160,6 +160,7 @@ export const FRAMEWORKS = Object.freeze({
   servicepointmanager: 'ServicePointManager',
   sslstream: 'SslStream',
   starlette: 'Starlette',
+  stdlib: 'The language and its standard library',
   'system-diagnostics-process': 'System.Diagnostics.Process',
   'system-directoryservices': 'System.DirectoryServices',
   'system-io': 'System.IO',
@@ -174,7 +175,10 @@ export const FRAMEWORKS = Object.freeze({
   'xml-decoder': 'java.beans.XMLDecoder',
 });
 
-const KINDS = { issue: 'Issue', hotspot: 'Security hotspot' };
+const KINDS = { issue: 'Issue', hotspot: 'Hotspot' };
+
+/** Readable names of metadata.quality. */
+export const QUALITIES = Object.freeze({ security: 'Security', reliability: 'Reliability', maintainability: 'Maintainability' });
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const cweUrl = (cwe) => `https://cwe.mitre.org/data/definitions/${cwe.replace(/^CWE-/, '')}.html`;
 const pagePath = (lang, name) => `${DOCS}/${lang}/${name}.md`;
@@ -190,7 +194,14 @@ export function docRules(root) {
     const tests = LANGS[lang].tests
       .map((ext) => `rules/${lang}/${category}/${name}${ext}`)
       .filter((t) => existsSync(path.join(root, t)));
-    out.push({ file, lang, name, key: `qualor:${lang}/${name}`, id: r.rule.id, meta: r.rule.metadata ?? {}, tests, page: pagePath(lang, name) });
+    out.push({ file, lang, name, key: `qualor:${lang}/${name}`, id: r.rule.id, meta: r.rule.metadata ?? {}, engine: 'opengrep', tests, page: pagePath(lang, name) });
+  }
+  for (const file of qualityFiles(root).rules) {
+    const r = readQualityRule(root, file);
+    if (r.rule === undefined || r.rule === null || typeof r.rule !== 'object') continue;
+    const [, lang, , base] = file.split('/');
+    const name = base.replace(/\.yml$/, '');
+    out.push({ file, lang, name, key: `qualor:${lang}/${name}`, id: r.rule.id, meta: r.rule.metadata ?? {}, engine: 'ast-grep', tests: [r.testFile], page: pagePath(lang, name) });
   }
   const order = Object.keys(LANGS);
   return out.sort((a, b) => order.indexOf(a.lang) - order.indexOf(b.lang) || a.name.localeCompare(b.name));
@@ -221,10 +232,11 @@ export function renderPage(rule, existing) {
   const prose = handWritten(existing);
   const header = [
     `\`${rule.key}\``,
+    QUALITIES[meta.quality] ?? meta.quality,
     KINDS[meta.kind] ?? meta.kind,
     `Severity: ${cap(meta.severity ?? '')}`,
-    (meta.cwe ?? []).map((c) => `[${c}](${cweUrl(c)})`).join(', '),
   ];
+  if ((meta.cwe ?? []).length > 0) header.push(meta.cwe.map((c) => `[${c}](${cweUrl(c)})`).join(', '));
   if ((meta.owasp ?? []).length > 0) header.push(`OWASP Top 10: ${owaspLinks(meta.owasp).join(', ')}`);
   const section = (id, heading) => [`## ${heading}`, '', `<!-- begin: ${id} -->`, prose[id] || TODO, `<!-- end: ${id} -->`, ''];
   const lines = [
@@ -246,16 +258,27 @@ export function renderPage(rule, existing) {
   for (const s of SECTIONS.slice(0, 4)) lines.push(...section(s.id, s.heading));
   lines.push('## Frameworks and APIs covered', '', ...(meta.frameworks ?? []).map((f) => `- ${frameworkName(f)}`), '');
   lines.push(...section('known-limits', 'Known limits'));
-  lines.push('## References', '', ...(meta.sources ?? []).map((u) => `- <${u}>`), '');
+  lines.push('## References', '', ...(meta.sources ?? []).map((u) => `- <${u}>`));
+  if (meta.origin) lines.push(`- Ported from [${meta.origin.project}](${meta.origin.url}) (${meta.origin.licence}); see \`NOTICE\``);
+  lines.push('');
   const tests = rule.tests.map((t) => `[\`${t}\`](../../../${t})`);
   const many = tests.length > 1;
+  lines.push('## Tests', '');
+  if (rule.engine === 'ast-grep') {
+    lines.push(
+      `The test file ${tests[0]} holds every case the rule reports (\`invalid\`) or accepts (\`valid\`); its known limits`,
+      'are listed as `todoInvalid` (missed) and `todoValid` (wrongly reported). `npm test` runs it with ast-grep,',
+      'and checks the example above as well.',
+    );
+  } else {
+    lines.push(
+      `The test file${many ? 's' : ''} ${tests.join(' and ')} ${many ? 'hold' : 'holds'} every case the rule reports or accepts:`,
+      'lines marked `ruleid:` must be reported and lines marked `ok:` must not. The known limits are',
+      'marked `todoruleid:` (missed) and `todook:` (wrongly reported). `npm test` runs them with OpenGrep,',
+      'and checks the example above as well.',
+    );
+  }
   lines.push(
-    '## Tests',
-    '',
-    `The test file${many ? 's' : ''} ${tests.join(' and ')} ${many ? 'hold' : 'holds'} every case the rule reports or accepts:`,
-    'lines marked `ruleid:` must be reported and lines marked `ok:` must not. The known limits are',
-    'marked `todoruleid:` (missed) and `todook:` (wrongly reported). `npm test` runs them with OpenGrep,',
-    'and checks the example above as well.',
     '',
     `The rule: [\`${rule.file}\`](../../../${rule.file}), added in version ${meta.since}.`,
     '',
@@ -263,35 +286,57 @@ export function renderPage(rule, existing) {
   return lines.join('\n');
 }
 
-/** docs/rules/README.md: the index of every page. */
-export function renderIndex(rules) {
-  const lines = [
-    '<!-- Generated by tools/docs.mjs from rules/: run `npm run docs` after changing a rule. -->',
-    '',
-    '# Qualor security rules',
-    '',
-    `The security rules of Qualor's \`qualor\` engine, ${rules.length} in all. Each page says what the rule finds, why`,
-    'it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.',
-    'Qualor links every finding to its page.',
-    '',
-    '- An **issue** is a finding the code should not keep: data from the request reaching a dangerous',
-    '  call, or an unsafe setting. Issues count in the quality gate.',
-    '- A **security hotspot** asks a person to review a use that is often safe and sometimes not. It',
-    '  never fails the quality gate.',
-    '',
-    'The key `qualor:<lang>/<name>` is how Qualor names a rule; the rule itself is',
-    '`rules/<lang>/<category>/<name>.yml`, with id `<lang>.<name>`.',
-    '',
-  ];
+/** The per-language tables of `rules`, each under a `###` heading, with `header` and `row`. */
+function languageTables(rules, header, row) {
+  const lines = [];
   for (const lang of Object.keys(LANGS)) {
     const list = rules.filter((r) => r.lang === lang);
     if (list.length === 0) continue;
-    lines.push(`## ${LANG_NAMES[lang]}`, '', '| Rule | Title | Kind | Severity | CWE |', '|---|---|---|---|---|');
-    for (const r of list) {
+    lines.push(`### ${LANG_NAMES[lang]}`, '', ...header, ...list.map(row), '');
+  }
+  return lines;
+}
+
+/** docs/rules/README.md: the index of every page. */
+export function renderIndex(rules) {
+  const security = rules.filter((r) => r.engine !== 'ast-grep');
+  const quality = rules.filter((r) => r.engine === 'ast-grep');
+  const link = (r) => `[\`${r.key}\`](${r.lang}/${r.name}.md)`;
+  const lines = [
+    '<!-- Generated by tools/docs.mjs from rules/ and quality/: run `npm run docs` after changing a rule. -->',
+    '',
+    '# Qualor rules',
+    '',
+    `The rules of Qualor's \`qualor\` engine: ${security.length} security rules and ${quality.length} code quality rules. Each page says what the rule finds, why`,
+    'it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.',
+    'Qualor links every finding to its page.',
+    '',
+    'The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is',
+    '`rules/<lang>/<category>/<name>.yml` (OpenGrep) with id `<lang>.<name>`; a code quality rule is',
+    '`quality/<lang>/<category>/<name>.yml` (ast-grep) with the same id scheme.',
+    '',
+    '## Security rules',
+    '',
+    '- An **issue** is a finding the code should not keep: data from the request reaching a dangerous',
+    '  call, or an unsafe setting. Issues count in the quality gate.',
+    '- A **hotspot** asks a person to review a use that is often safe and sometimes not. It',
+    '  never fails the quality gate.',
+    '',
+    ...languageTables(security, ['| Rule | Title | Kind | Severity | CWE |', '|---|---|---|---|---|'], (r) => {
       const cwe = (r.meta.cwe ?? []).map((c) => `[${c}](${cweUrl(c)})`).join(', ');
-      lines.push(`| [\`${r.key}\`](${r.lang}/${r.name}.md) | ${r.meta.title} | ${KINDS[r.meta.kind] ?? r.meta.kind} | ${cap(r.meta.severity ?? '')} | ${cwe} |`);
-    }
-    lines.push('');
+      return `| ${link(r)} | ${r.meta.title} | ${KINDS[r.meta.kind] ?? r.meta.kind} | ${cap(r.meta.severity ?? '')} | ${cwe} |`;
+    }),
+  ];
+  if (quality.length > 0) {
+    lines.push(
+      '## Code quality rules',
+      '',
+      'Reliability rules find code that does not do what it says; maintainability rules find code that is harder to read or change than it needs to be.',
+      '',
+      ...languageTables(quality, ['| Rule | Title | Quality | Severity |', '|---|---|---|---|'], (r) =>
+        `| ${link(r)} | ${r.meta.title} | ${QUALITIES[r.meta.quality] ?? r.meta.quality} | ${cap(r.meta.severity ?? '')} |`,
+      ),
+    );
   }
   return lines.join('\n');
 }
@@ -356,7 +401,7 @@ export function docsState(root) {
       }
       for (const f of readdirSync(path.join(docs, e.name), { withFileTypes: true })) {
         const page = `${rel}/${f.name}`;
-        if (!files.has(page)) problems.push(`${page}: no rule rules/${e.name}/<category>/${f.name.replace(/\.md$/, '')}.yml has this page`);
+        if (!files.has(page)) problems.push(`${page}: no rule rules/${e.name}/<category>/${f.name.replace(/\.md$/, '')}.yml or quality/${e.name}/<category>/${f.name.replace(/\.md$/, '')}.yml has this page`);
       }
     }
   }

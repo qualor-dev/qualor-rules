@@ -8,6 +8,7 @@ rules:
       with a placeholder (`db.Query(query, args...)`) instead of building the query string from it.
     metadata:
       title: SQL query built from HTTP request data (Go)
+      quality: security
       cwe: ['CWE-89']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

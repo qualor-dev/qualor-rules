@@ -3,7 +3,7 @@
 
 # Raw HTML in React dangerouslySetInnerHTML (review)
 
-`qualor:js/react-dangerous-html` · Security hotspot · Severity: Medium · [CWE-79](https://cwe.mitre.org/data/definitions/79.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
+`qualor:js/react-dangerous-html` · Security · Hotspot · Severity: Medium · [CWE-79](https://cwe.mitre.org/data/definitions/79.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
 
 > **Security hotspot.** This rule asks for a review: it marks code that is often safe and
 > sometimes not, and a person decides which. A hotspot never fails the quality gate.

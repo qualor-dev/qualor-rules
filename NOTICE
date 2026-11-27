@@ -44,3 +44,9 @@ Used to build and test the engine only, not shipped:
   licence, https://github.com/sebastienros/fluid), test-only, with its dependencies Parlot 1.5.2 (Copyright (c)
   Sebastien Ros, BSD-3-Clause licence (permissive, OSI-approved), test-only) and TimeZoneConverter 7.2.0 (Copyright (c)
   Matt Johnson-Pint, MIT licence).
+
+Sources of the code-quality rules (quality/)
+
+A rule ported from another project names it in metadata.origin; that project's copyright line and licence text
+follow, once per project, each under == <project> (<SPDX licence>) == (PMD: its whole LICENSE file, which includes the
+DARPA acknowledgement).

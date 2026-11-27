@@ -1,0 +1,15 @@
+id: java.nan-comparison
+invalid:
+  - 'class A { boolean f(double x) { return x == Double.NaN; } }'
+  - 'class A { boolean f(double x) { return Double.NaN != x; } }'
+  - 'class A { boolean f(float y) { return y == Float.NaN; } }'
+  - 'class A { boolean f(double x) { return x == java.lang.Double.NaN; } }'
+  - 'class A { boolean f(double x) { return x < Double.NaN; } }'
+valid:
+  - 'class A { boolean f(double x) { return Double.isNaN(x); } }'
+  - 'class A { boolean f(Double d) { return d.equals(Double.NaN); } }'
+  - 'class A { boolean f(double x) { return x != x; } }'
+  - 'class A { double f() { return Double.NaN; } }'
+  - 'class A { boolean f(double x) { return x == 0.0; } }'
+todoInvalid:
+  - 'import static java.lang.Double.NaN; class A { boolean f(double x) { return x == NaN; } }'

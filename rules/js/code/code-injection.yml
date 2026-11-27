@@ -11,6 +11,7 @@ rules:
       reach JavaScript, or pick the code from an allow-list.
     metadata:
       title: JavaScript code built from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-94', 'CWE-95']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

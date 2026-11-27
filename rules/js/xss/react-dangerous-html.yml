@@ -10,6 +10,7 @@ rules:
       (`JSON.stringify(data).replace(/</g, '\\u003c')`).
     metadata:
       title: Raw HTML in React dangerouslySetInnerHTML (review)
+      quality: security
       cwe: ['CWE-79']
       owasp: ['A05:2025', 'A03:2021']
       kind: hotspot

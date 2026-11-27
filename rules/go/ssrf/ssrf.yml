@@ -10,6 +10,7 @@ rules:
       request value to a server from an allow-list.
     metadata:
       title: Server-side request to a URL from HTTP request data (Go)
+      quality: security
       cwe: ['CWE-918']
       owasp: ['A01:2025', 'A10:2021']
       kind: issue

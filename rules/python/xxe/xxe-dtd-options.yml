@@ -12,6 +12,7 @@ rules:
       it against a schema the code loads itself.
     metadata:
       title: lxml parser loading DTDs or without size limits (Python)
+      quality: security
       cwe: ['CWE-611', 'CWE-776']
       owasp: ['A02:2025', 'A05:2021']
       kind: hotspot

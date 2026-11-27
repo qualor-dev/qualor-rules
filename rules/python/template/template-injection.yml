@@ -13,6 +13,7 @@ rules:
       lets a template use much CPU and memory, so pass it only the data it needs).
     metadata:
       title: Template source built from HTTP request data (Python)
+      quality: security
       cwe: ['CWE-1336', 'CWE-94']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

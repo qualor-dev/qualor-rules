@@ -2,8 +2,9 @@
 // from the same commit on any platform with the same Node.js major version (the gzip stream comes
 // from Node's zlib): entries sorted, mtime 0, owner 0:0, modes 0644, a plain ustar archive written
 // here and gzip with mtime 0 and the OS byte fixed to Unix. It holds
-// manifest.json (with the pinned OpenGrep and the taint mode the rules are tested in), LICENSE,
-// NOTICE, rules/ (the rule YAML only, never the tests) and the C# taint engine: dotnet/engine/ (the
+// manifest.json (with the pinned OpenGrep and ast-grep and the taint mode the rules are tested in), LICENSE,
+// NOTICE, rules/ (the OpenGrep rule YAML only, never the tests), quality/ (the ast-grep rule YAML, never the
+// tests; listed in the manifest's astGrepRules, never in rules[], which released CLIs check against ^rules/) and the C# taint engine: dotnet/engine/ (the
 // `npm run build:engine` publish output, framework-dependent, no *.pdb, with the licence text of every
 // third-party DLL and its package's third-party notices in dotnet/engine/licenses/) and dotnet/models/csharp/*.yml, each file with its SHA-256 in the
 // manifest's dotnetEngine. Prints the
@@ -14,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { checkRepository } from './check.mjs';
-import { readRule, ruleFiles } from './rules.mjs';
+import { qualityFiles, readQualityRule, readRule, ruleFiles } from './rules.mjs';
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
@@ -157,6 +158,27 @@ export function buildRelease(root) {
       severity: rule.metadata.severity,
       cwe: rule.metadata.cwe,
       title: rule.metadata.title,
+      quality: rule.metadata.quality,
+      engine: 'opengrep',
+    });
+  }
+  // qualityFiles sorts by code unit (never localeCompare): the same order on NTFS and ext4.
+  const astGrepRules = [];
+  for (const file of qualityFiles(root).rules) {
+    const { rule, qualorId } = readQualityRule(root, file);
+    const data = readFileSync(path.join(root, file));
+    entries.push([file, data]);
+    astGrepRules.push({
+      id: qualorId,
+      path: file,
+      sha256: sha256(data),
+      languages: [rule.language],
+      kind: rule.metadata.kind,
+      severity: rule.metadata.severity,
+      cwe: rule.metadata.cwe ?? [],
+      title: rule.metadata.title,
+      quality: rule.metadata.quality,
+      engine: 'ast-grep',
     });
   }
   // package.json's mode, never QUALOR_TAINT_INTRAFILE (tools/engine.mjs): Qualor runs the pack so.
@@ -168,6 +190,8 @@ export function buildRelease(root) {
     taintIntrafile: pkg.taintIntrafile === true,
     rules,
     dotnetEngine: engine.dotnetEngine,
+    astGrep: pkg.astGrep,
+    astGrepRules,
   };
   const manifestText = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
   entries.push(['manifest.json', manifestText]);

@@ -11,6 +11,7 @@ rules:
       encodes by default.
     metadata:
       title: HTML response built from HTTP request data (C#)
+      quality: security
       cwe: ['CWE-79']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { astGrep, checkAstGrep, matchLine, scan, stageQuality } from './astgrep.mjs';
 import { docRules, examples, FENCES } from './docs.mjs';
 import { engine, modeName } from './engine.mjs';
 
@@ -26,10 +27,19 @@ export function exampleCases(root) {
     for (const kind of ['noncompliant', 'compliant']) {
       const ext = ex[kind] && FENCES[rule.lang][ex[kind].fence];
       if (ext === undefined) continue;
-      cases.push({ id: rule.id, page: rule.page, kind, file: `${rule.lang}/${rule.name}/${kind}${ext}`, code: ex[kind].code });
+      cases.push({ id: rule.id, engine: rule.engine, page: rule.page, kind, file: `${rule.lang}/${rule.name}/${kind}${ext}`, code: ex[kind].code });
     }
   }
   return cases;
+}
+
+/** ast-grep matches (its JSON stream) in OpenGrep's result shape: `check_id`, one-based line, `path` resolved against `dir`. */
+export function astGrepHits(matches, dir) {
+  return matches.map((m) => ({
+    path: path.isAbsolute(m.file) ? m.file : `${dir}/${m.file}`,
+    check_id: m.ruleId,
+    start: { line: matchLine(m) },
+  }));
 }
 
 /** The problems of one OpenGrep JSON result over the example files written to `dir`. */
@@ -62,6 +72,7 @@ export function exampleProblems(result, cases, dir) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const { version: pinned, taintIntrafile, args: mode } = engine(root);
+  const hasQuality = docRules(root).some((r) => r.engine === 'ast-grep');
   const bin = process.env.OPENGREP || 'opengrep';
   const version = spawnSync(bin, ['--version'], { encoding: 'utf8' });
   if (version.status !== 0 || version.stdout.trim() !== pinned) {
@@ -71,6 +82,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cases = exampleCases(root);
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-examples-'));
   let problems;
+  let astVersion;
   try {
     for (const c of cases) {
       mkdirSync(path.dirname(path.join(dir, c.file)), { recursive: true });
@@ -90,12 +102,27 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(`test-examples: opengrep exited ${run.status} without JSON:\n${run.stderr}`);
       process.exit(1);
     }
+    let sg;
+    if (hasQuality) {
+      sg = astGrep(root);
+      try {
+        checkAstGrep(sg.bin, sg.version);
+      } catch (e) {
+        console.error(`test-examples: ${e.message}`);
+        process.exit(1);
+      }
+      const staged = stageQuality(root, path.join(dir, '.sg-config'));
+      const files = [...new Set(cases.map((c) => c.file))];
+      const hits = astGrepHits(scan(sg.bin, staged.config, files, { cwd: dir }), dir);
+      result = { ...result, results: [...(result.results ?? []), ...hits] };
+    }
     problems = exampleProblems(result, cases, dir);
+    astVersion = sg?.version;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
   for (const p of problems) console.error(p);
   const pages = new Set(cases.map((c) => c.page)).size;
-  console.log(problems.length === 0 ? `test-examples: ok (${pages} pages, OpenGrep ${pinned}, ${modeName(taintIntrafile)})` : `test-examples: ${problems.length} problem(s)`);
+  console.log(problems.length === 0 ? `test-examples: ok (${pages} pages, OpenGrep ${pinned}, ${astVersion === undefined ? 'no ast-grep rules' : `ast-grep ${astVersion}`}, ${modeName(taintIntrafile)})` : `test-examples: ${problems.length} problem(s)`);
   process.exit(problems.length === 0 ? 0 : 1);
 }

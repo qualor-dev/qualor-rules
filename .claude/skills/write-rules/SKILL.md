@@ -1,7 +1,7 @@
 ---
 name: write-rules
-description: Use when the maintainer runs /write-rules [N] [language] in the qualor-rules repository, or asks to write, continue, resume or extend Qualor's security rules from the backlog.
-argument-hint: "[N] [js|python|java|go|csharp]"
+description: Use when the maintainer runs /write-rules [N] [language] in the qualor-rules repository, or asks to write, continue, resume or extend Qualor's rules (security, or code-quality with `quality`) from the backlog.
+argument-hint: "[N] [js|python|java|go|csharp] [quality]"
 ---
 
 # Write rules
@@ -46,8 +46,15 @@ numbers, and every known limit written into the repository (a `todoruleid:`/`tod
 
 ## Arguments
 
-`/write-rules [N] [language]`: N defaults to 10. The language is `js`, `python`, `java`, `go` or `csharp`
-(`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five.
+`/write-rules [N] [language] [quality]`: N defaults to 10. The language is `js`, `python`, `java`, `go` or `csharp`
+(`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five. With `quality`, `js` is refused until 0.20 (`quality/js/` stays closed: an ast-grep rule has one `language`).
+
+`quality` (`/write-rules 20 csharp quality`) takes the rows from the `## Quality rules` table of
+`BACKLOG.md` instead and routes each to `quality-procedure.md` (not `rule-procedure.md`). The
+baseline of step 1 adds `npm run test:quality` (needs the pinned ast-grep: `AST_GREP` or
+`node tools/install-ast-grep.mjs`). The section "C# and the Roslyn engine" does not apply to quality
+rows. The implementer and reviewer briefs say "Qualor code-quality rules" for them (the <security|code-quality> slot), and the
+reviewer follows the "Quality rules" section of `review-checklist.md`.
 
 ## 1. Start
 
@@ -61,7 +68,9 @@ git worktree list                 # the main tree only
 git branch --list 'rules/*'       # nothing
 grep -c '| in-progress |' BACKLOG.md   # 0
 test -d node_modules || npm ci --ignore-scripts
+node tools/install-ast-grep.mjs --platform linux-x64   # first: test:docker bind-mounts this Linux binary
 npm run test:docker               # baseline: check, tool tests, opengrep --test (OpenGrep 1.30.0)
+npm run test:quality              # quality rows: ast-grep tests (pinned ast-grep)
 npm run test:engine               # csharp in the run: the Roslyn engine's tests (host .NET SDK; not part of npm test)
 ```
 
@@ -105,20 +114,28 @@ read the same fixtures (`Fixture_matches` in the engine's tests). So, for every 
 
 ## 2. Top up the backlog
 
-Count the `todo` rows (of the language, if given):
+`BACKLOG.md` holds two tables, and a run works on one of them. A run without `quality` takes rows only
+from the security table (everything above `## Quality rules`); a `quality` run takes rows only from
+the `## Quality rules` table. Count the `todo` rows of that table (of the language, if given):
 
 ```sh
-grep -c '| todo |' BACKLOG.md
-grep '^| python\.' BACKLOG.md | grep -c '| todo |'      # one language
+# security run
+sed '/^## Quality rules/,$d' BACKLOG.md | grep -c '| todo |'
+sed '/^## Quality rules/,$d' BACKLOG.md | grep '^| python[.]' | grep -c '| todo |'      # one language
+# quality run
+sed -n '/^## Quality rules/,$p' BACKLOG.md | grep -c '| todo |'
+sed -n '/^## Quality rules/,$p' BACKLOG.md | grep '^| csharp[.]' | grep -c '| todo |'  # one language
 ```
 
-Fewer than N: extend `BACKLOG.md` by following COVERAGE.md "Extending the backlog" (doc gate,
-priority rules), then `npm run check` and commit `docs(backlog): add <k> rows from COVERAGE.md`.
-If the map runs dry, write the rules you have and put the question into the report.
+Fewer than N: extend the table of the run. Security: COVERAGE.md "Extending the backlog" (doc gate,
+priority rules). Quality: COVERAGE.md "Code-quality rules" (candidate rows). Then `npm run check` and
+commit `docs(backlog): add <k> rows from COVERAGE.md`. If the map runs dry, write the rules you
+have and put the question into the report.
 
 ## 3. Plan
 
-1. Take the first N `todo` rows in table order (of the language, if given). Maintenance rows
+1. Take the first N `todo` rows in table order (of the language, if given) from the table of the run
+   (security table without `quality`, the `## Quality rules` table with it; never both). Maintenance rows
    (`<lang>.<name>#<topic>`) count as rows; rows marked **Engine only** do not (see "C# and the
    Roslyn engine").
 2. Group them by language, keeping table order, and split each group into **batches of at most 4
@@ -168,7 +185,7 @@ the first batch of every language in one message (parallel `Agent` calls, `gener
 background), each with this brief, filled in:
 
 ```text
-You implement Qualor security rules in <W> (branch rules/<L>-<D>-<K>, based on main <sha>).
+You implement Qualor <security|code-quality> rules in <W> (branch rules/<L>-<D>-<K>, based on main <sha>).
 AGENTS.md and CLEAN-ROOM.md in that tree are binding. Work only in <W>; run every command from its
 root.
 
@@ -176,9 +193,11 @@ Rows, in this order (from BACKLOG.md):
 | id | lang | category | cwe | kind | frameworks and APIs | status | notes |
 |---|---|---|---|---|---|---|---|
 <the batch's rows, verbatim>
+(a quality run: the header is | id | lang | category | quality | source | status | notes |, from the
+`## Quality rules` table)
 
-For each row, follow <W>/.claude/skills/write-rules/rule-procedure.md exactly, including its
-report. New rules get `since: <since>`.
+For each row, follow <W>/.claude/skills/write-rules/rule-procedure.md (quality-procedure.md for a
+quality run) exactly, including its report. New rules get `since: <since>`.
 
 Do not edit BACKLOG.md, LOG.md, COVERAGE.md, REFERENCE.md or MEASUREMENTS.md: put proposals in
 your report. Never copy code from the reference or recall projects. Never push, add a remote, tag,
@@ -199,7 +218,7 @@ One reviewer per batch (inline: one for `BASE..main`), in the background (`gener
 this brief:
 
 ```text
-You review Qualor security rules on branch <branch> in <W>, commits <base>..<branch>.
+You review Qualor <security|code-quality> rules on branch <branch> in <W>, commits <base>..<branch>.
 Rows: <the rows, verbatim>. The implementer's report: <paste it>.
 Follow <W>/.claude/skills/write-rules/review-checklist.md exactly, including its verdict format.
 Read-only: never commit; write probe files only under <W>/.tmp/review/. Never open the rule sets
@@ -209,9 +228,9 @@ CLEAN-ROOM.md forbids, and never copy code from the reference or recall projects
 - **APPROVED:** record it (step 3, "Progress records") and go to step 6.
 - **NEEDS FIXES:** send every Critical and Important finding, and the Minors, to the same
   implementer (`SendMessage` with its agent id): "Fix these on your branch, following
-  rule-procedure.md; Minors you do not fix become documented limits. Report in the same format."
+  rule-procedure.md (quality-procedure.md for a quality run); Minors you do not fix become documented limits. Report in the same format."
   Then send the fix commits to the same reviewer for a re-review of those findings.
-  **Inline:** you fix them yourself, following rule-procedure.md, then send the fix commits to the
+  **Inline:** you fix them yourself, following rule-procedure.md (quality-procedure.md for a quality run), then send the fix commits to the
   same reviewer.
 - **At most 3 fix rounds per batch.** A row with an open Critical or Important after round 3 is
   withdrawn: the implementer (inline: you) removes its files in one commit
@@ -257,10 +276,10 @@ language's next batch (step 4).
 
 ## 7. Finish
 
-1. **Measure** the languages the run touched (rules committed, tree clean):
+1. **Measure** (security run only; a quality run skips it) the languages the run touched (rules committed, tree clean):
    `npm run measure -- <langs>`. It inserts an entry into `MEASUREMENTS.md`. A covered Java
    injection category that misses the §8.4 target goes into the report as a question.
-2. **BACKLOG.md:** each planned row becomes `done` (on `main`) or `blocked` with notes ending in
+2. **BACKLOG.md** (both): each planned row becomes `done` (on `main`) or `blocked` with notes ending in
    the one-line question. Add the implementers' and reviewers' proposals: a limit worth fixing
    later is a `todo` maintenance row `<id>#<topic>` above the first `todo` rule row; a new category
    or API goes into COVERAGE.md as a `candidate`; a new or changed source block goes into
@@ -269,10 +288,12 @@ language's next batch (step 4).
    COVERAGE.md "Growing the map". When a source block changed, add a
    `#<topic>` row for every other `done` taint rule of that language whose block does not match
    yet (COVERAGE.md "Source blocks").
-3. **LOG.md:** complete the run's entry (drop "(in progress)", fill every field; keep Progress).
-4. `npm run check`, then commit the files you changed:
+3. **LOG.md** (both): complete the run's entry (drop "(in progress)", fill every field; keep Progress).
+4. `npm run check` (both), then commit the files you changed (a quality run has no MEASUREMENTS.md change):
    `git commit -s -m "docs: log the rules run of <yyyy-mm-dd>" -- BACKLOG.md LOG.md COVERAGE.md MEASUREMENTS.md`.
-5. **Report to the maintainer**, in this shape:
+5. **Report to the maintainer** (both), in this shape; the Noise line's "qualor-cc 0" and the Recall line
+   are for a security run only. A quality run's Noise line gives each rule's density and false-finding
+   count from the probe (REFERENCE.md "Code-quality rules") and says "Recall: not applicable":
 
 ```text
 Rules run <yyyy-mm-dd> (/write-rules <args>): <d> done, <b> blocked.

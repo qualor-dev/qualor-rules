@@ -12,6 +12,7 @@ rules:
       assign an XmlUrlResolver to an XmlDocument or XmlTextReader that reads untrusted XML.
     metadata:
       title: XML parser that resolves external entities (C#)
+      quality: security
       cwe: ['CWE-611', 'CWE-776']
       owasp: ['A02:2025', 'A05:2021']
       kind: issue

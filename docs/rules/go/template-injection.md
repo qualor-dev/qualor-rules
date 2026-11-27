@@ -3,7 +3,7 @@
 
 # Go template text built from HTTP request data (Go)
 
-`qualor:go/template-injection` · Issue · Severity: High · [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html)
+`qualor:go/template-injection` · Security · Issue · Severity: High · [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html)
 
 ## What it finds
 

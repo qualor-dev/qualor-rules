@@ -12,6 +12,7 @@ rules:
       `SimpleEvaluationContext`, never the default `StandardEvaluationContext`.
     metadata:
       title: Expression language evaluated from HTTP request data (Java)
+      quality: security
       cwe: ['CWE-917']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

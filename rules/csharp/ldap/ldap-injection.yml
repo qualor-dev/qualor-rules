@@ -11,6 +11,7 @@ rules:
       RFC 4515 requires), or allow only values from a fixed list or of a number type.
     metadata:
       title: LDAP search filter built from HTTP request data (C#)
+      quality: security
       cwe: ['CWE-90']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

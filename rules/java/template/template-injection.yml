@@ -12,6 +12,7 @@ rules:
       `ctx.setVariable(...)`), where it is only data.
     metadata:
       title: Template text built from HTTP request data (Java)
+      quality: security
       cwe: ['CWE-1336', 'CWE-94']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

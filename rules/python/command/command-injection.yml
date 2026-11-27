@@ -12,6 +12,7 @@ rules:
       go into a shell command with `shlex.quote()`.
     metadata:
       title: OS command built from HTTP request data (Python)
+      quality: security
       cwe: ['CWE-78']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

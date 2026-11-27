@@ -10,6 +10,7 @@ rules:
       or choose the command from a fixed allow-list.
     metadata:
       title: OS command built from HTTP request data (C#)
+      quality: security
       cwe: ['CWE-78']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

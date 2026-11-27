@@ -24,8 +24,9 @@ jobs:
           sed -i 's/"latestMajor"/"disable"/' engine/dotnet/global.json
           test "$(cd engine/dotnet && dotnet --version)" = "$(node -p 'require("./engine/dotnet/global.json").sdk.version')"
       - run: sh tools/install-opengrep.sh
+      - run: node tools/install-ast-grep.mjs
       - run: npm test
-        env: { OPENGREP: '${{ runner.temp }}/opengrep/opengrep' }
+        env: { OPENGREP: '${{ runner.temp }}/opengrep/opengrep', AST_GREP: '${{ runner.temp }}/ast-grep/ast-grep' }
       # Not part of `npm test` (the Docker rules gate has no .NET): the engine's tests, restore locked to packages.lock.json.
       - run: npm run test:engine -- -p:RestoreLockedMode=true
   # A tag v<version> equal to package.json's version publishes the tarball, its .sha256 and

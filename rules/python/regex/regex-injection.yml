@@ -11,6 +11,7 @@ rules:
       the pattern from a fixed allow-list, or match request data against a constant pattern.
     metadata:
       title: Regular expression built from HTTP request data (Python)
+      quality: security
       cwe: ['CWE-1333', 'CWE-400']
       owasp: []
       kind: issue

@@ -3,7 +3,7 @@
 
 # HTML response built from HTTP request data (Python)
 
-`qualor:python/xss` · Issue · Severity: High · [CWE-79](https://cwe.mitre.org/data/definitions/79.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
+`qualor:python/xss` · Security · Issue · Severity: High · [CWE-79](https://cwe.mitre.org/data/definitions/79.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
 
 ## What it finds
 

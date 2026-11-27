@@ -11,6 +11,7 @@ rules:
       map the request value to a constant from an allow-list.
     metadata:
       title: OS command built from HTTP request data (Go)
+      quality: security
       cwe: ['CWE-78']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue

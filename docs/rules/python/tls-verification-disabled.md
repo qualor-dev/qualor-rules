@@ -3,7 +3,7 @@
 
 # TLS certificate or host name verification disabled (Python)
 
-`qualor:python/tls-verification-disabled` · Issue · Severity: High · [CWE-295](https://cwe.mitre.org/data/definitions/295.html) · OWASP Top 10: [A07:2025 Authentication Failures](https://top10.owasp.org/2025/A07_2025-Authentication_Failures/), [A07:2021 Identification and Authentication Failures](https://top10.owasp.org/2021/A07_2021-Identification_and_Authentication_Failures/)
+`qualor:python/tls-verification-disabled` · Security · Issue · Severity: High · [CWE-295](https://cwe.mitre.org/data/definitions/295.html) · OWASP Top 10: [A07:2025 Authentication Failures](https://top10.owasp.org/2025/A07_2025-Authentication_Failures/), [A07:2021 Identification and Authentication Failures](https://top10.owasp.org/2021/A07_2021-Identification_and_Authentication_Failures/)
 
 ## What it finds
 

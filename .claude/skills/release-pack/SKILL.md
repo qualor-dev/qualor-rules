@@ -87,7 +87,7 @@ V=<version>
 npm run release && cp "dist/qualor-rules-$V.tar.gz" .tmp/first.tar.gz
 npm run release && cmp .tmp/first.tar.gz "dist/qualor-rules-$V.tar.gz"  # no output = identical
 cat "dist/qualor-rules-$V.tar.gz.sha256"
-tar -tvzf "dist/qualor-rules-$V.tar.gz"                                  # LICENSE, NOTICE, manifest.json, rules/**.yml, dotnet/engine/** (+ licenses/), dotnet/models/csharp/*.yml
+tar -tvzf "dist/qualor-rules-$V.tar.gz"                                  # LICENSE, NOTICE, manifest.json, rules/**.yml, quality/**.yml (no *.test.yml), dotnet/engine/** (+ licenses/), dotnet/models/csharp/*.yml
 npm run measure -- --check                                              # still current
 ```
 
@@ -100,7 +100,10 @@ pins 8.0.425 with `latestMajor`, so the host (SDK 10) builds too, but its Qualor
 exactly 8.0.425. So the host double build above is only a smoke test (it proves host determinism, nothing more), and
 the host sha256 is never the pin.
 
-Add a release entry at the top of `LOG.md` (version, the host smoke sha256, rule count by kind, the ids added
+**Quality rules.** The manifest's `astGrepRules` and `astGrep` are for qualor-cc's next CLI; released CLIs ignore them. A pack
+with quality rules is pinned in qualor-cc only once its `install.sh` pins the same ast-grep version (the qualor-cc plan).
+
+Add a release entry at the top of `LOG.md` (version, the host smoke sha256, rule count by kind, `<q> quality rules, ast-grep <v>`, the ids added
 or changed since the previous release, the OpenGrep version, the `MEASUREMENTS.md` entry it was
 measured in with its Benchmark headline), then `npm run check` and
 `git commit -s -m "docs: log the qualor-rules $V release" -- LOG.md`. This commit is the one the maintainer tags.

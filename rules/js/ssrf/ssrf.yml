@@ -12,6 +12,7 @@ rules:
       URL, or map the request value to a URL through an allow-list.
     metadata:
       title: Server-side request to a URL from HTTP request data (Node.js)
+      quality: security
       cwe: ['CWE-918']
       owasp: ['A01:2025', 'A10:2021']
       kind: issue

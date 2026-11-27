@@ -3,7 +3,7 @@
 
 # Regular expression built from HTTP request data (Python)
 
-`qualor:python/regex-injection` · Issue · Severity: Medium · [CWE-1333](https://cwe.mitre.org/data/definitions/1333.html), [CWE-400](https://cwe.mitre.org/data/definitions/400.html)
+`qualor:python/regex-injection` · Security · Issue · Severity: Medium · [CWE-1333](https://cwe.mitre.org/data/definitions/1333.html), [CWE-400](https://cwe.mitre.org/data/definitions/400.html)
 
 ## What it finds
 

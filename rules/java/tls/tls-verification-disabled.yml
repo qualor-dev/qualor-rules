@@ -13,6 +13,7 @@ rules:
       verification.
     metadata:
       title: TLS certificate or host name verification disabled (Java)
+      quality: security
       cwe: ['CWE-295']
       owasp: ['A07:2025', 'A07:2021']
       kind: issue

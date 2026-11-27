@@ -10,6 +10,7 @@ rules:
       request values only in the namespace (`eval(EXPR, {"__builtins__": {}}, {"x": value})`).
     metadata:
       title: Python code built from HTTP request data
+      quality: security
       cwe: ['CWE-94', 'CWE-95']
       owasp: ['A05:2025', 'A03:2021']
       kind: issue
