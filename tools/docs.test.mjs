@@ -14,7 +14,9 @@ const RULE = 'rules/python/sql/sql-injection.yml';
 /** A copy of the parts of the repository the docs are built from. */
 function copyTree() {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-docs-'));
-  for (const f of ['package.json', 'rules', 'docs']) cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
+  for (const f of ['package.json', 'rules', 'docs', 'quality']) {
+    if (existsSync(path.join(root, f))) cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
+  }
   return dir;
 }
 
@@ -134,4 +136,58 @@ test("judges the examples from OpenGrep's JSON", () => {
 test('names the csharp language and its example fence', () => {
   assert.equal(LANG_NAMES.csharp, 'C#');
   assert.deepEqual(FENCES.csharp, { csharp: '.cs' });
+});
+
+
+/** Adds the demo code quality rule of the check tests (no cwe, no owasp) to a copy of the tree. */
+function withQualityDocs(dir) {
+  const rule = 'quality/csharp/conditions/demo';
+  mkdirSync(path.join(dir, path.dirname(rule)), { recursive: true });
+  writeFileSync(
+    path.join(dir, `${rule}.yml`),
+    [
+      'id: csharp.demo',
+      'language: csharp',
+      'severity: warning',
+      'message: Demo() is called; use Other() instead.',
+      'rule:',
+      '  pattern: Demo()',
+      'metadata:',
+      '  title: Demo is called',
+      '  quality: reliability',
+      '  kind: issue',
+      '  severity: medium',
+      '  confidence: high',
+      '  frameworks: [stdlib]',
+      '  sources:',
+      '    - https://learn.microsoft.com/dotnet/csharp/',
+      '  since: 2026.12.0',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(path.join(dir, `${rule}.test.yml`), 'id: csharp.demo\nvalid:\n  - Other();\ninvalid:\n  - Demo();\n');
+  return dir;
+}
+
+test('pages and index cover both trees', () => {
+  const dir = withQualityDocs(copyTree());
+  const before = readFileSync(path.join(dir, PAGE), 'utf8');
+  const [securityRule] = docRules(dir).filter((r) => r.page === PAGE);
+  assert.equal(securityRule.engine, 'opengrep');
+  assert.match(renderPage(securityRule, before), /`qualor:python\/sql-injection` · Security · Issue · Severity: High · \[CWE-89\]/);
+  const q = docRules(dir).find((r) => r.id === 'csharp.demo');
+  assert.equal(q.engine, 'ast-grep');
+  const page = renderPage(q, undefined);
+  assert.match(page, /`qualor:csharp\/demo` · Reliability · Issue · Severity: Medium\n/);
+  assert.doesNotMatch(page, /Security hotspot|cwe\.mitre|OWASP|Ported from/);
+  assert.match(page, /quality\/csharp\/conditions\/demo\.test\.yml/);
+  assert.match(page, /ast-grep/);
+  assert.match(renderPage({ ...q, meta: { ...q.meta, cwe: ['CWE-1077'] } }, undefined), /\[CWE-1077\]/);
+  const origin = { project: 'PMD', licence: 'LicenseRef-PMD', url: 'https://docs.pmd-code.org/x' };
+  assert.match(renderPage({ ...q, meta: { ...q.meta, origin } }, undefined), /Ported from \[PMD\]/);
+  const index = renderIndex(docRules(dir));
+  assert.match(index, /## Security rules[\s\S]*## Code quality rules[\s\S]*\| Rule \| Title \| Quality \| Severity \|/);
+  assert.match(index, /\[`qualor:csharp\/demo`\]\(csharp\/demo\.md\) \| .* \| Reliability \| Medium \|/);
+  assert.doesNotMatch(renderIndex(docRules(root)), /## Code quality rules/);
+  assert.match(problems(dir), /quality\/csharp\/conditions\/demo\.yml: no page docs\/rules\/csharp\/demo\.md/);
 });

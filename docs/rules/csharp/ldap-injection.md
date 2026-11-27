@@ -3,7 +3,7 @@
 
 # LDAP search filter built from HTTP request data (C#)
 
-`qualor:csharp/ldap-injection` · Issue · Severity: High · [CWE-90](https://cwe.mitre.org/data/definitions/90.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
+`qualor:csharp/ldap-injection` · Security · Issue · Severity: High · [CWE-90](https://cwe.mitre.org/data/definitions/90.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
 
 ## What it finds
 

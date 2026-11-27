@@ -3,7 +3,7 @@
 
 # Weak hash MD5 or SHA-1 (Go)
 
-`qualor:go/weak-hash` · Security hotspot · Severity: Low · [CWE-328](https://cwe.mitre.org/data/definitions/328.html) · OWASP Top 10: [A04:2025 Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/), [A02:2021 Cryptographic Failures](https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/)
+`qualor:go/weak-hash` · Security · Hotspot · Severity: Low · [CWE-328](https://cwe.mitre.org/data/definitions/328.html) · OWASP Top 10: [A04:2025 Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/), [A02:2021 Cryptographic Failures](https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/)
 
 > **Security hotspot.** This rule asks for a review: it marks code that is often safe and
 > sometimes not, and a person decides which. A hotspot never fails the quality gate.

@@ -3,7 +3,7 @@
 
 # Template source built from HTTP request data (Python)
 
-`qualor:python/template-injection` · Issue · Severity: High · [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
+`qualor:python/template-injection` · Security · Issue · Severity: High · [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
 
 ## What it finds
 

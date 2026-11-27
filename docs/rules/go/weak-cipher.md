@@ -3,7 +3,7 @@
 
 # Broken cipher DES, 3DES or RC4, or an insecure TLS cipher suite (Go)
 
-`qualor:go/weak-cipher` · Issue · Severity: Medium · [CWE-327](https://cwe.mitre.org/data/definitions/327.html) · OWASP Top 10: [A04:2025 Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/), [A02:2021 Cryptographic Failures](https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/)
+`qualor:go/weak-cipher` · Security · Issue · Severity: Medium · [CWE-327](https://cwe.mitre.org/data/definitions/327.html) · OWASP Top 10: [A04:2025 Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/), [A02:2021 Cryptographic Failures](https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/)
 
 ## What it finds
 

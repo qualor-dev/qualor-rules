@@ -3,7 +3,7 @@
 
 # Server-side request to a URL from HTTP request data (Node.js)
 
-`qualor:js/ssrf` · Issue · Severity: High · [CWE-918](https://cwe.mitre.org/data/definitions/918.html) · OWASP Top 10: [A01:2025 Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/), [A10:2021 Server-Side Request Forgery](https://top10.owasp.org/2021/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/)
+`qualor:js/ssrf` · Security · Issue · Severity: High · [CWE-918](https://cwe.mitre.org/data/definitions/918.html) · OWASP Top 10: [A01:2025 Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/), [A10:2021 Server-Side Request Forgery](https://top10.owasp.org/2021/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/)
 
 ## What it finds
 

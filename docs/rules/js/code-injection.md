@@ -3,7 +3,7 @@
 
 # JavaScript code built from HTTP request data (Node.js)
 
-`qualor:js/code-injection` · Issue · Severity: High · [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
+`qualor:js/code-injection` · Security · Issue · Severity: High · [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
 
 ## What it finds
 

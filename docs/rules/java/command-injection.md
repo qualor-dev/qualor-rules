@@ -3,7 +3,7 @@
 
 # Operating-system command built from HTTP request data (Java)
 
-`qualor:java/command-injection` · Issue · Severity: High · [CWE-78](https://cwe.mitre.org/data/definitions/78.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
+`qualor:java/command-injection` · Security · Issue · Severity: High · [CWE-78](https://cwe.mitre.org/data/definitions/78.html) · OWASP Top 10: [A05:2025 Injection](https://top10.owasp.org/2025/A05_2025-Injection/), [A03:2021 Injection](https://top10.owasp.org/2021/A03_2021-Injection/)
 
 ## What it finds
 

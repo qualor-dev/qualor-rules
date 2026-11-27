@@ -3,7 +3,7 @@
 
 # Cookie without Secure or HttpOnly (Go)
 
-`qualor:go/insecure-cookie` · Security hotspot · Severity: Low · [CWE-614](https://cwe.mitre.org/data/definitions/614.html), [CWE-1004](https://cwe.mitre.org/data/definitions/1004.html) · OWASP Top 10: [A02:2025 Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/), [A05:2021 Security Misconfiguration](https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/)
+`qualor:go/insecure-cookie` · Security · Hotspot · Severity: Low · [CWE-614](https://cwe.mitre.org/data/definitions/614.html), [CWE-1004](https://cwe.mitre.org/data/definitions/1004.html) · OWASP Top 10: [A02:2025 Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/), [A05:2021 Security Misconfiguration](https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/)
 
 > **Security hotspot.** This rule asks for a review: it marks code that is often safe and
 > sometimes not, and a person decides which. A hotspot never fails the quality gate.

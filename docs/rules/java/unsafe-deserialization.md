@@ -3,7 +3,7 @@
 
 # Java deserialization of HTTP request data
 
-`qualor:java/unsafe-deserialization` · Issue · Severity: High · [CWE-502](https://cwe.mitre.org/data/definitions/502.html) · OWASP Top 10: [A08:2025 Software or Data Integrity Failures](https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/), [A08:2021 Software and Data Integrity Failures](https://top10.owasp.org/2021/A08_2021-Software_and_Data_Integrity_Failures/)
+`qualor:java/unsafe-deserialization` · Security · Issue · Severity: High · [CWE-502](https://cwe.mitre.org/data/definitions/502.html) · OWASP Top 10: [A08:2025 Software or Data Integrity Failures](https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/), [A08:2021 Software and Data Integrity Failures](https://top10.owasp.org/2021/A08_2021-Software_and_Data_Integrity_Failures/)
 
 ## What it finds
 

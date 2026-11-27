@@ -3,7 +3,7 @@
 
 # Prototype pollution through keys from HTTP request data (Node.js)
 
-`qualor:js/prototype-pollution` · Issue · Severity: High · [CWE-1321](https://cwe.mitre.org/data/definitions/1321.html)
+`qualor:js/prototype-pollution` · Security · Issue · Severity: High · [CWE-1321](https://cwe.mitre.org/data/definitions/1321.html)
 
 ## What it finds
 
