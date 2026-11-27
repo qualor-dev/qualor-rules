@@ -14,11 +14,15 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** A copy of the repository with a fake engine publish (the real one needs the .NET SDK: npm run build:engine). */
-function copyRepo({ engine = true } = {}) {
+/**
+ * A copy of the repository with a fake engine publish (the real one needs the .NET SDK: npm run build:engine);
+ * `quality: false` leaves out the repository's quality/, for tests that name every quality rule of the tree.
+ */
+function copyRepo({ engine = true, quality = true } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-'));
   for (const f of ['package.json', 'LICENSE', 'NOTICE', 'schema', 'rules', 'quality', 'models/csharp', 'engine/dotnet/licenses']) {
-    if (!existsSync(path.join(root, f))) continue; // quality/ arrives with its first rule
+    if (f === 'quality' && !quality) continue;
+    if (!existsSync(path.join(root, f))) continue;
     cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
   }
   if (engine) {
@@ -223,7 +227,7 @@ test('a DLL whose package carries third-party notices ships them, byte for byte 
 });
 
 test('ast-grep rules go in astGrepRules, never in rules[] (released CLIs refuse a rules[] path outside rules/)', () => {
-  const dir = addDemo(copyRepo());
+  const dir = addDemo(copyRepo({ quality: false }));
   const m = JSON.parse(buildRelease(dir).manifestText);
   assert.equal(m.astGrep, pkg.astGrep);
   // released CLIs (qualor-cc packages/shared/src/rules/qualor.ts RULE_PATH) accept every rules[] path
@@ -241,13 +245,13 @@ test('ast-grep rules go in astGrepRules, never in rules[] (released CLIs refuse 
 });
 
 test('without quality/ the manifest has an empty astGrepRules', () => {
-  const m = JSON.parse(buildRelease(copyRepo()).manifestText);
-  assert.ok(Array.isArray(m.astGrepRules));
+  const m = JSON.parse(buildRelease(copyRepo({ quality: false })).manifestText);
+  assert.deepEqual(m.astGrepRules, []);
 });
 
 test('the reproducible release does not depend on the order the files were written in', () => {
-  const a = buildRelease(addQualityRules(copyRepo(), ['a', 'b', 'c']));
-  const b = buildRelease(addQualityRules(copyRepo(), ['c', 'b', 'a']));
+  const a = buildRelease(addQualityRules(copyRepo({ quality: false }), ['a', 'b', 'c']));
+  const b = buildRelease(addQualityRules(copyRepo({ quality: false }), ['c', 'b', 'a']));
   assert.equal(a.sha256, b.sha256);
   assert.deepEqual(JSON.parse(a.manifestText).astGrepRules.map((r) => r.id), ['csharp/a', 'csharp/b', 'csharp/c']);
 });

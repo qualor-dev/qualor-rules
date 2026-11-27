@@ -209,6 +209,7 @@ test('pages and index cover both trees', () => {
   const index = renderIndex(docRules(dir));
   assert.match(index, /## Security rules[\s\S]*## Code quality rules[\s\S]*\| Rule \| Title \| Quality \| Severity \|/);
   assert.match(index, /\[`qualor:csharp\/demo`\]\(csharp\/demo\.md\) \| .* \| Reliability \| Medium \|/);
-  assert.doesNotMatch(renderIndex(docRules(root)), /## Code quality rules/);
+  // An index without quality rules has no section for them (the repository's own quality rules left out).
+  assert.doesNotMatch(renderIndex(docRules(root).filter((r) => r.engine !== 'ast-grep')), /## Code quality rules/);
   assert.match(problems(dir), /quality\/csharp\/conditions\/demo\.yml: no page docs\/rules\/csharp\/demo\.md/);
 });
