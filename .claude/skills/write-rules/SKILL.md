@@ -47,13 +47,13 @@ numbers, and every known limit written into the repository (a `todoruleid:`/`tod
 ## Arguments
 
 `/write-rules [N] [language] [quality]`: N defaults to 10. The language is `js`, `python`, `java`, `go` or `csharp`
-(`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five.
+(`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five. With `quality`, `js` is refused until 0.20 (`quality/js/` stays closed: an ast-grep rule has one `language`).
 
 `quality` (`/write-rules 20 csharp quality`) takes the rows from the `## Quality rules` table of
 `BACKLOG.md` instead and routes each to `quality-procedure.md` (not `rule-procedure.md`). The
 baseline of step 1 adds `npm run test:quality` (needs the pinned ast-grep: `AST_GREP` or
 `node tools/install-ast-grep.mjs`). The section "C# and the Roslyn engine" does not apply to quality
-rows. The implementer and reviewer briefs say "Qualor code-quality rules" for them, and the
+rows. The implementer and reviewer briefs say "Qualor code-quality rules" for them (the <security|code-quality> slot), and the
 reviewer follows the "Quality rules" section of `review-checklist.md`.
 
 ## 1. Start
@@ -176,7 +176,7 @@ the first batch of every language in one message (parallel `Agent` calls, `gener
 background), each with this brief, filled in:
 
 ```text
-You implement Qualor security rules (Qualor code-quality rules for a quality run, following quality-procedure.md) in <W> (branch rules/<L>-<D>-<K>, based on main <sha>).
+You implement Qualor <security|code-quality> rules in <W> (branch rules/<L>-<D>-<K>, based on main <sha>).
 AGENTS.md and CLEAN-ROOM.md in that tree are binding. Work only in <W>; run every command from its
 root.
 
@@ -184,9 +184,11 @@ Rows, in this order (from BACKLOG.md):
 | id | lang | category | cwe | kind | frameworks and APIs | status | notes |
 |---|---|---|---|---|---|---|---|
 <the batch's rows, verbatim>
+(a quality run: the header is | id | category | quality | source | status | notes |, from the
+`## Quality rules` table)
 
-For each row, follow <W>/.claude/skills/write-rules/rule-procedure.md exactly, including its
-report. New rules get `since: <since>`.
+For each row, follow <W>/.claude/skills/write-rules/rule-procedure.md (quality-procedure.md for a
+quality run) exactly, including its report. New rules get `since: <since>`.
 
 Do not edit BACKLOG.md, LOG.md, COVERAGE.md, REFERENCE.md or MEASUREMENTS.md: put proposals in
 your report. Never copy code from the reference or recall projects. Never push, add a remote, tag,
@@ -207,7 +209,7 @@ One reviewer per batch (inline: one for `BASE..main`), in the background (`gener
 this brief:
 
 ```text
-You review Qualor security rules (code-quality rules for a quality run) on branch <branch> in <W>, commits <base>..<branch>.
+You review Qualor <security|code-quality> rules on branch <branch> in <W>, commits <base>..<branch>.
 Rows: <the rows, verbatim>. The implementer's report: <paste it>.
 Follow <W>/.claude/skills/write-rules/review-checklist.md exactly, including its verdict format.
 Read-only: never commit; write probe files only under <W>/.tmp/review/. Never open the rule sets
@@ -217,9 +219,9 @@ CLEAN-ROOM.md forbids, and never copy code from the reference or recall projects
 - **APPROVED:** record it (step 3, "Progress records") and go to step 6.
 - **NEEDS FIXES:** send every Critical and Important finding, and the Minors, to the same
   implementer (`SendMessage` with its agent id): "Fix these on your branch, following
-  rule-procedure.md; Minors you do not fix become documented limits. Report in the same format."
+  rule-procedure.md (quality-procedure.md for a quality run); Minors you do not fix become documented limits. Report in the same format."
   Then send the fix commits to the same reviewer for a re-review of those findings.
-  **Inline:** you fix them yourself, following rule-procedure.md, then send the fix commits to the
+  **Inline:** you fix them yourself, following rule-procedure.md (quality-procedure.md for a quality run), then send the fix commits to the
   same reviewer.
 - **At most 3 fix rounds per batch.** A row with an open Critical or Important after round 3 is
   withdrawn: the implementer (inline: you) removes its files in one commit

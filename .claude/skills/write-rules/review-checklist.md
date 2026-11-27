@@ -112,7 +112,8 @@ reviewed usage is harmless.
 
 ## Quality rules
 
-For a code-quality rule (`quality/`, shape `quality`) these checks replace the shape-specific ones above:
+For a code-quality rule (`quality/`, shape `quality`) sections 1, 2, 3 and 4 do not apply (they are for OpenGrep rules and their `ruleid:`/`ok:` fixtures; section 4's "qualor-cc must be 0" and "more than half FP" are security thresholds). Check these instead, with the bars in
+REFERENCE.md "Code-quality rules":
 
 - **FP probe:** write near misses from the docs (the correct form, a look-alike API, a similar
   construct) into `.tmp/review/` and scan them with `npm run scan -- quality/... -- <files>`; none
@@ -124,9 +125,8 @@ For a code-quality rule (`quality/`, shape `quality`) these checks replace the s
 - **Origin:** `metadata.origin` and its `NOTICE` block are present and the project is on the
   CLEAN-ROOM.md "Quality rules" list; `sources` holds the URLs read; no code copied from a
   reference project or from the origin project's tests.
-- **Density and the 1-in-5 bar:** `npm run probe -- quality/<lang>/...`; at most 1 in 5 reviewed
-  findings false; at most 1 finding per 1 000 lines unless severity `info` or `low`; qualor-cc
-  true positives are listed for fixing, a false positive there counts against the rule.
+- **Density and false findings:** `npm run probe -- quality/<lang>/...`, judged by the bars in
+  REFERENCE.md "Code-quality rules"; list qualor-cc true positives for fixing.
 - **Timing:** `npm run time:quality -- <rule>` at most 10 ms per 1 000 lines, also on a large real
   file (`--file`).
 - Severity per COVERAGE.md "Code-quality rules"; `kind: issue`; no `files`/`ignores`.

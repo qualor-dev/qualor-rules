@@ -36,15 +36,15 @@ one shape, `quality`.
 - `rule`: prefer `kind` plus a `pattern`; `stopBy: end` only where needed;
 - no `files` or `ignores`.
 
-Pitfalls (Task 1's spike):
+Pitfalls (from Task 1's timing spike):
 
 | shape | fix |
 |---|---|
 | a bare comparison `$A == x` is not a statement (C# refuses it: "Rule must specify a set of AST kinds") | `context:` plus `selector:` (`binary_expression`; Python `comparison_operator`) |
 | a Go call pattern `$X.name($$$)` never matches alone | `context: 'func _() { ... }'`, `selector: call_expression` |
 
-The spike found no costly shape: calls, comparisons, `has`, `inside` and identifier regexes each
-cost under 0.5 ms per rule per 1 000 lines.
+The spike found no costly shape, so there is no list of costly shapes: calls, comparisons, `has`,
+`inside` and identifier regexes each cost under 0.5 ms per rule per 1 000 lines.
 
 ## 4. Mutations
 
@@ -64,8 +64,7 @@ also on a large real file of a reference clone (`--file <path>`). Above that the
 ## 6. Probe and review
 
 `npm run probe -- quality/<lang>/<category>/<name>.yml`; review per REFERENCE.md "Code-quality
-rules" (at most 1 in 5 false; density at most 1 per 1 000 lines unless `info` or `low`; qualor-cc
-true positives listed for the release plan).
+rules" (the false-finding and density bars, and what qualor-cc true positives mean, are stated there).
 
 ## 7. Metadata
 
