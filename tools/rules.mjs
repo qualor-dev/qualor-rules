@@ -81,6 +81,10 @@ export const ORIGIN_PROJECTS = Object.freeze({
   revive: { licence: 'MIT', urls: ['github.com/mgechev/revive/', 'revive.run/'] },
   Roslynator: { licence: 'Apache-2.0', urls: ['github.com/dotnet/roslynator/', 'josefpihrt.github.io/docs/roslynator/'] },
   'Meziantou.Analyzer': { licence: 'MIT', urls: ['github.com/meziantou/meziantou.analyzer/'] },
+  '.NET SDK analyzers': {
+    licence: 'MIT',
+    urls: ['github.com/dotnet/roslyn-analyzers/', 'learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/'],
+  },
   'StyleCop.Analyzers': { licence: 'MIT', urls: ['github.com/dotnetanalyzers/stylecopanalyzers/'] },
   Ruff: { licence: 'MIT', urls: ['github.com/astral-sh/ruff/', 'docs.astral.sh/ruff/'] },
   ESLint: { licence: 'MIT', urls: ['github.com/eslint/eslint/', 'eslint.org/'] },

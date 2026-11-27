@@ -355,6 +355,18 @@ test('permissive origins: forbidden hosts, the allow-list, NOTICE blocks', () =>
     originProblems('f', { ...ok, project: 'Ruff', licence: 'MIT', url: 'https://docs.astral.sh/ruff/rules/x/' }, notice).join(),
     /NOTICE has no "== Ruff \(MIT\) ==" block/,
   );
+  const dotnet = noticeProjects(['== .NET SDK analyzers (MIT) ==', 'text', ''].join('\n'));
+  for (const url of [
+    'https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2242',
+    'https://github.com/dotnet/roslyn-analyzers/blob/main/x.cs',
+  ]) {
+    assert.deepEqual(originProblems('f', { project: '.NET SDK analyzers', licence: 'MIT', url }, dotnet), [], url);
+    assert.match(securitySourceProblems('r.yml', [url]).join(), /cites another project's rules/, url);
+  }
+  assert.match(
+    originProblems('f', { project: '.NET SDK analyzers', licence: 'MIT', url: 'https://learn.microsoft.com/en-us/dotnet/csharp/' }, dotnet).join(),
+    /not a page of .NET SDK analyzers/,
+  );
   assert.match(securitySourceProblems('r.yml', ['https://eslint.org/docs/latest/rules/x']).join(), /cites another project's rules/);
   assert.deepEqual(securitySourceProblems('r.yml', ['https://cwe.mitre.org/data/definitions/89.html']), []);
   const schema = JSON.parse(readFileSync(path.join(root, 'schema/rule-metadata.json'), 'utf8'));
