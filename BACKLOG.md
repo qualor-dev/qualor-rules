@@ -295,5 +295,5 @@ and `.claude/skills/write-rules/SKILL.md` for the procedure.
 
 | id | lang | category | quality | source | status | notes |
 |---|---|---|---|---|---|---|
-| csharp.nan-comparison | csharp | conditions | reliability | docs | in-progress | Sample rule of the 0.19 plumbing (plan 2026-11-27-0.19-1). |
-| java.nan-comparison | java | conditions | reliability | docs | in-progress | Sample rule of the 0.19 plumbing (plan 2026-11-27-0.19-1). |
+| csharp.nan-comparison | csharp | conditions | reliability | docs | done | Sample rule of the 0.19 plumbing (plan 2026-11-27-0.19-1). |
+| java.nan-comparison | java | conditions | reliability | docs | done | Sample rule of the 0.19 plumbing (plan 2026-11-27-0.19-1). |

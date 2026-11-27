@@ -24,6 +24,37 @@ Entry format:
   branches left behind.
 ```
 
+## 2026-11-27: code-quality plumbing (setup)
+
+- **Request:** code-quality rules on ast-grep for Qualor 0.19 (plan 2026-11-27-0.19-1, rules-pack plumbing): the tree, its checks, pages and release format, proven end to end by two sample rules. Branch `quality-plumbing` from `main` ca1cc1f.
+- **Landed:**
+  - ast-grep 0.51.3 pinned, installed with a SHA-256 check and timed against the editor budget (ec71152; entry "ast-grep timing spike" below, verbatim output in [LOG-ast-grep-spike-output.md](LOG-ast-grep-spike-output.md)).
+  - Schema: `quality` (`security`, `reliability`, `maintainability`) and `origin` in rule metadata; every rule of `rules/` says `quality: security` (44e1b57).
+  - Tree: `quality/<lang>/<category>/<name>.yml` with `<name>.test.yml` next to it (csharp, java, python, go; js waits for the 0.20 plan), ids unique across `rules/` and `quality/`, CRLF refused (b4d4172).
+  - Clean room: CLEAN-ROOM.md "Quality rules", the permissive projects in `ORIGIN_PROJECTS`, `origin` and NOTICE checks (99d9bd1).
+  - Checks: `npm run test:quality` (`ast-grep test` on a staged `sgconfig.yml` tree, plus the `todoInvalid` and `todoValid` lists) in `npm test`, CI and the Docker gate (25aea37).
+  - Pages: one page per rule of both trees and an index with a "Code quality rules" section (a65dd44); their examples checked with OpenGrep and ast-grep (2fa959b).
+  - Backlog: the `## Quality rules` table (11c5645).
+  - Manifest: `quality` and `engine` on every entry, `astGrep` and `astGrepRules[]`; quality rules never go into `rules[]`, so released CLIs still load the pack (e3c1a6a).
+  - Probe: quality rules on the reference projects with the host's ast-grep, test code left out, density per 1 000 lines (49f97d6).
+  - Procedure and acceptance: `quality-procedure.md`, REFERENCE.md and COVERAGE.md "Code-quality rules" (6e8a0f1, f976ac2).
+  - One docs test and two release tests named every quality rule of the repository and broke on the first real one; they now leave the repository's quality rules out (4700048).
+- **Done:** `csharp.nan-comparison` (52361ed), `java.nan-comparison` (aba6289). Both are written from the languages' docs only (learn.microsoft.com; JLS 15.20.1 and 15.21.1, the `java.lang.Double` and `java.lang.Float` javadoc), without `origin`.
+- **Blocked:** none.
+- **Backlog:** two quality rows added and set `done`; no other row changed.
+- **Measurement:**
+  - Tests: C# 7 invalid, 6 valid, 1 todoInvalid; Java 5 invalid, 5 valid, 1 todoInvalid. RED with `pattern: never_called_qualor_probe()`: every invalid case missing (C# `MMMMMMM`, Java `MMMMM`).
+  - Mutations (each alone, restored): `NaN` renamed in the main pattern → every invalid case missing (C# 7, Java 5); `!=` dropped from the operators → C# invalid cases 2 and 5 missing, Java case 2 missing; the right-hand side widened to `$Y` → `x == 0.0` noisy (also C# `p.X == p.NaN` and Java `x != x`), and the `todoInvalid` case is reported.
+  - Time (`npm run time:quality`, both rules): C# 0.295 ms, Java 0.365 ms per 1 000 lines on the synthetic file (C# alone in a first run: 0.385); C# 0.095 ms on a 5 841-line OrchardCore file, Java 0.522 ms on a 790-line jhipster file, the largest Java file of the clones.
+  - Probe (`npm run probe`, also `--recall`): 0 findings everywhere, density 0. C#: eshop 0 (20 504 lines), eshop-on-web 0 (7 497), orchardcore 0 (288 836), jellyfin 0 (240 667), nopcommerce 0 (365 569); aspgoat, murayama-vulnerable-api, vulnerablelightapp, dvcsharp-api, vulnerablecoreapp 0. Java: spring-petclinic 0 (1 899), spring-boot-realworld 0 (3 888), jhipster-sample-app 0 (5 383), quarkus-quickstarts 0 (15 101); owasp-benchmark 0 (283 895). qualor-cc 0 (no C# or Java main code). A text search finds no NaN constant in the C# and Java code of these clones, so zero is the true count: nothing to review, and nothing for the release plan to fix in qualor-cc.
+  - Docker gate (`qualor/scanner:0.17.0`): `test-quality: ok (2 rules, ast-grep 0.51.3)` with the bind-mounted Linux binary; `test-examples: ok (71 pages, OpenGrep 1.30.0, ast-grep 0.51.3, taint-intrafile)`; `test-rules` and the prefilter unchanged (69 rules). With the pages broken on purpose (not committed), `test-examples` failed with "the noncompliant example gets no csharp.nan-comparison finding" and "the compliant example gets java.nan-comparison findings on lines 8 of its code block".
+  - `npm run measure -- --check` is stale only because 44e1b57 added `quality: security` to every rule of `rules/` (behaviour unchanged); the release plan re-measures.
+  - Release smoke: `npm run build:engine` (SDK 10.0.201, rolled forward from global.json's 8.0.425, so the engine bytes may differ from CI's), then `buildRelease` in two node processes, nothing written to `dist/`: the same SHA-256 (`75f0a6de…`) both times; 110 entries, among them `quality/csharp/conditions/nan-comparison.yml` and `quality/java/conditions/nan-comparison.yml` and no `.test.yml`; the 69 `rules[]` paths all under `rules/`; `astGrepRules[]` holds the two rules.
+- **Notes:**
+  - Open before merge: forbidden-source host gaps (a GitHub org root without a trailing slash; raw.githubusercontent.com, *.checkstyle.org and registry.npmjs.org are not covered; `origin` is closed by its allow-list, so only `sources` of quality rules are affected).
+  - Small open points: an ast-grep parse error in a compliant example passes silently; a quality rule with problems drops out of `test:quality` without a word when that runs alone; the index says "2 code quality rules" with no singular form for one; `probeQuality` and the quality branch of `scan` have no automated test.
+  - For the batch plan: `global::System.Double.NaN` and NaN in parentheses are not recognised (no test case: the brief fixed the test lists); the density bar is still untested on real findings, since these two rules found none.
+
 ## 2026-11-27: ast-grep timing spike (setup)
 
 - **Request:** pin ast-grep and time it against the editor budget before any quality rule is written (spec §7.6; plan 0.19-1, task 1, a STOP gate).
