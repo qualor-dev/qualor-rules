@@ -38,6 +38,18 @@ export const FORBIDDEN_SOURCES = Object.freeze([
   /^(www\.)?github\.com\/sonarsource\//,
   /^([a-z0-9-]+\.)*sonarcloud\.io\/(.*\/)?(rules|coding_rules)(\/|$)/,
   /^[^/]+\/(.*\/)?coding_rules(\/|$)/, // the rule pages of any SonarQube server (next.sonarqube.com)
+  // Copyleft projects (CLEAN-ROOM.md "Quality rules"); each also with the www. host.
+  /^(www\.)?github\.com\/pylint-dev\//,
+  /^(www\.)?github\.com\/pycqa\/pylint/,
+  /^(www\.)?pylint\.readthedocs\.io\//,
+  /^(www\.)?pylint\.pycqa\.org\//,
+  /^(www\.)?github\.com\/golangci\//,
+  /^(www\.)?golangci-lint\.run\//,
+  /^(www\.)?github\.com\/checkstyle\//,
+  /^(www\.)?checkstyle\.org\//,
+  /^(www\.)?checkstyle\.sourceforge\.io\//,
+  /^(www\.)?github\.com\/trailofbits\/semgrep-rules/,
+  /^(www\.)?npmjs\.com\/package\/eslint-plugin-sonarjs/,
 ]);
 
 export function forbiddenSource(url) {
@@ -49,6 +61,80 @@ export function forbiddenSource(url) {
   }
   const where = `${u.host}${u.pathname}`.toLowerCase();
   return FORBIDDEN_SOURCES.some((re) => re.test(where));
+}
+
+/** The licences a quality rule's `metadata.origin` may name (equal to the schema's enum). */
+export const ORIGIN_LICENCES = Object.freeze(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'LicenseRef-PMD']);
+
+/**
+ * CLEAN-ROOM.md "Quality rules": the projects whose rules may be read and ported with attribution.
+ * `urls`: lower-case `host/path` prefixes (without `www.`), matched like FORBIDDEN_SOURCES.
+ */
+export const ORIGIN_PROJECTS = Object.freeze({
+  PMD: { licence: 'LicenseRef-PMD', urls: ['github.com/pmd/pmd/', 'docs.pmd-code.org/', 'pmd.github.io/'] },
+  'Error Prone': { licence: 'Apache-2.0', urls: ['github.com/google/error-prone/', 'errorprone.info/'] },
+  staticcheck: { licence: 'MIT', urls: ['github.com/dominikh/go-tools/', 'staticcheck.dev/', 'staticcheck.io/'] },
+  revive: { licence: 'MIT', urls: ['github.com/mgechev/revive/', 'revive.run/'] },
+  Roslynator: { licence: 'Apache-2.0', urls: ['github.com/dotnet/roslynator/', 'josefpihrt.github.io/docs/roslynator/'] },
+  'Meziantou.Analyzer': { licence: 'MIT', urls: ['github.com/meziantou/meziantou.analyzer/'] },
+  'StyleCop.Analyzers': { licence: 'MIT', urls: ['github.com/dotnetanalyzers/stylecopanalyzers/'] },
+  Ruff: { licence: 'MIT', urls: ['github.com/astral-sh/ruff/', 'docs.astral.sh/ruff/'] },
+  ESLint: { licence: 'MIT', urls: ['github.com/eslint/eslint/', 'eslint.org/'] },
+  'typescript-eslint': { licence: 'MIT', urls: ['github.com/typescript-eslint/typescript-eslint/', 'typescript-eslint.io/'] },
+  'eslint-plugin-unicorn': { licence: 'MIT', urls: ['github.com/sindresorhus/eslint-plugin-unicorn/'] },
+  Biome: { licence: 'Apache-2.0', urls: ['github.com/biomejs/biome/', 'biomejs.dev/'] },
+  oxlint: { licence: 'MIT', urls: ['github.com/oxc-project/oxc/', 'oxc.rs/'] },
+});
+
+/** `host + path` of a URL, lower case, without a leading `www.`; undefined for a non-URL. */
+function wherePart(url) {
+  try {
+    const u = new URL(url);
+    return `${u.host}${u.pathname}`.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return undefined;
+  }
+}
+
+/** NOTICE → Map of project → licence, from the lines `== <project> (<licence>) ==`. */
+export function noticeProjects(text) {
+  const out = new Map();
+  for (const m of text.matchAll(/^== (.+) \(([^()\s]+)\) ==\s*$/gm)) out.set(m[1], m[2]);
+  return out;
+}
+
+/** Problems of a quality rule's `metadata.origin` (CLEAN-ROOM.md "Quality rules"); `notice` is noticeProjects(NOTICE). */
+export function originProblems(file, origin, notice) {
+  const problems = [];
+  if (forbiddenSource(origin.url)) problems.push(`${file}: origin not allowed (CLEAN-ROOM.md): ${origin.url}`);
+  const project = Object.hasOwn(ORIGIN_PROJECTS, origin.project) ? ORIGIN_PROJECTS[origin.project] : undefined;
+  if (project === undefined) {
+    problems.push(`${file}: origin project ${origin.project} is not on CLEAN-ROOM.md's list (add it with its licence in the same change)`);
+    return problems;
+  }
+  if (origin.licence !== project.licence) {
+    problems.push(`${file}: origin licence of ${origin.project} must be ${project.licence}, not ${origin.licence}`);
+  }
+  const where = wherePart(origin.url);
+  if (where !== undefined && !project.urls.some((p) => where.startsWith(p))) {
+    problems.push(`${file}: origin.url is not a page of ${origin.project}`);
+  }
+  if (notice.get(origin.project) !== origin.licence) {
+    problems.push(`${file}: NOTICE has no "== ${origin.project} (${origin.licence}) ==" block`);
+  }
+  return problems;
+}
+
+/** A security rule (rules/) may not cite another project's rules, even a permissive one (CLEAN-ROOM.md). */
+export function securitySourceProblems(file, sources) {
+  const problems = [];
+  for (const url of sources ?? []) {
+    const where = wherePart(url);
+    if (where !== undefined && Object.values(ORIGIN_PROJECTS).some((p) => p.urls.some((u) => where.startsWith(u)))) {
+      problems.push(`${file}: a security rule cites another project's rules (CLEAN-ROOM.md): ${url}`);
+    }
+  }
+  return problems;
 }
 
 /** Every `.yml`/`.yaml`/`.json` file below `root/rules`, sorted, as `/`-separated paths. */

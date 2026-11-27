@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { parseAllDocuments } from 'yaml';
-import { qualityFiles, readQualityRule, readRule, ruleFiles, VERSION } from './rules.mjs';
+import { noticeProjects, originProblems, qualityFiles, readQualityRule, readRule, ruleFiles, securitySourceProblems, VERSION } from './rules.mjs';
 
 /** Bounds of Qualor's manifest schema that the metadata schema cannot express. */
 const MAX_LANGUAGES = 16;
@@ -30,6 +30,8 @@ export function checkRepository(root) {
   if (typeof pkg.taintIntrafile !== 'boolean') {
     problems.push('package.json: "taintIntrafile" must be true or false (the taint mode the rules are tested in)');
   }
+  const noticePath = path.join(root, 'NOTICE');
+  const notice = noticeProjects(existsSync(noticePath) ? readFileSync(noticePath, 'utf8') : '');
   const seen = new Map();
   const ids = new Set();
   let files;
@@ -51,17 +53,18 @@ export function checkRepository(root) {
     if (r.rule.metadata?.quality !== undefined && r.rule.metadata.quality !== 'security') {
       problems.push(`${file}: rules/ holds security rules: quality must be security (code-quality rules are ast-grep rules under quality/)`);
     }
+    problems.push(...securitySourceProblems(file, r.rule.metadata?.sources));
     if (seen.has(r.qualorId)) problems.push(`${file}: id ${r.qualorId} also in ${seen.get(r.qualorId)}`);
     seen.set(r.qualorId, file);
     if (typeof r.rule.id === 'string') ids.add(r.rule.id);
   }
-  problems.push(...checkQuality(root, validateMetadata, seen));
+  problems.push(...checkQuality(root, validateMetadata, seen, notice));
   problems.push(...checkModels(root, ids));
   return problems;
 }
 
 /** quality/: the ast-grep rules and their tests; their ids join `seen` (the Qualor ids of rules/). */
-function checkQuality(root, validateMetadata, seen) {
+function checkQuality(root, validateMetadata, seen, notice) {
   const problems = [];
   let q;
   try {
@@ -83,6 +86,8 @@ function checkQuality(root, validateMetadata, seen) {
     if (r.rule.metadata?.quality === 'security') {
       problems.push(`${file}: quality/ holds code-quality rules: quality must be reliability or maintainability; security rules are OpenGrep rules under rules/`);
     }
+    const origin = r.rule.metadata?.origin;
+    if (origin !== null && typeof origin === 'object') problems.push(...originProblems(file, origin, notice));
     if (seen.has(r.qualorId)) problems.push(`${file}: id ${r.qualorId} also in ${seen.get(r.qualorId)}`);
     seen.set(r.qualorId, file);
   }

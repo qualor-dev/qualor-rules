@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkRepository, metadataValidator } from './check.mjs';
 import { AST_GREP_VERSION } from './install-ast-grep.mjs';
-import { forbiddenSource } from './rules.mjs';
+import { forbiddenSource, noticeProjects, ORIGIN_LICENCES, ORIGIN_PROJECTS, originProblems, securitySourceProblems } from './rules.mjs';
 import { testProblems } from './test-rules.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -278,4 +278,61 @@ test('the quality/ tree: layout, ids across both trees, tests and metadata', () 
   assert.match(run((d) => rm(d, RULE_Q)), /demo\.test\.yml: no rule next to this test/);
   assert.match(run((d) => edit(d, TEST_Q, (s) => `${s}todoValid: x\nextra: 1\n`)), /todoValid must be a list[\s\S]*unknown key extra/);
   assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('message: Demo() is called; use Other() instead.', 'message: ""'))), /message must not be empty/);
+});
+
+test('permissive origins: forbidden hosts, the allow-list, NOTICE blocks', () => {
+  for (const url of [
+    'https://github.com/pylint-dev/pylint/blob/main/x.py',
+    'https://github.com/PyCQA/pylint',
+    'https://pylint.readthedocs.io/en/latest/',
+    'https://pylint.pycqa.org/x',
+    'https://github.com/golangci/golangci-lint',
+    'https://golangci-lint.run/usage/linters/',
+    'https://github.com/checkstyle/checkstyle',
+    'https://checkstyle.org/checks.html',
+    'https://checkstyle.sourceforge.io/x',
+    'https://github.com/trailofbits/semgrep-rules',
+    'https://www.npmjs.com/package/eslint-plugin-sonarjs',
+    'https://npmjs.com/package/eslint-plugin-sonarjs',
+    'https://www.github.com/pylint-dev/pylint',
+    'https://www.checkstyle.org/checks.html',
+    'https://www.golangci-lint.run/x',
+  ]) {
+    assert.equal(forbiddenSource(url), true, url);
+  }
+  for (const url of ['https://github.com/pmd/pmd', 'https://errorprone.info/bugpattern/x', 'https://www.npmjs.com/package/eslint']) {
+    assert.equal(forbiddenSource(url), false, url);
+  }
+  const notice = noticeProjects('x\n== PMD (LicenseRef-PMD) ==\ntext\n');
+  const ok = { project: 'PMD', licence: 'LicenseRef-PMD', url: 'https://docs.pmd-code.org/latest/x.html' };
+  assert.deepEqual(originProblems('f', ok, notice), []);
+  assert.match(originProblems('f', { ...ok, url: 'https://rules.sonarsource.com/java/' }, notice).join(), /origin not allowed/);
+  assert.match(originProblems('f', { ...ok, project: 'pylint' }, notice).join(), /not on CLEAN-ROOM\.md's list/);
+  assert.match(originProblems('f', { ...ok, licence: 'MIT' }, notice).join(), /licence/);
+  assert.match(originProblems('f', { ...ok, url: 'https://errorprone.info/x' }, notice).join(), /not a page of PMD/);
+  assert.match(
+    originProblems('f', { ...ok, project: 'Ruff', licence: 'MIT', url: 'https://docs.astral.sh/ruff/rules/x/' }, notice).join(),
+    /NOTICE has no "== Ruff \(MIT\) ==" block/,
+  );
+  assert.match(securitySourceProblems('r.yml', ['https://eslint.org/docs/latest/rules/x']).join(), /cites another project's rules/);
+  assert.deepEqual(securitySourceProblems('r.yml', ['https://cwe.mitre.org/data/definitions/89.html']), []);
+  const schema = JSON.parse(readFileSync(path.join(root, 'schema/rule-metadata.json'), 'utf8'));
+  assert.deepEqual(schema.properties.origin.properties.licence.enum, [...ORIGIN_LICENCES]);
+  const cleanRoom = readFileSync(path.join(root, 'CLEAN-ROOM.md'), 'utf8');
+  for (const name of Object.keys(ORIGIN_PROJECTS)) assert.ok(cleanRoom.includes(name), name);
+
+  const origin = '  origin:\n    project: PMD\n    licence: LicenseRef-PMD\n    url: https://docs.pmd-code.org/latest/x.html\n';
+  const addOrigin = (d) => edit(d, RULE_Q, (s) => s.replace('  since:', `${origin}  since:`));
+  assert.match(withQuality(addOrigin).join('\n'), /NOTICE has no "== PMD \(LicenseRef-PMD\) ==" block/);
+  assert.deepEqual(
+    withQuality((d) => {
+      addOrigin(d);
+      edit(d, 'NOTICE', (s) => `${s}\n== PMD (LicenseRef-PMD) ==\nBSD-style licence text\n`);
+    }),
+    [],
+  );
+  assert.match(
+    withChange(RULE, (s) => s.replace('https://peps.python.org/pep-0249/', 'https://docs.astral.sh/ruff/rules/x/')).join('\n'),
+    /cites another project's rules/,
+  );
 });
