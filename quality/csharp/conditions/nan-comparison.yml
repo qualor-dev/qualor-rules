@@ -9,7 +9,7 @@ message: >-
 # operators): when an operand is NaN, `==`, `<`, `<=`, `>` and `>=` give false and `!=` gives true,
 # even for two NaNs; the docs say to use IsNaN. Equals is not reported: Double.Equals and
 # Single.Equals treat two NaNs as equal.
-# Known limits (todoInvalid in the test):
+# Known limits (the first is the todoInvalid case of the test):
 # - NaN imported with `using static System.Double;` and written alone (`x == NaN`) is missed: a bare
 #   identifier named NaN can be anything.
 # - NaN held in a variable, a field or a constant of another name (`const double Missing =
