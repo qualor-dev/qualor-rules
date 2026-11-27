@@ -10,11 +10,15 @@
   (`tools/prefilter.mjs`, anchors expanded) must be Some, at most 20 kB and build within 400 ms
   (best of 3, scaled on a busy host); its `ALLOWED` list exempts a rule from one limit while its
   `BACKLOG.md` row is open and fails once the rule no longer needs it. `--table` prints the numbers
+- `npm run test:quality`: `ast-grep test` on every `quality/` rule and its `<name>.test.yml`, with
+  the `todoInvalid`/`todoValid` lists; needs the pinned ast-grep (`AST_GREP`, or
+  `node tools/install-ast-grep.mjs`). `npm run time:quality -- <rule>` times a rule per 1 000 lines
 - `npm run docs`: the rule pages `docs/rules/<lang>/<name>.md` and their index, from the rules
   (hand-written sections are kept)
 - `npm run test:docker`: the same inside the `qualor/scanner` image (`QUALOR_SCANNER_IMAGE`), for
   hosts without OpenGrep
-- `npm run probe -- <rule>`: the rule on the `REFERENCE.md` projects and qualor-cc;
+- `npm run probe -- <rule>`: the rule on the `REFERENCE.md` projects and qualor-cc (a quality rule
+  also gets its density per 1 000 lines);
   `npm run scan -- <rule> -- <files>`: the rule on files of this tree
 - `npm run measure -- [lang]...`: the rules on the recall sets (OWASP Benchmark scored per
   category) into `MEASUREMENTS.md`; `npm run measure -- --check` tells whether it is current
@@ -28,7 +32,8 @@
 - `BACKLOG.md`: the ordered queue of rules (`todo`, `in-progress`, `done`, `blocked`).
 - `COVERAGE.md`: the map the queue is extended from (categories × languages × frameworks, priority
   rules, kind and severity, allowed sources).
-- `REFERENCE.md`: the pinned projects every rule is probed on; qualor-cc must stay at zero findings.
+- `REFERENCE.md`: the pinned projects every rule is probed on; qualor-cc must stay at zero findings
+  of security rules; the acceptance of quality rules is its "Code-quality rules".
 - `MEASUREMENTS.md`: recall scores per run (design spec §8.4); a pack is pinned only with a current one.
 - `LOG.md`: one entry per run, newest first, including a run in progress; read the newest three
   before starting.
@@ -44,10 +49,13 @@
 ## Rules
 
 1. Clean room: read and follow `CLEAN-ROOM.md` before writing or changing any rule. Never open the
-   rule sets it lists.
-2. Test file first, then the rule. Every rule has at least one `ruleid:` and one `ok:` line.
-3. One rule per file at `rules/<lang>/<category>/<name>.yml`, id `<lang>.<name>`; metadata must
-   pass `schema/rule-metadata.json`; `sources` names what you read.
+   rule sets it lists. Code-quality rules follow its "Quality rules" section (`origin`, `NOTICE`).
+2. Test file first, then the rule. A security rule has at least one `ruleid:` and one `ok:` line; a
+   quality rule has at least 5 `invalid` and 5 `valid` snippets in its `<name>.test.yml`
+   (`.claude/skills/write-rules/quality-procedure.md`).
+3. One rule per file at `rules/<lang>/<category>/<name>.yml` (security) or
+   `quality/<lang>/<category>/<name>.yml` (quality), id `<lang>.<name>`, unique across both; metadata
+   must pass `schema/rule-metadata.json`; `sources` names what you read.
 4. The licence is PolyForm Shield 1.0.0 (source-available). Never call the rules "open source".
    Never edit `LICENSE`.
 5. Every rule has its public page, `docs/rules/<lang>/<name>.md`, written in the same commit as

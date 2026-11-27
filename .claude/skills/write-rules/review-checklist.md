@@ -110,6 +110,27 @@ and lines). qualor-cc must be 0. More than half FP on the noise projects is a de
 hotspot, FP means the pattern matched the wrong thing (another API, a safe setting), not that the
 reviewed usage is harmless.
 
+## Quality rules
+
+For a code-quality rule (`quality/`, shape `quality`) these checks replace the shape-specific ones above:
+
+- **FP probe:** write near misses from the docs (the correct form, a look-alike API, a similar
+  construct) into `.tmp/review/` and scan them with `npm run scan -- quality/... -- <files>`; none
+  may be found.
+- **Test not vacuous:** at least 5 `invalid` and 5 `valid` snippets; the `valid` ones are near
+  misses, not unrelated code; each snippet is a whole compilable unit; limits are
+  `todoInvalid`/`todoValid` plus a "Known limits" comment, not dropped cases. Break the main
+  pattern: `invalid` cases go missing.
+- **Origin:** `metadata.origin` and its `NOTICE` block are present and the project is on the
+  CLEAN-ROOM.md "Quality rules" list; `sources` holds the URLs read; no code copied from a
+  reference project or from the origin project's tests.
+- **Density and the 1-in-5 bar:** `npm run probe -- quality/<lang>/...`; at most 1 in 5 reviewed
+  findings false; at most 1 finding per 1 000 lines unless severity `info` or `low`; qualor-cc
+  true positives are listed for fixing, a false positive there counts against the rule.
+- **Timing:** `npm run time:quality -- <rule>` at most 10 ms per 1 000 lines, also on a large real
+  file (`--file`).
+- Severity per COVERAGE.md "Code-quality rules"; `kind: issue`; no `files`/`ignores`.
+
 ## 5. Commits
 
 One commit per rule, signed off (`Signed-off-by:`), conventional subject, a `Backlog: <id>` line

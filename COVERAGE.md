@@ -1,6 +1,7 @@
 # Coverage map
 
-What the rules should cover, and how to choose the next rows of `BACKLOG.md`. `/write-rules`
+What the rules should cover, security rules (OpenGrep, `rules/`) and code-quality rules (ast-grep,
+`quality/`), and how to choose the next rows of `BACKLOG.md`. `/write-rules`
 reads this file when fewer `todo` rows remain than it was asked to write.
 
 ## Extending the backlog
@@ -360,3 +361,49 @@ The binding text is `CLEAN-ROOM.md`. In short:
   reproduce rules.
 - Backlog and map entries name categories, CWEs and official doc pages only, never another
   vendor's rule id or text.
+
+## Code-quality rules
+
+Quality rules (`quality/<lang>/<category>/<name>.yml`, ast-grep, tests in `<name>.test.yml` next to
+the rule) queue in the `## Quality rules` table of `BACKLOG.md`. Their procedure is
+`.claude/skills/write-rules/quality-procedure.md`, their acceptance is REFERENCE.md "Code-quality
+rules", their sources are CLEAN-ROOM.md "Quality rules".
+
+### Targets
+
+| language | rules | release |
+|---|---|---|
+| C# | 60–70 | 0.19 |
+| Java | 50–60 | 0.19 |
+| Python | 20–30 | 0.20 |
+| JS/TS | 20–30 | 0.20 |
+| Go | 15–20 | 0.20 |
+
+A target, not a quota.
+
+### Scope
+
+- Syntax only: no types, no flow across functions.
+- Priority: bugs (reliability) before smells; findings no editor engine gives before those it
+  does; precise before broad.
+- What the editor gives already: C# nothing while typing; Java PMD on save; Python Ruff; JS/TS
+  sonarjs; Go staticcheck and go vet on save. Overlaps with engines the scanner runs are noted in
+  the row (the qualor-cc equivalence pair is the batch plan's).
+- Test code is not a target: Qualor scans main files, and the probe leaves out `TEST_GLOBS`. A rule
+  has no `files` or `ignores`.
+- Candidate gate: the language's docs (or an allowed project's rule docs, CLEAN-ROOM.md "Quality
+  rules") describe the defect and its correct form.
+
+### Severity and metadata
+
+| shape | metadata `severity` | ast-grep `severity` |
+|---|---|---|
+| certain crash or data loss | `high` | `error` |
+| reliability defect | `medium` | `warning` |
+| maintainability | `low` | `info` |
+| maintainability, informational | `info` | `hint` |
+
+- `kind` is always `issue`.
+- `frameworks: [stdlib]` for rules about the language and its standard library.
+- `cwe` only when one CWE names exactly the defect.
+- `quality` is `reliability` or `maintainability`.

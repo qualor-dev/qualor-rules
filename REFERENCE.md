@@ -49,7 +49,8 @@ Exception (6B-C# ruling C6): the C# sink inventory may read a finding's call cha
 
 **qualor-cc** (`E:\Personal\qualor\qualor-cc`, TypeScript, also JS/Python/Java/Go test data) is
 probed on every run too, at its local `main`, without the paths its own `qualor.yml` excludes from
-scans (`fixtures/**` and recorded test data). **Zero findings are required there.**
+scans (`fixtures/**` and recorded test data). **Zero findings of security rules are required there.**
+For code-quality rules see "Code-quality rules" below.
 
 Deviation from design spec §8.4 (sets cloned "outside the repositories", results under qualor-cc
 `docs/testing/`): the clones live in this repository's git-ignored `.tmp/ref/`, and the numbers go
@@ -98,6 +99,33 @@ written as a fresh, minimal `todook:` line from the docs (never pasted from the 
 line in the rule's "Known limits" comment. Record the counts per project in the run's LOG.md entry
 (`gin-realworld 2 (2 TP), gitea 0, qualor-cc 0`). Zero findings on the noise projects is a normal
 result for taint rules on well-written code.
+
+## Code-quality rules
+
+A quality rule (`quality/<lang>/<category>/<name>.yml`, ast-grep) is probed with
+`npm run probe -- quality/<lang>/<category>/<name>.yml` on the noise projects of its language and
+on qualor-cc. The probe prints each rule's findings and its **density** per 1 000 lines of the
+language; it leaves out the language's test code (`TEST_GLOBS`). Review the findings as above:
+all up to 30 per project, else a random 30, with the counts stated as "n of N reviewed, x FP".
+
+| term | meaning |
+|---|---|
+| **TP** | code a reviewer would agree to change |
+| **FP** | code that is correct as written, or a look-alike |
+| unsure | counts as FP |
+
+Acceptance, per rule:
+
+| bar | limit |
+|---|---|
+| false findings | at most 1 in 5 of the reviewed findings; above that the rule is reworked or dropped |
+| density | at most 1 finding per 1 000 lines of the language on any project, unless the severity is `info` or `low` |
+
+The density limit is a starting point; the first batch may correct the number.
+
+**qualor-cc:** the zero-findings rule stays for security rules only. A true positive of a quality
+rule there is fixed in qualor-cc before the release (in a qualor-cc worktree, by the release
+plan). A false positive there counts against the rule like any other.
 
 ## How to change this list
 

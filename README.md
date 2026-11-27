@@ -1,6 +1,13 @@
-# Qualor security rules
+# Qualor rules
 
-The security rules of [Qualor](https://qualor.dev)'s `qualor` engine: [OpenGrep](https://github.com/opengrep/opengrep)
+The rules of [Qualor](https://qualor.dev)'s `qualor` engine, of two kinds:
+
+| kind | engine | where |
+|---|---|---|
+| security rules | [OpenGrep](https://github.com/opengrep/opengrep) | `rules/` |
+| code-quality rules | [ast-grep](https://ast-grep.github.io) | `quality/` |
+
+The security rules are OpenGrep
 rules, mostly taint rules, that follow data from an HTTP request to a dangerous call in JavaScript
 and TypeScript, Python, Java, Go and C#. The `qualor/scanner` image runs them on every scan; for C#
 under `qualor dotnet end`, the pack's own Roslyn taint engine (`engine/dotnet`) runs the C# rules
@@ -34,6 +41,11 @@ finding to its rule's page, `docs/rules/<lang>/<name>.md`.
   `qualor:<lang>/<name>`, for example `qualor:java/sql-injection`.
 - Next to each rule, its test file `<name>.<ext>` with `ruleid: <id>` and `ok: <id>` comments on
   the line before each expected (or forbidden) finding, for `opengrep scan --test`.
+- `quality/<lang>/<category>/<name>.yml`: one ast-grep code-quality rule per file, `<lang>` as above
+  (`js` is not open yet), with its test `<name>.test.yml` next to it (the `ast-grep test` format;
+  known limits as `todoInvalid` and `todoValid` lists). Its `id` is `<lang>.<name>` too, and its
+  `metadata` carries `quality` (`reliability` or `maintainability`). The release lists these rules
+  in the manifest's separate `astGrepRules[]`.
 - `metadata` (checked against [`schema/rule-metadata.json`](schema/rule-metadata.json)): `title`,
   `cwe`, `owasp`, `kind` (`issue` for taint and definite misuse, `hotspot` for "review this"),
   `severity`, `confidence`, `frameworks`, `sources` (the documents the rule was written from; see
@@ -53,6 +65,9 @@ npm ci --ignore-scripts
 npm test          # check (layout, schema, ids, annotations, sources, pages), the tools' tests,
                   # opengrep --test, and the pages' examples
 ```
+
+`npm run test:quality` needs ast-grep of exactly the version `package.json` names (`"astGrep"`):
+set `AST_GREP` to its path, or run `node tools/install-ast-grep.mjs`.
 
 `npm run test:rules` and `npm run test:examples` need OpenGrep of exactly the version
 `package.json` names (`"opengrep"`) on `PATH`, or its path in `OPENGREP`;

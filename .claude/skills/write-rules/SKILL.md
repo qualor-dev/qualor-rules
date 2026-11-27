@@ -1,7 +1,7 @@
 ---
 name: write-rules
-description: Use when the maintainer runs /write-rules [N] [language] in the qualor-rules repository, or asks to write, continue, resume or extend Qualor's security rules from the backlog.
-argument-hint: "[N] [js|python|java|go|csharp]"
+description: Use when the maintainer runs /write-rules [N] [language] in the qualor-rules repository, or asks to write, continue, resume or extend Qualor's rules (security, or code-quality with `quality`) from the backlog.
+argument-hint: "[N] [js|python|java|go|csharp] [quality]"
 ---
 
 # Write rules
@@ -46,8 +46,15 @@ numbers, and every known limit written into the repository (a `todoruleid:`/`tod
 
 ## Arguments
 
-`/write-rules [N] [language]`: N defaults to 10. The language is `js`, `python`, `java`, `go` or `csharp`
+`/write-rules [N] [language] [quality]`: N defaults to 10. The language is `js`, `python`, `java`, `go` or `csharp`
 (`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five.
+
+`quality` (`/write-rules 20 csharp quality`) takes the rows from the `## Quality rules` table of
+`BACKLOG.md` instead and routes each to `quality-procedure.md` (not `rule-procedure.md`). The
+baseline of step 1 adds `npm run test:quality` (needs the pinned ast-grep: `AST_GREP` or
+`node tools/install-ast-grep.mjs`). The section "C# and the Roslyn engine" does not apply to quality
+rows. The implementer and reviewer briefs say "Qualor code-quality rules" for them, and the
+reviewer follows the "Quality rules" section of `review-checklist.md`.
 
 ## 1. Start
 
@@ -62,6 +69,7 @@ git branch --list 'rules/*'       # nothing
 grep -c '| in-progress |' BACKLOG.md   # 0
 test -d node_modules || npm ci --ignore-scripts
 npm run test:docker               # baseline: check, tool tests, opengrep --test (OpenGrep 1.30.0)
+npm run test:quality              # quality rows: ast-grep tests (pinned ast-grep)
 npm run test:engine               # csharp in the run: the Roslyn engine's tests (host .NET SDK; not part of npm test)
 ```
 
@@ -168,7 +176,7 @@ the first batch of every language in one message (parallel `Agent` calls, `gener
 background), each with this brief, filled in:
 
 ```text
-You implement Qualor security rules in <W> (branch rules/<L>-<D>-<K>, based on main <sha>).
+You implement Qualor security rules (Qualor code-quality rules for a quality run, following quality-procedure.md) in <W> (branch rules/<L>-<D>-<K>, based on main <sha>).
 AGENTS.md and CLEAN-ROOM.md in that tree are binding. Work only in <W>; run every command from its
 root.
 
@@ -199,7 +207,7 @@ One reviewer per batch (inline: one for `BASE..main`), in the background (`gener
 this brief:
 
 ```text
-You review Qualor security rules on branch <branch> in <W>, commits <base>..<branch>.
+You review Qualor security rules (code-quality rules for a quality run) on branch <branch> in <W>, commits <base>..<branch>.
 Rows: <the rows, verbatim>. The implementer's report: <paste it>.
 Follow <W>/.claude/skills/write-rules/review-checklist.md exactly, including its verdict format.
 Read-only: never commit; write probe files only under <W>/.tmp/review/. Never open the rule sets
