@@ -6,11 +6,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { parseAllDocuments } from 'yaml';
-import { readRule, ruleFiles, VERSION } from './rules.mjs';
+import { qualityFiles, readQualityRule, readRule, ruleFiles, VERSION } from './rules.mjs';
 
 /** Bounds of Qualor's manifest schema that the metadata schema cannot express. */
 const MAX_LANGUAGES = 16;
 const MAX_RULES = 2000;
+const MAX_QUALITY_RULES = 2000;
 
 /** The metadata schema as a function: a metadata object to the messages checkRepository prints. */
 export function metadataValidator(root) {
@@ -47,11 +48,44 @@ export function checkRepository(root) {
       problems.push(`${file}: more than ${MAX_LANGUAGES} languages`);
     }
     for (const message of validateMetadata(r.rule.metadata)) problems.push(`${file}: ${message}`);
+    if (r.rule.metadata?.quality !== undefined && r.rule.metadata.quality !== 'security') {
+      problems.push(`${file}: rules/ holds security rules: quality must be security (code-quality rules are ast-grep rules under quality/)`);
+    }
     if (seen.has(r.qualorId)) problems.push(`${file}: id ${r.qualorId} also in ${seen.get(r.qualorId)}`);
     seen.set(r.qualorId, file);
     if (typeof r.rule.id === 'string') ids.add(r.rule.id);
   }
+  problems.push(...checkQuality(root, validateMetadata, seen));
   problems.push(...checkModels(root, ids));
+  return problems;
+}
+
+/** quality/: the ast-grep rules and their tests; their ids join `seen` (the Qualor ids of rules/). */
+function checkQuality(root, validateMetadata, seen) {
+  const problems = [];
+  let q;
+  try {
+    q = qualityFiles(root);
+  } catch (err) {
+    return [String(err.message)];
+  }
+  if (q.rules.length > MAX_QUALITY_RULES) problems.push(`quality/: more than ${MAX_QUALITY_RULES} rules`);
+  for (const file of q.others) problems.push(`${file}: only <name>.yml rules and their <name>.test.yml tests belong in quality/`);
+  const ruleSet = new Set(q.rules);
+  for (const t of q.tests) {
+    if (!ruleSet.has(t.replace(/.test.yml$/, '.yml'))) problems.push(`${t}: no rule next to this test`);
+  }
+  for (const file of q.rules) {
+    const r = readQualityRule(root, file);
+    problems.push(...r.problems);
+    if (r.rule === undefined) continue;
+    for (const message of validateMetadata(r.rule.metadata)) problems.push(`${file}: ${message}`);
+    if (r.rule.metadata?.quality === 'security') {
+      problems.push(`${file}: quality/ holds code-quality rules: quality must be reliability or maintainability; security rules are OpenGrep rules under rules/`);
+    }
+    if (seen.has(r.qualorId)) problems.push(`${file}: id ${r.qualorId} also in ${seen.get(r.qualorId)}`);
+    seen.set(r.qualorId, file);
+  }
   return problems;
 }
 

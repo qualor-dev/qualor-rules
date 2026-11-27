@@ -124,3 +124,109 @@ export function readRule(root, file) {
   }
   return { rule, lang, qualorId: `${lang}/${name}`, problems };
 }
+
+/** `<lang>` directory of `quality/` → the ast-grep `language` of its rules and their file extension. No `js`: see the 0.20 plan. */
+export const QUALITY_LANGS = Object.freeze({
+  csharp: { language: 'csharp', ext: '.cs' },
+  java: { language: 'java', ext: '.java' },
+  python: { language: 'python', ext: '.py' },
+  go: { language: 'go', ext: '.go' },
+});
+
+/** The metadata severity → the `severity` of the ast-grep rule. */
+export const QUALITY_SEVERITY = Object.freeze({ blocker: 'error', high: 'error', medium: 'warning', low: 'info', info: 'hint' });
+
+/** Every file below `root/quality` (none without the directory): rules, their tests and anything else, sorted. */
+export function qualityFiles(root) {
+  const rules = [];
+  const tests = [];
+  const others = [];
+  const walk = (rel) => {
+    for (const e of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const child = `${rel}/${e.name}`;
+      if (e.isSymbolicLink()) throw new Error(`${child}: symbolic links are not allowed`);
+      if (e.isDirectory()) walk(child);
+      else if (e.name.endsWith('.test.yml')) tests.push(child);
+      else if (e.name.endsWith('.yml')) rules.push(child);
+      else others.push(child);
+    }
+  };
+  if (existsSync(path.join(root, 'quality'))) walk('quality');
+  return { rules: rules.sort(), tests: tests.sort(), others: others.sort() };
+}
+
+const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string');
+const TEST_KEYS = ['id', 'valid', 'invalid', 'todoValid', 'todoInvalid'];
+
+/**
+ * One quality rule and its `<name>.test.yml`: parsed and checked against the layout. Returns the rule
+ * (its YAML object), the language directory, the Qualor id (`csharp/demo`), the test file's path,
+ * the parsed test and the problems found; never throws for a bad rule.
+ */
+export function readQualityRule(root, file) {
+  const problems = [];
+  const parts = file.split('/');
+  const [, lang, category, base] = parts;
+  if (parts.length !== 4 || !Object.hasOwn(QUALITY_LANGS, lang) || !NAME.test(category ?? '')) {
+    return { problems: [`${file}: must be quality/<${Object.keys(QUALITY_LANGS).join('|')}>/<category>/<name>.yml`] };
+  }
+  const name = base.replace(/\.yml$/, '');
+  if (!base.endsWith('.yml') || !NAME.test(name)) {
+    problems.push(`${file}: the file name must be <name>.yml, lower-case words joined by -`);
+  }
+  if (file.length > 100) problems.push(`${file}: the path is over 100 characters (tar)`);
+  const qualorId = `${lang}/${name}`;
+  const testFile = `quality/${lang}/${category}/${name}.test.yml`;
+  const parse = (f) => {
+    const text = readFileSync(path.join(root, f), 'utf8');
+    if (text.includes('\r')) problems.push(`${f}: carriage return (the repository uses LF only)`);
+    const docs = parseAllDocuments(text, { uniqueKeys: true });
+    if (docs.length !== 1 || docs[0].errors.length > 0) {
+      problems.push(`${f}: not one valid YAML document`);
+      return undefined;
+    }
+    return docs[0].toJS();
+  };
+  const rule = parse(file);
+  let test;
+  if (existsSync(path.join(root, testFile))) test = parse(testFile);
+  else problems.push(`${file}: no test file ${name}.test.yml`);
+  if (rule === undefined || rule === null || typeof rule !== 'object') {
+    return { lang, qualorId, testFile, test, problems };
+  }
+  const id = `${lang}.${name}`;
+  if (rule.id !== id) problems.push(`${file}: id must be ${id}`);
+  if (rule.language !== QUALITY_LANGS[lang].language) {
+    problems.push(`${file}: language must be ${QUALITY_LANGS[lang].language}`);
+  }
+  if (typeof rule.message !== 'string' || rule.message.trim() === '') problems.push(`${file}: message must not be empty`);
+  const want = QUALITY_SEVERITY[rule.metadata?.severity];
+  if (rule.severity === 'off' || (want !== undefined && rule.severity !== want)) {
+    problems.push(`${file}: severity must be ${want ?? 'the one of metadata.severity'}, not ${rule.severity}`);
+  }
+  for (const key of ['files', 'ignores']) {
+    if (Object.hasOwn(rule, key)) {
+      problems.push(`${file}: ${key} is not allowed (its globs are relative to an sgconfig.yml Qualor writes elsewhere)`);
+    }
+  }
+  if (test !== undefined) {
+    if (test === null || typeof test !== 'object' || Array.isArray(test)) {
+      problems.push(`${testFile}: must be a mapping`);
+    } else {
+      if (test.id !== id) problems.push(`${testFile}: id must be ${id}`);
+      for (const key of ['valid', 'invalid']) {
+        if (!isStrings(test[key]) || test[key].length === 0) problems.push(`${testFile}: ${key} must be a non-empty list of strings`);
+      }
+      for (const key of ['todoValid', 'todoInvalid']) {
+        if (Object.hasOwn(test, key) && !isStrings(test[key])) problems.push(`${testFile}: ${key} must be a list of strings`);
+      }
+      for (const key of Object.keys(test)) {
+        if (!TEST_KEYS.includes(key)) problems.push(`${testFile}: unknown key ${key}`);
+      }
+    }
+  }
+  for (const url of rule.metadata?.sources ?? []) {
+    if (forbiddenSource(url)) problems.push(`${file}: source not allowed (CLEAN-ROOM.md): ${url}`);
+  }
+  return { rule, lang, qualorId, testFile, test, problems };
+}

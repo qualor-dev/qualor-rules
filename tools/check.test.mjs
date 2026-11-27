@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -16,11 +16,66 @@ const TEST = 'rules/python/sql/sql-injection.py';
 /** checkRepository of a copy of the repository after `edit(dir)`. */
 function withTree(edit) {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-check-'));
-  for (const f of ['package.json', 'schema', 'rules', 'models']) {
+  for (const f of ['package.json', 'schema', 'rules', 'models', 'quality', 'NOTICE']) {
+    if (!existsSync(path.join(root, f))) continue; // quality/ arrives with its first rule
     cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
   }
   edit(dir);
   return checkRepository(dir);
+}
+
+const RULE_Q = 'quality/csharp/conditions/demo.yml';
+const TEST_Q = 'quality/csharp/conditions/demo.test.yml';
+const QUALITY_RULE = `id: csharp.demo
+language: csharp
+severity: warning
+message: Demo() is called; use Other() instead.
+rule:
+  pattern: Demo()
+metadata:
+  title: Demo is called
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [dotnet]
+  sources:
+    - https://learn.microsoft.com/dotnet/csharp/
+  since: 2026.12.0
+`;
+const QUALITY_TEST = `id: csharp.demo
+valid:
+  - Other();
+invalid:
+  - Demo();
+`;
+
+const edit = (dir, file, change) => {
+  const full = path.join(dir, file);
+  writeFileSync(full, change(readFileSync(full, 'utf8')));
+};
+const write = (dir, file, text) => {
+  mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  writeFileSync(path.join(dir, file), text);
+};
+const rm = (dir, file) => rmSync(path.join(dir, file));
+/** Copies the demo rule and its test to `<base>.yml` and `<base>.test.yml`. */
+const copyAs = (dir, base) => {
+  write(dir, `${base}.yml`, QUALITY_RULE);
+  write(dir, `${base}.test.yml`, QUALITY_TEST);
+};
+/** Moves the demo rule and its test into another directory. */
+const moveTo = (dir, to) => {
+  mkdirSync(path.join(dir, to), { recursive: true });
+  for (const f of ['demo.yml', 'demo.test.yml']) renameSync(path.join(dir, 'quality/csharp/conditions', f), path.join(dir, to, f));
+};
+
+/** checkRepository of a copy that holds the valid demo quality rule, after `edit(dir)`. */
+function withQuality(change) {
+  return withTree((dir) => {
+    copyAs(dir, 'quality/csharp/conditions/demo');
+    change(dir);
+  });
 }
 
 function withChange(file, change) {
@@ -202,4 +257,25 @@ test('every engine model names an existing rule, and the shared models are there
   );
   // A repository without models is fine (the OpenGrep rules alone).
   assert.deepEqual(withTree((dir) => rmSync(path.join(dir, 'models'), { recursive: true })), []);
+});
+
+test('the quality/ tree: layout, ids across both trees, tests and metadata', () => {
+  const run = (change) => withQuality(change).join('\n');
+  assert.deepEqual(withQuality(() => {}), []);
+  assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('quality: reliability', 'quality: security'))), /quality\/ holds code-quality rules/);
+  assert.match(withChange(RULE, (s) => s.replace('quality: security', 'quality: reliability')).join('\n'), /rules\/ holds security rules/);
+  // an ast-grep id colliding with an OpenGrep id
+  assert.match(run((d) => copyAs(d, 'quality/csharp/conditions/xxe')), /id csharp\/xxe also in rules\/csharp\/xxe\/xxe\.yml/);
+  assert.match(run((d) => edit(d, TEST_Q, (s) => s.replaceAll('\n', '\r\n'))), /demo\.test\.yml: carriage return/);
+  assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('language: csharp', 'language: cs'))), /language must be csharp/);
+  assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('severity: warning', 'severity: off'))), /severity/);
+  assert.match(run((d) => edit(d, TEST_Q, (s) => s.replace(/invalid:[\s\S]*$/, 'invalid: []\n'))), /invalid/);
+  assert.match(run((d) => rm(d, TEST_Q)), /no test file demo\.test\.yml/);
+  assert.match(run((d) => write(d, 'quality/csharp/conditions/notes.md', 'x')), /only <name>\.yml rules/);
+  assert.match(run((d) => moveTo(d, 'quality/js/conditions')), /must be quality\/<csharp\|java\|python\|go>/);
+  assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('rule:', 'ignores: ["**/test/**"]\nrule:'))), /ignores/);
+  assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('https://learn.microsoft.com/', 'https://rules.sonarsource.com/'))), /source not allowed/);
+  assert.match(run((d) => rm(d, RULE_Q)), /demo\.test\.yml: no rule next to this test/);
+  assert.match(run((d) => edit(d, TEST_Q, (s) => `${s}todoValid: x\nextra: 1\n`)), /todoValid must be a list[\s\S]*unknown key extra/);
+  assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('message: Demo() is called; use Other() instead.', 'message: ""'))), /message must not be empty/);
 });
