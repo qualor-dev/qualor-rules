@@ -4,8 +4,8 @@
 
 - `npm ci --ignore-scripts`: install the two dev dependencies (ajv, yaml)
 - `npm test`: `npm run check` (rules, `BACKLOG.md`, `REFERENCE.md`, the rule pages), the tools' own
-  tests, `opengrep scan --test`, the pages' examples and the prefilter check (these three need the
-  pinned OpenGrep)
+  tests, `opengrep scan --test`, `npm run test:quality` (ast-grep), the pages' examples and the
+  prefilter check (these need the pinned OpenGrep, ast-grep for the quality ones)
 - `npm run test:prefilter [-- <rule.yml|dir>...] [--table]`: every rule's OpenGrep prefilter
   (`tools/prefilter.mjs`, anchors expanded) must be Some, at most 20 kB and build within 400 ms
   (best of 3, scaled on a busy host); its `ALLOWED` list exempts a rule from one limit while its
@@ -37,7 +37,8 @@
 - `MEASUREMENTS.md`: recall scores per run (design spec §8.4); a pack is pinned only with a current one.
 - `LOG.md`: one entry per run, newest first, including a run in progress; read the newest three
   before starting.
-- `/write-rules [N] [language]` (`.claude/skills/write-rules/`): takes the next N rows and writes,
+- `/write-rules [N] [language] [quality]` (`.claude/skills/write-rules/`): takes the next N rows (of the
+  security table, or with `quality` of the code-quality table) and writes,
   reviews, merges and logs them. `/release-pack` (`.claude/skills/release-pack/`): builds a pack
   release and pins it in qualor-cc, only when the maintainer asks.
 - Tooling follow-ups (a check, a mutation sweep, a generator) are not `BACKLOG.md` rows, whose ids
