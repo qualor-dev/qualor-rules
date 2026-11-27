@@ -394,6 +394,43 @@ A target, not a quota.
 - Candidate gate: the language's docs (or an allowed project's rule docs, CLEAN-ROOM.md "Quality
   rules") describe the defect and its correct form.
 
+### Categories
+
+The `category` of a quality row is its directory, `quality/<lang>/<category>/`. A row takes one of
+these; a new category is added here first.
+
+| category | holds |
+|---|---|
+| `conditions` | comparisons, boolean logic, branches, loop headers, null checks |
+| `exceptions` | throwing, catching, finally blocks, exception types |
+| `concurrency` | async and await, tasks, threads, locks, thread-local state |
+| `collections` | collections, LINQ and streams, iteration |
+| `strings` | strings, format strings, regular expressions, culture and charsets |
+| `numbers` | arithmetic, floating point, shifts, numeric literals, random numbers |
+| `dates` | date and time APIs and patterns |
+| `contracts` | what overrides of Object members, Dispose, finalizers, compareTo, clone and serialization must do |
+| `members` | how members call each other: recursion, constructors, initialization order |
+| `dead-code` | code without effect: ignored results, self-assignment, empty blocks, calls dropped from Release builds |
+| `design` | type and API design: visible fields, static state, constructors, null collections, Optional |
+| `naming` | naming conventions |
+| `simplification` | code with a shorter equivalent |
+| `resources` | disposal, connection reuse, stack allocation, the garbage collector |
+| `logging` | logger calls |
+| `api-misuse` | standard-library calls that do not do what they read as |
+
+### Candidate rows
+
+- The C# and Java rows (2026-11-27) are ordered per language: C# reliability, then C# maintainability;
+  Java reliability without a PMD quickstart rule, then with one, then maintainability in the same two
+  steps. Within a block: certain failures, then wrong results, then risky shapes; precise before broad.
+- `source` may name a project of another language (PMD, Error Prone or ESLint in a C# row) when the
+  defect is the same; the notes then also give the language's own docs.
+- Overlap in the notes: Roslynator (C#) and PMD (Java) by rule id, "PMD quickstart" when the rule is
+  in PMD's quickstart set (what the editor runs on save). SonarAnalyzer.CSharp by topic only: "Sonar
+  likely" means a common topic, unchecked, because its rules are never opened.
+- `(all)` in the notes: the sub-rules share a metavariable. ast-grep 0.51.3 bound it when the
+  sub-rules were listed under `all`, not as sibling keys (checked 2026-11-27).
+
 ### Severity and metadata
 
 | shape | metadata `severity` | ast-grep `severity` |
