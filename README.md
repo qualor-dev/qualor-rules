@@ -47,9 +47,12 @@ finding to its rule's page, `docs/rules/<lang>/<name>.md`.
   `metadata` carries `quality` (`reliability` or `maintainability`). The release lists these rules
   in the manifest's separate `astGrepRules[]`.
 - `metadata` (checked against [`schema/rule-metadata.json`](schema/rule-metadata.json)): `title`,
-  `cwe`, `owasp`, `kind` (`issue` for taint and definite misuse, `hotspot` for "review this"),
-  `severity`, `confidence`, `frameworks`, `sources` (the documents the rule was written from; see
-  [`CLEAN-ROOM.md`](CLEAN-ROOM.md)) and `since` (the pack version that added it).
+  `quality` (required for every rule: `security` for the rules of `rules/`, `reliability` or
+  `maintainability` for `quality/`), `cwe`, `owasp`, `kind` (`issue` for taint and definite misuse,
+  `hotspot` for "review this"), `severity`, `confidence`, `frameworks`, `sources` (the documents the
+  rule was written from; see [`CLEAN-ROOM.md`](CLEAN-ROOM.md)), `origin` (a quality rule ported from
+  a permissively licensed project: `project`, `licence`, `url`) and `since` (the pack version that
+  added it).
 - `models/csharp/`: the models of the Roslyn taint engine (`engine/dotnet`) for the C# rules, one
   `<name>.yml` per rule `csharp.<name>` and the shared `sources.yml` and `propagators.yml`; the
   format is [`models/README.md`](models/README.md).
@@ -63,13 +66,13 @@ finding to its rule's page, `docs/rules/<lang>/<name>.md`.
 ```sh
 npm ci --ignore-scripts
 npm test          # check (layout, schema, ids, annotations, sources, pages), the tools' tests,
-                  # opengrep --test, and the pages' examples
+                  # opengrep --test, the ast-grep tests (test:quality), and the pages' examples
 ```
 
 `npm run test:quality` needs ast-grep of exactly the version `package.json` names (`"astGrep"`):
 set `AST_GREP` to its path, or run `node tools/install-ast-grep.mjs`.
 
-`npm run test:rules` and `npm run test:examples` need OpenGrep of exactly the version
+`npm run test:rules` and `npm run test:examples` (which also needs ast-grep) need OpenGrep of exactly the version
 `package.json` names (`"opengrep"`) on `PATH`, or its path in `OPENGREP`;
 `tools/install-opengrep.sh` installs it (Linux x86-64).
 
