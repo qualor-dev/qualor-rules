@@ -29,27 +29,31 @@ const ANNOTATION = /(?:\/\/|#|\/\*)\s*(ruleid|ok|todoruleid|todook):\s*([\w.-]+)
  * Matched against `host + path` of each `metadata.sources` URL, lower case.
  */
 export const FORBIDDEN_SOURCES = Object.freeze([
-  /^([a-z0-9-]+\.)*semgrep\.dev\//,
-  /^(www\.)?github\.com\/(semgrep|returntocorp)\//,
-  /^(www\.)?github\.com\/opengrep\/opengrep-rules(\/|$)/,
-  /^(www\.)?github\.com\/github\/codeql(\/|$)/,
-  /^codeql\.github\.com\//,
-  /^rules\.sonarsource\.com\//,
-  /^(www\.)?github\.com\/sonarsource\//,
+  /^([a-z0-9-]+\.)*semgrep\.dev(\/|$)/,
+  /^([a-z0-9-]+\.)*rules\.sonarsource\.com(\/|$)/,
+  /^([a-z0-9-]+\.)*codeql\.github\.com(\/|$)/,
   /^([a-z0-9-]+\.)*sonarcloud\.io\/(.*\/)?(rules|coding_rules)(\/|$)/,
   /^[^/]+\/(.*\/)?coding_rules(\/|$)/, // the rule pages of any SonarQube server (next.sonarqube.com)
-  // Copyleft projects (CLEAN-ROOM.md "Quality rules"); each also with the www. host.
-  /^(www\.)?github\.com\/pylint-dev\//,
-  /^(www\.)?github\.com\/pycqa\/pylint/,
-  /^(www\.)?pylint\.readthedocs\.io\//,
-  /^(www\.)?pylint\.pycqa\.org\//,
-  /^(www\.)?github\.com\/golangci\//,
-  /^(www\.)?golangci-lint\.run\//,
-  /^(www\.)?github\.com\/checkstyle\//,
-  /^(www\.)?checkstyle\.org\//,
-  /^(www\.)?checkstyle\.sourceforge\.io\//,
-  /^(www\.)?github\.com\/trailofbits\/semgrep-rules/,
-  /^(www\.)?npmjs\.com\/package\/eslint-plugin-sonarjs/,
+  // GitHub organisations and repositories, also as raw files and archives; an org root without a trailing slash too.
+  /^(www\.)?(github\.com|raw\.githubusercontent\.com|codeload\.github\.com)\/(semgrep|returntocorp|sonarsource|pylint-dev|golangci|checkstyle|spotbugs|find-sec-bugs)(\/|$)/,
+  /^(www\.)?(github\.com|raw\.githubusercontent\.com|codeload\.github\.com)\/opengrep\/opengrep-rules(\/|$)/,
+  /^(www\.)?(github\.com|raw\.githubusercontent\.com|codeload\.github\.com)\/github\/codeql(\/|$)/,
+  /^(www\.)?(github\.com|raw\.githubusercontent\.com|codeload\.github\.com)\/pycqa\/pylint(\/|$)/,
+  /^(www\.)?(github\.com|raw\.githubusercontent\.com|codeload\.github\.com)\/trailofbits\/semgrep-rules(\/|$)/,
+  // Copyleft projects (CLEAN-ROOM.md): their own sites, any subdomain.
+  /^([a-z0-9-]+\.)*pylint\.readthedocs\.io(\/|$)/,
+  /^([a-z0-9-]+\.)*pylint\.pycqa\.org(\/|$)/,
+  /^([a-z0-9-]+\.)*golangci-lint\.run(\/|$)/,
+  /^([a-z0-9-]+\.)*checkstyle\.org(\/|$)/,
+  /^([a-z0-9-]+\.)*checkstyle\.sourceforge\.io(\/|$)/,
+  /^([a-z0-9-]+\.)*spotbugs\.readthedocs\.io(\/|$)/,
+  /^([a-z0-9-]+\.)*spotbugs\.github\.io(\/|$)/,
+  /^([a-z0-9-]+\.)*find-sec-bugs\.github\.io(\/|$)/,
+  // eslint-plugin-sonarjs through any package host.
+  /^(www\.)?npmjs\.com\/package\/eslint-plugin-sonarjs([@/]|$)/,
+  /^registry\.npmjs\.org\/eslint-plugin-sonarjs([@/]|$)/,
+  /^unpkg\.com\/eslint-plugin-sonarjs([@/]|$)/,
+  /^cdn\.jsdelivr\.net\/npm\/eslint-plugin-sonarjs([@/]|$)/,
 ]);
 
 export function forbiddenSource(url) {

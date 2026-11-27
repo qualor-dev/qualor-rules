@@ -280,6 +280,47 @@ test('the quality/ tree: layout, ids across both trees, tests and metadata', () 
   assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('message: Demo() is called; use Other() instead.', 'message: ""'))), /message must not be empty/);
 });
 
+test('forbidden-source guard: org roots, raw files, package hosts, subdomains, SpotBugs and FindSecBugs', () => {
+  for (const url of [
+    'https://github.com/pylint-dev',
+    'https://github.com/golangci',
+    'https://github.com/SonarSource',
+    'https://github.com/checkstyle',
+    'https://github.com/spotbugs/spotbugs',
+    'https://github.com/spotbugs',
+    'https://github.com/find-sec-bugs/find-sec-bugs',
+    'https://raw.githubusercontent.com/pylint-dev/pylint/main/x.py',
+    'https://raw.githubusercontent.com/SonarSource/sonar-java/master/x.java',
+    'https://raw.githubusercontent.com/checkstyle/checkstyle/master/x.xml',
+    'https://raw.githubusercontent.com/golangci/golangci-lint/master/x.go',
+    'https://raw.githubusercontent.com/semgrep/semgrep-rules/develop/x.yaml',
+    'https://raw.githubusercontent.com/opengrep/opengrep-rules/main/x.yaml',
+    'https://raw.githubusercontent.com/PyCQA/pylint/main/x.py',
+    'https://registry.npmjs.org/eslint-plugin-sonarjs',
+    'https://registry.npmjs.org/eslint-plugin-sonarjs/-/eslint-plugin-sonarjs-1.0.0.tgz',
+    'https://unpkg.com/eslint-plugin-sonarjs',
+    'https://unpkg.com/eslint-plugin-sonarjs@1.0.0/package.json',
+    'https://cdn.jsdelivr.net/npm/eslint-plugin-sonarjs@1/index.js',
+    'https://docs.checkstyle.org/checks.html',
+    'https://spotbugs.readthedocs.io/en/stable/bugDescriptions.html',
+    'https://spotbugs.github.io/',
+    'https://find-sec-bugs.github.io/bugs.htm',
+    'https://docs.semgrep.dev/x',
+  ]) {
+    assert.equal(forbiddenSource(url), true, url);
+  }
+  for (const url of [
+    'https://github.com/spotbugsish-unrelated/x',
+    'https://github.com/sonarsourcery/x',
+    'https://raw.githubusercontent.com/pmd/pmd/main/x.java',
+    'https://registry.npmjs.org/eslint',
+    'https://unpkg.com/eslint@9/package.json',
+    'https://www.npmjs.com/package/eslint-plugin-unicorn',
+  ]) {
+    assert.equal(forbiddenSource(url), false, url);
+  }
+});
+
 test('permissive origins: forbidden hosts, the allow-list, NOTICE blocks', () => {
   for (const url of [
     'https://github.com/pylint-dev/pylint/blob/main/x.py',
