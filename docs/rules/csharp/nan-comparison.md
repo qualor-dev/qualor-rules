@@ -88,6 +88,8 @@ public static class Readings
 - NaN imported with `using static System.Double;` and written alone (`x == NaN`) is not reported.
 - NaN held in a variable, a field or a constant of another name (`const double Missing =
   double.NaN;`, then `x == Missing`) is not reported.
+- NaN in parentheses (`x == (double.NaN)`), written with the `global::` alias
+  (`global::System.Double.NaN`) or as `System.Half.NaN` is not reported.
 <!-- end: known-limits -->
 
 ## References

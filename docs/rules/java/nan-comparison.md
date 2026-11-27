@@ -87,6 +87,7 @@ public final class Readings {
   reported.
 - NaN held in a variable, a field or a constant of another name (`static final double MISSING =
   Double.NaN;`, then `x == MISSING`) is not reported.
+- NaN in parentheses (`x == (Double.NaN)`) is not reported.
 <!-- end: known-limits -->
 
 ## References
