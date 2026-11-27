@@ -425,11 +425,27 @@ these; a new category is added here first.
   steps. Within a block: certain failures, then wrong results, then risky shapes; precise before broad.
 - `source` may name a project of another language (PMD, Error Prone or ESLint in a C# row) when the
   defect is the same; the notes then also give the language's own docs.
-- Overlap in the notes: Roslynator (C#) and PMD (Java) by rule id, "PMD quickstart" when the rule is
-  in PMD's quickstart set (what the editor runs on save). SonarAnalyzer.CSharp by topic only: "Sonar
-  likely" means a common topic, unchecked, because its rules are never opened.
+- Overlap in the notes names the engines the scanner runs:
+
+  | engine | how a note names it |
+  |---|---|
+  | Roslynator (C#) | rule id; "equivalence pair" |
+  | .NET SDK analyzers (C#, `AnalysisMode=All` in qualor/scanner-dotnet) | CA id; "to confirm" (the topic matches the rule's page on learn.microsoft.com; the pair is not decided) |
+  | PMD (Java) | "PMD quickstart" for a rule of the quickstart set, which the scanner runs; "PMD rule not run (not in quickstart)" otherwise |
+  | SonarAnalyzer.CSharp | topic only: "Sonar likely" (a common topic, unchecked; its rules are never opened) |
+  | SpotBugs (Java) | topic only: "SpotBugs likely (topic only, to confirm)" (LGPL, never opened) |
+
+  Pairs with Sonar and SpotBugs come from running the scanner on the reference projects.
 - `(all)` in the notes: the sub-rules share a metavariable. ast-grep 0.51.3 bound it when the
   sub-rules were listed under `all`, not as sibling keys (checked 2026-11-27).
+- Expressibility marks in the notes:
+
+  | mark | meaning |
+  |---|---|
+  | not syntax-only | needs a text comparison across nodes: drop or defer |
+  | partly expressible | a fixed list of shapes, or one branch per argument count up to a limit |
+  | precision-bound | matched by method names, receiver types unknown: the probe decides |
+  | first-probe checkpoint | relies on a name shared between a declaration and its use under `all`: check it first |
 
 ### Severity and metadata
 
