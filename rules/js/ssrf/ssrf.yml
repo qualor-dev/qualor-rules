@@ -70,7 +70,7 @@ rules:
       # export) so OpenGrep skips non-server JS/TS files before parsing. Placed once outside
       # pattern-either so OpenGrep adds one CNF clause instead of multiplying across branches.
       - patterns:
-          - pattern-regex: '(?s)\A.*(?:,\s*(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|options|patch|all)\s*\(\s*["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]).*\z'
+          - pattern-regex: '(?s)\A.*(?:,\s*(?://[^\n]*\n\s*|/\*[^*]*\*/\s*)?(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|options|patch|all)\s*\(\s*["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]).*\z'
           - pattern-either:
               # Express: the request object, the first parameter of a handler `(req, res, ...)`, carries
               # the query string, route parameters (`/users/:id`), body, headers, cookies and the URL.
