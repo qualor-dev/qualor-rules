@@ -1,0 +1,45 @@
+id: java.self-assignment
+language: java
+severity: warning
+message: >-
+  This assignment stores a variable into itself and changes nothing. In a constructor or setter it
+  usually means the parameter name was mistyped or `this.` was left out (`this.name = name` was
+  meant). Remove the statement or assign the intended value.
+# The defect (JLS 15.26.1): the right side is evaluated and stored back into the same variable, so
+# the statement has no effect. The rule matches a plain `=` assignment whose left and right sides
+# are the same source text (`n`, `this.n`, `a[k]`, `A.n`, `p.n`). Compound assignments
+# (`n += n`) change the value and are left alone.
+# An operand that contains a method call, an increment or an assignment (`a[next()] = a[next()]`,
+# `a[i++] = a[i++]`) is left alone: each evaluation may give another element.
+# Known limits (the todoInvalid cases of the test):
+# - `this.label = label` or `label = this.label` where no parameter or local named `label`
+#   exists assigns the field to itself, but the rule would have to know every name in scope; it is
+#   not reported.
+# - A parenthesised right side (`n = (n);`) is not reported.
+rule:
+  kind: assignment_expression
+  pattern: $A = $A
+constraints:
+  A:
+    not:
+      has:
+        stopBy: end
+        any:
+          - kind: method_invocation
+          - kind: update_expression
+          - kind: assignment_expression
+metadata:
+  title: Variable assigned to itself (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.26.1
+    - https://errorprone.info/bugpattern/SelfAssignment
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/SelfAssignment
+  since: 2026.12.0

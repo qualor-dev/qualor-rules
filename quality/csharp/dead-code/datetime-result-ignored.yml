@@ -1,0 +1,48 @@
+id: csharp.datetime-result-ignored
+language: csharp
+severity: warning
+message: >-
+  The result of this date method is dropped. DateTime and DateTimeOffset are immutable: `AddDays`,
+  `AddHours`, `ToUniversalTime` and the like return a new value and leave the original unchanged,
+  so this statement does nothing. Assign the result (`date = date.AddDays(1);`) or use it.
+# The defect (learn.microsoft.com, DateTime.AddDays: "This method does not change the value of this
+# DateTime object"): the methods below only return a new value.
+# Reported: an expression statement that calls AddDays, AddHours, AddMinutes, AddSeconds,
+# AddMilliseconds, AddMonths, AddYears or AddTicks with one argument, or ToUniversalTime or
+# ToLocalTime with none, on any receiver, also through `?.`.
+# Known limits (todoValid): the receiver type is not known, so a user type with a mutating method
+# of one of these names and argument counts, called as a statement, is reported too.
+rule:
+  kind: expression_statement
+  any:
+    - pattern: $R.AddDays($A);
+    - pattern: $R?.AddDays($A);
+    - pattern: $R.AddHours($A);
+    - pattern: $R?.AddHours($A);
+    - pattern: $R.AddMinutes($A);
+    - pattern: $R?.AddMinutes($A);
+    - pattern: $R.AddSeconds($A);
+    - pattern: $R?.AddSeconds($A);
+    - pattern: $R.AddMilliseconds($A);
+    - pattern: $R?.AddMilliseconds($A);
+    - pattern: $R.AddMonths($A);
+    - pattern: $R?.AddMonths($A);
+    - pattern: $R.AddYears($A);
+    - pattern: $R?.AddYears($A);
+    - pattern: $R.AddTicks($A);
+    - pattern: $R?.AddTicks($A);
+    - pattern: $R.ToUniversalTime();
+    - pattern: $R?.ToUniversalTime();
+    - pattern: $R.ToLocalTime();
+    - pattern: $R?.ToLocalTime();
+metadata:
+  title: Date method result ignored (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.datetime.adddays
+    - https://learn.microsoft.com/en-us/dotnet/api/system.datetimeoffset.adddays
+  since: 2026.12.0

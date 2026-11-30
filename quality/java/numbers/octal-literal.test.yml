@@ -1,0 +1,30 @@
+id: java.octal-literal
+invalid:
+  - 'class A { int code = 010; }'
+  - 'class A { int f() { return 077; } }'
+  - 'class A { long f() { return 034L; } }'
+  - 'class A { void f() { int[] xs = { 010, 020, 030 }; } }'
+  - 'class A { int f(int n) { return n + 012; } }'
+  - 'class A { int f() { return 0012500; } }'
+valid:
+  - 'class A { int f() { return 0; } }'
+  - 'class A { int f() { return 0x10; } }'
+  - 'class A { int f() { return 0b10; } }'
+  - 'class A { int f() { return 10; } }'
+  - 'class A { double f() { return 0.5; } }'
+  - 'class A { long f() { return 0L; } }'
+  - 'class A { double f() { return 010.5; } }'
+  - 'class A { String f() { return "010"; } }'
+  - 'class A { int f() { return 00; } }'
+  - 'class A { long f() { return 00L; } }'
+  - 'class A { int f() { return 007; } }'
+  - 'class A { int[] f() { return new int[] { 01, 02, 03 }; } }'
+  - 'class A { static final int FILE_MODE = 0755; }'
+  - 'class A { int f() { return 02775; } }'
+todoInvalid:
+  - 'class A { int f() { int mask = 0_17; return mask; } }'
+  - 'class A { int f(int n) { return n + 0123; } }'
+todoValid:
+  - 'class A { static final int DIR_TYPE = 040000; }'
+  - 'class A { float f() { return 010f; } }'
+  - 'class A { static final int UMASK = 022; }'

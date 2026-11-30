@@ -1,0 +1,23 @@
+id: java.clone-without-cloneable
+invalid:
+  - 'class Box { int w; public Box clone() throws CloneNotSupportedException { return (Box) super.clone(); } }'
+  - 'class Box { int w; @Override public Object clone() { try { return super.clone(); } catch (CloneNotSupportedException e) { throw new AssertionError(e); } } }'
+  - 'class Box implements java.io.Serializable { int w; protected Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+  - 'class Box<T> { T v; public Box<T> clone() throws CloneNotSupportedException { @SuppressWarnings("unchecked") Box<T> c = (Box<T>) super.clone(); return c; } }'
+  - 'class Outer { static class Box { int w; Object copy() throws CloneNotSupportedException { return null; } public Object clone() throws CloneNotSupportedException { return super.clone(); } } }'
+  - '@SuppressWarnings("abstract") class Box { int w; public Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+valid:
+  - 'class Box implements Cloneable { int w; public Box clone() throws CloneNotSupportedException { return (Box) super.clone(); } }'
+  - 'class Box implements java.lang.Cloneable { int w; public Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+  - 'class Box implements java.io.Serializable, Cloneable { int w; public Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+  - 'class Box { int w; Box(Box o) { w = o.w; } public Box clone() { return new Box(this); } }'
+  - 'class Box { public final Object clone() throws CloneNotSupportedException { throw new CloneNotSupportedException(); } }'
+  - 'class Base implements Cloneable { } class Box extends Base { public Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+  - 'class Box { int w; Box dup(int n) throws CloneNotSupportedException { return (Box) super.clone(); } }'
+  - 'class Box { Object clone(int depth) throws CloneNotSupportedException { return super.clone(); } }'
+  - 'abstract class Shape { int w; public Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+  - 'class Box { Object clone(int... depth) throws CloneNotSupportedException { return super.clone(); } }'
+todoInvalid:
+  - 'record Pair(int a, int b) { public Object clone() throws CloneNotSupportedException { return super.clone(); } }'
+todoValid:
+  - 'interface Copyable extends Cloneable { } class Box implements Copyable { public Object clone() throws CloneNotSupportedException { return super.clone(); } }'

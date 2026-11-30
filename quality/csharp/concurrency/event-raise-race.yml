@@ -1,0 +1,69 @@
+id: csharp.event-raise-race
+language: csharp
+severity: warning
+message: >-
+  `$E` is read twice, once in the null check and once in the call: when the last handler
+  unsubscribes on another thread between the two, the call throws NullReferenceException. Raise it
+  with `$E?.Invoke(...)`, which reads it once.
+# The defect (learn.microsoft.com, member access operators, "Thread-safe delegate invocation": a
+# handler may unsubscribe between the check and the call): an if statement whose condition is
+# `E != null` (or `null != E`) and whose only statement, alone or in a block, calls the same
+# `E(...)` or `E.Invoke(...)`; an else branch does not matter, the event is still read twice. The
+# name E is bound once and must be the same text in the check and the call, so a different delegate
+# in the call is not reported. Not reported, because no other thread can change the value: a
+# local copy (`var h = E; if (h != null) h(...)`, declared in the same block or an enclosing one),
+# a foreach variable, and a parameter of the enclosing method, constructor, local function, lambda
+# or anonymous method.
+# Known limits (the cases in the test file):
+# - `E is not null` and `E is {}` checks, and a parenthesized condition `if ((E != null))`, are
+#   missed (todoInvalid).
+# - A block with other statements or a comment next to the call is missed (todoInvalid).
+# - A local variable declared without an initializer and assigned later is reported (todoValid).
+# - A `readonly` delegate field that is set in the constructor only is reported (todoValid).
+rule:
+  kind: if_statement
+  any:
+    - pattern: if ($E != null) $E($$$A);
+    - pattern: if ($E != null) { $E($$$A); }
+    - pattern: if (null != $E) $E($$$A);
+    - pattern: if (null != $E) { $E($$$A); }
+    - pattern: if ($E != null) $E.Invoke($$$A);
+    - pattern: if ($E != null) { $E.Invoke($$$A); }
+    - pattern: if (null != $E) $E.Invoke($$$A);
+    - pattern: if (null != $E) { $E.Invoke($$$A); }
+  not:
+    any:
+      - inside:
+          stopBy: end
+          kind: block
+          has: { pattern: $T $E = $V; }
+      - inside:
+          stopBy: end
+          kind: foreach_statement
+          has: { field: left, pattern: $E }
+      - inside:
+          stopBy: end
+          any:
+            - kind: method_declaration
+            - kind: constructor_declaration
+            - kind: local_function_statement
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+          has:
+            field: parameters
+            any:
+              - has:
+                  kind: parameter
+                  has: { field: name, pattern: $E }
+              - pattern: $E
+metadata:
+  title: Event or delegate checked for null and then called, so it is read twice (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/events/
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/member-access-operators
+  since: 2026.12.0

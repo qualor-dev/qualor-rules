@@ -1,0 +1,42 @@
+id: csharp.public-mutable-static-field
+invalid:
+  - 'public interface IDock { static int Berths; }'
+  - 'public class Config { public static int RetryLimit = 3; }'
+  - 'public class Config { public static string Mode; }'
+  - 'public class Config { protected static List<string> Names = new(); }'
+  - 'public class Config { protected internal static int Depth; }'
+  - 'public class Config { public static int Low, High; }'
+  - 'public class Config { public static volatile bool Stopped; }'
+  - 'public class Config { [ThreadStatic] public static int Slot; }'
+  - 'public class Config { public static Action<int> Hook; }'
+  - 'public class Config { static public int Level; }'
+  - 'public struct Cell { public static int Population; }'
+  - 'public static class Globals { public static Dictionary<Guid, long> Cache = new(); }'
+  - 'public class Config { public new static int Level; }'
+  - |-
+    public class Config
+    {
+        // shared
+        public static
+            string Banner = "x";
+    }
+valid:
+  - 'public interface IDock { static readonly int Berths = 2; }'
+  - 'public interface IDock { private static int Berths; }'
+  - 'public interface IDock { internal static int Berths; }'
+  - 'public class Config { public static readonly int RetryLimit = 3; }'
+  - 'public class Config { public const int RetryLimit = 3; }'
+  - 'public class Config { private static int Retries; }'
+  - 'public class Config { internal static int Retries; }'
+  - 'public class Config { static int Retries; }'
+  - 'public class Config { private protected static int Retries; }'
+  - 'public class Config { public int Retries; }'
+  - 'public class Config { protected static readonly List<string> Names = new(); }'
+  - 'public class Config { public static int Retries { get; set; } }'
+  - 'public class Config { public static event EventHandler Changed; }'
+  - 'public class Config { public static void Run() { static int Twice(int x) => x * 2; } }'
+  - 'public class Config { public static int Next() { int local = 0; return local; } }'
+  - 'public class Config { protected internal static readonly int Depth = 2; }'
+  - 'public enum Mode { Fast, Slow }'
+todoValid:
+  - 'internal class Config { public static int Retries; }'

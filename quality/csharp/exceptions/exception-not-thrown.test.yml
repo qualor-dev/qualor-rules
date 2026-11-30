@@ -1,0 +1,22 @@
+id: csharp.exception-not-thrown
+invalid:
+  - 'class A { void F(int x) { if (x < 0) { new ArgumentException("x"); } } }'
+  - 'class A { void F(int x) { new Exception("failed"); Run(); } }'
+  - 'class A { void F(object o) { new System.InvalidOperationException("bad state"); } }'
+  - 'class A { void F(string s) { new ArgumentNullException(nameof(s)); } }'
+  - 'class A { void F(int code) { new AppException(code) { Retry = true }; } }'
+  - 'class A { void F(int x) { if (x < 0) new NotSupportedException(); } }'
+  - 'class A { void F() { try { Run(); } catch (IOException e) { new FileLoadException("x", e); } } }'
+valid:
+  - 'class A { void F(int x) { throw new ArgumentException("x"); } }'
+  - 'class A { void F() { var e = new AppException(); Log(e); } }'
+  - 'class A { Exception F() { return new AppException(); } }'
+  - 'class A { Exception F() => new AppException(); }'
+  - 'class A { void F(TaskCompletionSource<int> tcs) { tcs.SetException(new AppException()); } }'
+  - 'class A { void F(Exception e) { e = new AppException(); } }'
+  - 'class A { void F() { new AppExceptionHandler(); } }'
+  - 'class A { void F() { new List<Exception>(); } }'
+  - 'class A { void F(string s) { var v = s ?? throw new ArgumentNullException(nameof(s)); } }'
+  - 'class A { void F() { new AppException().Log(); } }'
+todoInvalid:
+  - 'class A { void F() { new Failure("x"); } }'

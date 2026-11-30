@@ -1,0 +1,104 @@
+id: java.ignored-string-result
+language: java
+severity: warning
+message: >-
+  The result of this String method is dropped. Strings are immutable, so the call changes nothing
+  and the statement has no effect. Assign the result (`s = s.trim();`) or use it.
+# The defect (java.lang.String javadoc: strings are constant, their values cannot be changed after
+# they are created): trim, strip, toUpperCase, toLowerCase, substring, concat, repeat and intern
+# return a new or canonical string and leave the receiver as it was, so a statement that only
+# calls one does nothing.
+# Matched by method name and by the argument count String uses (none for trim, strip,
+# stripLeading, stripTrailing and intern; one for concat and repeat; one or two for substring; none
+# or one for toUpperCase and toLowerCase), on a receiver that is not `this` or `super`. This keeps
+# out `Stream.concat(a, b)` and `pool.intern(x)`. `replace` is not matched: it mutates
+# `Map.replace(k, v)` and `StringBuilder.replace(start, end, str)`.
+# The arrow arm of a switch expression whose value is used parses as an expression statement: it
+# is skipped (util switch_arm).
+# Known limits (the first three are todoInvalid / todoValid cases of the test):
+# - `s.replace("a", "b");` as a statement on a String is missed, see above.
+# - A call inside a lambda or method reference (`names.forEach(n -> n.trim());`,
+#   `names.forEach(String::trim);`) is not a statement and is missed.
+# - A user class with its own mutating one-argument or no-argument `trim()`, `strip()`, `repeat(n)`
+#   and so on, called on a variable as a statement, is reported.
+rule:
+  kind: expression_statement
+  not:
+    matches: switch_arm
+  has:
+    kind: method_invocation
+    all:
+      - has:
+          field: object
+          not:
+            regex: ^(this|super)$
+      - any:
+          - all:
+              - has: { field: name, regex: ^(trim|strip|stripLeading|stripTrailing|intern)$ }
+              - has: { field: arguments, matches: args0 }
+          - all:
+              - has: { field: name, regex: ^(toUpperCase|toLowerCase)$ }
+              - has:
+                  field: arguments
+                  any:
+                    - matches: args0
+                    - matches: args1
+          - all:
+              - has: { field: name, regex: ^(concat|repeat)$ }
+              - has: { field: arguments, matches: args1 }
+          - all:
+              - has: { field: name, regex: ^substring$ }
+              - has:
+                  field: arguments
+                  any:
+                    - matches: args1
+                    - matches: args2
+utils:
+  args0:
+    kind: argument_list
+    not:
+      has: { nthChild: 1 }
+  args1:
+    kind: argument_list
+    all:
+      - has: { nthChild: 1 }
+      - not:
+          has: { nthChild: 2 }
+  args2:
+    kind: argument_list
+    all:
+      - has: { nthChild: 2 }
+      - not:
+          has: { nthChild: 3 }
+  # An expression statement that is the arrow arm of a switch expression whose value is used (not
+  # a switch in statement position).
+  switch_arm:
+    kind: expression_statement
+    inside:
+      kind: switch_rule
+      inside:
+        kind: switch_block
+        inside:
+          kind: switch_expression
+          not:
+            inside:
+              any:
+                - kind: block
+                - kind: switch_block_statement_group
+                - kind: if_statement
+                - kind: for_statement
+                - kind: enhanced_for_statement
+                - kind: while_statement
+                - kind: do_statement
+                - kind: labeled_statement
+metadata:
+  title: Result of an immutable String method ignored (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://errorprone.info/bugpattern/ReturnValueIgnored
+  since: 2026.12.0

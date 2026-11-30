@@ -1,0 +1,109 @@
+id: csharp.string-concat-in-loop
+language: csharp
+severity: info
+message: >-
+  This += appends to a string inside a loop. Strings are immutable, so every pass allocates a new
+  string and copies the whole text built so far; the cost grows with the square of the length.
+  Append to a StringBuilder (or collect the parts and call string.Join) instead.
+# The defect (learn.microsoft.com, "Concatenate strings in C#", "Build a string in a loop"): each
+# `+=` creates a new string, and StringBuilder builds the result in one buffer. The `+=` is
+# matched on its target `$S`, which the same method must show as a string: a local declared with
+# the type `string`, `String` or `string?`, a local declared with `var` and a string literal
+# (verbatim too), an interpolated string or `string.Empty`, or a `string` parameter. The loop (for, foreach, while, do) must not contain
+# that declaration, so a variable declared and appended to inside one pass is not reported.
+# The name `$S` is bound by the `+=` pattern and shared with the declaration lookups of `all`.
+# Known limits (todoInvalid / todoValid cases of the test):
+# - a field or property target (no declaration in the method) is not seen.
+# - `text = text + part` is not seen, only the `+=` form.
+# - a `var` local initialised by a call (type not shown) is not seen.
+# - a loop that always leaves after the first pass (`break`) is reported.
+# - a string declared in a `for` initializer and appended in its iterator is not seen.
+# - a local of another type with the same name in a sibling block is reported when the method
+#   declares a string of that name anywhere (the lookup is by name over the whole method).
+rule:
+  kind: assignment_expression
+  all:
+    - pattern:
+        context: 'class A { void F() { $S += $X; } }'
+        selector: assignment_expression
+    - inside:
+        any:
+          - kind: for_statement
+          - kind: foreach_statement
+          - kind: while_statement
+          - kind: do_statement
+        stopBy: end
+        not:
+          has:
+            stopBy: end
+            any:
+              - all:
+                  - kind: variable_declarator
+                  - has:
+                      field: name
+                      pattern: $S
+                  - inside:
+                      kind: variable_declaration
+              - all:
+                  - kind: parameter
+                  - has:
+                      field: name
+                      pattern: $S
+    - inside:
+        any:
+          - kind: method_declaration
+          - kind: local_function_statement
+          - kind: constructor_declaration
+          - kind: accessor_declaration
+          - kind: operator_declaration
+        stopBy: end
+        has:
+          stopBy: end
+          any:
+            - all:
+                - kind: variable_declarator
+                - has:
+                    field: name
+                    pattern: $S
+                - inside:
+                    kind: variable_declaration
+                    has:
+                      field: type
+                      any:
+                        - regex: '^(string|String)[?]?$'
+            - all:
+                - kind: variable_declarator
+                - has:
+                    field: name
+                    pattern: $S
+                - has:
+                    any:
+                      - kind: string_literal
+                      - kind: verbatim_string_literal
+                      - kind: interpolated_string_expression
+                      - all:
+                          - kind: member_access_expression
+                          - regex: '^(System[.])?(string|String)[.]Empty$'
+                - inside:
+                    kind: variable_declaration
+                    has:
+                      field: type
+                      kind: implicit_type
+            - all:
+                - kind: parameter
+                - has:
+                    field: name
+                    pattern: $S
+                - has:
+                    field: type
+                    regex: '^(string|String)[?]?$'
+metadata:
+  title: String built with += in a loop (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/strings/common-tasks/concatenate
+  since: 2026.12.0

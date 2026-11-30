@@ -1,0 +1,298 @@
+id: java.double-checked-locking
+invalid:
+  - |-
+    class Registry {
+        private static Registry shared;
+        static Registry get() {
+            if (shared == null) {
+                synchronized (Registry.class) {
+                    if (shared == null) {
+                        shared = new Registry();
+                    }
+                }
+            }
+            return shared;
+        }
+    }
+  - |-
+    class Cache {
+        private java.util.Map<String, String> data;
+        java.util.Map<String, String> data() {
+            if (data == null) {
+                synchronized (this) {
+                    if (data == null) {
+                        data = new java.util.HashMap<>();
+                    }
+                }
+            }
+            return data;
+        }
+    }
+  - |-
+    class Cache {
+        private Object value;
+        private final Object lock = new Object();
+        Object value() {
+            if (this.value == null) {
+                synchronized (lock) {
+                    if (this.value == null) {
+                        this.value = new Object();
+                    }
+                }
+            }
+            return this.value;
+        }
+    }
+  - |-
+    class Cache {
+        Object value;
+        Object value() {
+            if (value == null) {
+                synchronized (this) {
+                    if (value == null) {
+                        System.out.println("init");
+                        value = new Object();
+                    }
+                }
+            }
+            return value;
+        }
+    }
+  - |-
+    class Cache {
+        private static final Object LOCK = new Object();
+        private static StringBuilder text;
+        static StringBuilder text() {
+            if (text == null) {
+                synchronized (LOCK) {
+                    if (text == null) {
+                        text = new StringBuilder("x");
+                    }
+                }
+            }
+            return text;
+        }
+    }
+  - |-
+    class Cache {
+        private java.util.List<String> items;
+        java.util.List<String> items() {
+            if (items == null) {
+                synchronized (this) {
+                    if (items == null)
+                        items = new java.util.ArrayList<>();
+                }
+            }
+            return items;
+        }
+    }
+  - |-
+    class Cache {
+        private java.util.Set<String> names;
+        java.util.Set<String> names() {
+            if (names == null)
+                synchronized (this) {
+                    if (names == null) {
+                        names = new java.util.HashSet<>();
+                    }
+                }
+            return names;
+        }
+    }
+valid:
+  - |-
+    class Registry {
+        private static volatile Registry shared;
+        static Registry get() {
+            if (shared == null) {
+                synchronized (Registry.class) {
+                    if (shared == null) {
+                        shared = new Registry();
+                    }
+                }
+            }
+            return shared;
+        }
+    }
+  - |-
+    class Registry {
+        private static class Holder { static final Registry INSTANCE = new Registry(); }
+        static Registry get() { return Holder.INSTANCE; }
+    }
+  - |-
+    enum Single {
+        INSTANCE;
+        int n;
+    }
+  - |-
+    class Cache {
+        private Object value;
+        Object value() {
+            synchronized (this) {
+                if (value == null) {
+                    value = new Object();
+                }
+                return value;
+            }
+        }
+    }
+  - |-
+    class Cache {
+        private Object value;
+        Object value() {
+            if (value == null) {
+                value = new Object();
+            }
+            return value;
+        }
+    }
+  - |-
+    class Cache {
+        private Object value;
+        private Object other;
+        Object value() {
+            if (value == null) {
+                synchronized (this) {
+                    if (other == null) {
+                        other = new Object();
+                    }
+                }
+            }
+            return value;
+        }
+    }
+  - |-
+    class Cache {
+        private volatile Object value;
+        Object value() {
+            if (this.value == null) {
+                synchronized (this) {
+                    if (this.value == null) {
+                        this.value = new Object();
+                    }
+                }
+            }
+            return this.value;
+        }
+    }
+  - |-
+    class Cache {
+        private Object value;
+        Object value(boolean fresh) {
+            if (fresh) {
+                synchronized (this) {
+                    if (value == null) {
+                        value = new Object();
+                    }
+                }
+            }
+            return value;
+        }
+    }
+  - |-
+    class Cache {
+        private static String text;
+        static String text() {
+            if (text == null) {
+                synchronized (Cache.class) {
+                    if (text == null) {
+                        text = String.valueOf(42);
+                    }
+                }
+            }
+            return text;
+        }
+    }
+  - |-
+    class Cache {
+        private Object count;
+        private Object other;
+        Object count() {
+            if (count == null) {
+                synchronized (this) {
+                    if (count == null) {
+                        other = new Object();
+                    }
+                }
+            }
+            return count;
+        }
+    }
+  - |-
+    class Cache {
+        private Long total;
+        Long total() {
+            if (this.total == null) {
+                synchronized (this) {
+                    if (this.total == null) {
+                        this.total = Long.valueOf(7);
+                    }
+                }
+            }
+            return this.total;
+        }
+    }
+todoInvalid:
+  - |-
+    class Cache {
+        private Object value;
+        Object value() {
+            if (null == value) {
+                synchronized (this) {
+                    if (null == value) {
+                        value = new Object();
+                    }
+                }
+            }
+            return value;
+        }
+    }
+  - |-
+    class Cache {
+        private Object value;
+        Object value() {
+            if (value == null) {
+                log();
+                synchronized (this) {
+                    if (value == null) {
+                        value = new Object();
+                    }
+                }
+            }
+            return value;
+        }
+        void log() { }
+    }
+todoValid:
+  - |-
+    class Cache {
+        private Object value;
+        Object value() {
+            Object value = null;
+            if (value == null) {
+                synchronized (this) {
+                    if (value == null) {
+                        value = new Object();
+                    }
+                }
+            }
+            return value;
+        }
+    }
+  - |-
+    class Outer {
+        private Object value;
+        class Inner {
+            private volatile Object value;
+            Object value() {
+                if (value == null) {
+                    synchronized (this) {
+                        if (value == null) {
+                            value = new Object();
+                        }
+                    }
+                }
+                return value;
+            }
+        }
+    }

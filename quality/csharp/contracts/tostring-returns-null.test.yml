@@ -1,0 +1,26 @@
+id: csharp.tostring-returns-null
+invalid:
+  - 'class A { public override string ToString() { return null; } }'
+  - 'class A { public override string ToString() => null; }'
+  - 'class A { public override string ToString() { if (name == null) { return null; } return name; } string name; }'
+  - 'struct P { public override string ToString() { return null; } }'
+  - 'class A { public override string? ToString() { if (empty) return null; return label; } bool empty; string label; }'
+  - 'class A { public sealed override string ToString() { switch (kind) { case 0: return null; default: return "x"; } } int kind; }'
+  - 'class A { public override string ToString() { Func<string> f = () => null; return null; } }'
+valid:
+  - 'class A { public override string ToString() { return "a"; } }'
+  - 'class A { public override string ToString() => base.ToString(); }'
+  - 'class A { public override string ToString() { return name ?? string.Empty; } string name; }'
+  - 'class A { public override string ToString() { Func<string> f = () => null; return f() ?? ""; } }'
+  - 'class A { public string ToString(string format) { return null; } }'
+  - 'class A { public override string ToString() { string Local() { return null; } return Local() ?? ""; } }'
+  - 'class A { public string Describe() { return null; } }'
+  - 'class A { public new string ToString() { return null; } }'
+  - 'class A { public override int GetHashCode() { return 0; } object F() { return null; } }'
+  - 'class A { public override string ToString() { string Local() => null; return Local() ?? ""; } }'
+todoInvalid:
+  - 'class A { public override string ToString() { return name == null ? null : name; } string name; }'
+  - 'class A { public override string ToString() { return default; } }'
+  - 'class A { public override string ToString() => null!; }'
+  - 'class A { public override string ToString() { return (null); } }'
+  - 'class A { public override string ToString() { return (string)null; } }'

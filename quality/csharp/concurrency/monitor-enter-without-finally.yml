@@ -1,0 +1,53 @@
+id: csharp.monitor-enter-without-finally
+language: csharp
+severity: warning
+message: >-
+  `Monitor.Enter` is not followed by a try block whose finally calls `Monitor.Exit` on the same
+  object: when an exception is thrown after the lock is taken, the lock is never released and every
+  other thread waiting for it blocks for ever. Use a `lock` statement, or put `Monitor.Exit` in a
+  finally block.
+# The defect (learn.microsoft.com, Monitor: the lock is released only by Monitor.Exit, so the
+# documented form is Enter followed by try/finally with Exit; the lock statement does this): a
+# statement `Monitor.Enter(x);` with one argument that is neither followed by a try statement
+# (comments in between are skipped) whose finally block calls `Monitor.Exit(x)` on the same text,
+# nor inside a try statement with such a finally block. Only the one-argument Enter is matched.
+# Known limits (the cases in the test file):
+# - A pair of methods that lock and unlock (`Lock() { Monitor.Enter(g); }` and
+#   `Unlock() { Monitor.Exit(g); }`) is reported; it is a defect only when the caller does not use
+#   try/finally, which the rule cannot see (todoValid).
+# - `Monitor.TryEnter` (also with a timeout) whose `Monitor.Exit` is not in a finally block is
+#   missed, and so is `Monitor.Enter(x, ref taken)` with no try/finally (todoInvalid).
+# - An Enter inside the finally block of a try whose finally also calls `Monitor.Exit(x)` counts
+#   as protected and is missed (todoInvalid).
+rule:
+  kind: expression_statement
+  any:
+    - pattern: Monitor.Enter($X);
+    - pattern: System.Threading.Monitor.Enter($X);
+  not:
+    any:
+      - precedes:
+          stopBy: { not: { kind: comment } }
+          kind: try_statement
+          has: &finally-exit
+            kind: finally_clause
+            has:
+              stopBy: end
+              any:
+                - pattern: Monitor.Exit($X)
+                - pattern: System.Threading.Monitor.Exit($X)
+      - inside:
+          stopBy: end
+          kind: try_statement
+          has: *finally-exit
+metadata:
+  title: Monitor.Enter without a finally that calls Monitor.Exit (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.monitor
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.monitor.enter
+  since: 2026.12.0

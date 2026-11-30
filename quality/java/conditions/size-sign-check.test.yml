@@ -1,0 +1,21 @@
+id: java.size-sign-check
+invalid:
+  - 'import java.util.List; class A { boolean f(List<String> xs) { return xs.size() < 0; } }'
+  - 'class A { boolean f(String s) { return s.length() < 0; } }'
+  - 'class A { boolean f(int[] a) { return a.length < 0; } }'
+  - 'import java.util.List; class A { boolean f(List<String> xs) { return xs.size() >= 0; } }'
+  - 'class A { boolean f(String s) { return s.length() >= 0; } }'
+  - 'class A { boolean f(int[] a) { return a.length >= 0; } }'
+  - 'import java.util.List; class A { boolean f(List<String> xs) { return 0 > xs.size(); } }'
+  - 'class A { boolean f(String s) { return 0 <= s.length(); } }'
+valid:
+  - 'import java.util.List; class A { boolean f(List<String> xs) { return xs.size() > 0; } }'
+  - 'class A { boolean f(String s) { return s.length() == 0; } }'
+  - 'class A { boolean f(int[] a) { return a.length <= 0; } }'
+  - 'class A { boolean f(int offset) { return offset >= 0; } }'
+  - 'import java.util.List; class A { boolean f(List<String> xs) { return xs.size() < 1; } }'
+  - 'class A { boolean f(String s, int n) { return s.length() >= n; } }'
+  - 'class A { boolean f(java.nio.file.Path p) { return p.getNameCount() < 0; } }'
+  - 'class A { boolean f(Buf b) { return b.size(2) < 0; } } class Buf { int size(int k) { return k; } }'
+todoInvalid:
+  - 'import java.util.List; class A { boolean f(List<String> xs) { int n = xs.size(); return n < 0; } }'

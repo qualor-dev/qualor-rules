@@ -1,0 +1,27 @@
+id: csharp.abs-of-hashcode
+invalid:
+  - 'class A { int F(string s) { return Math.Abs(s.GetHashCode()); } }'
+  - 'class A { int F(string s, int n) { return Math.Abs(s.GetHashCode()) % n; } }'
+  - 'class A { int F(int a, int b) { return System.Math.Abs(HashCode.Combine(a, b)); } }'
+  - 'class A { int F() { return Math.Abs(GetHashCode()); } }'
+  - 'class A { int F(Item it) { var slot = Math.Abs(it.Key.GetHashCode()); return slot; } }'
+  - 'class A { int F() { return Math.Abs(this.GetHashCode()); } }'
+  - 'class A { int F(int a, int b, int c) { return Math.Abs(HashCode.Combine(a, b, c)); } }'
+  - 'class A { int F(IEqualityComparer<string> c, string s) { return Math.Abs(c.GetHashCode(s)); } }'
+  - 'class A { int F(string s) { return Math.Abs(s.GetHashCode(StringComparison.Ordinal)); } }'
+  - 'class A { int F(HashCode hc) { return Math.Abs(hc.ToHashCode()); } }'
+  - 'class A { int F(string s) { return global::System.Math.Abs(s.GetHashCode()); } }'
+  - 'using static System.Math; class A { int F(string s) { return Abs(s.GetHashCode()); } }'
+valid:
+  - 'class A { int F(string s) { return s.GetHashCode() & int.MaxValue; } }'
+  - 'class A { int F(string s) { return Math.Abs(s.Length); } }'
+  - 'class A { int F(int d) { return Math.Abs(d - 3); } }'
+  - 'class A { uint F(string s) { return (uint)s.GetHashCode(); } }'
+  - 'class A { int F(string s, int n) { return (int)((uint)s.GetHashCode() % (uint)n); } }'
+  - 'class A { int F(string s, int n) { return Math.Abs(s.GetHashCode() % n); } }'
+  - 'class A { int F(int a, int b) { return Math.Max(a.GetHashCode(), b.GetHashCode()); } }'
+  - 'class A { int F(Gauge g, string s) { return g.Abs(s.GetHashCode()); } }'
+  - 'class A { long F(long v) { return Math.Abs(v); } }'
+todoInvalid:
+  - 'class A { int F(string s) { int h = s.GetHashCode(); return Math.Abs(h); } }'
+  - 'class A { int F(string s) { return Math.Abs((s.GetHashCode())); } }'

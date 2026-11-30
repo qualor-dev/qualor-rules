@@ -1,0 +1,171 @@
+id: python.property-setter-name-mismatch
+invalid:
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.setter
+        def sizee(self, value):
+            self._size = value
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.setter
+        def set_size(self, value):
+            self._size = value
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.deleter
+        def remove_size(self):
+            del self._size
+  - |
+    class Box:
+        @property
+        def width(self):
+            return self._width
+
+        @width.setter
+        def height(self, value):
+            self._width = value
+  - |
+    import abc
+
+    class Box(abc.ABC):
+        @property
+        @abc.abstractmethod
+        def size(self):
+            return 0
+
+        @size.setter
+        @abc.abstractmethod
+        def size_setter(self, value):
+            pass
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.setter
+        def _set_size(self, value):
+            self._size = value
+
+        @size.deleter
+        def _del_size(self):
+            del self._size
+valid:
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.setter
+        def size(self, value):
+            self._size = value
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.getter
+        def size(self):
+            return self._size + 1
+  - |
+    class Box:
+        @property
+        def width(self):
+            return self._width
+
+        @width.setter
+        def width(self, value):
+            self._width = value
+
+        @property
+        def height(self):
+            return self._height
+
+        @height.setter
+        def height(self, value):
+            self._height = value
+  - |
+    import functools
+
+    class Box:
+        @functools.cached_property
+        def size(self):
+            return 1
+
+        def reset(self):
+            self.size = 2
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.deleter
+        def size(self):
+            del self._size
+  - |
+    class Box:
+        @property
+        def size(self):
+            return self._size
+
+        @size.setter
+        def size(self, value):
+            self._size = value
+
+        @staticmethod
+        def make(cls):
+            return cls()
+  - |
+    class Server:
+        @app.route("/size")
+        def other(self):
+            return 1
+
+        @other.setter_hook
+        def renamed(self):
+            return 2
+  - |
+    class Child(Base):
+        @Base.title.setter
+        def title(self, value):
+            self._title = value
+  - |
+    class Column:
+        @width.inplace.setter
+        def _width_setter(self, value):
+            self._width = value
+  - |
+    class Worker:
+        def start(self):
+            @self.hooks.setter
+            def run(value):
+                return value
+todoInvalid:
+  - |
+    class Child(Base):
+        @Base.tag.setter
+        def set_tag(self, value):
+            self._tag = value
+  - |
+    class Box:
+        size = property(lambda self: self._size)
+
+        def put(self, value):
+            self._size = value
+
+        other = size.setter(put)

@@ -1,0 +1,56 @@
+id: csharp.tostring-returns-null
+language: csharp
+severity: warning
+message: >-
+  This ToString() override returns null. The documentation says an override should not return a
+  null string, and a caller that uses the result as a string (`.Length`, `.Trim()`) fails with a
+  NullReferenceException. Return a text that names the object, such as the type name or a
+  placeholder.
+# The defect (learn.microsoft.com, Object.ToString): an override should not return Empty or a null
+# string. The rule reports a `null` that is the value of a return statement or of the `=> null`
+# body of a ToString() override (an override without parameters) of a class or struct. A null in a
+# lambda, an anonymous method or a local function is the value of that function, not of ToString.
+# Known limits (todoInvalid cases of the test):
+# - a null inside a conditional expression (`x == null ? null : x`) or other larger expression is
+#   not seen: only a returned `null` literal is.
+# - `return default;`, `return null!;`, `return (null);` and `return (string)null;` are not seen
+#   (the null literal is wrapped in another node).
+rule:
+  kind: null_literal
+  inside:
+    any:
+      - kind: return_statement
+      - kind: arrow_expression_clause
+  all:
+    - inside:
+        kind: method_declaration
+        stopBy:
+          any:
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+            - kind: local_function_statement
+            - kind: method_declaration
+        all:
+          - has:
+              field: name
+              kind: identifier
+              regex: '^ToString$'
+          - has:
+              kind: modifier
+              regex: '^override$'
+          - has:
+              field: parameters
+              kind: parameter_list
+              not:
+                has:
+                  kind: parameter
+metadata:
+  title: ToString override returns null (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.tostring
+  since: 2026.12.0

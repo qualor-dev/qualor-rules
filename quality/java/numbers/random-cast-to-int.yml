@@ -1,0 +1,59 @@
+id: java.random-cast-to-int
+language: java
+severity: warning
+message: >-
+  The cast to an integer type truncates a random value below 1.0, so the result is always 0. Cast
+  the product instead, `(int) (Math.random() * n)`, or call `nextInt(n)` on the Random.
+# The defect (java.lang.Math.random javadoc: a value that is at least 0.0 and less than 1.0;
+# JLS 5.1.3: a narrowing from floating point to an integral type rounds toward zero; Random
+# nextDouble and nextFloat have the same range). The common form is `(int) Math.random() * n`,
+# where the cast binds tighter than the product and so applies to the value below 1.0.
+# Reported: a cast to an integral type (byte, short, int, long, char) of `Math.random()` or
+# `StrictMath.random()`, or of a call of nextDouble() or nextFloat() without arguments on a
+# receiver with rand, rnd or rng at the start of a name part (`rnd`, `randomizer`, `diceRandom`,
+# `new Random()`, `ThreadLocalRandom.current()`; not `strandIter`), also in parentheses.
+# Known limits (the first is the todoInvalid case of the test):
+# - A Random held in a variable whose name has none of rand, rnd or rng (`r.nextDouble()`) is
+#   missed: without types the rule cannot tell it from `scanner.nextDouble()`, whose value can
+#   be any double.
+# - A value kept in a variable first (`double d = Math.random(); (int) d`) is missed.
+# - A cast of a cast (`(int) (float) Math.random()`), a negated value (`(int) -Math.random()`)
+#   and doubled parentheses (`(int) ((Math.random()))`) are missed (todoInvalid cases).
+rule:
+  kind: cast_expression
+  all:
+    - has: { field: type, kind: integral_type }
+    - has:
+        field: value
+        any:
+          - matches: random-call
+          - kind: parenthesized_expression
+            has: { matches: random-call }
+utils:
+  random-call:
+    kind: method_invocation
+    any:
+      - all:
+          - has: { field: object, regex: '^((java\.lang\.)?(Strict)?Math)$' }
+          - has: { field: name, regex: '^random$' }
+      - all:
+          - has: { field: name, regex: '^(nextDouble|nextFloat)$' }
+          - has: { field: object, regex: '(^|[^A-Za-z])(?i:rand|rnd|rng)|R(?:and|nd|ng)' }
+          - has: { field: arguments, regex: '^\(\s*\)$' }
+metadata:
+  title: Random value in [0, 1) cast to an integer type, always 0 (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Random.html
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.1.3
+    - https://errorprone.info/bugpattern/RandomCast
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/RandomCast
+  since: 2026.12.0

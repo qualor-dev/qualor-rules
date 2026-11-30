@@ -1,0 +1,67 @@
+id: java.indexof-positive-check
+language: java
+severity: warning
+message: >-
+  This `indexOf(...) > 0` treats a match at index 0 as no match: indexOf returns -1 when there is none, so the test for a match is `>= 0` (or `!= -1`). Use `> 0` only when index 0 is deliberately not wanted.
+# The defect (java.lang.String and java.util.List javadoc: indexOf returns -1 when there is no
+# match, and the index of the first match, which can be 0): `x.indexOf(y) > 0` is false for a
+# match at index 0, so the test reads "found after the start". The test for "found" is `>= 0`,
+# `> -1` or `!= -1`.
+# Matched by method name and by the argument count of the one-argument indexOf (String, List,
+# StringBuilder, ArrayList), with `0` as the other operand, `> 0` or `0 <`, on a receiver (a bare
+# `indexOf(x)` is a method of the class itself and is left out). `indexOf(x, from)` is not
+# matched: a search that starts at `from` often wants a match after a known position.
+# A one-character argument (`'='`, `"/"`) is left out: `> 0` there is the common idiom "a separator
+# after a non-empty prefix"; the probe on two large projects found only that use. The slip stays
+# reported for a longer string, a variable or a list element.
+# Known limits:
+# - A one-character slip (`s.indexOf('x') > 0` meaning "contains x") is missed, see above.
+# - `> 0` that deliberately excludes index 0 with a longer argument (`line.indexOf("==") > 0` for
+#   a non-empty key) is reported: the rule cannot tell it from the slip. Such code is clearer as
+#   `>= 1` or with a comment.
+# - The result held in a variable and tested later (`int at = s.indexOf("ok"); return at > 0;`) and a
+#   parenthesised call (`(s.indexOf("ok")) > 0`) are not reported: the rule sees one comparison.
+# - A one-argument `indexOf` of a user class with its own result convention is reported.
+# - `<= 0` and `0 >=` (the negation) are not reported.
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has: { field: operator, regex: ^>$ }
+        - has: { field: left, matches: index-of }
+        - has: { field: right, kind: decimal_integer_literal, regex: ^0$ }
+    - all:
+        - has: { field: operator, regex: ^<$ }
+        - has: { field: left, kind: decimal_integer_literal, regex: ^0$ }
+        - has: { field: right, matches: index-of }
+utils:
+  index-of:
+    kind: method_invocation
+    all:
+      - has: { field: object, regex: "." }
+      - has: { field: name, regex: ^indexOf$ }
+      - has:
+          field: arguments
+          kind: argument_list
+          all:
+            - has: { nthChild: 1 }
+            - not:
+                has: { nthChild: 2 }
+            # A one-character argument is the separator idiom (`s.indexOf('=') > 0`): not reported.
+            - not:
+                has:
+                  any:
+                    - kind: character_literal
+                    - kind: string_literal
+                      regex: ^"(\\.|[^\\"])"$
+metadata:
+  title: indexOf result tested with > 0 instead of >= 0 (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html
+  since: 2026.12.0

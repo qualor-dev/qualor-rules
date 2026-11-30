@@ -1,0 +1,64 @@
+id: csharp.task-factory-startnew-async
+language: csharp
+severity: warning
+message: >-
+  Task.Factory.StartNew with an async lambda returns Task<Task>: awaiting it waits only until the
+  lambda reaches its first await, and an exception it throws later stays in the inner task, which
+  nobody observes. Use Task.Run(async () => …), which unwraps the task, or call .Unwrap() on the
+  result.
+# The defect (learn.microsoft.com, consuming the task-based asynchronous pattern, and
+# TaskExtensions.Unwrap): StartNew(Func<Task>) gives Task<Task>; the outer task completes when the
+# lambda returns its task, not when that task is done. The rule reports a Task.Factory.StartNew call
+# whose argument is an async lambda or anonymous method, unless the call is the receiver of
+# `.Unwrap()` or is awaited twice (`await await …`).
+# Known limits (the cases in todoInvalid):
+# - A lambda that is not async but returns a Task (`() => DoAsync()`) is missed: the rule sees no
+#   return types.
+# - StartNew called on a TaskFactory variable (`factory.StartNew(async …)`) is missed: only
+#   `Task.Factory` is recognised.
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        kind: member_access_expression
+        all:
+          - has: { field: name, regex: ^StartNew$ }
+          - has: { field: expression, regex: '^(System\.Threading\.Tasks\.)?Task\.Factory$' }
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          kind: argument
+          has:
+            any:
+              - kind: lambda_expression
+              - kind: anonymous_method_expression
+            has: { kind: modifier, regex: ^async$ }
+    # .Unwrap() on the result
+    - not:
+        inside:
+          kind: member_access_expression
+          stopBy: neighbor
+          has: { field: name, regex: ^Unwrap$ }
+    # await await Task.Factory.StartNew(…)
+    - not:
+        inside:
+          kind: await_expression
+          stopBy: neighbor
+          inside:
+            kind: await_expression
+            stopBy: neighbor
+metadata:
+  title: Task.Factory.StartNew with an async lambda returns Task<Task> (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/asynchronous-programming-patterns/consuming-the-task-based-asynchronous-pattern
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.taskextensions.unwrap
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.taskfactory.startnew
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.run
+  since: 2026.12.0

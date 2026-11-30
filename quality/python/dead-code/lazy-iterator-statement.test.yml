@@ -1,0 +1,69 @@
+id: python.lazy-iterator-statement
+invalid:
+  - |
+    def run(items, handler):
+        map(handler, items)
+  - |
+    def run(items):
+        filter(None, items)
+  - |
+    def run(left, right):
+        zip(left, right)
+  - |
+    def run(items):
+        sorted(items)
+  - |
+    def run(items):
+        reversed(items)
+  - |
+    def run(items, handler):
+        for item in items:
+            if item:
+                map(handler, item.children)
+  - |
+    def run(items):
+        sorted(items, key=len, reverse=True)
+valid:
+  - |
+    def run(items, handler):
+        return list(map(handler, items))
+  - |
+    def run(items, handler):
+        for item in map(handler, items):
+            print(item)
+  - |
+    def run(items):
+        ordered = sorted(items)
+        return ordered
+  - |
+    def run(items):
+        items.sort()
+  - |
+    def run(items, handler):
+        return any(map(handler, items))
+  - |
+    def run(items):
+        items.reverse()
+  - |
+    def run(items, handler):
+        deque(map(handler, items), maxlen=0)
+  - |
+    def run(items, handler):
+        return map(handler, items)
+  - |
+    def run(items):
+        print(sorted(items))
+  - |
+    def run(pool, handler, items):
+        pool.map(handler, items)
+  - |
+    def run(frame, handler):
+        frame.sorted(handler)
+todoValid:
+  - |
+    def run(items, handler):
+        def map(fn, seq):
+            for entry in seq:
+                fn(entry)
+
+        map(handler, items)

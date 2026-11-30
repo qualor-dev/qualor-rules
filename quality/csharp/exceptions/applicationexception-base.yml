@@ -1,0 +1,34 @@
+id: csharp.applicationexception-base
+language: csharp
+severity: info
+message: >-
+  This class derives from ApplicationException. The design guidelines say not to derive from it: it
+  adds nothing over Exception and callers gain nothing by catching it. Derive from Exception, or
+  from a more specific exception type.
+# The defect (learn.microsoft.com, .NET Framework Design Guidelines, "Using standard exception
+# types"): "DO NOT throw or derive from ApplicationException". The type was meant as the base of
+# application exceptions, but the framework never used it that way, so it separates nothing.
+# The rule reports a class whose base list names ApplicationException, bare, as
+# `System.ApplicationException` or as `global::System.ApplicationException`. Throwing it is
+# another rule (csharp.reserved-exception-thrown). Deriving from Exception or any other type, and a
+# catch of ApplicationException, are not reported.
+# Known limits (the todoInvalid case of the test):
+# - A base named through a `using` alias of ApplicationException is missed.
+# - A type of your own called ApplicationException, with no namespace, is reported.
+rule:
+  kind: class_declaration
+  has:
+    kind: base_list
+    has:
+      regex: ^(global::)?(System\.)?ApplicationException$
+metadata:
+  title: Class derives from ApplicationException (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/using-standard-exception-types
+    - https://learn.microsoft.com/en-us/dotnet/api/system.applicationexception
+  since: 2026.12.0

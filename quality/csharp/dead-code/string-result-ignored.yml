@@ -1,0 +1,61 @@
+id: csharp.string-result-ignored
+language: csharp
+severity: warning
+message: >-
+  The result of this string method is dropped. A string is immutable: `Trim`, `ToUpper`,
+  `Substring`, `PadLeft` and the like return a new string and leave the original unchanged, so this
+  statement does nothing. Assign the result (`s = s.Trim();`) or use it.
+# The defect (learn.microsoft.com, String.Trim: "does not modify the current instance"): the
+# methods below only return a new string.
+# Reported: an expression statement that calls Trim, TrimStart, TrimEnd, ToUpper, ToLower (any
+# arguments), ToUpperInvariant, ToLowerInvariant (no argument), Substring, PadLeft or PadRight (one
+# or two arguments), or Normalize with one argument (the NormalizationForm overload), on any
+# receiver, also through `?.`.
+# Replace, Insert and Remove stay out: StringBuilder and List<T> mutate with those names. Normalize
+# without arguments stays out: Vector, Vector3D and Quaternion (WPF) and game-engine vector types
+# have a void Normalize() that works in place.
+# Known limits: the receiver type is not known, so a user type with a mutating method of one of
+# these names (todoValid), called as a statement, is reported too; `s.Normalize();` with no
+# argument is missed (todoInvalid).
+rule:
+  kind: expression_statement
+  any:
+    - pattern: $R.Trim($$$A);
+    - pattern: $R?.Trim($$$A);
+    - pattern: $R.TrimStart($$$A);
+    - pattern: $R?.TrimStart($$$A);
+    - pattern: $R.TrimEnd($$$A);
+    - pattern: $R?.TrimEnd($$$A);
+    - pattern: $R.ToUpper($$$A);
+    - pattern: $R?.ToUpper($$$A);
+    - pattern: $R.ToLower($$$A);
+    - pattern: $R?.ToLower($$$A);
+    - pattern: $R.Normalize($A);
+    - pattern: $R?.Normalize($A);
+    - pattern: $R.ToUpperInvariant();
+    - pattern: $R?.ToUpperInvariant();
+    - pattern: $R.ToLowerInvariant();
+    - pattern: $R?.ToLowerInvariant();
+    - pattern: $R.Substring($A);
+    - pattern: $R?.Substring($A);
+    - pattern: $R.Substring($A, $B);
+    - pattern: $R?.Substring($A, $B);
+    - pattern: $R.PadLeft($A);
+    - pattern: $R?.PadLeft($A);
+    - pattern: $R.PadLeft($A, $B);
+    - pattern: $R?.PadLeft($A, $B);
+    - pattern: $R.PadRight($A);
+    - pattern: $R?.PadRight($A);
+    - pattern: $R.PadRight($A, $B);
+    - pattern: $R?.PadRight($A, $B);
+metadata:
+  title: String method result ignored (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.string.trim
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/reference-types#the-string-type
+  since: 2026.12.0

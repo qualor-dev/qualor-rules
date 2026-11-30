@@ -1,0 +1,57 @@
+id: python.raise-with-format-args
+language: python
+severity: warning
+message: >-
+  This exception is built like a logging call: the message has %-style or {} placeholders and
+  further arguments follow it, but an exception never formats its message. str() of the exception
+  shows the tuple of arguments, with the placeholders still in place. Format the message first
+  (an f-string, `%` or `.format`).
+# The defect (docs.python.org, BaseException.args): the exception keeps "the tuple of arguments given
+# to the exception constructor" and str() shows it; nothing is ever substituted. The rule reports
+# `raise <Builtin>(<plain string literal>, <another positional argument>, ...)` where the literal
+# has a %-conversion (`%s`, `%d`, `%r`, `%(name)s`, ...; `%%` does not count) or a `{}`, `{0}` or
+# `{name}` field, and the exception is one of a fixed list of built-in classes (the OSError family included) by its
+# plain name.
+# An f-string, a call with one argument and a keyword second argument are not reported; a first
+# argument that is not a string (`OSError(errno.ENOENT, ...)`) is not either. A `%` followed by a
+# space is not read as a conversion ("50% done").
+# Known limits (the test file's todo lists):
+# - an exception class of the project (`raise AppError("bad %s", x)`) is missed: it may format
+#   its own message.
+# - an exception built first and raised later (`error = ValueError("%s", x)`, `raise error`) is
+#   missed, and so is a call in parentheses (`raise (ValueError(...))`).
+# - an implicit concatenation of two literals ("a %s" "b") is missed.
+# - a literal that only looks like a template (`"{}"` meant as an empty-dict text) is reported.
+rule:
+  kind: call
+  inside:
+    kind: raise_statement
+  all:
+    - has:
+        field: function
+        kind: identifier
+        regex: ^(BaseException|Exception|ArithmeticError|AssertionError|AttributeError|BufferError|EOFError|FloatingPointError|ImportError|IndentationError|IndexError|KeyError|LookupError|MemoryError|ModuleNotFoundError|NameError|NotImplementedError|OverflowError|RecursionError|ReferenceError|RuntimeError|StopAsyncIteration|StopIteration|SyntaxError|SystemError|TypeError|UnboundLocalError|UnicodeError|ValueError|ZeroDivisionError|OSError|IOError|EnvironmentError|BlockingIOError|ChildProcessError|ConnectionError|BrokenPipeError|ConnectionAbortedError|ConnectionRefusedError|ConnectionResetError|FileExistsError|FileNotFoundError|InterruptedError|IsADirectoryError|NotADirectoryError|PermissionError|ProcessLookupError|TimeoutError)$
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          kind: string
+          regex: (?s)^[rRuU]*(\x22\x22\x22|\x27\x27\x27|\x22|\x27).*([^%]%(\([^)]*\))?[-#0+]*[0-9]*(\.[0-9]+)?[sdrifxXeEgGoc]|\{[A-Za-z0-9_.]*(![rsa])?(:[^{}]*)?\})
+    - has:
+        field: arguments
+        has:
+          nthChild:
+            position: 2
+            ofRule: { not: { kind: comment } }
+          not:
+            kind: keyword_argument
+metadata:
+  title: Exception raised with a message template and extra arguments (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/exceptions.html#BaseException.args
+  since: 2026.12.0

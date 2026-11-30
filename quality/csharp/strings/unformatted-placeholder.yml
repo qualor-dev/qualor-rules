@@ -1,0 +1,96 @@
+id: csharp.unformatted-placeholder
+language: csharp
+severity: warning
+message: >-
+  This text has a format item (`{0}`) but nothing formats it, so `{0}` appears in the output as it
+  is. Use string.Format, an interpolated string ($"... {value}") or the overload that takes
+  arguments; write `{{0}}` for a literal brace.
+# The defect (learn.microsoft.com, composite formatting): only the methods listed there (String.Format,
+# StringBuilder.AppendFormat, the Console and TextWriter overloads with arguments, Debug.WriteLine
+# with arguments) replace format items; an exception message, `Console.WriteLine(string)`,
+# `StringBuilder.Append(string)` and the like take the text as it is. Error Prone's
+# OrphanedFormatString reports the same mistake with `%s` in Java.
+# Reported: the only argument is a plain or verbatim string literal whose first unescaped brace
+# opens a composite format item (`{0}`, `{1,5}`, `{0:N2}`), in
+# - `new <Name>Exception(literal)` (a type name ending in Exception);
+# - Console.Write or WriteLine, also on Console.Out, Console.Error or a receiver named like a
+#   writer;
+# - Debug.Write, Debug.WriteLine, Trace.Write, Trace.WriteLine;
+# - Append or AppendLine on a StringBuilder: a variable or field named like one (sb, builder,
+#   ...Builder, also with this.), a `new StringBuilder(...)` or a chain of builder calls
+#   (`sb.AppendLine("a").Append("{0}")`).
+# A literal where a brace pair follows `]`, `)` or a class such as `\d` (`[0-9]{3}`, `\d{4}`) is a
+# regular expression quantifier and is not reported. Doubled braces (`{{0}}`), named placeholders
+# (`{name}`, logger templates) and interpolated strings are not reported either.
+# Known limits:
+# - An exception that gets a second argument (`new ArgumentException("Bad {0}", nameof(x))`) is
+#   missed: a custom exception may format its arguments (todoInvalid).
+# - A target-typed `new("...")` and a raw string literal (`"""..."""`) are missed (todoInvalid), as
+#   is a literal passed in a variable.
+# - A builder text that holds a template for a later string.Format is reported (todoValid).
+# - A builder with a name that does not look like one (`b.Append("{0}")`) is missed.
+rule:
+  any:
+    - kind: object_creation_expression
+      all:
+        - has: { field: type, regex: 'Exception$' }
+        - has: { field: arguments, matches: lone-format-item }
+    - kind: invocation_expression
+      all:
+        - has:
+            field: function
+            kind: member_access_expression
+            any:
+              - all:
+                  - has: { field: expression, regex: '^((System\.)?Console(\.(Out|Error))?|(?i:_?(writer|textWriter|streamWriter|stringWriter|sw|tw|output|stdout|stderr)))$' }
+                  - has: { field: name, regex: '^(Write|WriteLine)$' }
+              - all:
+                  - has: { field: expression, regex: '^((System\.Diagnostics\.)?(Debug|Trace))$' }
+                  - has: { field: name, regex: '^(Write|WriteLine)$' }
+              - all:
+                  - has: { field: expression, matches: builder }
+                  - has: { field: name, regex: '^(Append|AppendLine)$' }
+        - has: { field: arguments, matches: lone-format-item }
+utils:
+  # A StringBuilder: a variable or field named like one (also with this.), a new StringBuilder(...),
+  # or an Append, AppendLine, AppendFormat, AppendJoin or Insert call on a builder (a chain).
+  builder:
+    any:
+      - regex: '^(this\.)?_?(?i:sb|builder|stringBuilder|\w*Builder|\w*Sb)$'
+      - kind: object_creation_expression
+        has: { field: type, regex: '^(System\.Text\.)?StringBuilder$' }
+      - kind: invocation_expression
+        has:
+          field: function
+          kind: member_access_expression
+          all:
+            - has: { field: name, regex: '^(Append|AppendLine|AppendFormat|AppendJoin|Insert)$' }
+            - has: { field: expression, matches: builder }
+  # An argument list with one argument: a literal that holds a composite format item.
+  lone-format-item:
+    kind: argument_list
+    all:
+      - has: { kind: argument, nthChild: { position: 1, ofRule: { kind: argument } } }
+      - not: { has: { kind: argument, nthChild: { position: 2, ofRule: { kind: argument } } } }
+      - has:
+          kind: argument
+          has:
+            any:
+              - kind: string_literal
+              - kind: verbatim_string_literal
+            not: { regex: '(?:[\])]|\\[dDwWsS])\{\d+(?:,\d*)?\}' }
+            regex: '^@?"(?:[^{}]|\{\{|\}\})*\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\}'
+metadata:
+  title: Format item in text that is not formatted (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/OrphanedFormatString
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/composite-formatting
+  since: 2026.12.0

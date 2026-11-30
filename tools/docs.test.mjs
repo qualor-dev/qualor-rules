@@ -159,6 +159,33 @@ test('names the csharp language and its example fence', () => {
   assert.deepEqual(FENCES.csharp, { csharp: '.cs' });
 });
 
+test('a js example may be a js, jsx, ts or tsx block (javascript and typescript too)', () => {
+  assert.deepEqual(FENCES.js, { javascript: '.js', js: '.js', jsx: '.jsx', typescript: '.ts', ts: '.ts', tsx: '.tsx' });
+});
+
+test('a js quality rule has its page in docs/rules/js, its examples run with ast-grep, and the index lists it under code quality rules', () => {
+  const dir = copyTree();
+  const rule = 'quality/js/conditions/demo';
+  mkdirSync(path.join(dir, path.dirname(rule)), { recursive: true });
+  const meta = ['metadata:', '  title: A debugger statement', '  quality: reliability', '  kind: issue', '  severity: medium', '  confidence: high', '  frameworks: [stdlib]', '  sources:', '    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/debugger', '  since: 2026.12.0'];
+  writeFileSync(path.join(dir, `${rule}.yml`), ['id: js.demo', 'language: tsx', 'severity: warning', 'message: m', 'rule:', '  kind: debugger_statement', ...meta, ''].join('\n'));
+  writeFileSync(path.join(dir, `${rule}.test.yml`), 'id: js.demo\nvalid:\n  - f();\ninvalid:\n  - debugger;\n');
+  const q = docRules(dir).find((r) => r.id === 'js.demo');
+  assert.deepEqual([q.engine, q.key, q.page, q.tests], ['ast-grep', 'qualor:js/demo', 'docs/rules/js/demo.md', [`${rule}.test.yml`]]);
+  const example = ['**Noncompliant:** stops.', '', '```ts', 'function f(x: number) {', '  debugger;', '}', '```', '', '**Compliant:** does not.', '', '```tsx', 'const e = <div>{x}</div>;', '```'].join('\n');
+  const written = SECTIONS.map(({ id }) => `<!-- begin: ${id} -->\n${id === 'example' ? example : 'Written.'}\n<!-- end: ${id} -->`).join('\n');
+  writeFileSync(path.join(dir, q.page), renderPage(q, written));
+  const index = docsState(dir).files.get('docs/rules/README.md');
+  writeFileSync(path.join(dir, 'docs/rules/README.md'), index);
+  assert.deepEqual(docsState(dir).problems, []);
+  assert.match(index, /## Code quality rules[\s\S]*### JavaScript and TypeScript\n\n\| Rule \| Title \| Quality \| Severity \|\n\|---\|---\|---\|---\|\n(?:\|[^\n]*\n)*\| \[`qualor:js\/demo`\]\(js\/demo\.md\) \| A debugger statement \| Reliability \| Medium \|/);
+  const cases = exampleCases(dir).filter((c) => c.id === 'js.demo');
+  assert.deepEqual(cases.map((c) => [c.engine, c.kind, c.file]), [
+    ['ast-grep', 'noncompliant', 'js/demo/noncompliant.ts'],
+    ['ast-grep', 'compliant', 'js/demo/compliant.tsx'],
+  ]);
+});
+
 
 /** Adds the demo code quality rule of the check tests (no cwe, no owasp) to a copy of the tree. */
 function withQualityDocs(dir) {

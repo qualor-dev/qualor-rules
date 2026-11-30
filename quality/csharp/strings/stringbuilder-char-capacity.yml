@@ -1,0 +1,41 @@
+id: csharp.stringbuilder-char-capacity
+language: csharp
+severity: warning
+message: >-
+  A char passed to the StringBuilder constructor converts to int and sets the capacity: the builder
+  starts empty and the character is lost. Append it with `.Append(c)`, or pass a string
+  (`new StringBuilder("x")`).
+# The defect (learn.microsoft.com, StringBuilder constructors and the char type's implicit
+# conversion to int; Error Prone StringBuilderInitWithChar, the same conversion in Java): the
+# StringBuilder(int capacity) overload is chosen, so the character's code only sizes the buffer.
+# Checked: `new StringBuilder(<char literal>)` with that one argument, StringBuilder or
+# System.Text.StringBuilder.
+# Known limits (the cases in todoInvalid):
+# - A char variable or expression (`new StringBuilder(c)`) is missed: the rule sees no types.
+# - A target-typed `new('x')` is missed: the rule sees no declared type.
+rule:
+  kind: object_creation_expression
+  all:
+    - has: { field: type, regex: '^(global::)?(System\.Text\.)?StringBuilder$' }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has: { kind: argument, nthChild: { position: 1, ofRule: { kind: argument } }, has: { kind: character_literal } }
+          - not: { has: { kind: argument, nthChild: { position: 2, ofRule: { kind: argument } } } }
+metadata:
+  title: StringBuilder created from a char sets the capacity (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.text.stringbuilder.-ctor
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/char
+    - https://errorprone.info/bugpattern/StringBuilderInitWithChar
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/StringBuilderInitWithChar
+  since: 2026.12.0

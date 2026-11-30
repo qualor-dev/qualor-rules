@@ -1,0 +1,103 @@
+id: csharp.member-name-pascal-case
+language: csharp
+severity: info
+message: >-
+  This name starts with a lower-case letter. In C#, types, methods, events and delegates use
+  PascalCase; camelCase is for parameters, locals and private fields. Rename it with a capital first
+  letter.
+# The defect (learn.microsoft.com, .NET Framework Design Guidelines, "Capitalization Conventions":
+# PascalCasing for types, methods and events, with camelCasing only for parameter names): a lower-case
+# name breaks the convention every other .NET API follows. Checked as a rule by StyleCop.Analyzers
+# SA1300.
+# The rule reports the name of a class, struct, interface, record, enum, delegate, method or event
+# that starts with an ASCII lower-case letter. It leaves out what the name is not free to change: a
+# method that is `override` or `extern`, or carries DllImport or LibraryImport (a native API keeps its
+# name), an explicit interface implementation (`void IFoo.bar()`, also for an event), an `override`
+# event, anything declared in a type marked GeneratedCode (a service proxy generator picks the names),
+# and anything declared in a class whose name ends in NativeMethods (the escape SA1300 documents).
+# Not reported: fields, parameters, local variables and local functions, names that start with an
+# underscore, and namespaces.
+# Known limits (the todo cases of the test):
+# - Properties and enum members are not checked: a lower-case one usually mirrors a name in JSON,
+#   XML or a query string, which is why a probe found them in application code (todoInvalid).
+# - A lower-case namespace component is missed (todoInvalid).
+# - A public method that implicitly implements a lower-case interface method declared elsewhere is
+#   reported, although its name is fixed by the interface (todoValid).
+rule:
+  kind: identifier
+  regex: ^[a-z]
+  all:
+    - any:
+        - inside:
+            field: name
+            any:
+              - kind: class_declaration
+              - kind: struct_declaration
+              - kind: interface_declaration
+              - kind: record_declaration
+              - kind: enum_declaration
+              - kind: delegate_declaration
+              - kind: event_declaration
+                not:
+                  any:
+                    - has:
+                        kind: modifier
+                        regex: ^override$
+                    - has:
+                        kind: explicit_interface_specifier
+              - kind: method_declaration
+                not:
+                  any:
+                    - has:
+                        kind: modifier
+                        regex: ^(override|extern)$
+                    - has:
+                        kind: explicit_interface_specifier
+                    - has:
+                        kind: attribute_list
+                        regex: (DllImport|LibraryImport)
+        - inside:
+            field: name
+            kind: variable_declarator
+            inside:
+              kind: variable_declaration
+              inside:
+                kind: event_field_declaration
+                not:
+                  has:
+                    kind: modifier
+                    regex: ^override$
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - any:
+                - kind: class_declaration
+                - kind: struct_declaration
+                - kind: interface_declaration
+                - kind: record_declaration
+                - kind: enum_declaration
+              has:
+                kind: attribute_list
+                regex: GeneratedCode
+            - kind: class_declaration
+              has:
+                field: name
+                regex: NativeMethods$
+metadata:
+  title: Name starts with a lower-case letter (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/capitalization-conventions
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/names-of-type-members
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/names-of-classes-structs-and-interfaces
+    - https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1300.md
+  origin:
+    project: StyleCop.Analyzers
+    licence: MIT
+    url: https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1300.md
+  since: 2026.12.0

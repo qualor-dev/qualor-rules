@@ -1,0 +1,108 @@
+id: csharp.recursive-property
+language: csharp
+severity: error
+message: >-
+  This accessor reads or writes the property it belongs to, so it calls itself until the stack
+  overflows and the process ends. Use a backing field (`_count`), the `field` keyword or an
+  auto-property instead.
+# The defect (learn.microsoft.com, C# properties and System.StackoverflowException): inside a get
+# accessor or an expression-bodied property, a read of the property's own name calls the get accessor
+# again; inside a set or init accessor, an assignment to the property's own name calls the set
+# accessor again. Both recurse until the process is killed.
+# Reported: the bare name (`Count`) or `this.Count`. Not reported: another case of the name
+# (`count`, `_count`), `base.Count`, `other.Count`, `a?.Count`, `nameof(Count)`, a lambda, an explicit
+# interface implementation (`int IFoo.Count`), a cast to a type of that name, an object-initializer,
+# anonymous-object or named-argument member name, a write in a get accessor and a read in a set
+# accessor (they call the other accessor).
+# A property whose type holds its own name (`Color Color`, `Mode? Mode`) is checked for writes in a
+# set or init accessor only: a read of the name there may be the type (`Color.Red`).
+# Known limits (the first two are the todoInvalid cases of the test, the last is the todoValid case):
+# - A read of the name in the get accessor of a property whose type holds its own name
+#   (`public Place Place { get { return Place; } }`) is missed.
+# - A lambda or local function in the accessor is skipped, although calling it recurses.
+# - A local variable or parameter that has the property's name is taken for the property.
+rule:
+  kind: property_declaration
+  all:
+    - has: { field: name, pattern: $P }
+    - not: { has: { kind: explicit_interface_specifier } }
+    - any:
+        # A read in a get accessor or in an expression-bodied property.
+        - all:
+            - not: { has: { field: type, pattern: $P } }
+            - not: { has: { field: type, has: { stopBy: end, pattern: $P } } }
+            - has:
+                stopBy: end
+                all:
+                  - matches: self-ref
+                  - matches: free
+                  - not: { matches: assigned }
+                  - any:
+                      - inside:
+                          kind: accessor_declaration
+                          stopBy: { kind: property_declaration }
+                          regex: '^(\[[^\]]*\]\s*)*((public|private|protected|internal|readonly)\s+)*get\b'
+                      - inside:
+                          kind: arrow_expression_clause
+                          stopBy: { kind: property_declaration }
+                          inside: { kind: property_declaration }
+        # An assignment in a set or init accessor.
+        - has:
+            stopBy: end
+            all:
+              - matches: self-ref
+              - matches: free
+              - matches: assigned
+              - inside:
+                  kind: accessor_declaration
+                  stopBy: { kind: property_declaration }
+                  regex: '^(\[[^\]]*\]\s*)*((public|private|protected|internal|readonly)\s+)*(set|init)\b'
+utils:
+  # The property's name (the `$P` bound by the property's own name) used alone or as this.name.
+  self-ref:
+    any:
+      - all:
+          - kind: identifier
+          - pattern: $P
+          - not:
+              inside: { kind: member_access_expression, field: name }
+          - not: { inside: { kind: member_binding_expression, field: name } }
+          # A type name: the cast `(Mode)x` in a property named Mode.
+          - not: { inside: { kind: cast_expression, field: type } }
+          # A member name of an object initializer, an anonymous object or a named argument.
+          - not: { all: [ { nthChild: 1 }, { inside: { kind: assignment_expression, inside: { kind: initializer_expression } } } ] }
+          - not: { inside: { kind: anonymous_object_creation_expression } }
+          - not: { inside: { kind: argument, field: name } }
+      - all:
+          - kind: member_access_expression
+          - pattern: this.$P
+  # Not in a lambda, a local function or nameof between the node and its property.
+  free:
+    not:
+      inside:
+        stopBy: { kind: property_declaration }
+        any:
+          - kind: lambda_expression
+          - kind: anonymous_method_expression
+          - kind: local_function_statement
+          - all:
+              - kind: invocation_expression
+              - has: { field: function, regex: '^nameof$' }
+  # The left side of an assignment that is not an object initializer entry.
+  assigned:
+    all:
+      - nthChild: 1
+      - inside:
+          kind: assignment_expression
+          not: { inside: { kind: initializer_expression } }
+metadata:
+  title: Property accessor that calls itself (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/properties
+    - https://learn.microsoft.com/en-us/dotnet/api/system.stackoverflowexception
+  since: 2026.12.0

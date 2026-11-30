@@ -1,0 +1,35 @@
+id: java.rethrow-only-catch
+invalid:
+  - 'class Mover { void move() throws java.io.IOException { try { copy(); } catch (java.io.IOException e) { throw e; } } void copy() throws java.io.IOException { } }'
+  - 'class Mover { void move() { try { copy(); } catch (RuntimeException ex) { throw ex; } } void copy() { } }'
+  - 'class Mover { void move() throws Exception { try { copy(); } catch (final Exception failure) { throw failure; } } void copy() throws Exception { } }'
+  - 'class Mover { void move() throws Exception { try { copy(); } catch (java.io.IOException | InterruptedException e) { throw e; } } void copy() throws Exception { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { throw e; } finally { done(); } } void copy() { } void done() { } }'
+  - 'class Mover { void move() throws java.io.IOException { try (var r = open()) { r.close(); } catch (java.io.IOException e) { throw e; } } java.io.Closeable open() { return null; } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException a) { log(); throw new RuntimeException(a); } catch (IllegalArgumentException b) { throw b; } } void copy() { } void log() { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { /* nothing to add */ throw e; } } void copy() { } }'
+  - |-
+    class Mover {
+      void move() {
+        try {
+          copy();
+        } catch (IllegalStateException e) {
+          // the caller decides
+          throw e; // as is
+        }
+      }
+      void copy() { }
+    }
+  - 'class Mover { void move() { try { copy(); } catch (@SuppressWarnings("x") IllegalStateException e) { throw e; } } void copy() { } }'
+valid:
+  - 'class Mover { void move() throws java.io.IOException { try { copy(); } catch (java.io.IOException e) { throw e; } catch (Exception e) { log(e); } } void copy() throws java.io.IOException { } void log(Exception e) { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { log(e); throw e; } } void copy() { } void log(Exception e) { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { throw new RuntimeException(e); } } void copy() { } }'
+  - 'class Mover { void move(RuntimeException other) { try { copy(); } catch (IllegalStateException e) { throw other; } } void copy() { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { } } void copy() { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { throw e; } catch (RuntimeException e) { log(e); } } void copy() { } void log(Exception e) { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { cleanup(); } } void copy() { } void cleanup() { } }'
+  - 'class Mover { void move() { try { copy(); } finally { cleanup(); } } void copy() { } void cleanup() { } }'
+todoInvalid:
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { throw (e); } } void copy() { } }'
+  - 'class Mover { void move() { try { copy(); } catch (IllegalStateException e) { throw e; } catch (UnsupportedOperationException e) { log(); } } void copy() { } void log() { } }'

@@ -1,0 +1,190 @@
+id: csharp.linq-result-ignored
+invalid:
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums) { nums.Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<string> names) { names.Select(n => n.Length); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(string[] names) { names.OrderBy(n => n); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(IList<string> names) { names.OrderByDescending(n => n, null); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(IEnumerable<int> nums) { nums.Distinct(); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(System.Collections.IEnumerable raw) { raw.Cast<int>(); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(System.Collections.IEnumerable raw) { raw.OfType<string>(); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(IEnumerable<int> nums) { nums.Skip(2); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(IEnumerable<int> nums) { nums.Take(3); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(IEnumerable<int> nums, IEnumerable<int> more) { nums.Concat(more); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { var nums = new List<int>(); nums.Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { HashSet<int> seen = new(); seen.Select(n => n + 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(int[] nums) { Run(() => { nums.Where(n => n > 1); }); } void Run(System.Action a) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    #nullable enable
+    class A { void F(List<int>? maybe) { maybe.Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(System.Collections.Generic.List<int> nums) { nums.Select(n => n); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(params string[] parts) { parts.Where(p => p.Length > 0); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(Dictionary<string, int> map) { map.Where(p => p.Value > 0); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(ObservableCollection<int> view) { view.Take(2); } }
+    class ObservableCollection<T> : List<T> { }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int>? maybe) { maybe?.Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { int[] grid = new int[4]; grid.Skip(1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { var grid = new[] { 1, 2 }; grid.Distinct(); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { System.Func<List<int>, int> run = (List<int> seq) => { seq.Where(n => n > 1); return 0; }; } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(IAsyncEnumerable<int> feed) { feed.Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(bool go, List<int> nums) { if (go) { nums.Select(n => n); } } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int>? nums, List<int> more) { nums?.Concat(more); } }
+valid:
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums) { foreach (var n in nums.Where(n => n > 1)) { Use(n); } } void Use(int v) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums) { var big = nums.Where(n => n > 1).ToList(); nums.Select(n => n).Count(); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { IEnumerable<int> F(List<int> nums) { var q = nums.Where(n => n > 1); return q.Select(n => n); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { IEnumerable<int> F(List<int> nums) => nums.Where(n => n > 1); }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums, System.Text.StringBuilder sb) { nums.Reverse(); nums.ForEach(n => Use(n)); sb.Append("x"); } void Use(int v) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums) { Use(nums.Where(n => n > 1)); } void Use(IEnumerable<int> v) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class Reader { public void Skip(int n, int m) { } public void Cast() { } public void Take(int a, int b, int c) { } }
+    class A { void F(Reader r) { r.Skip(1, 2); r.Cast(); r.Take(1, 2, 3); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class Rows { public Rows Where(string cond) => this; public Rows Take(int n) => this; public Rows Distinct() => this; public Rows OrderBy(string col) => this; }
+    class A { void F(Rows rows) { rows.Where("a = 1"); rows.Take(5); rows.Distinct(); rows.OrderBy("id"); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums, Rows rows) { nums.Where(n => n > 1).ToList(); rows.Take(5); } }
+    class Rows { public void Take(int n) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> a) { } void G(Rows rows) { rows.Where("x"); } }
+    class Rows { public void Where(string s) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { int F(int[] nums) => nums.Where(n => n > 1).Count(); }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class Builder { public void Where(string s) { } }
+    class A { void F(Builder b, List<int> nums) { b.Where("a"); } void G(List<int> other) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums) { } void G(Rows nums) { nums.Take(1); } }
+    class Rows { public void Take(int n) { } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> a) { if (a.Count > 0) { List<int> inner = a; } var other = new Rows(); other.Take(1); } }
+    class Rows { public void Take(int n) { } }
+todoInvalid:
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { System.Linq.Enumerable.Range(0, 3).Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<List<int>> rows) { foreach (List<int> row in rows) { row.Where(n => n > 1); } } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F(List<int> nums) { nums.Where(n => n > 1).Select(n => n * 2); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { List<int> nums = new(); void F() { nums.Where(n => n > 1); } }
+  - |-
+    using System.Collections.Generic;
+    using System.Linq;
+    class A { void F() { var nums = Load(); nums.Where(n => n > 1); } List<int> Load() => new(); }
+todoValid: []

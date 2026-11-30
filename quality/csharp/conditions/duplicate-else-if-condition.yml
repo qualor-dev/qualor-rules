@@ -1,0 +1,61 @@
+id: csharp.duplicate-else-if-condition
+language: csharp
+severity: warning
+message: >-
+  This `else if` repeats a condition from earlier in the same chain. That condition was false for
+  the chain to get here, so this branch can never run. Change the condition, or merge or remove
+  the branch.
+# The defect (learn.microsoft.com, the if statement; ESLint no-dupe-else-if is the same logic for
+# JavaScript): in `if (a) ... else if (b) ... else if (a) ...` the third test repeats the first,
+# which was false, so the third branch is dead.
+# Reported: an `else if` whose condition has the same code as the condition of an earlier `if` or
+# `else if` of its chain. The chain is followed through `else` links only, never into a branch body.
+# A condition that assigns, increments, decrements, awaits, or passes an out or ref argument is left
+# out: a second evaluation can give another value.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - Conditions that differ in form only (`a == 1` and `1 == a`) or that are covered by an earlier
+#   `||` (`a || b`, then `a`) are missed: the comparison is by the code of the whole condition.
+# - A dangling else after an unbraced nested if (`if (a) if (b) x; else if (a) y;`) is reported
+#   although the outer condition is true on that path.
+# - A condition that calls a method with side effects (`r.Read()`) is reported: the rule does not
+#   know which calls change state.
+rule:
+  kind: if_statement
+  all:
+    - inside: { kind: if_statement, field: alternative }
+    - has: { field: condition, pattern: $C }
+    - not:
+        has:
+          field: condition
+          any:
+            - kind: await_expression
+            - kind: assignment_expression
+            - has:
+                stopBy: end
+                any:
+                  - kind: assignment_expression
+                  - kind: prefix_unary_expression
+                    regex: ^(\+\+|--)
+                  - kind: postfix_unary_expression
+                    regex: (\+\+|--)$
+                  - kind: await_expression
+                  - kind: argument
+                    regex: ^(out|ref)\b
+    - inside:
+        kind: if_statement
+        stopBy: { not: { kind: if_statement } }
+        has: { field: condition, pattern: $C }
+metadata:
+  title: Else-if branch with a condition already tested earlier in the chain (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/selection-statements
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-dupe-else-if
+  since: 2026.12.0

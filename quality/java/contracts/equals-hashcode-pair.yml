@@ -1,0 +1,56 @@
+id: java.equals-hashcode-pair
+language: java
+severity: warning
+message: >-
+  This class overrides only one of `equals(Object)` and `hashCode()`. Equal objects must have equal
+  hash codes, so with just one of them, hash-based collections (HashMap, HashSet) lose or duplicate
+  the objects. Override both, and compute the hash code from the fields `equals` compares.
+# The defect (the java.lang.Object javadoc): "If two objects are equal according to the equals
+# method, then calling the hashCode method on each of the two objects must produce the same
+# integer result", and equals "is generally necessary to override the hashCode method whenever
+# this method is overridden".
+# Matched: a `class` declaration whose own body declares `equals(Object)` (one parameter of type
+# Object or java.lang.Object, any modifiers or annotations on it) and no parameterless
+# `hashCode()`, or declares `hashCode()` and no `equals(Object)`. Only members declared directly in
+# the class are looked at. Records and enums are not classes of this kind and are not reported
+# (a record generates both).
+# Known limits (both are todoValid cases of the test):
+# - An abstract class that overrides `equals` and leaves `hashCode` to its subclasses is reported.
+# - A class that overrides only `hashCode` because it inherits a matching `equals` from its
+#   superclass is reported.
+rule:
+  kind: class_declaration
+  has:
+    field: body
+    kind: class_body
+    any:
+      - all:
+          - has: { matches: equals-method }
+          - not: { has: { matches: hashcode-method } }
+      - all:
+          - has: { matches: hashcode-method }
+          - not: { has: { matches: equals-method } }
+utils:
+  equals-method:
+    kind: method_declaration
+    all:
+      - has: { field: name, regex: ^equals$ }
+      - has:
+          field: parameters
+          regex: '^\(\s*(@[A-Za-z_.]+\s+)*(final\s+)?(java\.lang\.)?Object\s+[A-Za-z_][A-Za-z_0-9]*\s*\)$'
+  hashcode-method:
+    kind: method_declaration
+    all:
+      - has: { field: name, regex: ^hashCode$ }
+      - has: { field: parameters, regex: '^\(\s*\)$' }
+metadata:
+  title: Class overrides only one of equals and hashCode (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://errorprone.info/bugpattern/EqualsHashCode
+  since: 2026.12.0

@@ -1,0 +1,72 @@
+id: csharp.throw-in-object-override
+language: csharp
+severity: warning
+message: >-
+  This throw is in an override of ToString(), Equals(object) or GetHashCode(). Collections, string
+  formatting, logging and debuggers call these methods and do not expect an exception. Return a
+  value instead (false from Equals for null or another type, a stable fallback from ToString and
+  GetHashCode).
+# The defect (learn.microsoft.com, System.Object): ToString "should not throw exceptions", Equals
+# "must not throw exceptions", GetHashCode "should not throw exceptions".
+# Reported: a `throw` statement, a `throw` expression (`x ?? throw ...`, `=> throw ...`) or a call of
+# a throw helper of an exception type (`ArgumentNullException.ThrowIfNull(x)`) in the
+# body of an `override` of ToString() or GetHashCode() with no parameter, or of Equals with one
+# `object` parameter, unless it is in the body of a try statement that has a catch clause.
+# Not reported: other members, other overloads (`ToString(string)`, `Equals(Tag)`), a `new`
+# member, code in a lambda, anonymous method or local function.
+# Known limits (todoInvalid cases of the test):
+# - A throw inside a try body whose catch clauses do not match its exception type is not reported:
+#   any catch clause counts as catching it.
+rule:
+  any:
+    - kind: throw_statement
+    - kind: throw_expression
+    - kind: invocation_expression
+      has: { field: function, regex: '^(System\.)?[A-Za-z]*Exception\.ThrowIf[A-Za-z]*$' }
+  all:
+    - inside:
+        stopBy:
+          any:
+            - { kind: lambda_expression }
+            - { kind: anonymous_method_expression }
+            - { kind: local_function_statement }
+            - { kind: declaration_list }
+        kind: method_declaration
+        has: { kind: modifier, regex: ^override$ }
+        any:
+          - all:
+              - has: { field: name, regex: ^(ToString|GetHashCode)$ }
+              - has:
+                  field: parameters
+                  not: { has: { kind: parameter } }
+          - all:
+              - has: { field: name, regex: ^Equals$ }
+              - has:
+                  field: parameters
+                  all:
+                    - has: { kind: parameter, nthChild: 1, has: { field: type, regex: '^(System\.)?(object|Object)\??$' } }
+    - not:
+        inside:
+          stopBy:
+            any:
+              - { kind: method_declaration }
+              - { kind: lambda_expression }
+              - { kind: anonymous_method_expression }
+              - { kind: local_function_statement }
+          kind: block
+          inside:
+            kind: try_statement
+            has: { kind: catch_clause }
+metadata:
+  title: Exception thrown in ToString, Equals or GetHashCode (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.tostring
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.equals
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.gethashcode
+    - https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1065
+  since: 2026.12.0

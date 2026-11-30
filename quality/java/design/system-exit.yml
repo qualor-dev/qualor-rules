@@ -1,0 +1,52 @@
+id: java.system-exit
+language: java
+severity: info
+message: >-
+  This call ends the whole JVM from code that is not a `main` method. Servers, test runners and
+  any caller that embeds this code go down with it, and `finally` blocks do not run. Throw an
+  exception instead and let `main` decide the exit status.
+# The defect (the java.lang.Runtime javadoc): `exit` starts the JVM shutdown sequence and never
+# returns; `halt` ends the JVM at once without running shutdown hooks. `System.exit(n)` is
+# equivalent to `Runtime.getRuntime().exit(n)`. Library and service code that calls them takes
+# the decision to stop the process away from its caller.
+# Reported: `System.exit(x)`, `Runtime.getRuntime().exit(x)` and `Runtime.getRuntime().halt(x)`
+# with one argument, unless the nearest enclosing method (a lambda in it counts as part of it) is
+# named `main`. A call in a constructor, an initializer, a field initializer or a method of an
+# anonymous or local class, enum, record or interface inside `main` is reported.
+# Known limits:
+# - A helper method that only `main` calls is reported (todoValid).
+# - A `Runtime` value kept in a variable (`rt.exit(1)`), the fully qualified
+#   `java.lang.System.exit(1)`, a statically imported `exit(1)` and the method reference
+#   `System::exit` are not matched (todoInvalid).
+rule:
+  kind: method_invocation
+  any:
+    - pattern: System.exit($A)
+    - pattern: Runtime.getRuntime().exit($A)
+    - pattern: Runtime.getRuntime().halt($A)
+  not:
+    inside:
+      kind: method_declaration
+      has:
+        field: name
+        regex: '^main$'
+      stopBy:
+        any:
+          - kind: class_body
+          - kind: enum_body
+          - kind: interface_body
+metadata:
+  title: JVM exit outside a main method (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://errorprone.info/bugpattern/SystemExitOutsideMain
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Runtime.html
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/SystemExitOutsideMain
+  since: 2026.12.0

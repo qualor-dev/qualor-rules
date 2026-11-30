@@ -1,0 +1,37 @@
+id: js.math-minmax-single-argument
+language: tsx
+severity: warning
+message: >-
+  Math.max or Math.min is called with one argument that is not spread. An array is turned into a
+  string and then a number, so the result is NaN (or the one element of a one-item array); a number
+  comes back unchanged. Spread the array (`Math.max(...values)`) or reduce over it.
+# The defect (MDN, Math.max and Math.min): both take the numbers to compare as separate
+# arguments. `Math.max([1, 2])` converts the array to "1,2", which is NaN; `Math.max(n)` is
+# just `n`. Spreading the array, `Math.max(...values)`, or `values.reduce(...)` is the form
+# for a list.
+# Reported: `Math.max(x)` and `Math.min(x)` with exactly one argument that is not a spread
+# element, whatever x is.
+# Known limits (the todoInvalid cases of the test):
+# - `Math` under another name or the method taken out of it (`const { max } = Math; max(list)`)
+#   is not seen.
+# - A call with a spread of a variable that holds an array of one element is correct and not
+#   reported; a spread never is.
+# - Inside a `.ts` generic arrow `<T>(…) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, the rule may miss a match (tsx reads JSX there).
+rule:
+  kind: call_expression
+  pattern: Math.$F($A)
+constraints:
+  F: { regex: '^(max|min)$' }
+  A: { not: { kind: spread_element } }
+metadata:
+  title: Math.max or Math.min called with a single argument (JS/TS)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/max
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/min
+  since: 2026.12.0

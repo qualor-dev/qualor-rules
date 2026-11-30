@@ -1,0 +1,82 @@
+id: python.csv-file-without-newline
+language: python
+severity: warning
+message: >-
+  A file given to the `csv` module must be opened with `newline=""`. Without it, a line break inside a
+  quoted field is read wrongly, and on platforms that end lines with `\r\n` every written row gets an
+  extra blank line. Open the file as `open(path, "w", newline="")`.
+# The defect (docs.python.org, csv.reader / csv.writer: "If csvfile is a file object, it should be opened
+# with newline=''", and footnote 1: on platforms that use \r\n line endings on write an extra \r will be
+# added). Reported, a call of csv.reader, csv.writer, csv.DictReader or csv.DictWriter whose file is
+# - an `open(...)` call that has no `newline` keyword and fewer than six positional arguments, given
+#   straight in the call, or
+# - a name bound by `with open(...) as name:` (the same kind of open call) that encloses the csv call.
+# Known limits (the cases in todoInvalid / todoValid):
+# - `from csv import writer` (a bare name) and a file bound by an assignment (`f = open(path)`, then
+#   `csv.writer(f)`) are not reported.
+# - A with-statement is found by the name only: an inner `with open(..., newline="") as f` inside an outer
+#   `with open(...) as f` that reuses the name is reported.
+rule:
+  kind: call
+  any:
+    - all:
+        - has:
+            field: function
+            kind: attribute
+            all:
+              - has: { field: object, kind: identifier, regex: '^csv$' }
+              - has: { field: attribute, regex: '^(reader|writer|DictReader|DictWriter)$' }
+        - has:
+            field: arguments
+            has:
+              nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+              matches: open-without-newline
+    - all:
+        - any:
+            - pattern: csv.$FN($F)
+            - pattern: csv.$FN($F, $$$)
+        - inside:
+            stopBy: end
+            kind: with_statement
+            has:
+              kind: with_clause
+              has:
+                kind: with_item
+                has:
+                  field: value
+                  any:
+                    - kind: as_pattern
+                      all:
+                        - has: { kind: call, matches: open-without-newline }
+                        - has: { field: alias, pattern: $F }
+                    - kind: parenthesized_expression
+                      has:
+                        kind: as_pattern
+                        all:
+                          - has: { kind: call, matches: open-without-newline }
+                          - has: { field: alias, pattern: $F }
+constraints:
+  FN: { regex: '^(reader|writer|DictReader|DictWriter)$' }
+utils:
+  open-without-newline:
+    kind: call
+    has: { field: function, kind: identifier, regex: '^open$' }
+    not:
+      has:
+        field: arguments
+        has:
+          any:
+            - kind: keyword_argument
+              has: { field: name, regex: '^newline$' }
+            - nthChild: { position: 6, ofRule: { not: { any: [{ kind: comment }, { kind: keyword_argument }] } } }
+metadata:
+  title: csv reader or writer on a file opened without newline="" (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/csv.html#csv.writer
+    - https://docs.python.org/3/library/csv.html#csv.reader
+  since: 2026.12.0

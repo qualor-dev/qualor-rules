@@ -1,0 +1,109 @@
+id: java.unformatted-placeholder
+language: java
+severity: warning
+message: >-
+  This string literal has a format specifier (`%s`, `%d`, ...) but nothing formats it, so the
+  specifier is printed or stored as it stands. Pass the message through `String.format(...)` or
+  `.formatted(...)`, or use `printf`, or remove the specifier.
+# The defect (java.util.Formatter): a `%s`, `%d`, `%.2f` and the like is only a specifier for
+# String.format, String.formatted, printf and the methods that delegate to them. A literal that
+# carries one but goes to a method that does not format it (an exception constructor, print,
+# println, StringBuilder.append) comes out with the specifier in it: "bad value %s".
+# Matched: a string literal that is the first argument of
+# - `new T("...")` or `new T("...", cause)` where T ends in Exception, Error or Throwable and the
+#   second argument, when there is one, is a plain name that reads as a cause (e, ex, cause, ...);
+#   a constructor taking a format and its values (`new T("bad %s", id)`) is therefore not reported;
+# - `System.out` or `System.err` `.print("...")` and `.println("...")` with that one argument;
+# - `x.append("...")` with that one argument, unless the enclosing method passes some
+#   `y.toString()` as any argument of a formatting call (format, printf, a name ending in f): a
+#   builder that is assembled from format pieces and formatted afterwards is correct.
+# A specifier is `%` followed by an optional argument index, flags, width and precision and one of
+# the conversions s, S, d, x, X, o, f, e, E, g, G, c, C, b, B, h, H, n. `%%` is an escaped percent
+# and is skipped. To stay clear of URL escapes such as `%2F` and `%3A` and prose (`100% sure`, `50%from`), a
+# width with no flag is accepted only before s, S, d, x, X, o; a space flag is not accepted; and
+# f, n, b, B, c, C, e, E, g, G, h, H with no width or precision must be followed by a non-letter or the end of
+# the literal.
+# Known limits (todoInvalid: the first; todoValid: the next two):
+# - A literal inside a concatenation (`"bad %s: " + x`) is not the argument itself and is missed
+#   (todoInvalid).
+# - Logger methods are not matched, as `printf`-style logger calls format and SLF4J-style ones
+#   use `{}`.
+# - A percent-encoded byte that starts with a letter conversion and ends in a digit (`%E2%82`) is
+#   taken for a specifier and reported; so are lowercase `%3d` and `%2d`.
+# - A builder whose text goes to the format call through a variable (`String p = b.toString();
+#   String.format(p, a)`) is reported.
+rule:
+  kind: string_literal
+  nthChild: 1
+  regex: '(^|[^%])(%%)*%(\d+\$)?([-#+0,(]+\d*(\.\d+)?[sSdfxXoeEgGcCbBhHn]|\d*[sSdxXo]|\d*\.\d+f|[fnbBceEgGhHcC]([^A-Za-z]|$))'
+  inside:
+    kind: argument_list
+    any:
+      - all:
+          - matches: args1
+          - inside:
+              kind: object_creation_expression
+              has:
+                field: type
+                regex: (Exception|Error|Throwable)$
+      - all:
+          - matches: args2
+          - has:
+              nthChild: 2
+              kind: identifier
+              regex: ^(e|ex|exc|cause|t|th|err|error|exception|throwable|ioe|npe)$
+          - inside:
+              kind: object_creation_expression
+              has:
+                field: type
+                regex: (Exception|Error|Throwable)$
+      - all:
+          - matches: args1
+          - inside:
+              kind: method_invocation
+              any:
+                - all:
+                    - has: { field: name, regex: ^(print|println)$ }
+                    - has: { field: object, regex: ^System\.(out|err)$ }
+                - all:
+                    - has: { field: name, regex: ^append$ }
+                    - not:
+                        inside:
+                          stopBy: end
+                          kind: method_declaration
+                          has:
+                            stopBy: end
+                            kind: method_invocation
+                            all:
+                              - has: { field: name, regex: '^(format|formatted|printf|[a-z]{3,}f)$' }
+                              - has:
+                                  field: arguments
+                                  has:
+                                    kind: method_invocation
+                                    has: { field: name, regex: ^toString$ }
+utils:
+  args1:
+    kind: argument_list
+    not:
+      has: { nthChild: 2 }
+  args2:
+    kind: argument_list
+    has: { nthChild: 2 }
+    not:
+      has: { nthChild: 3 }
+metadata:
+  title: Format specifier in a string that is not formatted (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Formatter.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html#format(java.lang.String,java.lang.Object...)
+    - https://errorprone.info/bugpattern/OrphanedFormatString
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/OrphanedFormatString
+  since: 2026.12.0

@@ -1,0 +1,119 @@
+id: java.misplaced-null-check
+language: java
+severity: warning
+message: >-
+  The null check comes after the code that uses the variable, so a null value makes that code throw
+  NullPointerException before the check runs. Put the null check first: `x != null && x.m()` or
+  `x == null || x.m()`.
+# The defect (JLS 15.23 and 15.24, the conditional operators): operands are evaluated left to
+# right, and the right one only when the left does not decide the result. A null check on the
+# right of `&&` or `||` cannot protect a dereference on the left, which has already run.
+# Matched: `L && x != null` (or `null != x`), or `L || x == null` (or `null == x`), where L
+# dereferences the same x (a method call, a field read or an array access on it) and does not
+# already check x for null (either polarity) or test it with instanceof. x is a plain name or a
+# field chain (`this.name`, `node.next`), never a call. A use of x in a lambda in L is left out (it
+# runs later). A condition that is itself the right operand of an `&&` or `||` whose left operand
+# checks x for null (`x == null || (x.m() && x != null)`) is left out: the guard runs first.
+# Known limits:
+# - The null check in parentheses (`(x != null)`) is not seen (todoInvalid).
+# - A pattern variable (`o instanceof String s && s.isEmpty() && s != null`) is reported, though the
+#   instanceof test makes s non-null (todoValid).
+constraints:
+  X:
+    any:
+      - kind: identifier
+      - kind: field_access
+rule:
+  all:
+    - kind: binary_expression
+    - any:
+        - pattern: $L && $X != null
+        - pattern: $L && null != $X
+        - pattern: $L || $X == null
+        - pattern: $L || null == $X
+    # A null check of x on the left, of either polarity (`x != null && x.m() || x == null`), or an
+    # instanceof test of x, means the left side is guarded.
+    - not:
+        has:
+          field: left
+          has:
+            stopBy: end
+            any:
+              - pattern: $X != null
+              - pattern: null != $X
+              - pattern: $X == null
+              - pattern: null == $X
+              - pattern: $X instanceof $T
+    - not:
+        any:
+          - inside:
+              field: right
+              kind: binary_expression
+              has:
+                field: left
+                any:
+                  - pattern: $X != null
+                  - pattern: null != $X
+                  - pattern: $X == null
+                  - pattern: null == $X
+                  - has:
+                      stopBy: end
+                      any:
+                        - pattern: $X != null
+                        - pattern: null != $X
+                        - pattern: $X == null
+                        - pattern: null == $X
+          - inside:
+              kind: parenthesized_expression
+              inside:
+                field: right
+                kind: binary_expression
+                has:
+                  field: left
+                  any:
+                    - pattern: $X != null
+                    - pattern: null != $X
+                    - pattern: $X == null
+                    - pattern: null == $X
+                    - has:
+                        stopBy: end
+                        any:
+                          - pattern: $X != null
+                          - pattern: null != $X
+                          - pattern: $X == null
+                          - pattern: null == $X
+    - has:
+        stopBy:
+          kind: lambda_expression
+        any:
+          - all:
+              - kind: method_invocation
+              - has:
+                  field: object
+                  pattern: $X
+          - all:
+              - kind: field_access
+              - has:
+                  field: object
+                  pattern: $X
+          - all:
+              - kind: array_access
+              - has:
+                  field: array
+                  pattern: $X
+metadata:
+  title: null check placed after the dereference it should guard (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#misplacednullcheck
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.23
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.24
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#misplacednullcheck
+  since: 2026.12.0

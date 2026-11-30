@@ -1,0 +1,53 @@
+id: csharp.shift-count-out-of-range
+language: csharp
+severity: warning
+message: >-
+  The shift count is out of range for the type of the literal on the left: an int or uint uses only
+  the low five bits of the count (so `1 << 32` is 1) and a long or ulong the low six. Use a long
+  literal (`1L << 32`) or a smaller count.
+# The defect (learn.microsoft.com, C# bitwise and shift operators, "Shift count of the shift
+# operators"): for an int or uint left operand the count is `count & 0x1F`, for a long or ulong
+# `count & 0x3F`, so a larger literal count wraps around. The rule reports `<<`, `>>` and `>>>`
+# with an integer literal on the left and an integer literal count: 32 or more for a literal
+# without an L suffix, 64 or more for one with L (or UL, LU). Decimal literals of more than nine
+# digits, hexadecimal ones of more than eight and binary ones of more than 32 are left out, they can be long literals.
+# Known limits (todoInvalid cases of the test):
+# - A compound shift (`x <<= 32`) is missed: the type of the variable is not known.
+# - A count in parentheses or held in a constant is missed, and so is a hexadecimal count (`1 << 0x20`)
+#   or one with a leading zero (`1 << 032`).
+# - A negated literal on the left (`-1 << 32`) and a char literal (`'a' << 32`) are missed.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^(<<|>>|>>>)$
+    - any:
+        - all:
+            - has:
+                field: left
+                kind: integer_literal
+                regex: ^([0-9](_*[0-9]){0,8}|0[xX]_*[0-9a-fA-F](_*[0-9a-fA-F]){0,7}|0[bB]_*[01](_*[01]){0,31})[uU]?$
+            - has:
+                field: right
+                kind: integer_literal
+                regex: ^(3[2-9]|[4-9][0-9]|[1-9][0-9]{2,})$
+        - all:
+            - has:
+                field: left
+                kind: integer_literal
+                regex: ^([0-9][0-9_]*|0[xX][0-9a-fA-F_]+|0[bB][01_]+)([lL]|[uU][lL]|[lL][uU])$
+            - has:
+                field: right
+                kind: integer_literal
+                regex: ^(6[4-9]|[7-9][0-9]|[1-9][0-9]{2,})$
+metadata:
+  title: Shift count larger than the literal's width (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/bitwise-and-shift-operators
+  since: 2026.12.0

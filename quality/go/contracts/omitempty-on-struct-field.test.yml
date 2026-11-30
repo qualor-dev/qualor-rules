@@ -1,0 +1,168 @@
+id: go.omitempty-on-struct-field
+invalid:
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        Name string    `json:"name"`
+        At   time.Time `json:"at,omitempty"`
+    }
+  - |
+    package main
+
+    type Event struct {
+        Meta struct{ ID int } `json:"meta,omitempty"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:",omitempty"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:"at,omitempty" yaml:"at"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `yaml:"at" json:"at,omitempty,string"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Span struct {
+        Start, End time.Time `json:"t,omitempty"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        time.Time `json:"when,omitempty"`
+    }
+  - |
+    package main
+
+    type Page struct {
+        Header struct {
+            Title string
+            Size  int
+        } `json:"header,omitempty"`
+    }
+valid:
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:"at,omitzero"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At *time.Time `json:"at,omitempty"`
+    }
+  - |
+    package main
+
+    type Event struct {
+        Name string `json:"name,omitempty"`
+    }
+  - |
+    package main
+
+    type Event struct {
+        Tags  []string          `json:"tags,omitempty"`
+        Attrs map[string]string `json:"attrs,omitempty"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:"-"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:"at"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:"at,omitempty,omitzero"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `yaml:"at,omitempty" json:"at"`
+    }
+  - |
+    package main
+
+    type Event struct {
+        Meta struct{ ID int } `yaml:"meta,omitempty"`
+        Aux  struct{ ID int }
+    }
+  - |
+    package main
+
+    import "other"
+
+    type Event struct {
+        At other.Time `json:"at,omitempty"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time `json:"omitempty"`
+    }
+todoInvalid:
+  - |
+    package main
+
+    type Point struct{ X, Y int }
+
+    type Shape struct {
+        Origin Point `json:"origin,omitempty"`
+    }
+  - |
+    package main
+
+    import "time"
+
+    type Event struct {
+        At time.Time "json:\"at,omitempty\""
+    }

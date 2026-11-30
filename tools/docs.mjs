@@ -31,9 +31,12 @@ export const TODO = 'TODO: write this section (see .claude/skills/write-rules/ru
 
 export const LANG_NAMES = Object.freeze({ js: 'JavaScript and TypeScript', python: 'Python', java: 'Java', go: 'Go', csharp: 'C#' });
 
-/** Fence languages of the examples and the file extension OpenGrep needs to parse them. */
+/**
+ * Fence languages of the examples and the file extension of the example file: OpenGrep reads a security
+ * rule's example by it; ast-grep reads every JS/TS extension of a quality rule's example with tsx.
+ */
 export const FENCES = Object.freeze({
-  js: { javascript: '.js', jsx: '.jsx', typescript: '.ts', tsx: '.tsx' },
+  js: { javascript: '.js', js: '.js', jsx: '.jsx', typescript: '.ts', ts: '.ts', tsx: '.tsx' },
   python: { python: '.py' },
   java: { java: '.java' },
   go: { go: '.go' },

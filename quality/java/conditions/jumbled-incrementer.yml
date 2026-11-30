@@ -1,0 +1,76 @@
+id: java.jumbled-incrementer
+language: java
+severity: warning
+message: >-
+  The update of this for loop changes variables other than the ones its condition tests, so the
+  tested counter never moves and the loop runs forever or not as intended. Typically an inner loop
+  increments the outer counter (`for (int j = 0; j < m; i++)`); update the variable the condition
+  tests.
+# The defect (JLS 14.14.1): the loop ends only when the condition turns false, so some update or
+# the body must change a variable the condition reads. The rule matches a for loop whose condition
+# is a relational test `x < y`, `x <= y`, `x > y`, `x >= y` or `x != y` whose left operand `x` is a
+# plain identifier, whose first update is an increment, decrement or compound assignment, and
+# where no update of the loop, of any form (`x++`, `--x`, `x += k`, `x >>>= 1`, `x = x.next`),
+# changes `x` or `y`. Updates of several counters that include a tested one are fine.
+# Left alone: a loop with no update and a condition that is not a relational test (method calls,
+# `&&` chains). An update written `r = r + 1` as the first update is not counted as an update.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A condition whose left operand is not an identifier (`0 < i`, `xs.size() > i`), that is an
+#   `&&` chain or that is parenthesised (`(c < cols)`) is not reported.
+# - A counter changed in the body (`i += 2;` with another counter in the update) is reported.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: condition, pattern: $C }
+    - any:
+        - has:
+            field: condition
+            pattern: $X < $Y
+        - has:
+            field: condition
+            pattern: $X <= $Y
+        - has:
+            field: condition
+            pattern: $X > $Y
+        - has:
+            field: condition
+            pattern: $X >= $Y
+        - has:
+            field: condition
+            pattern: $X != $Y
+    - has:
+        field: update
+        any:
+          - pattern: $U++
+          - pattern: ++$U
+          - pattern: $U--
+          - pattern: --$U
+          - pattern: $U += $_
+          - pattern: $U -= $_
+          - pattern: $U *= $_
+          - pattern: $U /= $_
+    - not:
+        has:
+          any:
+            - { kind: update_expression, has: { pattern: $X } , follows: { stopBy: end, pattern: $C } }
+            - { kind: update_expression, has: { pattern: $Y } , follows: { stopBy: end, pattern: $C } }
+            - { kind: assignment_expression, has: { field: left, pattern: $X } , follows: { stopBy: end, pattern: $C } }
+            - { kind: assignment_expression, has: { field: left, pattern: $Y } , follows: { stopBy: end, pattern: $C } }
+constraints:
+  X:
+    kind: identifier
+metadata:
+  title: For loop whose update does not change the variable its condition tests (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.14.1
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#jumbledincrementer
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#jumbledincrementer
+  since: 2026.12.0

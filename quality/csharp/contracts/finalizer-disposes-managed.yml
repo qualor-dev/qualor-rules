@@ -1,0 +1,47 @@
+id: csharp.finalizer-disposes-managed
+language: csharp
+severity: warning
+message: >-
+  A finalizer must not call Dispose() or Dispose(true): that releases managed objects, which the
+  garbage collector may already have finalized. In the dispose pattern the finalizer calls
+  Dispose(false), which releases only unmanaged resources.
+# The defect (learn.microsoft.com, "Implement a Dispose method"): the finalizer calls
+# `Dispose(disposing: false)`; with `true` or through `Dispose()` it would touch managed fields
+# whose own finalizers may have run, in an unspecified order, on the finalizer thread.
+# Reported: a call `Dispose()`, `this.Dispose()`, `Dispose(true)` or `Dispose(disposing: true)` in
+# the body of a finalizer (`~T() { ... }` or `~T() => ...`), also nested in `if` and loops.
+# Also reported: the explicit-interface form `((IDisposable)this).Dispose()`.
+# Not reported: `Dispose(false)` and a call in a lambda, anonymous method or local function.
+# Known limits (todoInvalid cases of the test):
+# - `field.Dispose()` in a finalizer touches a managed object too, but is not reported.
+# - `Dispose(flag)` where the variable holds true is not reported: only the literal is matched.
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, regex: '^(this\.|\(\((System\.)?IDisposable\)this\)\.)?Dispose$' }
+    - any:
+        - has:
+            field: arguments
+            not: { has: { kind: argument } }
+        - has:
+            field: arguments
+            has: { kind: argument, nthChild: 1, regex: '^(disposing\s*:\s*)?true$' }
+    - inside:
+        stopBy:
+          any:
+            - { kind: lambda_expression }
+            - { kind: anonymous_method_expression }
+            - { kind: local_function_statement }
+            - { kind: declaration_list }
+        kind: destructor_declaration
+metadata:
+  title: Finalizer calls Dispose that releases managed objects (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/implementing-dispose
+    - https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1063
+  since: 2026.12.0

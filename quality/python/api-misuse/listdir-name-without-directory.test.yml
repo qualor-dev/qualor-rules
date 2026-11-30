@@ -1,0 +1,161 @@
+id: python.listdir-name-without-directory
+invalid:
+  - |
+    import os
+
+    def read_all(folder):
+        for entry in os.listdir(folder):
+            with open(entry) as fh:
+                print(fh.read())
+  - |
+    import os
+
+    def purge(folder):
+        for item in os.listdir(folder):
+            os.remove(item)
+  - |
+    import os
+
+    def list_files(root):
+        found = []
+        for f in os.listdir(root):
+            if os.path.isfile(f):
+                found.append(f)
+        return found
+  - |
+    import os
+
+    def total_size(root):
+        total = 0
+        for n in os.listdir(root + "/data"):
+            total += os.stat(n).st_size
+        return total
+  - |
+    import os
+    import shutil
+
+    def backup(src, dst):
+        for name in os.listdir(src):
+            shutil.copy(name, dst)
+  - |
+    import os
+
+    def rename_all(folder):
+        for name in os.listdir(folder):
+            if name.endswith(".tmp"):
+                os.rename(name, name + ".bak")
+  - |
+    import os
+
+    def is_dir_name(path):
+        for child in os.listdir(path):
+            if os.path.isdir(child):
+                print(child)
+  - |
+    import os
+    import shutil
+
+    def move_all(src, dst):
+        for name in os.listdir(src):
+            shutil.move(name, dst)
+  - |
+    import os
+
+    def sorted_names(folder):
+        for entry in sorted(os.listdir(folder)):
+            os.remove(entry)
+valid:
+  - |
+    import os
+
+    def read_all(folder):
+        for entry in os.listdir(folder):
+            with open(os.path.join(folder, entry)) as fh:
+                print(fh.read())
+  - |
+    import os
+
+    def here():
+        for entry in os.listdir():
+            if os.path.isfile(entry):
+                print(entry)
+  - |
+    import os
+
+    def here_dot():
+        for entry in os.listdir("."):
+            os.remove(entry)
+  - |
+    import os
+
+    def entries(folder):
+        for entry in os.scandir(folder):
+            with open(entry.path) as fh:
+                print(fh.read())
+  - |
+    import os
+
+    def txt_only(folder):
+        for name in os.listdir(folder):
+            if name.endswith(".txt"):
+                print(name)
+  - |
+    import os
+
+    def joined(folder):
+        for name in os.listdir(folder):
+            name = os.path.join(folder, name)
+            if os.path.isfile(name):
+                print(name)
+  - |
+    import os
+
+    def other_name(folder):
+        for name in os.listdir(folder):
+            full = os.path.join(folder, name)
+            os.remove(full)
+  - |
+    import os
+
+    def second_arg(folder, dst):
+        for name in os.listdir(folder):
+            os.rename(os.path.join(folder, name), os.path.join(dst, name))
+  - |
+    import os
+
+    def dot_single_quote():
+        for entry in os.listdir('.'):
+            os.remove(entry)
+  - |
+    import os
+
+    def curdir_const():
+        for entry in os.listdir(os.curdir):
+            os.remove(entry)
+  - |
+    import os
+
+    def cwd_call():
+        for entry in os.listdir(os.getcwd()):
+            os.remove(entry)
+todoInvalid:
+  - |
+    import os
+
+    def read_all(folder):
+        return [open(n).read() for n in os.listdir(folder)]
+  - |
+    import os
+    from os import listdir
+
+    def purge(folder):
+        for item in listdir(folder):
+            os.remove(item)
+todoValid:
+  - |
+    import os
+
+    def purge():
+        here = os.getcwd()
+        for item in os.listdir(here):
+            os.remove(item)

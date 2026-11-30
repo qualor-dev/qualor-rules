@@ -1,0 +1,49 @@
+id: csharp.argument-name-as-message
+language: csharp
+severity: warning
+message: >-
+  The one-string constructor of ArgumentNullException and ArgumentOutOfRangeException takes the
+  parameter name, not a message: this sentence becomes the ParamName and the message is lost. Pass
+  `nameof(parameter)`, or `nameof(parameter), "message"` for both.
+# The defect (learn.microsoft.com, ArgumentNullException and ArgumentOutOfRangeException
+# constructors): the one-string constructor of both types takes the NAME of the parameter
+# (paramName), not a message; the message is then generated and the sentence ends up in ParamName.
+# The two-string form is (paramName, message). ArgumentException is different: its one-string
+# constructor takes the message, so it is not reported.
+# Reported: `new ArgumentNullException("...")` or `new ArgumentOutOfRangeException("...")` (also
+# `System.` or `global::System.`-qualified) with one argument that is a plain, verbatim or raw
+# string literal containing white space: a parameter name never does. Arguments are counted
+# without the comments between them.
+# Known limits (the todo cases of the test):
+# - an interpolated string, a concatenation of literals and a target-typed `new("...")` (the
+#   declared type decides, as in `ArgumentNullException e = new("...")`) are not reported.
+# - a literal parameter name that contains a space is reported.
+rule:
+  kind: object_creation_expression
+  all:
+    - has: { field: type, regex: '^(global::)?(System\.)?(ArgumentNullException|ArgumentOutOfRangeException)$' }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has: { kind: argument, nthChild: { position: 1, ofRule: { kind: argument } } }
+          - not: { has: { kind: argument, nthChild: { position: 2, ofRule: { kind: argument } } } }
+          - has:
+              kind: argument
+              has:
+                any:
+                  - kind: string_literal
+                  - kind: verbatim_string_literal
+                  - kind: raw_string_literal
+                regex: '^(@?"[^"]*\s[^"]*"|"""[^"]*\s[^"]*""")$'
+metadata:
+  title: Message passed as the parameter name of an argument exception (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.argumentnullexception.-ctor
+    - https://learn.microsoft.com/en-us/dotnet/api/system.argumentoutofrangeexception.-ctor
+  since: 2026.12.0

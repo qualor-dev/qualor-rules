@@ -1,0 +1,56 @@
+id: csharp.threadstatic-initializer
+language: csharp
+severity: warning
+message: >-
+  A `[ThreadStatic]` field with an initializer: the initializer runs once, on the thread that first
+  uses the class, and every other thread sees the default value (null or 0). Remove the initializer
+  and set the value lazily in an accessor, or use a `ThreadLocal<T>` with a factory.
+# The defect (learn.microsoft.com, ThreadStaticAttribute: do not specify an initial value, it runs
+# on one thread only): a static field with a ThreadStatic (or System.ThreadStatic,
+# global::System.ThreadStatic, or ThreadStaticAttribute) attribute and a declarator whose text has
+# `=`. An initializer that is the type's default anyway is not reported: `null`, `default`,
+# `default(T)`, `null!`, `default!`, `false`, `'\0'`, and a zero literal of any number type (`0`,
+# `0L`, `0u`, `0.0`, `0f`, `0m`).
+# Known limit (the case in todoValid): a zero written another way (`(char)0`, `0x0`, `0e0`, a
+# constant that is zero) is reported as an initializer.
+rule:
+  kind: field_declaration
+  has:
+    kind: attribute_list
+    has:
+      kind: attribute
+      has:
+        field: name
+        regex: '^(global::)?(System\.)?ThreadStatic(Attribute)?$'
+  all:
+    - has: { kind: modifier, regex: '^static$' }
+    - has:
+        kind: variable_declaration
+        has:
+          kind: variable_declarator
+          regex: '='
+          not:
+            has:
+              any:
+                - kind: null_literal
+                - kind: default_expression
+                - { kind: integer_literal, regex: '^0[uUlL]*$' }
+                - { kind: real_literal, regex: '^0(\.0+)?[fFdDmM]?$' }
+                - { kind: character_literal, regex: '^.\\0.$' }
+                - { kind: boolean_literal, regex: '^false$' }
+                - kind: postfix_unary_expression
+                  has:
+                    any:
+                      - kind: null_literal
+                      - kind: default_expression
+metadata:
+  title: ThreadStatic field with an initializer (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threadstaticattribute
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.threadlocal-1
+  since: 2026.12.0

@@ -1,0 +1,68 @@
+id: java.thread-local-instance-field
+language: java
+severity: warning
+message: >-
+  This ThreadLocal is an instance field, so every object of the class gets its own ThreadLocal and
+  its own value in every thread that uses it; the values pile up and stay until the thread ends.
+  Declare it `private static final`.
+# The defect (the ThreadLocal javadoc, which describes the class as meant for "private static
+# fields"): a ThreadLocal keeps one value per thread, and it is the ThreadLocal object that is the
+# key. A ThreadLocal in an instance field makes a new key for every object, so each thread that
+# touches N objects holds N values, and they stay until the thread dies or remove() is called.
+# Two shapes are left out, as in Error Prone's ThreadLocalUsage:
+# - A ThreadLocal of a small immutable value (String, Boolean, Long, Integer, Short, Byte,
+#   Character, Float, Double) or of a DateFormat: nothing that is worth sharing piles up.
+# - A field of a class annotated as a singleton (`@Singleton`, `@ApplicationScoped`, and the Spring
+#   stereotypes `@Component`, `@Service`, `@Repository`, `@Controller`, `@RestController`): the
+#   class has one object, so the instance field is used like a static one.
+# Constants of an interface are implicitly static; the grammar gives them their own node kind, so
+# they are not reported.
+# Known limits:
+# - A field of an enum is reported (todoValid), although an enum with one constant is a singleton
+#   and its instance field is used like a static one.
+# - A ThreadLocal subclass of another name (`class Holder extends ThreadLocal<StringBuilder>`)
+#   is missed (todoInvalid).
+# - Any enclosing class with a singleton annotation exempts its nested classes too.
+# - A singleton declared in other ways (a bean method, an XML file, a static instance) is reported.
+# - A value that must differ per object (a per-object overlay of a mutable type) is reported
+#   although a static field would be wrong for it.
+rule:
+  kind: field_declaration
+  all:
+    - has:
+        field: type
+        regex: ^(java\.lang\.)?(Inheritable)?ThreadLocal\b
+    - not:
+        has:
+          kind: modifiers
+          regex: \bstatic\b
+    - not:
+        has:
+          field: type
+          regex: <\s*((java\.lang\.)?(String|Boolean|Long|Integer|Short|Byte|Character|Float|Double)|(java\.text\.)?DateFormat)\s*>$
+    - not:
+        inside:
+          stopBy: end
+          kind: class_declaration
+          has:
+            kind: modifiers
+            has:
+              any:
+                - kind: marker_annotation
+                - kind: annotation
+              regex: ^@([A-Za-z_][A-Za-z0-9_]*\.)*(Singleton|ApplicationScoped|Component|Service|Repository|Controller|RestController)\b
+metadata:
+  title: ThreadLocal stored in an instance field (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ThreadLocal.html
+    - https://errorprone.info/bugpattern/ThreadLocalUsage
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/ThreadLocalUsage
+  since: 2026.12.0

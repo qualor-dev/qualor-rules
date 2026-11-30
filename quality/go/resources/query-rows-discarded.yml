@@ -1,0 +1,59 @@
+id: go.query-rows-discarded
+language: go
+severity: warning
+message: >-
+  The `*sql.Rows` returned by Query or QueryContext is assigned to `_`, so it is never closed and
+  its connection never goes back to the pool. A statement that returns no rows belongs to Exec or
+  ExecContext; a query whose rows are wanted needs `defer rows.Close()`.
+# The defect (database/sql): "Query executes a query that returns rows" and "Exec executes a query
+# without returning any rows"; the rows hold their connection until `Rows.Close` (or the end of
+# iteration), so a `_` result leaks the connection. The Go database tutorial says to use Exec or
+# ExecContext for statements that return no rows.
+# Reported: `_, err := x.Query(…)`, `_, err = x.Query(…)`, the same with QueryContext, and
+# `_, _ = x.Query(…)`, with at least one argument.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - Queryx and QueryxContext (sqlx) and the other driver wrappers are missed: only the names Query
+#   and QueryContext are matched.
+# - a look-alike method named Query that returns something other than rows plus an error is
+#   reported: the receiver's type is not known (a method of two results named Query is nearly
+#   always the database one).
+rule:
+  any:
+    - kind: short_var_declaration
+    - kind: assignment_statement
+  all:
+    - has:
+        field: left
+        kind: expression_list
+        all:
+          - has: { nthChild: 1, kind: identifier, regex: '^_$' }
+          - has: { nthChild: 2, kind: identifier }
+          - not: { has: { nthChild: 3, regex: '.' } }
+    - has:
+        field: right
+        kind: expression_list
+        has:
+          nthChild: 1
+          kind: call_expression
+          all:
+            - has:
+                field: function
+                kind: selector_expression
+                has: { field: field, regex: '^Query(Context)?$' }
+            - has:
+                field: arguments
+                kind: argument_list
+                has: { nthChild: 1, regex: '.' }
+metadata:
+  title: Rows of a Query discarded without closing (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/database/sql#DB.Query
+    - https://pkg.go.dev/database/sql#DB.Exec
+    - https://pkg.go.dev/database/sql#Rows.Close
+    - https://go.dev/doc/database/change-data
+  since: 2026.12.0

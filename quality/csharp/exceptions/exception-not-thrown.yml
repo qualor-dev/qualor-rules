@@ -1,0 +1,38 @@
+id: csharp.exception-not-thrown
+language: csharp
+severity: warning
+message: >-
+  This exception is created and then dropped: nothing throws or uses it, so the error it describes
+  is silently ignored and the code goes on. Add `throw` before `new`, or remove the statement.
+# The defect (learn.microsoft.com, creating and throwing exceptions; Error Prone DeadException is
+# the same defect for Java): an exception is raised only by a `throw`. `new T(...)` as an
+# expression statement builds the object and discards it, so the failure path carries on as if
+# nothing had happened. Type names ending in Exception are matched by name, as the base types of a
+# type are unknown to a syntax-only rule; the namespace qualifier (`System.`) is allowed.
+# Known limits:
+# - A class whose name ends in Exception but is not an Exception is reported too; a statement that
+#   only constructs one is dead code anyway.
+# - An exception class named otherwise (`class Failure : Exception`) is missed (todoInvalid).
+rule:
+  kind: expression_statement
+  has:
+    kind: object_creation_expression
+    has:
+      field: type
+      regex: Exception$
+metadata:
+  title: Exception created but never thrown (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://errorprone.info/bugpattern/DeadException
+    - https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/exceptions/creating-and-throwing-exceptions
+    - https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1806
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/DeadException
+  since: 2026.12.0

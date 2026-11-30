@@ -1,0 +1,41 @@
+id: java.stringbuilder-char-capacity
+language: java
+severity: warning
+message: >-
+  A char passed to the StringBuilder or StringBuffer constructor is not the first character: there
+  is no char constructor, the char widens to int and sets the initial capacity, so the builder
+  starts empty. Use `new StringBuilder().append('x')` or `new StringBuilder("x")`.
+# The defect (the StringBuilder and StringBuffer javadoc): the constructors take nothing, an int
+# capacity, a String or a CharSequence. A char argument is widened to int, so `new StringBuilder('[')`
+# is a builder with capacity 91 and no text. The first character is silently lost.
+# Known limits (the todoInvalid case of the test):
+# - A char held in a variable or returned by a call (`new StringBuilder(c)`) is missed: the rule
+#   sees only a char literal or a cast to char as the argument.
+# - A char in an int expression (`new StringBuilder('x' + 1)`, an int capacity of 121) and a
+#   parenthesised literal (`new StringBuilder(('x'))`) are missed.
+rule:
+  kind: object_creation_expression
+  all:
+    - has:
+        field: type
+        regex: ^(java\.lang\.)?(StringBuilder|StringBuffer)$
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          any:
+            - kind: character_literal
+            - kind: cast_expression
+              has: { field: type, regex: ^char$ }
+metadata:
+  title: StringBuilder created with a char argument (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StringBuilder.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StringBuffer.html
+    - https://errorprone.info/bugpattern/StringBuilderInitWithChar
+  since: 2026.12.0

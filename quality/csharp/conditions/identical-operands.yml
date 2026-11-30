@@ -1,0 +1,75 @@
+id: csharp.identical-operands
+language: csharp
+severity: warning
+message: >-
+  Both sides of this operator are the same expression, so the result is constant (`a == a`, `a - a`,
+  `a / a`) or the second test repeats the first (`a && a`, `a | a`). This is almost always a typo
+  where one side should name another value. Fix the operand, or remove the redundant half.
+# The defect (Meziantou.Analyzer MA0172 for `&&`, `||`, `&`, `|`, `==`, `!=`; compiler warning CS1718
+# for a variable compared with itself, any comparison operator; `^`, `-` and `/` follow the
+# same reasoning and rest on the backlog row only): an operator applied to two identical operands.
+# Reported: a binary expression with `&&`, `||`, `&`, `|`, `^`, `==`, `!=`, `<`, `<=`, `>`, `>=`,
+# `-` or `/` whose left and right operands have the same text, when that expression holds no call,
+# `++`, `--`, assignment, `new`, `await`, literal or time property (Now, UtcNow, Today, TickCount,
+# TickCount64): those may differ between the two evaluations or are written on purpose.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - `x != x` as a NaN test is reported (todoValid): use double.IsNaN, or ignore the finding.
+# - Operands that are the same value written differently (`a.B` and `this.a.B`, extra parentheses)
+#   are missed.
+# - A constant `nameof(x) == nameof(x)` (a call to the parser), the pattern form `x is true or true`
+#   (MA0172's own example), a repeated term in a longer chain (`a > 0 && b > 0 && a > 0`) and a
+#   conditional access (`g?.P == g?.P`, one node to the parser) are missed.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^(&&|\|\||&|\||\^|==|!=|<|<=|>|>=|-|/)$
+    - has: { field: left, pattern: $A }
+    - has: { field: right, pattern: $A }
+constraints:
+  A:
+    not:
+      any:
+        - kind: invocation_expression
+        - kind: object_creation_expression
+        - kind: assignment_expression
+        - kind: await_expression
+        - kind: postfix_unary_expression
+          regex: (\+\+|--)$
+        - kind: prefix_unary_expression
+          regex: ^(\+\+|--)
+        - kind: integer_literal
+        - kind: real_literal
+        - kind: string_literal
+        - kind: character_literal
+        - kind: boolean_literal
+        - kind: null_literal
+        - has:
+            stopBy: end
+            any:
+              - kind: invocation_expression
+              - kind: object_creation_expression
+              - kind: assignment_expression
+              - kind: await_expression
+              - kind: postfix_unary_expression
+                regex: (\+\+|--)$
+              - kind: prefix_unary_expression
+                regex: ^(\+\+|--)
+              - kind: identifier
+                regex: ^(Now|UtcNow|Today|TickCount|TickCount64)$
+metadata:
+  title: Identical operands on both sides of an operator (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0172.md
+    - https://learn.microsoft.com/en-us/dotnet/csharp/misc/cs1718
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0172.md
+  since: 2026.12.0

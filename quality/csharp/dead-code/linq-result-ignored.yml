@@ -1,0 +1,136 @@
+id: csharp.linq-result-ignored
+language: csharp
+severity: warning
+message: >-
+  The result of this LINQ query operator is dropped. LINQ queries are deferred: nothing runs until
+  the result is enumerated, so this statement does nothing. Assign the result, enumerate it
+  (`foreach`, `.ToList()`, `.Count()`), or delete the statement.
+# The defect (learn.microsoft.com, standard query operators: methods that return a sequence defer
+# the query execution): a query operator only builds a query; nothing runs until it is enumerated.
+# As a statement the query is built and thrown away.
+# Reported: an expression statement (also with `?.`) whose call is
+# - the generic Cast<T>() or OfType<T>() on any receiver, or
+# - Where, Select, Skip, Take, Concat (1 argument), OrderBy, OrderByDescending (1 or 2),
+#   Distinct (0 or 1) on a plain name that the enclosing method, local function or lambda declares
+#   as a parameter, or that an enclosing block declares as a local, with an array type or one of
+#   List, IList, IEnumerable, ICollection, IReadOnlyList, IReadOnlyCollection, HashSet, ISet,
+#   IQueryable, Collection, LinkedList, Queue, Stack, Dictionary, IDictionary, IReadOnlyDictionary,
+#   ObservableCollection, ReadOnlyCollection, IOrderedEnumerable, IAsyncEnumerable, ImmutableArray,
+#   ImmutableList, SortedSet, SortedList (qualified and nullable forms too). Without the declared
+#   type the rule stays silent: many builders (SQL and query builders, specification builders) have
+#   mutating methods of these names, and the probe found only those.
+# Append and Prepend stay out (StringBuilder.Append is a statement on purpose); Reverse and
+# ForEach stay out (List<T> methods that act).
+# The lookup is shallow on purpose (the parameters of the enclosing members and the direct
+# declarations of the enclosing blocks). Cost: about 2 ms per 1 000 lines on ordinary files, 5 on a
+# file where every tenth line is a candidate call, and 13-18 on a generated file made only of such
+# calls.
+# Known limits (todoInvalid): a chain (`xs.Where(f).Select(g);`), a field or property receiver, a
+# `var` local initialised by a call, a foreach variable, and a receiver that is a call
+# (`Enumerable.Range(0, 3).Where(f);`) are not matched.
+rule:
+  kind: expression_statement
+  any:
+    - pattern: $_.Cast<$T>();
+    - pattern: $_?.Cast<$T>();
+    - pattern: $_.OfType<$T>();
+    - pattern: $_?.OfType<$T>();
+    - all:
+        - any:
+            - pattern: $R.Where($A);
+            - pattern: $R?.Where($A);
+            - pattern: $R.Select($A);
+            - pattern: $R?.Select($A);
+            - pattern: $R.Skip($A);
+            - pattern: $R?.Skip($A);
+            - pattern: $R.Take($A);
+            - pattern: $R?.Take($A);
+            - pattern: $R.Concat($A);
+            - pattern: $R?.Concat($A);
+            - pattern: $R.OrderBy($A);
+            - pattern: $R?.OrderBy($A);
+            - pattern: $R.OrderBy($A, $B);
+            - pattern: $R?.OrderBy($A, $B);
+            - pattern: $R.OrderByDescending($A);
+            - pattern: $R?.OrderByDescending($A);
+            - pattern: $R.OrderByDescending($A, $B);
+            - pattern: $R?.OrderByDescending($A, $B);
+            - pattern: $R.Distinct();
+            - pattern: $R?.Distinct();
+            - pattern: $R.Distinct($A);
+            - pattern: $R?.Distinct($A);
+        - inside:
+            stopBy: end
+            any:
+              - kind: block
+                has:
+                  kind: local_declaration_statement
+                  has: { kind: variable_declaration, matches: declares-local }
+              - matches: member-with-parameter
+constraints:
+  R: { kind: identifier }
+utils:
+  member-with-parameter:
+    any:
+      - kind: method_declaration
+      - kind: constructor_declaration
+      - kind: local_function_statement
+      - kind: accessor_declaration
+      - kind: operator_declaration
+      - kind: lambda_expression
+    has:
+      field: parameters
+      any:
+        - has: { kind: parameter, matches: declares-parameter }
+        - all:
+            - has: { field: type, matches: sequence-type }
+            - has: { field: name, pattern: $R }
+  declares-parameter:
+    all:
+      - has: { field: type, matches: sequence-type }
+      - has: { field: name, pattern: $R }
+  declares-local:
+    any:
+      - all:
+          - has: { field: type, matches: sequence-type }
+          - has: { kind: variable_declarator, has: { field: name, pattern: $R } }
+      - has:
+          kind: variable_declarator
+          all:
+            - has: { field: name, pattern: $R }
+            - has:
+                any:
+                  - kind: array_creation_expression
+                  - kind: implicit_array_creation_expression
+                  - kind: object_creation_expression
+                    has: { field: type, matches: sequence-type }
+  sequence-type:
+    any:
+      - kind: array_type
+      - matches: sequence-name
+      - kind: qualified_name
+        has: { field: name, matches: sequence-name }
+      - kind: nullable_type
+        has:
+          field: type
+          any:
+            - kind: array_type
+            - matches: sequence-name
+            - kind: qualified_name
+              has: { field: name, matches: sequence-name }
+  sequence-name:
+    kind: generic_name
+    has:
+      kind: identifier
+      regex: '^(List|IList|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet|IQueryable|Collection|LinkedList|Queue|Stack|Dictionary|IDictionary|IReadOnlyDictionary|ObservableCollection|ReadOnlyCollection|IOrderedEnumerable|IAsyncEnumerable|ImmutableArray|ImmutableList|SortedSet|SortedList)$'
+metadata:
+  title: LINQ query used as a statement (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/linq/standard-query-operators/
+    - https://learn.microsoft.com/en-us/dotnet/standard/linq/deferred-execution-lazy-evaluation
+  since: 2026.12.0

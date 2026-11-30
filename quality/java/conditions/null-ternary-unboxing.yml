@@ -1,0 +1,80 @@
+id: java.null-ternary-unboxing
+language: java
+severity: error
+message: >-
+  This conditional has a `null` branch but its value goes into a primitive. The conditional has the
+  boxed type, so when the `null` branch is taken, unboxing it throws NullPointerException. Declare
+  the variable or return type as the wrapper (`Integer`), or give the branch a real default.
+# The defect (JLS 15.25: a conditional with a null operand and a primitive or boxed operand is a
+# reference conditional of the boxed type; assigning that to a primitive unboxes it, and unboxing
+# null throws NullPointerException). Reported: a `?:` with a literal `null` as one branch, alone
+# or in parentheses, that is
+# - the initializer of a local variable, field or interface constant declared with a primitive
+#   type (not an array: `int a[] = ...` is skipped), or
+# - the value of a `return` in the nearest enclosing method (not in a lambda; a method of an
+#   anonymous or local class counts as the nearest) whose return type is a primitive.
+# `var x = c ? 1 : null;` and wrapper types are fine.
+# Known limits (each is a todoInvalid case of the test):
+# - An assignment to an existing variable (`x = c ? 1 : null;`) is missed: its type is not known.
+# - A nested conditional (`c ? 1 : d ? 2 : null`) is missed.
+# - A conditional passed as an argument to a primitive parameter is missed.
+# - Other primitive contexts are missed: an operand (`1 + (c ? 1 : null)`), an array initializer
+#   (`int[] a = { c ? 1 : null };`), a cast (`(int) (c ? 1 : null)`), an `if` condition, a
+#   parenthesized `(null)` branch and a switch-expression arm in a primitive return.
+rule:
+  kind: ternary_expression
+  all:
+    - any:
+        - has: { field: consequence, kind: null_literal }
+        - has: { field: alternative, kind: null_literal }
+    - any:
+        - matches: primitive_context_parent
+        - inside:
+            kind: parenthesized_expression
+            matches: primitive_context_parent
+utils:
+  primitive_context_parent:
+    inside:
+      any:
+        - kind: variable_declarator
+          not:
+            has: { kind: dimensions }
+          inside:
+            any:
+              - kind: local_variable_declaration
+              - kind: field_declaration
+              - kind: constant_declaration
+            has:
+              field: type
+              any:
+                - kind: integral_type
+                - kind: floating_point_type
+                - kind: boolean_type
+        - kind: return_statement
+          inside:
+            kind: method_declaration
+            stopBy:
+              any:
+                - kind: lambda_expression
+                - kind: class_body
+            has:
+              field: type
+              any:
+                - kind: integral_type
+                - kind: floating_point_type
+                - kind: boolean_type
+metadata:
+  title: Conditional with a null branch unboxed into a primitive (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.25
+    - https://errorprone.info/bugpattern/NullTernary
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/NullTernary
+  since: 2026.12.0

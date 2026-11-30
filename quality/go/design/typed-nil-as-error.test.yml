@@ -1,0 +1,23 @@
+id: go.typed-nil-as-error
+invalid:
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault; return f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() (int, error) { var f *Fault; if busy() { return 1, f }; return 0, nil }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() (n int, err error) { var f *Fault; return 3, f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { return (*Fault)(nil) }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() (string, int, error) { return "", 0, (*Fault)(nil) }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var (f *Fault); return f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func (s *Store) load() error { var f *Fault; return f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; var run = func() error { var f *Fault; return f }'
+valid:
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault; if f != nil { return f }; return nil }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { return nil }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() *Fault { var f *Fault; return f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var err error; return err }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault; f = find(); return f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault; if errors.As(err, &f) { return f }; return nil }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault = &Fault{}; return f }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() (*Fault, error) { var f *Fault; return f, nil }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() *Fault { return (*Fault)(nil) }'
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault; use := func() *Fault { return f }; use(); return nil }'
+todoInvalid:
+  - 'package a; type Fault struct{}; func (f *Fault) Error() string { return "" }; func load() error { var f *Fault; run := func() error { return f }; return run() }'

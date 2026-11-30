@@ -1,0 +1,167 @@
+id: js.filter-instead-of-find-or-some
+invalid:
+  - |
+    function firstActive(users) {
+      return users.filter((u) => u.active)[0];
+    }
+  - |
+    function takeFirst(items, wanted) {
+      const hit = items.filter(wanted).shift();
+      return hit;
+    }
+  - |
+    function firstOverLimit(sizes, limit) {
+      const [big] = sizes.filter((s) => s > limit);
+      return big;
+    }
+  - |
+    function hasLowStock(levels) {
+      if (levels.filter((v) => v < 3).length > 0) {
+        return true;
+      }
+      return false;
+    }
+  - |
+    function hasMatch(rows, test) {
+      return rows.filter(test).length !== 0;
+    }
+  - |
+    function looseCheck(rows, test) {
+      return rows.filter(test).length != 0;
+    }
+  - |
+    function atLeastOne(rows, test) {
+      return rows.filter(test).length >= 1;
+    }
+  - |
+    function nested(order) {
+      return order.lines.filter((l) => l.qty > 1)[0];
+    }
+  - |
+    type Post = { tags: string[] };
+    const firstTagged = (posts: Post[]): Post | undefined => posts.filter((p) => p.tags.length)[0];
+  - |
+    type Alert = { visible: boolean };
+    function Badge({ alerts }: { alerts: Alert[] }) {
+      const shown = alerts.filter((a) => a.visible).length > 0;
+      return shown ? <b>!</b> : null;
+    }
+valid:
+  - |
+    function firstActive(users) {
+      return users.find((u) => u.active);
+    }
+  - |
+    function anyNegative(values) {
+      return values.some((v) => v < 0);
+    }
+  - |
+    function activeOnes(users) {
+      const active = users.filter((u) => u.active);
+      return active;
+    }
+  - |
+    function exactlyOne(rows, test) {
+      return rows.filter(test).length === 1;
+    }
+  - |
+    function second(users) {
+      return users.filter((u) => u.active)[1];
+    }
+  - |
+    function moreThanOne(rows, test) {
+      return rows.filter(test).length > 1;
+    }
+  - |
+    function pair(users) {
+      const [a, b] = users.filter((u) => u.active);
+      return [a, b];
+    }
+  - |
+    function boxes(page) {
+      return $(page).filter(".box")[0];
+    }
+  - |
+    function checked(root) {
+      return root.$items.filter(isChecked).length > 0;
+    }
+  - |
+    function selector(set) {
+      return set.filter(".on")[0];
+    }
+  - |
+    function lastOnly(users) {
+      return users.filter((u) => u.active).pop();
+    }
+  - |
+    function pickedCards(open, a, b) {
+      return (open ? $(a) : $(b)).filter(isOpen)[0];
+    }
+  - |
+    function openCards(root) {
+      return $(root).filter(isOpen)[0];
+    }
+  - |
+    function openLibCards(root) {
+      return jQuery(root).filter(isOpen)[0];
+    }
+  - |
+    function firstOpen($cards) {
+      return $cards.filter(isOpen).shift();
+    }
+  - |
+    type Sku = { stock: number };
+    function inStock(skus: Sku[]): Sku[] {
+      return skus.filter((s) => s.stock > 0);
+    }
+  - |
+    function Count({ rows }) {
+      return <i>{rows.filter((r) => r.on).length === 0 ? "none" : "some"}</i>;
+    }
+todoInvalid:
+  - |
+    function anyLeft(xs) {
+      if (xs.filter((x) => x.live).length) {
+        return true;
+      }
+      return false;
+    }
+  - |
+    function anyLeftFlipped(xs) {
+      return 0 < xs.filter((x) => x.live).length;
+    }
+  - |
+    function optionalChain(xs) {
+      return xs?.filter((x) => x.live)[0];
+    }
+  - |
+    function typeArgument(xs) {
+      return xs.filter<number>((x) => x > 4)[0];
+    }
+  - |
+    function assignOnly(xs) {
+      let v;
+      [v] = xs.filter((x) => x.live);
+      return v;
+    }
+  - |
+    function atFront(xs) {
+      return xs.filter((x) => x.live).at(0);
+    }
+  - |
+    function withThisArg(items, ctx) {
+      return items.filter(function (i) { return this.ok(i); }, ctx)[0];
+    }
+todoValid:
+  - |
+    class Queue {
+      filter(keep: (n: number) => boolean): Queue {
+        return this;
+      }
+      shift(): number {
+        return 0;
+      }
+    }
+    function head(q: Queue) {
+      return q.filter((n) => n > 1).shift();
+    }

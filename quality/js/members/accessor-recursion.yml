@@ -1,0 +1,82 @@
+id: js.accessor-recursion
+language: tsx
+severity: error
+message: >-
+  This accessor uses its own property through this: a getter that reads this.name, or a setter that
+  assigns this.name, calls the accessor again, which calls it again, until "Maximum call stack size
+  exceeded". Keep the value in a differently named field, such as a private #name.
+# The defect (MDN, getter and setter syntax `get` / `set`: the accessor runs on every read or
+# write of the property, so a read of the same property inside the getter calls it again). Two
+# alternatives of `any`, in a class or an object literal (static accessors included):
+# 1. a getter `get name() { ... }` whose body reads `this.name` (not as the left side of an
+#    assignment).
+# 2. a setter `set name(v) { ... }` whose body assigns `this.name = ...` (or `+=` and the like).
+# `this.name` is looked for only in the accessor's own code, not inside a nested function, method,
+# class or arrow function (a function has its own `this`; an arrow may run later). A getter that also
+# runs `delete this.name` (works in an object literal, whose getter is an own property) or
+# `Object.defineProperty(this, ...)` (works in a class too) replaces itself with a plain value and is
+# left alone.
+# Known limits (the test file's todo lists):
+# - a call inside an arrow function (`items.map(() => this.name)`) is missed, and so is the
+#   bracket form `this["name"]`; so are `this?.name`, `this!.name`, `(this as T).name` in a getter and
+#   `this.name++` in a setter.
+# - a getter that replaces itself by another way (a call of a helper that redefines the property)
+#   is reported.
+utils:
+  scope-barrier:
+    any:
+      - kind: function_expression
+      - kind: function_declaration
+      - kind: generator_function
+      - kind: generator_function_declaration
+      - kind: arrow_function
+      - kind: method_definition
+      - kind: class_body
+rule:
+  kind: method_definition
+  any:
+    - all:
+        - regex: ^((static|public|private|protected|override)\s+)*get\s+[^(\s]
+        - has: { field: name, pattern: $N }
+        - has:
+            field: body
+            has:
+              pattern: this.$N
+              stopBy: { matches: scope-barrier }
+              not:
+                inside: { kind: assignment_expression, field: left }
+        - not:
+            has:
+              field: body
+              has:
+                any:
+                  - pattern: delete this.$N
+                  - pattern: Object.defineProperty(this, $$$)
+                stopBy: { matches: scope-barrier }
+    - all:
+        - regex: ^((static|public|private|protected|override)\s+)*set\s+[^(\s]
+        - has: { field: name, pattern: $N }
+        - has:
+            field: body
+            has:
+              stopBy: { matches: scope-barrier }
+              any:
+                - kind: assignment_expression
+                - kind: augmented_assignment_expression
+              has:
+                field: left
+                pattern: this.$N
+metadata:
+  title: Getter or setter that uses its own property (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/get
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-accessor-recursion.md
+  since: 2026.12.0

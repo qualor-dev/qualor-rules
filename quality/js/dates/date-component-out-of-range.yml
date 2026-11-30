@@ -1,0 +1,174 @@
+id: js.date-component-out-of-range
+language: tsx
+severity: warning
+message: >-
+  A zero-based Date field is used as one-based. Months run 0 to 11 (a month index of 12 rolls over to
+  January of the next year, and getMonth() never returns 12), days of the week run 0 to 6 (getDay() is
+  never 7), and getYear() returns the year minus 1900. Use month 11 for December, 0 for Sunday and
+  getFullYear().
+# The defect (MDN, Date(): the month index runs "beginning with 0 for January to 11 for December" and a larger
+# one "carries over" into the next year; getMonth() returns 0 to 11; getDay() returns 0 to 6; getYear()
+# returns the year minus 1900 and getFullYear() is advised instead). Reported:
+# - `new Date(y, 12, ...)` and `Date.UTC(y, 12, ...)`: a number literal of 12 or more as the second argument, unless the day is the literal 0
+#   (`new Date(y, 12, 0)` is 31 December: the last-day idiom with a one-based month);
+# - `d.getMonth()` / `d.getUTCMonth()` compared with a number literal: `== 12`, `=== 12`, `!= 12`, `!== 12`
+#   (the literal on either side), `>= 12`, `> 11` (or larger numbers);
+# - `d.getDay()` / `d.getUTCDay()` compared likewise: `=== 7`, `>= 7`, `> 6` (or larger numbers);
+# - a call of `getYear()` with no argument, on any receiver.
+# `getMonth() + 1 === 12`, `getDay() === 0`, `new Date(y, m + 1, 0)` (arithmetic) and a day of 12 are fine.
+# Known limits (the test file's todo lists):
+# - `getYear()` on a receiver that is not a Date (a date library with its own getYear) is reported all the same.
+# - a month or weekday held in a variable (`const december = 12`) is not read.
+utils:
+  month-call:
+    kind: call_expression
+    all:
+      - has:
+          field: function
+          kind: member_expression
+          has:
+            field: property
+            regex: ^(getMonth|getUTCMonth)$
+      - not:
+          has:
+            field: arguments
+            has:
+              nthChild: 1
+  day-call:
+    kind: call_expression
+    all:
+      - has:
+          field: function
+          kind: member_expression
+          has:
+            field: property
+            regex: ^(getDay|getUTCDay)$
+      - not:
+          has:
+            field: arguments
+            has:
+              nthChild: 1
+  month-index-arg:
+    all:
+      - has:
+          field: arguments
+          has:
+            nthChild: 2
+            kind: number
+            regex: ^(1[2-9]|[2-9][0-9]|[0-9]{3,})$
+      - not:
+          has:
+            field: arguments
+            has:
+              nthChild: 3
+              kind: number
+              regex: ^0$
+rule:
+  any:
+    - kind: new_expression
+      all:
+        - has:
+            field: constructor
+            regex: ^Date$
+        - matches: month-index-arg
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            regex: ^Date[.]UTC$
+        - matches: month-index-arg
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: member_expression
+            has:
+              field: property
+              regex: ^getYear$
+        - not:
+            has:
+              field: arguments
+              has:
+                nthChild: 1
+    - kind: binary_expression
+      all:
+        - has:
+            field: left
+            matches: month-call
+        - any:
+            - all:
+                - has:
+                    field: operator
+                    regex: ^(===|!==|==|!=|>=)$
+                - has:
+                    field: right
+                    kind: number
+                    regex: ^(1[2-9]|[2-9][0-9]|[0-9]{3,})$
+            - all:
+                - has:
+                    field: operator
+                    regex: ^>$
+                - has:
+                    field: right
+                    kind: number
+                    regex: ^(1[1-9]|[2-9][0-9]|[0-9]{3,})$
+    - kind: binary_expression
+      all:
+        - has:
+            field: right
+            matches: month-call
+        - has:
+            field: operator
+            regex: ^(===|!==|==|!=)$
+        - has:
+            field: left
+            kind: number
+            regex: ^(1[2-9]|[2-9][0-9]|[0-9]{3,})$
+    - kind: binary_expression
+      all:
+        - has:
+            field: left
+            matches: day-call
+        - any:
+            - all:
+                - has:
+                    field: operator
+                    regex: ^(===|!==|==|!=|>=)$
+                - has:
+                    field: right
+                    kind: number
+                    regex: ^([7-9]|[1-9][0-9]+)$
+            - all:
+                - has:
+                    field: operator
+                    regex: ^>$
+                - has:
+                    field: right
+                    kind: number
+                    regex: ^([6-9]|[1-9][0-9]+)$
+    - kind: binary_expression
+      all:
+        - has:
+            field: right
+            matches: day-call
+        - has:
+            field: operator
+            regex: ^(===|!==|==|!=)$
+        - has:
+            field: left
+            kind: number
+            regex: ^([7-9]|[1-9][0-9]+)$
+metadata:
+  title: Zero-based Date field used as one-based (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/Date#monthindex
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/UTC#monthindex
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getMonth#return_value
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getDay#return_value
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getYear#return_value
+  since: 2026.12.0

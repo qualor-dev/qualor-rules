@@ -1,0 +1,36 @@
+id: js.date-without-new
+language: tsx
+severity: warning
+message: >-
+  `Date(...)` without `new` returns the current time as a string and ignores its arguments, so
+  `Date(ts)` is not the date of `ts` and `Date(text).getTime()` throws. Use `new Date(...)`, or
+  `String(new Date())` for the text.
+# The defect (MDN, Date(): "Calling the Date() function (without the new keyword) returns a string
+# representation of the current date and time"; "Any arguments given in a Date() function call
+# (without the new keyword) are ignored"). The idea of the rule is eslint-plugin-unicorn's
+# new-for-builtins (the Date part); the implementation is our own.
+# The rule reports a call of the global name `Date`. `new Date(...)`, `Date.now()` and a method
+# named Date on another object are different shapes.
+# Known limits: a local variable or import that shadows `Date` is not recognised; `globalThis.Date()`
+# and `window.Date()` are missed.
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: identifier
+    regex: '^Date$'
+metadata:
+  title: Date called without new
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/Date#return_value
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/new-for-builtins.md
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/new-for-builtins.md
+  since: 2026.12.0

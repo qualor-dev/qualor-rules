@@ -1,0 +1,71 @@
+id: java.integer-division-to-floating
+language: java
+severity: warning
+message: >-
+  This is an integer division whose result is converted to a floating-point type: both operands
+  are integers, so the quotient is rounded toward zero before the conversion (`1 / 3` is 0, not
+  0.333). Make one operand a floating-point value (`1.0 / 3`, `1d / 3`) or convert an operand
+  first (`(double) a / b`).
+# The defect (JLS 15.17.2): the division of two integer operands is an integer division and rounds
+# toward zero; assigning or casting the result to float or double only converts the rounded value.
+# The rule reports the shapes whose operands are known without types: two integer literals as the
+# whole value of a float or double variable or field declaration (`double r = 1 / 3;`, also in
+# one pair of parentheses), or in a cast to float or double (`(double) (7 / 2)`).
+# Known limits (the todoInvalid cases of the test):
+# - A division of variables (`double r = a / b;`) is not reported: the rule does not know their
+#   types, and an int division converted on purpose is common.
+# - An assignment (`d = 9 / 4;`) and a return (`return 1 / 3;` in a method of type double) are
+#   not reported: the type of the target is not in the statement.
+# - An exact quotient written with literals (`double h = 6 / 3;`) is reported although the
+#   result is right; the fix is the same literal written as a double.
+rule:
+  any:
+    - kind: variable_declarator
+      all:
+        - any:
+            - has: { field: value, matches: intdiv }
+            - has:
+                field: value
+                kind: parenthesized_expression
+                has: { matches: intdiv }
+        - inside:
+            any:
+              - kind: local_variable_declaration
+              - kind: field_declaration
+            has: { field: type, kind: floating_point_type }
+    - kind: cast_expression
+      all:
+        - has: { field: type, kind: floating_point_type }
+        - has:
+            field: value
+            kind: parenthesized_expression
+            has: { matches: intdiv }
+utils:
+  intdiv:
+    kind: binary_expression
+    all:
+      - has: { field: operator, regex: ^/$ }
+      - has:
+          field: left
+          any:
+            - kind: decimal_integer_literal
+            - kind: hex_integer_literal
+            - kind: octal_integer_literal
+            - kind: binary_integer_literal
+      - has:
+          field: right
+          any:
+            - kind: decimal_integer_literal
+            - kind: hex_integer_literal
+            - kind: octal_integer_literal
+            - kind: binary_integer_literal
+metadata:
+  title: Integer division converted to floating point (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.17.2
+  since: 2026.12.0

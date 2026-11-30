@@ -1,0 +1,99 @@
+id: csharp.argument-literal-name
+language: csharp
+severity: info
+message: >-
+  This exception names a parameter with a string literal. Write `nameof(...)` instead, so the name
+  follows the parameter when it is renamed.
+# The defect (learn.microsoft.com, the nameof expression and the ArgumentException members): the
+# parameter name an ArgumentException-family constructor takes is meant to be the parameter's own
+# name; `nameof(path)` is checked by the compiler and changes with a rename, the literal "path"
+# does not, so the exception ends up naming a parameter that no longer exists.
+# The rule reports a literal in the parameter-name position of ArgumentNullException,
+# ArgumentOutOfRangeException and DuplicateWaitObjectException (first argument),
+# ArgumentException (second argument), or passed as `paramName: "..."`, when its text equals the
+# name of a parameter of an enclosing method, constructor, local function, lambda, anonymous
+# method, operator or primary constructor, or is `value` inside a property `set` or `init` accessor.
+# The literal's text is compared with the parameter's name through one shared metavariable
+# (the string's content binds it).
+# Not reported: `nameof(...)`, a literal that names no parameter in scope, ArgumentException with
+# a single argument (that argument is the message), other exception types.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A name held in a constant (`const string Key = "path"; ... (Key)`) is missed.
+# - A verbatim string (`@"path"`) is missed.
+# - `new ArgumentNullException("path", inner)` is reported although its first argument is the
+#   message there; the rule cannot tell the overloads apart.
+# Written with sub-rules, not metavariable constraints: an alternative of `any` whose pattern
+# matches and whose constraint then fails hides the later alternatives.
+utils:
+  names-param:
+    inside:
+      stopBy: end
+      any:
+        - has:
+            kind: parameter_list
+            has:
+              kind: parameter
+              has: { field: name, pattern: $N }
+        - has: { kind: implicit_parameter, pattern: $N }
+  in-setter:
+    inside:
+      stopBy: end
+      kind: accessor_declaration
+      regex: ^(set|init)\b
+  type-names-first:
+    has:
+      field: type
+      regex: ^(global::)?(System\.)?(ArgumentNullException|ArgumentOutOfRangeException|DuplicateWaitObjectException)$
+  type-names-second:
+    has:
+      field: type
+      regex: ^(global::)?(System\.)?ArgumentException$
+  type-names-named:
+    has:
+      field: type
+      regex: ^(global::)?(System\.)?(ArgumentException|ArgumentNullException|ArgumentOutOfRangeException|DuplicateWaitObjectException)$
+rule:
+  any:
+    # "value" in a property setter names the implicit parameter
+    - all:
+        - pattern: new $_("value"$$$)
+        - matches: type-names-first
+        - matches: in-setter
+    - all:
+        - pattern: new $_($_, "value"$$$)
+        - matches: type-names-second
+        - matches: in-setter
+    - all:
+        - pattern: 'new $_($$$, paramName: "value"$$$)'
+        - matches: type-names-named
+        - matches: in-setter
+    # a literal that equals the name of a parameter in scope
+    - all:
+        - pattern: new $_("$N"$$$)
+        - matches: type-names-first
+        - matches: names-param
+    - all:
+        - pattern: new $_($_, "$N"$$$)
+        - matches: type-names-second
+        - matches: names-param
+    - all:
+        - pattern: 'new $_($$$, paramName: "$N"$$$)'
+        - matches: type-names-named
+        - matches: names-param
+metadata:
+  title: Parameter name given as a string literal instead of nameof (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/nameof
+    - https://learn.microsoft.com/en-us/dotnet/api/system.argumentnullexception.-ctor
+    - https://learn.microsoft.com/en-us/dotnet/api/system.argumentexception.-ctor
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1015
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1015
+  since: 2026.12.0

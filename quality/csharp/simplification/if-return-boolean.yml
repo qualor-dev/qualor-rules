@@ -1,0 +1,71 @@
+id: csharp.if-return-boolean
+language: csharp
+severity: info
+message: >-
+  This if statement returns the literal true on one path and the literal false on the other, so it
+  only returns its own condition. Return the condition itself (negated when the true branch is the
+  one that returns false).
+# The defect (Roslynator RCS1073): `if (c) return true; else return false;` and the form without
+# else, `if (c) { return true; } return false;`, say what `return c;` says in one line, and the
+# longer form invites a mistake when the condition is edited later.
+# The rule reports an if statement whose consequence is `return true;` or `return false;` (bare or
+# the only statement of a block) and which either has an else of the opposite literal return, or has
+# no else and is directly followed by a `return` of the opposite literal. Both literal orders are
+# reported. Other branch contents, returns of non-literal values and equal literals are not.
+# Known limits (the todoInvalid case of the test):
+# - A comment between the if statement and the following return is a sibling node, so that form is
+#   missed.
+# - A branch block that holds a comment next to the return is missed (the second todoInvalid case).
+rule:
+  kind: if_statement
+  any:
+    - all:
+        - has:
+            field: consequence
+            regex: '^(return\s+true\s*;|\{\s*return\s+true\s*;\s*\})$'
+        - has:
+            field: alternative
+            regex: '^(return\s+false\s*;|\{\s*return\s+false\s*;\s*\})$'
+    - all:
+        - has:
+            field: consequence
+            regex: '^(return\s+false\s*;|\{\s*return\s+false\s*;\s*\})$'
+        - has:
+            field: alternative
+            regex: '^(return\s+true\s*;|\{\s*return\s+true\s*;\s*\})$'
+    - all:
+        - has:
+            field: consequence
+            regex: '^(return\s+true\s*;|\{\s*return\s+true\s*;\s*\})$'
+        - not:
+            has:
+              field: alternative
+              regex: '(?s).'
+        - precedes:
+            kind: return_statement
+            regex: '^return\s+false\s*;$'
+    - all:
+        - has:
+            field: consequence
+            regex: '^(return\s+false\s*;|\{\s*return\s+false\s*;\s*\})$'
+        - not:
+            has:
+              field: alternative
+              regex: '(?s).'
+        - precedes:
+            kind: return_statement
+            regex: '^return\s+true\s*;$'
+metadata:
+  title: If statement that only returns its own condition (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1073
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1073
+  since: 2026.12.0

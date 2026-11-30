@@ -1,0 +1,49 @@
+id: java.throw-raw-exception
+language: java
+severity: info
+message: >-
+  This `throw` creates a bare `RuntimeException`, `Exception`, `Throwable` or `Error`. A caller
+  cannot catch this failure without also catching every other one. Throw a specific type: a
+  standard one such as `IllegalStateException` or `UncheckedIOException`, or your own.
+# The defect (the java.lang.Exception, RuntimeException, Error and Throwable javadoc): these
+# classes are the roots of the exception hierarchy. A throw of one of them directly carries no
+# category, so the only way to handle it is a catch of the same broad type, which also
+# swallows unrelated failures.
+# Reported: a throw statement whose value is `new T(...)` with T one of RuntimeException,
+# Exception, Throwable or Error, plain or written `java.lang.T`, and not an anonymous subclass.
+# Rethrowing a caught variable, and throwing any subclass, are not reported.
+# Known limits:
+# - A raw exception that is built first and thrown later (`var e = new Exception(); throw e;`),
+#   a parenthesised creation (`throw (new Exception())`), a creation as an operand of a
+#   conditional, and one in a supplier lambda (`orElseThrow(() -> new RuntimeException())`) are
+#   not seen (todoInvalid x4).
+# - A class of the project that happens to be named like one of these is reported (todoValid).
+rule:
+  kind: throw_statement
+  has:
+    kind: object_creation_expression
+    not:
+      has:
+        kind: class_body
+    has:
+      field: type
+      any:
+        - kind: type_identifier
+          regex: '^(RuntimeException|Exception|Throwable|Error)$'
+        - kind: scoped_type_identifier
+          regex: '^java\.lang\.(RuntimeException|Exception|Throwable|Error)$'
+metadata:
+  title: Throwing a raw exception type (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_design.html#avoidthrowingrawexceptiontypes
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/RuntimeException.html
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_design.html#avoidthrowingrawexceptiontypes
+  since: 2026.12.0

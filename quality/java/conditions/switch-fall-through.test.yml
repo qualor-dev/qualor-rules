@@ -1,0 +1,396 @@
+id: java.switch-fall-through
+invalid:
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    run();
+                case 2:
+                    run();
+                    break;
+                default:
+                    break;
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n) {
+            int total = 0;
+            switch (n) {
+                case 1:
+                    total += 1;
+                case 2:
+                    total += 2;
+                default:
+                    total += 3;
+            }
+            return total;
+        }
+    }
+  - |-
+    class A {
+        void f(String s) {
+            switch (s) {
+                case "a":
+                    if (s.isEmpty()) {
+                        break;
+                    }
+                    run();
+                default:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    {
+                        run();
+                    }
+                case 2:
+                    return;
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            for (int i = 0; i < n; i++) {
+                switch (i) {
+                    case 1:
+                        run();
+                    case 2:
+                    case 3:
+                        run();
+                        continue;
+                    default:
+                        break;
+                }
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n) {
+            return switch (n) {
+                case 1:
+                    run();
+                case 2:
+                    yield 2;
+                default:
+                    yield 0;
+            };
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n, boolean b) {
+            switch (n) {
+                case 1:
+                    if (b) {
+                        return;
+                    } else {
+                        run();
+                    }
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n, boolean b) {
+            switch (n) {
+                case 1:
+                    if (b) {
+                        return;
+                    }
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+valid:
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                case 2:
+                    run();
+                    break;
+                default:
+                    break;
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1 -> run();
+                case 2 -> run();
+                default -> { }
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n) {
+            switch (n) {
+                case 1:
+                    run();
+                    return 1;
+                case 2:
+                    throw new IllegalStateException();
+                default:
+                    run();
+            }
+            return 0;
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            for (int i = 0; i < n; i++) {
+                switch (i) {
+                    case 1:
+                        continue;
+                    default:
+                        run();
+                }
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1: {
+                    run();
+                    break;
+                }
+                default:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    run();
+                    // fall through
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    run();
+                    /* falls through */
+                default:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n) {
+            return switch (n) {
+                case 1:
+                    yield 1;
+                default:
+                    run();
+                    yield 2;
+            };
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n, boolean b) {
+            switch (n) {
+                case 1:
+                    if (b) {
+                        return;
+                    } else {
+                        throw new IllegalStateException();
+                    }
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n, int m) {
+            switch (n) {
+                case 1:
+                    if (m == 0) {
+                        return 0;
+                    } else if (m == 1) {
+                        run();
+                        return 1;
+                    } else if (m == 2) {
+                        break;
+                    } else {
+                        throw new IllegalStateException();
+                    }
+                case 2:
+                    run();
+            }
+            return -1;
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        private final Object lock = new Object();
+        int f(int n) {
+            switch (n) {
+                case 1:
+                    synchronized (lock) {
+                        run();
+                        return 1;
+                    }
+                case 2:
+                    run();
+            }
+            return 0;
+        }
+        void run() { }
+    }
+todoInvalid:
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    run();
+                    // checked elsewhere, no fall through comment here
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+todoValid:
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    System.exit(1);
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n, int m) {
+            switch (n) {
+                case 1:
+                    switch (m) {
+                        case 0:
+                            return 0;
+                        default:
+                            return 1;
+                    }
+                case 2:
+                    run();
+            }
+            return -1;
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n) {
+            switch (n) {
+                case 1:
+                    try {
+                        return Integer.parseInt("7");
+                    } finally {
+                        run();
+                    }
+                case 2:
+                    run();
+            }
+            return 0;
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        void f(int n) {
+            switch (n) {
+                case 1:
+                    while (true) {
+                        run();
+                    }
+                case 2:
+                    run();
+            }
+        }
+        void run() { }
+    }
+  - |-
+    class A {
+        int f(int n, int m) {
+            switch (n) {
+                case 1:
+                    if (m == 0) {
+                        return 0;
+                    } else if (m == 1) {
+                        return 1;
+                    } else if (m == 2) {
+                        return 2;
+                    } else if (m == 3) {
+                        return 3;
+                    } else {
+                        return 4;
+                    }
+                case 2:
+                    run();
+            }
+            return -1;
+        }
+        void run() { }
+    }

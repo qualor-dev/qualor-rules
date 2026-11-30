@@ -1,0 +1,104 @@
+id: csharp.invalid-regex-literal
+language: csharp
+severity: error
+message: >-
+  This regular expression literal cannot be parsed (a leading or nested quantifier, an unbalanced
+  `(`, `)` or `[`, or a trailing backslash), so the call throws ArgumentException at run time.
+  Escape a literal metacharacter (`\(`, `[(]`) and balance every group.
+# The defect (learn.microsoft.com, Regex constructors, Exceptions: ArgumentException, "a regular
+# expression parsing error occurred"; the static Regex methods take the same pattern): a pattern
+# the parser refuses fails on its first use, often at type initialisation.
+# Checked: a plain or verbatim string literal given as the pattern of `new Regex(...)` (first
+# argument), of a target-typed `new(...)` that initialises a variable declared as Regex, or of
+# Regex.IsMatch, Match, Matches, Replace, Split, Count, EnumerateMatches, EnumerateSplits (second
+# argument), when it has one of these shapes (the escapes of a regular string are read as they are
+# written, `\\d` and `\d` both as a class; a single backslash before `x`, `u` or `U` in a regular
+# string is a C# escape and makes the pattern not simple):
+# - starts with `*`, `+` or `?`;
+# - ends in a lone backslash;
+# - a simple pattern (only letters, digits and punctuation, backslash escapes of a letter or digit,
+#   no `[`) has `(` followed by `*` or `+`, `|` followed by a quantifier, or two quantifiers in a row
+#   after a letter, digit or `)` (`a**`, `a++`, `a?+`; the lazy `a+?` is fine);
+# - a pattern with no `)` has a `(`, a pattern with no `(` has a `)`, a pattern with no `]` has a
+#   `[`, all with only letter or digit backslash escapes.
+# Patterns with a `#` or an inline `(?x` flag (what a RegexOptions.IgnorePatternWhitespace pattern
+# with a comment holds) are not checked: a comment may hold any character.
+# Known limits (the cases in todoInvalid and todoValid):
+# - A pattern with both `(` and `)` that is still unbalanced, or an unbalanced pattern that also
+#   holds an escaped non-letter such as `\(`, is missed: only a parse can tell.
+# - An impossible quantifier range (`a{3,1}`) is missed.
+# - Raw string literals and patterns held in constants or built by concatenation are not checked.
+# - A pattern with a `#` is skipped even when the defect lies before the `#`, outside the comment.
+# - Named arguments in swapped order (`Regex.IsMatch(pattern: "ok", input: "*x")`) read the
+#   second argument as the pattern and report the input.
+# - A member named `Regex` that is an instance of Regex (not the type) makes `Regex.Replace(s, "*")`
+#   an instance call whose second argument is the replacement; it is reported.
+rule:
+  any:
+    - kind: invocation_expression
+      all:
+        - has: { field: function, matches: static-callee }
+        - has:
+            field: arguments
+            kind: argument_list
+            has:
+              kind: argument
+              nthChild: { position: 2, ofRule: { kind: argument } }
+              has: { matches: bad-pattern }
+    - kind: object_creation_expression
+      all:
+        - has: { field: type, regex: '^(System\.Text\.RegularExpressions\.)?Regex$' }
+        - has:
+            field: arguments
+            kind: argument_list
+            has:
+              kind: argument
+              nthChild: { position: 1, ofRule: { kind: argument } }
+              has: { matches: bad-pattern }
+    - kind: implicit_object_creation_expression
+      all:
+        - inside:
+            kind: variable_declarator
+            inside:
+              kind: variable_declaration
+              has: { field: type, regex: '^(System\.Text\.RegularExpressions\.)?Regex$' }
+        - has:
+            kind: argument_list
+            has:
+              kind: argument
+              nthChild: { position: 1, ofRule: { kind: argument } }
+              has: { matches: bad-pattern }
+utils:
+  static-callee:
+    kind: member_access_expression
+    all:
+      - has: { field: expression, regex: '^(System\.Text\.RegularExpressions\.)?Regex$' }
+      - has: { field: name, regex: '^(IsMatch|Match|Matches|Replace|Split|Count|EnumerateMatches|EnumerateSplits)$' }
+  bad-pattern:
+    all:
+      - any:
+          - kind: string_literal
+          - kind: verbatim_string_literal
+      - not: { regex: '#|\(\?[a-z-]*x' }
+      - any:
+          # starts with a quantifier
+          - regex: '^@?"[*+?]'
+          # a trailing lone backslash: a run of 2 mod 4 in a regular literal, an odd run in a verbatim one
+          - regex: '(?s)^"(?:.*[^\\])?(?:\\{4})*\\{2}"$'
+          - regex: '(?s)^@"(?:.*[^\\])?(?:\\{2})*\\"$'
+          # a quantifier after "(" or "|", or two quantifiers in a row, in a simple pattern
+          - regex: '^@?"(?:[^\\\["]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*(?:\([*+]|\|[*+?]|(?:[A-Za-z0-9)]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])[*+?][*+])(?:[^\\\["]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*"$'
+          # unbalanced: no ")" but a "(", no "(" but a ")", no "]" but a "["
+          - regex: '^@?"(?:[^\\)\["]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*\((?:[^\\)\["]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*"$'
+          - regex: '^@?"(?:[^\\(\["]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*\)(?:[^\\(\["]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*"$'
+          - regex: '^@?"(?:[^\\\]"]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*\[(?:[^\\\]"]|\\\\[A-Za-z0-9]|\\[A-TV-Za-tv-wyz0-9])*"$'
+metadata:
+  title: Regular expression literal that cannot be parsed (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex.-ctor
+  since: 2026.12.0

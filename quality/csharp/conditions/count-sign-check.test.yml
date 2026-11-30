@@ -1,0 +1,23 @@
+id: csharp.count-sign-check
+invalid:
+  - 'class A { bool F(List<int> xs) => xs.Count < 0; }'
+  - 'class A { bool F(int[] xs) => xs.Length < 0; }'
+  - 'class A { bool F(IEnumerable<int> xs) => xs.Count() < 0; }'
+  - 'class A { bool F(List<int> xs) => xs.Count >= 0; }'
+  - 'class A { bool F(string s) => s.Length >= 0; }'
+  - 'class A { bool F(IEnumerable<int> xs) => xs.Count() >= 0; }'
+  - 'class A { bool F(List<int> xs) => 0 > xs.Count; }'
+  - 'class A { bool F(List<int> xs) => 0 <= xs.Count; }'
+  - 'class A { bool F(IEnumerable<int> xs) => xs.Count(x => x > 1) < 0; }'
+valid:
+  - 'class A { bool F(List<int> xs) => xs.Count > 0; }'
+  - 'class A { bool F(List<int> xs) => xs.Count == 0; }'
+  - 'class A { bool F(int[] xs) => xs.Length <= 0; }'
+  - 'class A { bool F(Reading r) => r.Value < 0; }'
+  - 'class A { bool F(Frame f) => f.Offset >= 0; }'
+  - 'class A { bool F(List<int> xs) => xs.Count < 1; }'
+  - 'class A { bool F(List<int> xs) => xs.Count >= -1; }'
+  - 'class A { bool F(IEnumerable<int> xs) => xs.Count(x => x > 1) < 1; }'
+  - 'class A { bool F(Pager p) => p.Count(1, 2) < 0; }'
+todoInvalid:
+  - 'class A { bool F(List<int> xs) { var n = xs.Count; return n < 0; } }'

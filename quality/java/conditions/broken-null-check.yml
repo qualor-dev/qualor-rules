@@ -1,0 +1,75 @@
+id: java.broken-null-check
+language: java
+severity: error
+message: >-
+  This condition reads a member of the variable exactly when the variable is null, so it throws
+  NullPointerException: `x == null && x.m()` and `x != null || x.m()` have `&&` and `||` swapped.
+  Use `x != null && x.m()` or `x == null || x.m()`.
+# The defect (JLS 15.23 and 15.24, the conditional operators): `a && b` evaluates b only when a is
+# true, and `a || b` only when a is false. With `x == null && <uses x.m()>` the right operand runs
+# only when x is null, and with `x != null || <uses x.m()>` also only when x is null.
+# Matched: a `&&` whose left operand is `x == null` (or `null == x`), or a `||` whose left operand
+# is `x != null` (or `null != x`), where the right operand dereferences the same x (a method call,
+# a field read or an array access on it). x is a plain name or a field chain (`this.name`,
+# `node.next`), never a call. A right operand that assigns something (x may be set first) or a
+# lambda that uses x (it runs later) is left out.
+# The check may be in parentheses.
+# Known limits:
+# - A deref that is the left operand of a longer chain (`x == null && ok && x.m()`) is not seen: the
+#   outer `&&` has `x == null && ok` as its left operand (todoInvalid).
+constraints:
+  X:
+    any:
+      - kind: identifier
+      - kind: field_access
+rule:
+  all:
+    - kind: binary_expression
+    - any:
+        - pattern: $X == null && $R
+        - pattern: null == $X && $R
+        - pattern: $X != null || $R
+        - pattern: null != $X || $R
+        - pattern: ($X == null) && $R
+        - pattern: (null == $X) && $R
+        - pattern: ($X != null) || $R
+        - pattern: (null != $X) || $R
+    - has:
+        stopBy:
+          kind: lambda_expression
+        any:
+          - all:
+              - kind: method_invocation
+              - has:
+                  field: object
+                  pattern: $X
+          - all:
+              - kind: field_access
+              - has:
+                  field: object
+                  pattern: $X
+          - all:
+              - kind: array_access
+              - has:
+                  field: array
+                  pattern: $X
+    - not:
+        has:
+          stopBy: end
+          kind: assignment_expression
+metadata:
+  title: null check whose member access runs only when the value is null (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#brokennullcheck
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.23
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.24
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#brokennullcheck
+  since: 2026.12.0

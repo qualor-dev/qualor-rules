@@ -1,0 +1,29 @@
+id: java.hashcode-remainder-index
+invalid:
+  - 'class A { Object[] t = new Object[16]; Object f(Object key) { return t[key.hashCode() % t.length]; } }'
+  - 'class A { int f(Object key, int n) { return key.hashCode() % n; } }'
+  - 'class A { int f(int n) { return hashCode() % n; } }'
+  - 'class A { int f(Object key) { return (key.hashCode()) % 16; } }'
+  - 'class A { int f(Object o, int n) { return System.identityHashCode(o) % n; } }'
+  - 'class A { int f(String a, String b, int n) { return java.util.Objects.hash(a, b) % n; } }'
+  - 'class A { boolean f(Object key) { return key.hashCode() % 2 == 1; } }'
+  - 'class A { int f(Object key, int n) { return this.hashCode() % n; } }'
+  - 'class A { int f(long v, int n) { return Long.hashCode(v) % n; } }'
+  - 'class A { int f(Object key, int n) { return ((key.hashCode())) % n; } }'
+valid:
+  - 'class A { boolean f(Object key) { return 0 == key.hashCode() % 2; } }'
+  - 'class A { boolean f(Object key) { return (key.hashCode() % 2) == 0; } }'
+  - 'class A { int f(Object key, int n) { return Math.floorMod(key.hashCode(), n); } }'
+  - 'class A { int f(Object key, int n) { return (key.hashCode() & 0x7fffffff) % n; } }'
+  - 'class A { int f(Object key, int n) { return Math.abs(key.hashCode() % n); } }'
+  - 'class A { int f(Object key, int n) { return (key.hashCode() % n + n) % n; } }'
+  - 'class A { boolean f(Object key) { return key.hashCode() % 2 == 0; } }'
+  - 'class A { boolean f(Object key) { return key.hashCode() % 4 != 0; } }'
+  - 'class A { int f(Object key, int n) { return ((key.hashCode() % n) + n) % n; } }'
+  - 'class A { int f(Object key, int n) { return key.toString().length() % n; } }'
+  - 'class A { int f(int x, int n) { return x % n; } }'
+todoValid:
+  - 'class A { int f(Object key, int n) { int i = key.hashCode() % n; if (i < 0) { i += n; } return i; } }'
+todoInvalid:
+  - 'class A { int f(Object key, int n) { int h = key.hashCode(); return h % n; } }'
+  - 'class A { int f(Object key, int n) { return key.hashCode() % n + 1; } }'

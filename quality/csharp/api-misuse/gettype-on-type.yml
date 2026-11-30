@@ -1,0 +1,55 @@
+id: csharp.gettype-on-type
+language: csharp
+severity: warning
+message: >-
+  GetType() is called on a Type object, so it returns System.RuntimeType, not the type you
+  meant. Drop the extra call: use `typeof(T)` for a known type or `obj.GetType()` for an
+  object's type.
+# The defect (Meziantou.Analyzer MA0130): GetType() on a System.Type value describes the Type
+# object itself (its runtime class System.RuntimeType), never the type it stands for.
+# Checked: a call `.GetType()` without arguments on a `typeof(…)` expression, or on another
+# `.GetType()` call that has no arguments, written with a receiver (`o.GetType().GetType()`) or
+# without one (`GetType().GetType()`).
+# Known limits (the cases in todoInvalid):
+# - A null-conditional call (`o?.GetType().GetType()`) and a parenthesised `typeof` are missed.
+# - A variable or member of type Type (`t.GetType()`) is missed: the rule sees no types.
+# - `Type.GetType("name").GetType()` is missed: the inner call has an argument.
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: arguments, kind: argument_list, regex: '^\(\s*\)$' }
+    - has:
+        field: function
+        kind: member_access_expression
+        all:
+          - has: { field: name, regex: '^GetType$' }
+          - has:
+              field: expression
+              any:
+                - kind: typeof_expression
+                - kind: invocation_expression
+                  all:
+                    - has: { field: arguments, kind: argument_list, regex: '^\(\s*\)$' }
+                    - has:
+                        field: function
+                        kind: member_access_expression
+                        has: { field: name, regex: '^GetType$' }
+                - kind: invocation_expression
+                  all:
+                    - has: { field: arguments, kind: argument_list, regex: '^\(\s*\)$' }
+                    - has: { field: function, kind: identifier, regex: '^GetType$' }
+metadata:
+  title: GetType() called on a Type object (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.gettype
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0130.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0130.md
+  since: 2026.12.0

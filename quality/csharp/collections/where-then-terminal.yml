@@ -1,0 +1,86 @@
+id: csharp.where-then-terminal
+language: csharp
+severity: info
+message: >-
+  This Where call only feeds a terminal call (First, FirstOrDefault, Single, SingleOrDefault, Last,
+  LastOrDefault, Any or Count) that takes a predicate itself. Pass the condition to the terminal
+  call instead of filtering first.
+# The defect: the LINQ terminal methods have an overload that takes the predicate, so a Where
+# directly before a terminal call without arguments is one call too many (learn.microsoft.com,
+# Enumerable.First, Any, Count; Roslynator RCS1077 lists the pair). Matched by name: the terminal
+# call has no argument, the Where call has one argument and that argument is not a lambda or an
+# anonymous method with two parameters (the index overload has no terminal counterpart).
+# Known limits (todoInvalid / todoValid cases of the test):
+# - a chain after a null-conditional access (`xs?.Where(p).First()`) is not seen.
+# - a Where call in parentheses (`(xs.Where(p)).First()`) is not seen.
+# - a Where with a method group that has the index signature is reported.
+# - the static call `Enumerable.Where(xs, p).First()` (two arguments) is not seen.
+# - a type with its own Where and a terminal method that has no predicate overload is reported
+#   (the rule does not know the receiver's type).
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: arguments
+        kind: argument_list
+        not:
+          has:
+            kind: argument
+    - has:
+        field: function
+        kind: member_access_expression
+        all:
+          - has:
+              field: name
+              kind: identifier
+              regex: "^(First|FirstOrDefault|Single|SingleOrDefault|Last|LastOrDefault|Any|Count)$"
+          - has:
+              field: expression
+              kind: invocation_expression
+              all:
+                - has:
+                    field: function
+                    kind: member_access_expression
+                    has:
+                      field: name
+                      kind: identifier
+                      regex: "^Where$"
+                - has:
+                    field: arguments
+                    kind: argument_list
+                    all:
+                      - has:
+                          kind: argument
+                          nthChild: { position: 1, ofRule: { kind: argument } }
+                      - not:
+                          has:
+                            kind: argument
+                            nthChild: { position: 2, ofRule: { kind: argument } }
+                      - not:
+                          has:
+                            kind: argument
+                            has:
+                              any:
+                                - kind: lambda_expression
+                                - kind: anonymous_method_expression
+                              has:
+                                kind: parameter_list
+                                has:
+                                  kind: parameter
+                                  nthChild: { position: 2, ofRule: { kind: parameter } }
+metadata:
+  title: Where followed by a terminal LINQ call that takes a predicate (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.first
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.where
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077
+  since: 2026.12.0

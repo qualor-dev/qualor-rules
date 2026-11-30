@@ -1,0 +1,233 @@
+id: go.index-positive-check
+invalid:
+  - |-
+    package a
+
+    import "strings"
+
+    func hasFlag(args string) bool {
+    	return strings.Index(args, "--force") > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasDash(name string) bool {
+    	if 0 < strings.Index(name, "-") {
+    		return true
+    	}
+    	return false
+    }
+  - |-
+    package a
+
+    import "bytes"
+
+    func hasMagic(buf []byte) bool {
+    	return bytes.Index(buf, []byte("PK")) > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasQuote(line string) bool {
+    	return strings.IndexByte(line, '"') > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasRune(line string) bool {
+    	return strings.IndexRune(line, 'é') > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasVowel(word string) bool {
+    	return strings.IndexAny(word, "aeiou") > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func lastSlash(path string) bool {
+    	return strings.LastIndex(path, "/") > 0
+    }
+  - |-
+    package a
+
+    import "bytes"
+
+    func hasSpace(buf []byte) bool {
+    	return bytes.IndexByte(buf, ' ') > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasUpper(word string) bool {
+    	return strings.IndexFunc(word, func(r rune) bool { return r >= 'A' && r <= 'Z' }) > 0
+    }
+valid:
+  - |-
+    package a
+
+    import "strings"
+
+    func hasFlag(args string) bool {
+    	return strings.Index(args, "--force") >= 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasFlag(args string) bool {
+    	return strings.Index(args, "--force") != -1
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasFlag(args string) bool {
+    	return strings.Contains(args, "--force")
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func afterStart(args string, start int) bool {
+    	return strings.Index(args, "--force") > start
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func missing(args string) bool {
+    	return strings.Index(args, "--force") < 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func firstOnly(args string) bool {
+    	return strings.Index(args, "--force") == 0
+    }
+  # Another package's Index: not the standard library function.
+  # Parse-only near miss: the package is not strings or bytes.
+  - |-
+    package a
+
+    import "example.com/lookup"
+
+    func present(key string) bool {
+    	return lookup.Index(key, 1) > 0
+    }
+  # The one-argument Index of a type of the project's own, on a receiver named s.
+  - |-
+    package a
+
+    type names struct{}
+
+    func (names) Index(string) int { return 0 }
+
+    func present(s names, key string) bool {
+    	return s.Index(key) > 0
+    }
+  # strings.Count is not a position.
+  - |-
+    package a
+
+    import "strings"
+
+    func many(args string) bool {
+    	return strings.Count(args, "-") > 0
+    }
+  # Another strings function with a result compared with 0.
+  - |-
+    package a
+
+    import "strings"
+
+    func later(a, b string) bool {
+    	return strings.Compare(a, b) > 0
+    }
+  # A deliberate "after the first character" test, one operand of && or ||.
+  - |-
+    package a
+
+    import "strings"
+
+    func hasKey(entry string) bool {
+    	return len(entry) > 2 && strings.Index(entry, ":") > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func nested(route string) bool {
+    	return route == "" || strings.LastIndex(route, "/") > 0 || route == "/"
+    }
+todoInvalid:
+  - |-
+    package a
+
+    import "strings"
+
+    func listed(words string, enabled bool) bool {
+    	return enabled && strings.IndexAny(words, "xyz") > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func paren(s string) bool {
+    	return (strings.Index(s, "x")) > 0
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func atLeastOne(s string) bool {
+    	return strings.Index(s, "x") >= 1
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func reversed(s string) bool {
+    	return 1 <= strings.Index(s, "x")
+    }
+  - |-
+    package a
+
+    import "strings"
+
+    func hasFlag(args string) bool {
+    	i := strings.Index(args, "--force")
+    	return i > 0
+    }
+todoValid:
+  - |-
+    package a
+
+    import "strings"
+
+    func hasExtension(file string) bool {
+    	return strings.LastIndexByte(file, '.') > 0
+    }

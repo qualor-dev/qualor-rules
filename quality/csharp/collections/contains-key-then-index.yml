@@ -1,0 +1,51 @@
+id: csharp.contains-key-then-index
+language: csharp
+severity: info
+message: >-
+  This if checks ContainsKey and then reads the same key through the indexer, which looks the key
+  up twice. Use TryGetValue to get the value with one lookup.
+# The defect (learn.microsoft.com, Dictionary.TryGetValue): the method "combines the functionality
+# of the ContainsKey method and the Item[] property". The dictionary expression and the key are
+# bound by the condition (`$D.ContainsKey($K)`) and the same two must be read in the body (`$D[$K]`,
+# any depth, lambdas included); the metavariables are shared between the two `has` rules of `all`.
+# A plain assignment `d[k] = v` is a write, not a read, and is not counted.
+# The condition must be the ContainsKey call itself (not negated, not inside `&&`).
+# Known limits (todoInvalid / todoValid cases of the test):
+# - a condition with `&&` (`d.ContainsKey(k) && d[k] > 1`) is not seen.
+# - a conditional expression (`d.ContainsKey(k) ? d[k] : 0`) is not seen.
+# - a read after a Remove of the same key in the body is reported.
+# - a guard clause (`if (!d.ContainsKey(k)) { return …; } return d[k];`) and a negated condition
+#   with the read in `else` are not seen.
+# - `this.m.ContainsKey(k)` followed by `m[k]` (two spellings of one field) is not seen.
+# - a type with ContainsKey and an indexer but no TryGetValue (Hashtable) is reported.
+rule:
+  kind: if_statement
+  all:
+    - has:
+        field: condition
+        pattern: $D.ContainsKey($K)
+    - has:
+        field: consequence
+        has:
+          stopBy: end
+          pattern:
+            context: 'class A { void F() { x = $D[$K]; } }'
+            selector: element_access_expression
+          not:
+            inside:
+              kind: assignment_expression
+              field: left
+              has:
+                field: operator
+                regex: '^=$'
+metadata:
+  title: ContainsKey check followed by an indexer read of the same key (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.dictionary-2.trygetvalue
+    - https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.dictionary-2.containskey
+  since: 2026.12.0

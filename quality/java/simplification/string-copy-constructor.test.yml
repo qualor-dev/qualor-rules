@@ -1,0 +1,32 @@
+id: java.string-copy-constructor
+invalid:
+  - 'class A { String f() { return new String("hello"); } }'
+  - 'class A { String f(String s) { return new String(s); } }'
+  - 'class A { String f(String s) { return new String("id-" + s); } }'
+  - 'class A { String f(StringBuilder sb) { return new String(sb.toString()); } }'
+  - 'class A { String f(String s) { return new String(s.trim()); } }'
+  - 'class A { String f(int n) { return new String(String.valueOf(n)); } }'
+  - 'class A { private final String label = "x"; String f() { return new String(label); } }'
+  - 'class A { String f(String s) { String t = s.strip(); return new String(t); } }'
+  - 'class A { String f(int k) { return switch (k) { case 1 -> new String("one"); default -> "other"; }; } }'
+valid:
+  - 'class A { String f(char[] chars) { return new String(chars); } }'
+  - 'class A { String f(byte[] data) { return new String(data, java.nio.charset.StandardCharsets.UTF_8); } }'
+  - 'class A { String f(char[] chars) { return new String(chars, 0, 2); } }'
+  - 'class A { String f() { return new String(); } }'
+  - 'class A { String f(StringBuilder sb) { return new String(sb); } }'
+  - 'class A { String f(char[] chars) { return String.valueOf(chars); } }'
+  - 'class A { StringBuilder f(String s) { return new StringBuilder(s); } }'
+  - 'class A { private String text = "x"; String f(char[] text) { return new String(text); } }'
+  - 'class A { String f(int[] points) { return new String(points, 0, points.length); } }'
+  - 'class A { String f(byte[] data) throws Exception { return new String(data, "UTF-8"); } }'
+  - 'class A { private String tag = "x"; String f(char[][] rows) { String r = ""; for (char[] tag : rows) { r = new String(tag); } return r; } }'
+  - 'class A { private String tag = "x"; java.util.List<String> f(java.util.List<char[]> rows) { return rows.stream().map(tag -> new String(tag)).toList(); } }'
+  - 'class A { private String tag = "x"; String f(Object o) { if (o instanceof char[] tag) { return new String(tag); } return ""; } }'
+todoInvalid:
+  - 'class A { String f(String text) { return new java.lang.String(text); } }'
+  - 'class A { private String text = "x"; String f() { return new String(this.text); } }'
+  - 'class A { String f(java.util.function.Supplier<String> sup) { return new String(sup.get()); } }'
+  - 'class A { String f(String s) { return new String((s)); } }'
+todoValid:
+  - 'class A { String f(boolean b, String s, char[] s2) { if (b) { String q = s; } { char[] q = s2; return new String(q); } } }'

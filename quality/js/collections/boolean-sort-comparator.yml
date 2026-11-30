@@ -1,0 +1,84 @@
+id: js.boolean-sort-comparator
+language: tsx
+severity: warning
+message: >-
+  This sort comparator returns a boolean, or only 0 and 1 (or only 0 and -1), so it is not well-formed:
+  it never reports one element as smaller (or as larger), and engines then sort differently or leave the
+  array unsorted. Return a negative, zero or positive number: (a, b) => a - b, or
+  (a, b) => (a > b ? 1 : a < b ? -1 : 0).
+# The defect (MDN, Array.prototype.sort: a comparator that breaks the rules of purity, anti-symmetry
+# and transitivity gives "the resulting array will be different across engines"; one returning only
+# 1 and 0, or only 0 and -1, "will not be able to sort reliably"). A comparison returns true or
+# false, which are read as 1 and 0.
+# Reported: `sort` or `toSorted` called with an inline function of two parameters whose result is
+# one of these, as an arrow expression body or a body that starts with a `return` of it:
+# - a comparison (`<`, `>`, `<=`, `>=`, `==`, `===`, `!=`, `!==`);
+# - a conditional expression whose two branches are the numbers 0 and 1, or 0 and -1.
+# Not reported: a comparator that can give both signs (a nested conditional, a subtraction,
+# localeCompare), and `a > b ? 1 : -1`, which is not well-formed for equal elements either (it gives -1
+# both ways) but orders distinct values correctly, so it is left out; a `return` that is not the first statement of the body, and a comparator held in a variable.
+# Known limits:
+# - A comparator named elsewhere (`sort(byRank)`), or whose boolean comes from a helper
+#   (`(a, b) => isAfter(a, b)`), is missed; so is a boolean converted to a number
+#   (`Number(a > b)`, `+(a > b)`).
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+utils:
+  bad:
+    any:
+      - kind: binary_expression
+        has:
+          field: operator
+          regex: '^(<|>|<=|>=|==|===|!=|!==)$'
+      - pattern: '$C ? 1 : 0'
+      - pattern: '$C ? 0 : 1'
+      - pattern: '$C ? -1 : 0'
+      - pattern: '$C ? 0 : -1'
+  bad-value:
+    any:
+      - matches: bad
+      - kind: parenthesized_expression
+        has:
+          matches: bad
+rule:
+  any:
+    - kind: arrow_function
+    - kind: function_expression
+  all:
+    - has:
+        field: parameters
+        has:
+          nthChild: 2
+    - inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            kind: member_expression
+            has:
+              field: property
+              regex: '^(sort|toSorted)$'
+    - any:
+        - has:
+            field: body
+            matches: bad-value
+        - has:
+            field: body
+            kind: statement_block
+            has:
+              kind: return_statement
+              nthChild: 1
+              has:
+                matches: bad-value
+metadata:
+  title: Sort comparator that returns a boolean or only 0 and 1 (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort#sorting_with_non-well-formed_comparator
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort
+  since: 2026.12.0

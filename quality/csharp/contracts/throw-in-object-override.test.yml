@@ -1,0 +1,28 @@
+id: csharp.throw-in-object-override
+invalid:
+  - 'class Tag { public override string ToString() { throw new NotSupportedException(); } }'
+  - 'class Tag { public override string ToString() => throw new NotImplementedException(); }'
+  - 'class Tag { public override bool Equals(object other) { throw new InvalidOperationException("no"); } }'
+  - 'class Tag { public override int GetHashCode() => throw new NotSupportedException(); }'
+  - 'class Tag { string name; public override string ToString() { if (name == null) { throw new InvalidOperationException(); } return name; } }'
+  - 'class Tag { string name; public override string ToString() { return name ?? throw new InvalidOperationException(); } }'
+  - 'class Tag { int id; public override bool Equals(object other) { if (other == null) throw new ArgumentNullException(nameof(other)); return other is Tag t && t.id == id; } }'
+  - 'class Tag { int id; public override int GetHashCode() { try { return id; } catch (Exception) { throw; } } }'
+  - 'class Tag { int id; public override bool Equals(object other) { ArgumentNullException.ThrowIfNull(other); return other is Tag t && t.id == id; } }'
+valid:
+  - 'class Tag { int id; public override bool Equals(object other) { return other is Tag t && t.id == id; } }'
+  - 'class Tag { string name; public override string ToString() { return name ?? ""; } }'
+  - 'class Tag { int id; public override int GetHashCode() => id; }'
+  - 'class Tag { public override string ToString() { try { throw new InvalidOperationException(); } catch (InvalidOperationException) { return ""; } } }'
+  - 'class Tag { public string Format(string f) { throw new FormatException(); } public override string ToString() => ""; }'
+  - 'class Tag { public string ToString(string format) { throw new FormatException(); } }'
+  - 'class Tag { public bool Equals(Tag other) { throw new NotSupportedException(); } }'
+  - 'class Tag { Func<int> f; public override string ToString() { f = () => throw new Exception(); return ""; } }'
+  - 'class Tag { public override string ToString() { void Check() { throw new Exception(); } return ""; } }'
+  - 'class Tag { public new string ToString() { throw new NotSupportedException(); } }'
+  - 'class Tag { int id; public override int GetHashCode() { try { if (id < 0) { throw new Exception(); } return id; } catch (Exception) { return 0; } } }'
+  - 'abstract class Base<T> { public abstract bool Equals(T other); } class Tag : Base<Tag> { public override bool Equals(Tag other) { throw new NotSupportedException(); } }'
+  - 'class Tag { public void Check(object o) { ArgumentNullException.ThrowIfNull(o); } public override string ToString() => ""; }'
+  - 'class Tag { public override string ToString() { try { ArgumentNullException.ThrowIfNull(this); return ""; } catch (ArgumentNullException) { return ""; } } }'
+todoInvalid:
+  - 'class Tag { int id; public override string ToString() { try { throw new Exception(); } catch (ArgumentException) { return ""; } } }'

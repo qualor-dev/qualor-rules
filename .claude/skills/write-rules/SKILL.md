@@ -47,7 +47,7 @@ numbers, and every known limit written into the repository (a `todoruleid:`/`tod
 ## Arguments
 
 `/write-rules [N] [language] [quality]`: N defaults to 10. The language is `js`, `python`, `java`, `go` or `csharp`
-(`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five. With `quality`, `js` is refused until 0.20 (`quality/js/` stays closed: an ast-grep rule has one `language`).
+(`javascript`, `typescript`, `ts` → `js`; `py` → `python`; `golang` → `go`; `cs`, `c#`, `dotnet` → `csharp`). No language: all five. With `quality`, a `js` row is a tsx rule for every JavaScript and TypeScript file (`quality-procedure.md` "JS/TS").
 
 `quality` (`/write-rules 20 csharp quality`) takes the rows from the `## Quality rules` table of
 `BACKLOG.md` instead and routes each to `quality-procedure.md` (not `rule-procedure.md`). The

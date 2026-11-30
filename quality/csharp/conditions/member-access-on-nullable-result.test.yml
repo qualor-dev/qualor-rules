@@ -1,0 +1,33 @@
+id: csharp.member-access-on-nullable-result
+invalid:
+  - 'class A { string F(object x) => (x as Person).Name; }'
+  - 'class A { string F(object x) { if (x is Animal) { return (x as Person).Name; } return ""; } }'
+  - 'class A { void F(object x) { (x as IDisposable).Dispose(); } }'
+  - 'class A { int F(object x) => (x as List<int>).Count; }'
+  - 'class A { string F(List<Person> items) => items.FirstOrDefault(p => p.Id == 1).Name; }'
+  - 'class A { string F(List<Person> items) => items.Where(p => p.Id > 1).FirstOrDefault().Name; }'
+  - 'class A { int F(List<Person> items) => items.Where(p => p.Id > 1).LastOrDefault().Age; }'
+  - 'class A { string F(object[] items) => items.OfType<Person>().SingleOrDefault().Name; }'
+  - 'class A { string F(List<Person> items) => items.ElementAtOrDefault(3).Name; }'
+  - 'class A { int F(Person[] items) => items.SingleOrDefault(p => p.Id == 7).Age; }'
+valid:
+  - 'class A { string F(Dictionary<string, string> d) => d.FirstOrDefault(kv => kv.Value == "a").Key; }'
+  - 'class A { string F(object x) => (x as Person)?.Name; }'
+  - 'class A { string F(object x) => ((Person)x).Name; }'
+  - 'class A { string F(List<Person> items) => items.Where(p => p.Id > 1).FirstOrDefault()?.Name; }'
+  - 'class A { string F(List<Person> items) => items.Where(p => p.Id > 1).First().Name; }'
+  - 'class A { string F(List<Person> items, Person fb) => items.FirstOrDefault(p => p.Id == 1, fb).Name; }'
+  - 'class A { string F(List<Person> items) => items.Where(p => p.Id > 1).FirstOrDefault()!.Name; }'
+  - 'class A { bool F(object x) => (x as int?).HasValue; }'
+  - 'class A { string F(List<Person> items) { var p = items.FirstOrDefault(); return p?.Name; } }'
+  - 'class A { string F(object x) => (x as Person) == null ? "" : "a"; }'
+  - 'class A { string F(List<int> ints) => ints.FirstOrDefault().ToString(); }'
+  - 'class A { int F(object x) { if (x is Person) { return (x as Person).Age; } return 0; } }'
+  - 'class A { string F(object x) => x is Person ? (x as Person).Name : ""; }'
+todoInvalid:
+  - 'class A { string F(List<Person> items) => items.FirstOrDefault().Name; }'
+  - 'class A { string F(List<Person> items) => items.Where(p => p.Id > 1).FirstOrDefault().Value; }'
+  - 'class A { string F(Person[] items) => items.OrderBy(p => p.Id).FirstOrDefault().Name; }'
+todoValid:
+  - 'class A { bool F(object x) => (x as string).IsBlank(); }'
+  - 'class A { int F(List<Point> pts) => pts.Where(p => p.X > 1).FirstOrDefault().X; }'

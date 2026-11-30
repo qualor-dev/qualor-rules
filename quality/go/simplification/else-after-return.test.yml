@@ -1,0 +1,19 @@
+id: go.else-after-return
+invalid:
+  - 'package a; func pick(ok bool) int { if ok { return 1 } else { return 2 } }'
+  - 'package a; func load(path string) error { if path == "" { return errEmpty } else { return read(path) } }'
+  - 'package a; func sign(n int) string { if n < 0 { note(n); return "minus" } else { note(n); return "plus" } }'
+  - 'package a; func first(xs []int) int { for _, x := range xs { if x > 0 { return x } else { log(x) } }; return 0 }'
+  - 'package a; func (s *Sink) put(v int) error { if s.full() { return errFull } else { s.items = append(s.items, v) }; return nil }'
+  - 'package a; func name(ok bool) (n string) { if ok { n = "yes"; return } else { n = "no" }; return }'
+  - 'package a; func walk(n *Node) int { if n == nil { return 0 } else { return 1 + walk(n.next) } }'
+  - "package a; func pick(ok bool) int { if ok { return 1 // done early\n} else { use(ok) }; return 0 }"
+valid:
+  - 'package a; func pick(ok bool) int { if ok { return 1 }; return 2 }'
+  - 'package a; func pick(ok bool) int { var n int; if ok { n = 1 } else { n = 2 }; return n }'
+  - 'package a; func pick(ok bool) int { if ok { log(ok) } else { return 2 }; return 1 }'
+  - 'package a; func pick(m map[string]int) int { if v := m["a"]; v > 0 { return v } else { use(v) }; return 0 }'
+  - 'package a; func pick(n int) int { if n < 0 { return -1 } else if n == 0 { return 0 } else { return 1 } }'
+  - 'package a; func pick(ok bool) func() int { if ok { return func() int { return 1 } }; return nil }'
+  - 'package a; func pick(ok bool) int { if ok { if deep() { return 1 } } else { use(ok) }; return 2 }'
+  - 'package a; func pick(ok bool) int { if ok { return 1 }; if other() { log(1) } else { log(2) }; return 3 }'

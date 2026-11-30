@@ -1,0 +1,22 @@
+id: java.boolean-assignment-in-condition
+invalid:
+  - 'class A { void f(boolean done) { if (done = true) { } } }'
+  - 'class A { void f(boolean found) { while (found = false) { } } }'
+  - 'class A { void f(boolean ready) { do { } while (ready = true); } }'
+  - 'class A { int f(boolean flag) { return (flag = false) ? 1 : 2; } }'
+  - 'class A { boolean open; void f() { if (this.open = false) { } } }'
+  - 'class A { void f(boolean a, boolean b) { if (a) { } else if (b = true) { } } }'
+  - 'class A { class S { boolean on; } void f(S s) { if (s.on = true) { s.on = false; } } }'
+valid:
+  - 'class A { void f(boolean done) { if (done) { } } }'
+  - 'class A { void f(boolean done) { if (done == true) { } } }'
+  - 'class A { void f(java.io.BufferedReader r) throws java.io.IOException { String line; while ((line = r.readLine()) != null) { } } }'
+  - 'class A { void f(boolean done, boolean other) { if (done = other) { } } }'
+  - 'class A { void f(boolean done) { boolean seen = (done = true); } }'
+  - 'class A { void f(int n, boolean done) { if (n == 1) { done = true; } } }'
+  - 'class A { void f(boolean done) { while (!done) { done = true; } } }'
+  - 'class A { void f(boolean done) { if (done |= true) { } } }'
+todoInvalid:
+  - 'class A { void f(boolean done, boolean other) { if (other && (done = true)) { } } }'
+  - 'class A { void f(boolean done) { if ((done = true)) { } } }'
+  - 'class A { void f(boolean done) { for (int i = 0; done = false; i++) { } } }'

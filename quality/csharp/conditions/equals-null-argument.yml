@@ -1,0 +1,43 @@
+id: csharp.equals-null-argument
+language: csharp
+severity: warning
+message: >-
+  This call never detects null: x.Equals(null) is false for every non-null x, and throws
+  NullReferenceException when x is null. Test with `x is null` or `x == null`.
+# The defect (learn.microsoft.com, Object.Equals): for a non-null x, `x.Equals(null)` returns false,
+# and on a null x the call throws, so it can never answer "is x null".
+# Reported: a member call named Equals with the literal null (`null`, `null!`, `(object)null`) as its
+# only argument, or as its first argument followed by a StringComparison member: the instance
+# String.Equals(String, StringComparison) is false for null too (learn.microsoft.com String.Equals).
+# Known limits (the first two are todoInvalid cases of the test, the third todoValid):
+# - `x?.Equals(null)` is missed: the member binding is a different node.
+# - `Equals(null)` without a receiver is missed.
+# - On a Nullable<T> receiver (`int? q; q.Equals(null)`) the call is true when q has no value and
+#   never throws (learn.microsoft.com Nullable<T>.Equals); it is reported: the rule has no types.
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        kind: member_access_expression
+        has: { field: name, regex: ^Equals$ }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has: { kind: argument, nthChild: 1, regex: '^(null!?|\(object\)\s*null)$' }
+          - any:
+              - not: { has: { kind: argument, nthChild: 2 } }
+              - has: { kind: argument, nthChild: 2, regex: '^(System\.)?StringComparison\.' }
+metadata:
+  title: Equals(null) call that never detects null (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.equals
+    - https://learn.microsoft.com/en-us/dotnet/api/system.string.equals
+    - https://learn.microsoft.com/en-us/dotnet/api/system.nullable-1.equals
+  since: 2026.12.0

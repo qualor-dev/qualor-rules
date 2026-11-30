@@ -1,0 +1,36 @@
+id: java.print-stack-trace
+language: java
+severity: info
+message: >-
+  `printStackTrace()` without arguments writes to the process's standard error, outside the
+  application's logging: it has no level, no timestamp and no destination you configure. Log the
+  exception through the logger (`log.error("message", e)`) or rethrow it.
+# The defect (the java.lang.Throwable javadoc): `printStackTrace()` prints the throwable and its
+# backtrace "to the standard error stream" (System.err).
+# Reported: a call of `printStackTrace()` with no arguments on any receiver.
+# Known limits:
+# - A command-line tool that prints a stack trace to the console on purpose is reported, as is any
+#   other deliberate diagnostic dump: the rule cannot tell intent.
+# - A zero-argument `printStackTrace` of a class that is not a Throwable is reported, when it is
+#   called on a receiver.
+# - An unqualified `printStackTrace()` inside a Throwable subclass, and the method reference
+#   `Throwable::printStackTrace`, are not looked at (todoInvalid x2).
+rule:
+  kind: method_invocation
+  pattern: $E.printStackTrace()
+metadata:
+  title: printStackTrace called without arguments (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html
+    - https://docs.pmd-code.org/latest/pmd_rules_java_bestpractices.html#avoidprintstacktrace
+    - https://errorprone.info/bugpattern/CatchAndPrintStackTrace
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_bestpractices.html#avoidprintstacktrace
+  since: 2026.12.0

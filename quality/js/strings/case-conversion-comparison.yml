@@ -1,0 +1,76 @@
+id: js.case-conversion-comparison
+language: tsx
+severity: warning
+message: >-
+  The string is converted to lower case (or upper case) and then compared with a literal that contains
+  an upper-case (or lower-case) letter, so the comparison is always false (always true for != and !==).
+  Write the literal in the converted case, or convert the other operand the same way.
+# The defect (MDN, String.prototype.toLowerCase: it "returns a new string representing the calling string
+# converted to lower case", and toUpperCase likewise; Biome's noStringCaseMismatch page reports the
+# same comparison). A binary_expression `==`, `===`, `!=` or `!==` with a call `x.toLowerCase()` or
+# `x.toLocaleLowerCase(...)` on one side and a string literal with an ASCII upper-case letter on the other,
+# or `toUpperCase()` / `toLocaleUpperCase(...)` and a literal with an ASCII lower-case letter.
+# Only ASCII letters count: a non-ASCII lower-case letter without an upper-case form ("ª") or a
+# letter that changes length ("ß") may survive the conversion. Letters inside an escape sequence
+# (`"\n"`, `"\u00E9"`) are not letters of the text, so a letter written as an escape (`"\x4A"`) is not read.
+# Deviation from Biome: its page lists `toLocaleLowerCase() === "ABC"` as valid; no locale maps an ASCII
+# letter to an ASCII letter of the other case, so the locale variants are reported here.
+# Known limits (the test file's todo lists):
+# - `x.toLowerCase().trim() === "Abc"` and other calls after the conversion are not followed.
+# - a letter written as an escape (`"\x4A"` is "J") is not read as a letter.
+# - a template literal without substitutions (`Abc`) is not read as a string.
+utils:
+  lower-call:
+    kind: call_expression
+    has:
+      field: function
+      kind: member_expression
+      has:
+        field: property
+        regex: ^(toLowerCase|toLocaleLowerCase)$
+  upper-call:
+    kind: call_expression
+    has:
+      field: function
+      kind: member_expression
+      has:
+        field: property
+        regex: ^(toUpperCase|toLocaleUpperCase)$
+  has-upper-letter:
+    kind: string
+    regex: '^["''](?:[^\\A-Z]|\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\[^ux])*[A-Z]'
+  has-lower-letter:
+    kind: string
+    regex: '^["''](?:[^\\a-z]|\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\[^ux])*[a-z]'
+rule:
+  kind: binary_expression
+  has:
+    field: operator
+    regex: ^(===|!==|==|!=)$
+  any:
+    - all:
+        - has: { field: left, matches: lower-call }
+        - has: { field: right, matches: has-upper-letter }
+    - all:
+        - has: { field: right, matches: lower-call }
+        - has: { field: left, matches: has-upper-letter }
+    - all:
+        - has: { field: left, matches: upper-call }
+        - has: { field: right, matches: has-lower-letter }
+    - all:
+        - has: { field: right, matches: upper-call }
+        - has: { field: left, matches: has-lower-letter }
+metadata:
+  title: Case-converted string compared with a literal in the other case (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toLowerCase
+  origin:
+    project: Biome
+    licence: Apache-2.0
+    url: https://biomejs.dev/linter/rules/no-string-case-mismatch/
+  since: 2026.12.0

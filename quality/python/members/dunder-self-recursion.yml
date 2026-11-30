@@ -1,0 +1,164 @@
+id: python.dunder-self-recursion
+language: python
+severity: error
+message: >-
+  This operation on `self` calls the special method it is written in, so the method calls itself
+  until RecursionError. Use the stored data instead (`str(self.value)`, `len(self.items)`) or call
+  the parent's method with `super()`.
+# The defect (Python data model): `str(x)` calls `type(x).__str__(x)`, `len(x)` calls `__len__`,
+# `x == y` calls `x.__eq__(y)`, `x in y` calls `y.__contains__(x)`, `y[k]` calls `__getitem__`, and
+# so on. Written on `self` inside the method of that name, the operation re-enters the method.
+# One branch per special method: the operation (a pattern) inside the function that has the
+# method's name. The nearest enclosing function or lambda must be that method, so the same call in a
+# nested function or a lambda (which runs later, if ever) is not reported.
+# The comparison, membership and subscript branches also need the other operand to be a parameter of
+# the method (`self == other`, `item in self`, `self[key]`): the same operation on a changed operand
+# (`self[key + len(self)]`, `self == Version(other)`, `Key(item) in self`, a slice handled by
+# indexing `self[i]`) ends, and is not reported.
+# Known limits:
+# - `for x in self` in `__iter__`, `f"{self}"`, `"%s" % self` and `"{}".format(self)` in `__str__`,
+#   and `self.__eq__(other)` or `self.__len__()` in their own method recurse too and are not
+#   reported (todoInvalid cases of the test).
+# - The receiver must be named `self` (a todoInvalid case).
+# - A call guarded so that it never recurses (a flag, a depth counter) is reported (a todoValid
+#   case).
+rule:
+  any:
+    - all:
+        - pattern: str(self)
+        - inside: { matches: in-str, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: repr(self)
+        - inside: { matches: in-repr, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: len(self)
+        - inside: { matches: in-len, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: hash(self)
+        - inside: { matches: in-hash, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: bool(self)
+        - inside: { matches: in-bool, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: iter(self)
+        - inside: { matches: in-iter, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: self == $O
+        - inside: { matches: in-eq, stopBy: { matches: any-scope } }
+        - matches: param-o
+    - all:
+        - pattern: self != $O
+        - inside: { matches: in-ne, stopBy: { matches: any-scope } }
+        - matches: param-o
+    - all:
+        - pattern: self < $O
+        - inside: { matches: in-lt, stopBy: { matches: any-scope } }
+        - matches: param-o
+    - all:
+        - pattern: self <= $O
+        - inside: { matches: in-le, stopBy: { matches: any-scope } }
+        - matches: param-o
+    - all:
+        - pattern: self > $O
+        - inside: { matches: in-gt, stopBy: { matches: any-scope } }
+        - matches: param-o
+    - all:
+        - pattern: self >= $O
+        - inside: { matches: in-ge, stopBy: { matches: any-scope } }
+        - matches: param-o
+    - all:
+        - any:
+            - pattern: $X in self
+            - pattern: $X not in self
+        - inside: { matches: in-contains, stopBy: { matches: any-scope } }
+        - matches: param-x
+    - all:
+        - pattern: self[$K]
+        - not:
+            inside: { field: left, kind: assignment }
+        - not:
+            inside: { field: left, kind: augmented_assignment }
+        - inside: { matches: in-getitem, stopBy: { matches: any-scope } }
+        - matches: param-k
+utils:
+  any-scope:
+    any:
+      - kind: function_definition
+      - kind: lambda
+  in-str:
+    { kind: function_definition, has: { field: name, regex: '^__str__$' } }
+  in-repr:
+    { kind: function_definition, has: { field: name, regex: '^__repr__$' } }
+  in-len:
+    { kind: function_definition, has: { field: name, regex: '^__len__$' } }
+  in-hash:
+    { kind: function_definition, has: { field: name, regex: '^__hash__$' } }
+  in-bool:
+    { kind: function_definition, has: { field: name, regex: '^__bool__$' } }
+  in-iter:
+    { kind: function_definition, has: { field: name, regex: '^__iter__$' } }
+  in-eq:
+    { kind: function_definition, has: { field: name, regex: '^__eq__$' } }
+  in-ne:
+    { kind: function_definition, has: { field: name, regex: '^__ne__$' } }
+  in-lt:
+    { kind: function_definition, has: { field: name, regex: '^__lt__$' } }
+  in-le:
+    { kind: function_definition, has: { field: name, regex: '^__le__$' } }
+  in-gt:
+    { kind: function_definition, has: { field: name, regex: '^__gt__$' } }
+  in-ge:
+    { kind: function_definition, has: { field: name, regex: '^__ge__$' } }
+  in-contains:
+    { kind: function_definition, has: { field: name, regex: '^__contains__$' } }
+  in-getitem:
+    { kind: function_definition, has: { field: name, regex: '^__getitem__$' } }
+  param-o:
+    inside:
+      kind: function_definition
+      stopBy: { matches: any-scope }
+      has:
+        field: parameters
+        has:
+          any:
+            - { kind: identifier, pattern: $O }
+            - { kind: typed_parameter, has: { kind: identifier, pattern: $O } }
+            - { kind: default_parameter, has: { field: name, pattern: $O } }
+            - { kind: typed_default_parameter, has: { field: name, pattern: $O } }
+  param-x:
+    inside:
+      kind: function_definition
+      stopBy: { matches: any-scope }
+      has:
+        field: parameters
+        has:
+          any:
+            - { kind: identifier, pattern: $X }
+            - { kind: typed_parameter, has: { kind: identifier, pattern: $X } }
+            - { kind: default_parameter, has: { field: name, pattern: $X } }
+            - { kind: typed_default_parameter, has: { field: name, pattern: $X } }
+  param-k:
+    inside:
+      kind: function_definition
+      stopBy: { matches: any-scope }
+      has:
+        field: parameters
+        has:
+          any:
+            - { kind: identifier, pattern: $K }
+            - { kind: typed_parameter, has: { kind: identifier, pattern: $K } }
+            - { kind: default_parameter, has: { field: name, pattern: $K } }
+            - { kind: typed_default_parameter, has: { field: name, pattern: $K } }
+metadata:
+  title: Special method that calls itself through self (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/reference/datamodel.html#object.__repr__
+    - https://docs.python.org/3/reference/datamodel.html#object.__len__
+    - https://docs.python.org/3/reference/datamodel.html#object.__lt__
+    - https://docs.python.org/3/reference/datamodel.html#object.__contains__
+  since: 2026.12.0

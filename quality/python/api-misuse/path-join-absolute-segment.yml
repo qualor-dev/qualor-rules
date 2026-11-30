@@ -1,0 +1,61 @@
+id: python.path-join-absolute-segment
+language: python
+severity: warning
+message: >-
+  This path segment starts at the root (a leading slash, backslash or drive), so every segment
+  before it is discarded. Drop the leading separator, or build the path from the first segment on.
+# The defect (docs.python.org, os.path.join and pathlib.PurePath): "If a segment is an absolute path
+# ... then all previous segments are ignored", so `os.path.join(base, "/static")` is "/static".
+# Reported, on the string itself: a literal that starts with a slash, an escaped backslash (or a
+# single one in a raw string) or a drive and a separator (`D:\`), and is
+# 1. an argument other than the first of os.path.join, posixpath.join or ntpath.join;
+# 2. an argument other than the first of Path(...), PurePath(...) and the other pathlib classes;
+# 3. an argument of `.joinpath(...)`;
+# 4. the right operand of `/` (`Path(base) / "/static"`).
+# Not reported: the first segment, a relative literal, `+` and urljoin (URLs).
+# Known limits (the test file's todo lists):
+# - a segment held in a variable, a concatenation (`"/" + name`) and join imported by name
+#   (`from os.path import join`) are missed.
+# - `.joinpath` is matched on any receiver: an importlib.resources Traversable may read the
+#   segment differently.
+utils:
+  rooted-literal:
+    kind: string
+    regex: ^(?:[fFuU]*(?:\x22\x22\x22|\x27\x27\x27|\x22|\x27)(?:/|\\\\|[A-Za-z]:[/\\])|[fF]?[rR][fF]?(?:\x22\x22\x22|\x27\x27\x27|\x22|\x27)(?:/|\\|[A-Za-z]:[/\\]))
+rule:
+  matches: rooted-literal
+  any:
+    - all:
+        - not: { nthChild: 1 }
+        - inside:
+            kind: argument_list
+            inside:
+              kind: call
+              has:
+                field: function
+                regex: ^((os\.path|posixpath|ntpath)\.join|(pathlib\.)?(Pure|Pure(Posix|Windows)|Posix|Windows)?Path)$
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            kind: attribute
+            regex: \.joinpath$
+    - inside:
+        kind: binary_operator
+        has: { field: operator, regex: ^/$ }
+      follows:
+        stopBy: neighbor
+        regex: ^/$
+metadata:
+  title: Path segment that starts at the root discards the segments before it (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/os.path.html#os.path.join
+    - https://docs.python.org/3/library/pathlib.html#pathlib.PurePath
+  since: 2026.12.0

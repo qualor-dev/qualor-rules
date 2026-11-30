@@ -1,0 +1,45 @@
+id: csharp.abstract-type-public-constructor
+language: csharp
+severity: info
+message: >-
+  This constructor is public (or protected internal), but the class is abstract, so nobody can call it directly. Make it
+  `protected`, which says that only derived classes use it, or `internal` to limit the
+  implementations to this assembly.
+# The defect (learn.microsoft.com, Framework Design Guidelines, "Abstract Class Design"): an abstract
+# type cannot be instantiated, so a public constructor is misleading; define a protected or an
+# internal one. The rule reports an instance constructor with the `public` modifier, or with both
+# `protected` and `internal`, that is a direct member of an `abstract` class or record. A
+# constructor of a nested concrete type is judged by its own type.
+# Known limits (the todoInvalid case of the test):
+# - `abstract` is read on the declaration that holds the constructor: when it sits on another part
+#   of a partial class, the constructor is missed.
+rule:
+  kind: constructor_declaration
+  all:
+    - any:
+        - has: { kind: modifier, regex: ^public$ }
+        - all:
+            - has: { kind: modifier, regex: ^protected$ }
+            - has: { kind: modifier, regex: ^internal$ }
+    - inside:
+        kind: declaration_list
+        inside:
+          any:
+            - kind: class_declaration
+            - kind: record_declaration
+          has: { kind: modifier, regex: ^abstract$ }
+metadata:
+  title: Public constructor on an abstract class (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/abstract-class
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1160
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1160
+  since: 2026.12.0

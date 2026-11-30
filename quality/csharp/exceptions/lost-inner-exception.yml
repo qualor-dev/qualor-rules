@@ -1,0 +1,75 @@
+id: csharp.lost-inner-exception
+language: csharp
+severity: warning
+message: >-
+  This throw in a catch clause creates a new exception without the caught one: its cause and stack
+  trace are lost (`$E.Message` alone keeps only the text). Pass the caught exception as the inner
+  exception, `new X("...", $E)`, or rethrow it with `throw;`.
+# The defect (learn.microsoft.com, exception best practices): when a catch clause throws a new
+# exception, the original one is passed as its inner exception so that the cause and the stack
+# trace survive. The rule reports a `throw new X(...)` (also `new(...)`) in a catch clause that
+# declares a variable, when the variable is not used anywhere in the throw statement; a use only as
+# the object of `.Message` does not count (it keeps the text, not the exception). Any other use
+# counts: `ex`, `ex.InnerException`, `Describe(ex)`, `$"{ex}"`.
+# Not reported: a throw in the nearest catch clause's lambda, anonymous method or local function; a
+# throw in the body of a try statement that has a catch clause (it is handled there).
+# Known limits (the first two are the todoInvalid cases of the test, the third the todoValid case):
+# - a catch clause without a variable (`catch (IOException)`, `catch`) is not reported: there is
+#   nothing to pass, so the fix needs a variable first.
+# - a catch variable copied to another variable and passed from there (`var inner = ex;`) is
+#   reported.
+rule:
+  kind: throw_statement
+  all:
+    - has:
+        any:
+          - kind: object_creation_expression
+          - kind: implicit_object_creation_expression
+    - inside:
+        kind: catch_clause
+        stopBy:
+          any:
+            - kind: catch_clause
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+            - kind: local_function_statement
+        has:
+          kind: catch_declaration
+          has: { field: name, pattern: $E }
+    - not:
+        has:
+          all:
+            - pattern: $E
+            - not:
+                inside:
+                  kind: member_access_expression
+                  field: expression
+                  has: { field: name, regex: ^Message$ }
+          stopBy: end
+    - not:
+        inside:
+          kind: try_statement
+          field: body
+          has: { kind: catch_clause }
+          stopBy:
+            any:
+              - kind: catch_clause
+              - kind: lambda_expression
+              - kind: anonymous_method_expression
+              - kind: local_function_statement
+metadata:
+  title: Exception thrown in a catch clause without the caught exception (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/exceptions/best-practices-for-exceptions
+    - https://learn.microsoft.com/en-us/dotnet/api/system.exception.innerexception
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0054.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0054.md
+  since: 2026.12.0

@@ -1,0 +1,148 @@
+id: python.subprocess-args-shell-mismatch
+invalid:
+  - |
+    import subprocess
+
+    subprocess.run("git status")
+  - |
+    import subprocess
+
+    out = subprocess.check_output("ls -l /tmp")
+  - |
+    import subprocess
+
+    def build(target):
+        subprocess.check_call(f"make {target}", shell=False)
+  - |
+    import subprocess
+
+    proc = subprocess.Popen("tail -f app.log", stdout=subprocess.PIPE)
+  - |
+    import subprocess
+
+    subprocess.run(["ls", "-l"], shell=True)
+  - |
+    import subprocess
+
+    def clean(path):
+        subprocess.check_call(["rm", "-rf", path], shell=True)
+  - |
+    import subprocess
+
+    subprocess.call(("echo", "hi"), shell=True)
+  - |
+    import subprocess
+
+    result = subprocess.run(cmd, capture_output=True, stdout=subprocess.PIPE)
+  - |
+    import subprocess
+
+    result = subprocess.run(cmd, check=True, stderr=subprocess.STDOUT, capture_output=True)
+  - |
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        pass
+    else:
+        subprocess.run("git status")
+  - |
+    import os
+    import subprocess
+
+    if os.name == "posix":
+        subprocess.run(["ls", "-l"], shell=True)
+valid:
+  - |
+    import subprocess
+
+    subprocess.run(["git", "status"])
+  - |
+    import subprocess
+
+    subprocess.run("git status", shell=True)
+  - |
+    import subprocess
+
+    subprocess.run("ls")
+  - |
+    import shlex
+    import subprocess
+
+    subprocess.run(shlex.split(cmd))
+  - |
+    import subprocess
+
+    subprocess.run(["ls"], shell=True)
+  - |
+    import subprocess
+
+    subprocess.run(cmd, capture_output=True)
+  - |
+    import subprocess
+
+    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+  - |
+    import subprocess
+
+    subprocess.run(cmd, capture_output=True, stderr=None)
+  - |
+    import subprocess
+
+    subprocess.run("git status", shell=use_shell)
+  - |
+    import subprocess
+
+    subprocess.run("git status", **options)
+  - |
+    import os
+
+    os.run("git status")
+  - |
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        subprocess.run(["make", "all"], shell=True)
+  - |
+    import os
+    import subprocess
+
+    if os.name == "nt":
+        subprocess.run("dir /b")
+  - |
+    import subprocess
+
+    if is_windows:
+        subprocess.check_call("echo hello world")
+  - |
+    import subprocess
+
+    subprocess.run("worker pool 1", executable="/bin/echo")
+todoInvalid:
+  - |
+    import subprocess
+
+    line = "git status"
+    subprocess.run(line)
+  - |
+    import subprocess
+
+    subprocess.run("git " + sub)
+  - |
+    import subprocess
+
+    subprocess.run(args="git status")
+  - |
+    from subprocess import run
+
+    run("git status")
+todoValid:
+  - |
+    import subprocess
+
+    subprocess.run("where.exe python")
+  - |
+    import subprocess
+
+    subprocess.run("/opt/my app/run")

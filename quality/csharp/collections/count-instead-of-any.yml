@@ -1,0 +1,74 @@
+id: csharp.count-instead-of-any
+language: csharp
+severity: info
+message: >-
+  Count() walks the whole sequence to answer whether it has any element. Use Any() (or
+  !Any() for an emptiness check), which stops at the first element.
+# The defect (learn.microsoft.com, Enumerable.Count and Enumerable.Any): Count() on a general
+# IEnumerable<T> enumerates every element, Any() returns after the first. The rule reports a
+# Count() call with no argument, also after a null-conditional `?.`, compared with a literal in a
+# way that only asks "is it empty": `> 0`, `!= 0`, `>= 1`, `== 0`, `<= 0`, `< 1`, and the same
+# with the operands swapped.
+# Known limits (todoInvalid / todoValid cases of the test):
+# - Count(predicate) compared with zero is not reported (Any(predicate) is the same question).
+# - A count first stored in a variable is not followed.
+# - A null-conditional call on the right of the comparison (`0 != xs?.Count()`) is not reported.
+# - The patterns `is 0`, `is > 0` and `is not 0` are not reported.
+# - A parenthesised call, `(xs.Count()) == 0`, is not reported.
+# - `Enumerable.Count(seq)` (a static call) and `Count<T>()` with a type argument are not reported.
+# - The receiver is not typed: a collection type with a cheap Count() method of its own is reported
+#   too, as is an ICollection<T>, where Count() is cheap but Any() is still the clearer call.
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has: { field: left, matches: count-call }
+        - any:
+            - all:
+                - has: { field: operator, regex: '^(>|!=|==|<=)$' }
+                - has: { field: right, kind: integer_literal, regex: '^0$' }
+            - all:
+                - has: { field: operator, regex: '^(>=|<)$' }
+                - has: { field: right, kind: integer_literal, regex: '^1$' }
+    - all:
+        - has: { field: right, matches: count-call }
+        - any:
+            - all:
+                - has: { field: operator, regex: '^(<|!=|==|>=)$' }
+                - has: { field: left, kind: integer_literal, regex: '^0$' }
+            - all:
+                - has: { field: operator, regex: '^(<=|>)$' }
+                - has: { field: left, kind: integer_literal, regex: '^1$' }
+utils:
+  count-call:
+    kind: invocation_expression
+    all:
+      - has:
+          field: function
+          any:
+            - kind: member_access_expression
+              has: { field: name, kind: identifier, regex: '^Count$' }
+            - kind: conditional_access_expression
+              has:
+                kind: member_binding_expression
+                has: { field: name, kind: identifier, regex: '^Count$' }
+      - has:
+          field: arguments
+          kind: argument_list
+          not: { has: { kind: argument } }
+metadata:
+  title: Count() compared with zero instead of Any() (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.count
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.any
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0031.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0031.md
+  since: 2026.12.0

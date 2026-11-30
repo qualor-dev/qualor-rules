@@ -1,0 +1,161 @@
+id: js.fetch-get-with-body
+invalid:
+  - |
+    async function save(payload) {
+      return fetch("/api/items", { body: JSON.stringify(payload) });
+    }
+  - |
+    async function save(url, form) {
+      const res = await fetch(url, { headers: { Accept: "application/json" }, body: form });
+      return res.json();
+    }
+  - |
+    function ping(data) {
+      return fetch("/ping", { method: "GET", body: data });
+    }
+  - |
+    function probe(data) {
+      return fetch(`/probe/${data.id}`, { method: 'head', body: data.text });
+    }
+  - |
+    const req = new Request("/upload", { body: payload });
+  - |
+    const req = new Request(endpoint, { method: "GET", headers, body });
+  - |
+    export const send = (message) => fetch("/messages", { "method": "Get", "body": message });
+  - |
+    export async function post(url: string, data: unknown): Promise<Response> {
+      return await fetch(url, { body: JSON.stringify(data), keepalive: true });
+    }
+  - |
+    const Form = () => {
+      const onSubmit = (body) => fetch("/submit", { body });
+      return <form onSubmit={onSubmit} />;
+    };
+  - |
+    function save(url, payload) {
+      return fetch(url, { ...defaults, method: "GET", body: payload });
+    }
+  - |
+    const send = (text) => window.fetch("/notes", { body: text });
+  - |
+    const send = (text) => globalThis.fetch("/notes", { method: "HEAD", body: text });
+  - |
+    export const send = (form: FormData) => fetch(pageUrl, { body: form } as RequestInit);
+  - |
+    export const send = (form: FormData) => fetch("/notes", { body: form } satisfies RequestInit);
+  - |
+    const send = (text) => fetch("/notes", { method: `GET`, body: text });
+  - |
+    export const send = (form: FormData) => fetch(target, { method: "GET", body: form } as RequestInit);
+  - |
+    const send = (id, text) => fetch(`/items/${id}`, { body: text });
+  - |
+    const send = (id, form) => fetch("/notes/" + id, { body: form });
+  - |
+    const send = (form) => fetch(SERVER_ROOT + "/notes", { body: form });
+  - |
+    const send = (form) => fetch(NOTES_PATH, { body: form });
+  - |
+    const send = (form) => fetch(API_ENDPOINT, { body: form });
+  - |
+    const send = (id, form) => fetch(API_URL + "/notes/" + id, { body: form });
+  - |
+    const send = (id, form) => fetch(baseUrl + id, { body: form });
+  - |
+    const send = (form) => fetch(base.apiUrl + "/notes/" + form.id + "?x=1", { body: form });
+  - |
+    const send = (a, b, c, form) => fetch(a + b + c + "/notes", { body: form });
+  - |
+    const req = new Request(API_URL + id, { body: payload });
+valid:
+  - |
+    const Poster = ({ text }) => {
+      const onClick = () => fetch("/notes", { method: "POST", body: text });
+      return <button onClick={onClick}>Send</button>;
+    };
+  - |
+    const send = (pending, text) => fetch(pending ?? "/notes", { body: text });
+  - |
+    const send = (pending, text) => fetch(pending || "/notes", { body: text });
+  - |
+    const send = (form) => fetch(AUTH_REQUEST, { body: form });
+  - |
+    const send = (a, b, form) => fetch(a + b, { body: form });
+  - |
+    const send = (text) => window.fetch("/notes", { method: "POST", body: text });
+  - |
+    function resend(text) {
+      return fetch(authRequest, { body: text });
+    }
+  - |
+    function resend(text) {
+      return fetch(buildRequest(source.address), { body: text });
+    }
+  - |
+    export const send = (form: FormData) => fetch(pageUrl, { method: "POST", body: form } as RequestInit);
+  - |
+    const send = (text) => fetch("/notes", { method: `POST`, body: text });
+  - |
+    const send = (text) => other.fetch("/notes", { body: text });
+  - |
+    async function save(payload) {
+      return fetch("/api/items", { method: "POST", body: JSON.stringify(payload) });
+    }
+  - |
+    async function save(url, verb, payload) {
+      return fetch(url, { method: verb, body: JSON.stringify(payload) });
+    }
+  - |
+    function head(url) {
+      return fetch(url, { method: "HEAD" });
+    }
+  - |
+    function load(url, signal) {
+      return fetch(url, { headers: { Accept: "text/html" }, signal });
+    }
+  - |
+    function send(url, opts, body) {
+      return fetch(url, { ...opts, body });
+    }
+  - |
+    const req = new Request("/upload", { method: "PUT", body: payload });
+  - |
+    function resend(original, text) {
+      return new Request(original, { body: text });
+    }
+  - |
+    function noBody(url) {
+      return fetch(url, { method: "GET", body: undefined });
+    }
+  - |
+    function maybe(url, data) {
+      return fetch(url, { method: "DELETE", body: data ? JSON.stringify(data) : undefined });
+    }
+  - |
+    export function get(url: string, method: string): Promise<Response> {
+      const init = { method, body: "x" };
+      return fetch(url, init);
+    }
+  - |
+    const send = (a, b, c, form) => fetch(a + b + c, { body: form });
+  - |
+    const send = (a, form) => fetch(a + 1, { method: "POST", body: form });
+todoInvalid:
+  - |
+    function save(url, payload) {
+      const init = { body: JSON.stringify(payload) };
+      return fetch(url, init);
+    }
+  - |
+    function save(u, payload) {
+      return fetch(u, { body: payload });
+    }
+  - |
+    function save(id, payload) {
+      return fetch(makeUrl(id), { body: payload });
+    }
+  - |
+    const send = (a, b, c, d, e, f, form) => fetch(API_URL + a + b + c + d + e + f, { body: form });
+  - |
+    const send = (id, form) => fetch((API_URL + "/n/") + id, { body: form });

@@ -1,0 +1,26 @@
+id: java.unconditional-if
+invalid:
+  - 'class Job { void run() { if (true) { work(); } } void work() { } }'
+  - 'class Job { void run() { if (false) { work(); } } void work() { } }'
+  - 'class Job { void run() { if (!true) { work(); } } void work() { } }'
+  - 'class Job { void run() { if (true) work(); else rest(); } void work() { } void rest() { } }'
+  - 'class Job { void run(int n) { if (n > 3) { work(); } else if (false) { rest(); } } void work() { } void rest() { } }'
+  - 'class Job { void run() { if ((false)) { work(); } } void work() { } }'
+  - 'class Job { void run(int n) { for (int i = 0; i < n; i++) { if (true) { work(); } } } void work() { } }'
+  - 'class Job { Runnable r = () -> { if (!false) { work(); } }; void work() { } }'
+  - 'class Job { void run() { if (!(!true)) { work(); } } void work() { } }'
+valid:
+  - 'class Job { static final boolean DEBUG = false; void run() { if (DEBUG) { work(); } } void work() { } }'
+  - 'class Job { void run(boolean flag) { if (flag) { work(); } } void work() { } }'
+  - 'class Job { void run() { while (true) { if (poll()) { break; } } } boolean poll() { return true; } }'
+  - 'class Job { void run() { for (;;) { if (poll()) { break; } } } boolean poll() { return true; } }'
+  - 'class Job { void run(boolean flag) { if (flag == true) { work(); } } void work() { } }'
+  - 'class Job { void run(boolean flag) { if (flag && poll()) { work(); } } void work() { } boolean poll() { return true; } }'
+  - 'class Job { int run() { return true ? 1 : 2; } }'
+  - 'class Job { void run() { do { work(); } while (false); } void work() { } }'
+  - 'class Job { boolean poll() { return true; } void run() { if (poll()) { work(); } } void work() { } }'
+  - 'class Job { void run(boolean flag) { if ((flag) && (true)) { work(); } } void work() { } }'
+todoInvalid:
+  - 'class Job { void run(boolean flag) { if (flag || true) { work(); } } void work() { } }'
+  - 'class Job { void run(boolean flag) { if (flag && false) { work(); } } void work() { } }'
+  - 'class Job { void run() { boolean on = true; if (on) { work(); } } void work() { } }'

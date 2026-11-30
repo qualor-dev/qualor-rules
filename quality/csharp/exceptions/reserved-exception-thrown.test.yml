@@ -1,0 +1,29 @@
+id: csharp.reserved-exception-thrown
+invalid:
+  - 'class A { void F() { throw new Exception("failed"); } }'
+  - 'class A { void F() { throw new SystemException("failed"); } }'
+  - 'class A { void F() { throw new ApplicationException(); } }'
+  - 'class A { void F(int[] xs, int i) { if (i >= xs.Length) throw new IndexOutOfRangeException(); } }'
+  - 'class A { string F(string s) { return s ?? throw new NullReferenceException(); } }'
+  - 'class A { void F() { throw new System.OutOfMemoryException("no room"); } }'
+  - 'class A { void F() { throw new global::System.Exception("x"); } }'
+  - 'class A { void F() { throw new StackOverflowException(); } }'
+  - 'class A { void F() { throw new AccessViolationException(); } }'
+  - 'class A { void F() { throw new ExecutionEngineException(); } }'
+  - 'class A { int F(int x) => x > 0 ? x : throw new Exception("negative"); }'
+valid:
+  - 'class A { void F(string s) { throw new ArgumentException("bad", nameof(s)); } }'
+  - 'class A { void F() { throw new InvalidOperationException("state"); } }'
+  - 'class A { void F() { throw new NotSupportedException(); } }'
+  - 'class A { void F() { throw new WidgetFailedException("x"); } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw ex; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw Wrap(ex); } } }'
+  - 'class A { void F() { var e = new Exception("built"); Log(e); } }'
+  - 'class A { void F() { Fail(new Exception("passed on")); } }'
+  - 'class A { void F() { throw new Contoso.Exception("own"); } }'
+  - 'class A { void F() { try { Run(); } catch (Exception) { throw; } } }'
+todoInvalid:
+  - 'class A { void F() { Exception e = new Exception("later"); throw e; } }'
+  - 'class A { void F() { throw new(); } }'
+todoValid:
+  - 'using Exception = Contoso.AppFailure; class A { void F() { throw new Exception("alias"); } }'

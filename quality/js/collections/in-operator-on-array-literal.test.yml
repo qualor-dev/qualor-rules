@@ -1,0 +1,83 @@
+id: js.in-operator-on-array-literal
+invalid:
+  - |
+    export function bang(tag: string): boolean {
+      return tag in ["h1"]!;
+    }
+  - |
+    function isPrimary(color) {
+      return color in ["red", "green", "blue"];
+    }
+  - |
+    function check(kind) {
+      if (kind in ["a", "b"]) {
+        return 1;
+      }
+      return 0;
+    }
+  - |
+    function negated(code) {
+      return !(code in [200, 201, 204]);
+    }
+  - |
+    function members(user, first, second) {
+      return user.role in [first, second];
+    }
+  - |
+    function emptyList(item) {
+      return item in [];
+    }
+  - |
+    function quoted(name) {
+      return "bay" in ["redwood", "bay", "cedar"] || name in ['x'];
+    }
+  - |
+    export function isKnown(tag: string): boolean {
+      return tag in ["h1", "h2"];
+    }
+  - |
+    export function frozen(tag: string): boolean {
+      return (tag as string) in (["h1", "h2"] as const);
+    }
+  - |
+    const Badge = ({ level }) => <i>{level in ["low", "high"] ? "!" : ""}</i>;
+valid:
+  - |
+    function isPrimary(color) {
+      return ["red", "green", "blue"].includes(color);
+    }
+  - |
+    function hasKey(key, table) {
+      return key in table;
+    }
+  - |
+    function hasIndex(items) {
+      return 0 in items && "length" in items;
+    }
+  - |
+    function indexTest() {
+      return 2 in ["a", "b", "c"];
+    }
+  - |
+    function objectLiteral(key) {
+      return key in { a: 1, b: 2 };
+    }
+  - |
+    function walk(items) {
+      for (const index in [items, items]) {
+        console.log(index);
+      }
+    }
+  - |
+    export function inUnion(tag: string): tag is "h1" | "h2" {
+      const allowed: string[] = ["h1", "h2"];
+      return allowed.includes(tag) && tag in { h1: 1 };
+    }
+  - |
+    const Row = ({ keys, k }) => <li>{k in keys ? "set" : "unset"}</li>;
+todoInvalid:
+  - |
+    function held(color) {
+      const primaries = ["red", "green", "blue"];
+      return color in primaries;
+    }

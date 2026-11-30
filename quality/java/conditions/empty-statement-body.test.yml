@@ -1,0 +1,26 @@
+id: java.empty-statement-body
+invalid:
+  - 'class A { void f(boolean done) { if (done); g(); } void g() {} }'
+  - 'class A { void f(int n) { if (n > 3) ; g(); } void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i++); g(); } void g() {} }'
+  - 'class A { void f(int[] xs) { for (int x : xs); g(); } void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i++) if (i == 2); } }'
+  - 'class A { void f(int n) { if (n > 3) { g(); } else if (n < 1); } void g() {} }'
+  - 'class A { int f(int n) { if (n == 0); return 1; } }'
+valid:
+  - 'class A { void f(boolean done) { if (done) { g(); } } void g() {} }'
+  - 'class A { void f(boolean done) { if (done) { } g(); } void g() {} }'
+  - 'class A { void f(boolean done) { if (done) { /* nothing to do */ } g(); } void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i++) { } } }'
+  - 'class A { void f(java.util.Iterator<String> it) { while (it.hasNext() && it.next() != null); } }'
+  - 'class A { void f(boolean done) { if (done) g(); } void g() {} }'
+  - 'class A { void f(boolean done) { if (done); else g(); } void g() {} }'
+  - 'class A { Node tail(Node head) { Node p = head; for (; p.next != null; p = p.next); return p; } class Node { Node next; } }'
+  - 'class A { void f(java.util.Iterator<String> it) { for (; it.hasNext(); it.next()); } }'
+  - 'class A { int f(java.io.InputStream in) throws java.io.IOException { int c; for (c = 0; in.read() >= 0; ); return c; } }'
+  - 'class A { void f(int n) { for (int p = 0, q = 0; p < n; p++, q += 2); } }'
+  - 'class A { int f(char[] buf) { int pos = 0; for (; pos < buf.length && buf[pos] == 32; pos++); return pos; } }'
+  - 'class A { int f(int[] vals) { int m; for (m = 0; m < vals.length && vals[m] > 0; m++); return m; } }'
+  - 'class A { int f(int[] data) { int w = 0; for (; data[w] != 0; w++); return w; } }'
+todoValid:
+  - 'class A { int f(int[] data) { int w = 0; for (int z = 0; data[w++] != 0; ); return w; } }'

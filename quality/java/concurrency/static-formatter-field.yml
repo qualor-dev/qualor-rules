@@ -1,0 +1,49 @@
+id: java.static-formatter-field
+language: java
+severity: warning
+message: >-
+  This static field holds a java.text formatter, which is not thread-safe: threads that share the
+  one instance can corrupt each other's results or see wrong output. Create the formatter where it
+  is used, keep one per thread in a `ThreadLocal`, or use the immutable `DateTimeFormatter`.
+# The defect (the class documentation of SimpleDateFormat, DateFormat, DecimalFormat, NumberFormat
+# and MessageFormat: the formats are not synchronized, each thread should have its own instance,
+# and a format shared by threads must be synchronized externally): a static field is shared by
+# every thread of the program. A constant of an interface is static too, so it is reported.
+# The static keyword is the modifier token itself, not text in an annotation.
+# The type is matched by its simple name (or its java.text name), so a field of a type that has one
+# of these names but belongs to another package is reported too. `ThreadLocal<SimpleDateFormat>` has
+# a generic type and is not reported.
+# Known limits (todoInvalid and todoValid cases of the test):
+# - ChoiceFormat and the supertype `Format` are not looked at (todoInvalid).
+# - A class of another package named like one of the five is reported (todoValid).
+# - A static formatter whose every use is inside a synchronized block, the documented safe way to
+#   share one, is reported (todoValid).
+rule:
+  all:
+    - any:
+        - kind: field_declaration
+          has:
+            kind: modifiers
+            has: { regex: "^static$" }
+        - kind: constant_declaration
+    - has:
+        field: type
+        any:
+          - kind: type_identifier
+            regex: ^(SimpleDateFormat|DateFormat|DecimalFormat|NumberFormat|MessageFormat)$
+          - kind: scoped_type_identifier
+            regex: ^java\.text\.(SimpleDateFormat|DateFormat|DecimalFormat|NumberFormat|MessageFormat)$
+metadata:
+  title: Static field of a non-thread-safe formatter type (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/SimpleDateFormat.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/DateFormat.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/DecimalFormat.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/NumberFormat.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/MessageFormat.html
+  since: 2026.12.0

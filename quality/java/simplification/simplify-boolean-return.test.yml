@@ -1,0 +1,44 @@
+id: java.simplify-boolean-return
+invalid:
+  - 'class A { boolean f(int x) { if (x > 3) return true; else return false; } }'
+  - 'class A { boolean f(int x) { if (x > 3) { return true; } else { return false; } } }'
+  - 'class A { boolean f(int x) { if (x > 3) { return false; } else { return true; } } }'
+  - 'class A { boolean f(int x) { if (x > 3) { return true; } return false; } }'
+  - 'class A { boolean f(int x) { if (x > 3) return false; return true; } }'
+  - 'class A { boolean f(String s) { if (s == null) { return false; } else return true; } }'
+  - 'class A { boolean f(String s) { if (s.isEmpty()) return true; else { return false; } } }'
+  - |-
+    class A { boolean f(int x, int y) { int z = x + y; if (z > 3 && y < 2) { /* both small */ return true; } // otherwise
+      return false; } }
+  - 'class A { java.util.function.IntPredicate p = n -> { if (n % 2 == 0) { return true; } else { return false; } }; }'
+  - 'class A { boolean f(int x) { switch (x) { case 1: if (x > 0) { return true; } return false; default: return true; } } }'
+  - |-
+    class A { boolean f(int n) { if (n < 8) { return true; } /* spare */
+      return false; } }
+  - |-
+    class A { boolean f(int n) { if (n < 8) { return false; } // spare
+      return true; } }
+  - |-
+    class A { boolean f(int n) { if (n < 8) { return false; } /* spare */
+      return true; } }
+  - |-
+    class A { boolean f(int n) { if (n < 8) { return true; } // spare
+      return false; } }
+valid:
+  - 'class A { boolean f(int x) { return x > 3; } }'
+  - 'class A { boolean f(int x) { if (x > 3) return true; else return true; } }'
+  - 'class A { boolean f(int x) { if (x > 3) return false; return false; } }'
+  - 'class A { int g; boolean f(int x) { if (x > 3) { g++; return true; } else { return false; } } }'
+  - 'class A { boolean f(int x) { if (x > 3) { return true; } g(); return false; } void g() { } }'
+  - 'class A { boolean f(int x, boolean b) { if (x > 3) { return b; } return false; } }'
+  - 'class A { boolean f(int x, boolean b) { if (x > 3) { return true; } else { return b; } } }'
+  - 'class A { boolean f(int x) { if (x > 3) { return true; } else if (x < 1) { return true; } else { return x == 2; } } }'
+  - 'class A { boolean f(int[] xs) { for (int x : xs) { if (x > 3) { return true; } } return false; } }'
+  - 'class A { void f(int x) { if (x > 3) { return; } else { return; } } }'
+  - 'class A { boolean f(int x) { if (x > 3) { return true; } if (x < 0) { System.out.println("neg"); } return false; } }'
+todoInvalid:
+  - |-
+    class A { boolean f(int x) { if (x > 3) { return true; } // first
+      // second
+      return false; } }
+  - 'class A { boolean f(int x) { if (x > 3) return (true); else return (false); } }'

@@ -1,0 +1,27 @@
+id: csharp.lock-on-public-object
+invalid:
+  - 'class A { int _n; void F() { lock (this) { _n++; } } }'
+  - 'class A { int _n; void F() { lock (typeof(A)) { _n++; } } }'
+  - 'class A { int _n; void F() { lock ("sync") { _n++; } } }'
+  - 'class A { int _n; void F() { lock (@"C:\sync") { _n++; } } }'
+  - 'class A { int _n; void F() { lock ("""sync""") { _n++; } } }'
+  - 'class A { int _n; void F() { lock (new object()) { _n++; } } }'
+  - 'class A { int _n; void F(object x) { lock (x.GetType()) { _n++; } } }'
+  - 'class A { int _n; void F() { lock (this.GetType()) { _n++; } } }'
+  - 'class A { int _n; async Task F() { lock (typeof(A)) { _n++; } await Task.Yield(); } }'
+valid:
+  - 'class A { private readonly object _sync = new object(); int _n; void F() { lock (_sync) { _n++; } } }'
+  - 'class A { private readonly List<int> _items = new(); void F() { lock (_items) { _items.Add(1); } } }'
+  - 'class A { private readonly Lock _gate = new(); int _n; void F() { lock (_gate) { _n++; } } }'
+  - 'class A { private readonly object _sync = new(); void F() { lock (this._sync) { Work(this); } } }'
+  - 'class A { private static readonly object Sync = new(); void F() { lock (Sync) { Work(typeof(A)); } } }'
+  - 'class A { void F(ICollection c) { lock (c.SyncRoot) { Work("sync"); } } }'
+  - 'class A { void F(string name) { lock (Type.GetType(name)) { Work(); } } }'
+  - 'class A { object _s = new(); void F() { lock (_s) { var t = this.GetType(); } } }'
+  - 'class A { object _s = new(); void F() { lock (_s) { var x = new object(); } } }'
+  - 'class A { object _s = new(); void F() { Monitor.Enter(_s); try { Work(); } finally { Monitor.Exit(_s); } } }'
+todoInvalid:
+  - 'class A { const string Key = "sync"; void F() { lock (Key) { Work(); } } }'
+  - 'class A { void F(int i) { lock ($"sync {i}") { Work(); } } }'
+  - 'class A { void F() { lock ((this)) { Work(); } } }'
+  - 'class A { void F() { Monitor.Enter(this); try { Work(); } finally { Monitor.Exit(this); } } }'

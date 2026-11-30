@@ -1,0 +1,98 @@
+id: csharp.debug-assert-side-effect
+language: csharp
+severity: warning
+message: >-
+  The condition of this Debug.Assert changes state (an assignment, `++`, a Remove, Add, Dequeue, Pop
+  or MoveNext call, ...). Debug methods are marked `[Conditional("DEBUG")]`, so a Release build
+  removes the whole call together with that change, and the program behaves differently. Do the
+  operation first, keep its result in a variable and assert on the variable.
+# The defect (learn.microsoft.com, Debug.Assert and the Conditional attribute): a call to a method
+# marked [Conditional("DEBUG")] is omitted, arguments included, when DEBUG is not defined.
+# Reported: `Debug.Assert(...)` or `System.Diagnostics.Debug.Assert(...)` whose first argument (the
+# condition) holds, outside a lambda, one of: an assignment, `++` or `--`, a call of Dequeue(),
+# Pop() or MoveNext() with no argument, of Remove(x) (a bool result: not a member access target and
+# not an operand of == or !=, which a string result would take) or Remove(k, out v), Add(x) (set add), RemoveAll(p),
+# TryAdd, TryRemove, TryDequeue, TryPop, TryTake, or of Interlocked.<method> except Read.
+# Not reported: pure conditions, Trace.Assert (kept in Release), a side effect in a statement before
+# the assert.
+# Known limits:
+# - A side effect inside a lambda of the condition (`xs.All(x => seen.Add(x))`) is missed.
+# - The method list is fixed: a user-defined method with a side effect is not found.
+# - Only the condition (first argument) of Debug.Assert is checked: a side effect in its message
+#   argument, or in another Debug method (`Debug.WriteLine(n++)`), is dropped in Release as well
+#   and is missed.
+# - `using static System.Diagnostics.Debug;` with a bare `Assert(...)` and `global::` names are missed.
+# - `list.Remove(x) == true` is missed (the == exclusion for Remove(x), todoInvalid).
+# - Name-only look-alikes of a pure call are reported: Add, Pop and Dequeue on a value type or an
+#   immutable collection (`d.Add(t)` on DateTime, `l.Add(1)` on ImmutableList, `s.Pop()` on
+#   ImmutableStack, `q.Dequeue()` on ImmutableQueue) and Interlocked.CompareExchange used as a read.
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        any:
+          - pattern: Debug.Assert
+          - pattern: System.Diagnostics.Debug.Assert
+    - has:
+        kind: argument_list
+        has:
+          kind: argument
+          nthChild: 1
+          has:
+            stopBy: end
+            all:
+              - matches: side-effect
+              - not:
+                  inside:
+                    stopBy: { kind: argument }
+                    any:
+                      - kind: lambda_expression
+                      - kind: anonymous_method_expression
+                      - kind: local_function_statement
+utils:
+  side-effect:
+    any:
+      - kind: assignment_expression
+      - kind: postfix_unary_expression
+        regex: (\+\+|--)$
+      - kind: prefix_unary_expression
+        regex: ^(\+\+|--)
+      - kind: invocation_expression
+        any:
+          - pattern: $O.Dequeue()
+          - pattern: $O.Pop()
+          - pattern: $O.MoveNext()
+          - pattern: $O.Add($A)
+          - pattern: $O.RemoveAll($A)
+          - pattern: $O.TryAdd($$$A)
+          - pattern: $O.TryRemove($$$A)
+          - pattern: $O.TryDequeue($$$A)
+          - pattern: $O.TryPop($$$A)
+          - pattern: $O.TryTake($$$A)
+          - all:
+              - any:
+                  - pattern: Interlocked.$M($$$A)
+                  - pattern: System.Threading.Interlocked.$M($$$A)
+              - not: { has: { field: function, has: { field: name, regex: ^Read$ } } }
+          - all:
+              - pattern: $O.Remove($A, out $B)
+              - not: { inside: { kind: member_access_expression, field: expression } }
+          - all:
+              - pattern: $O.Remove($A)
+              - not: { inside: { kind: member_access_expression, field: expression } }
+              - not:
+                  inside:
+                    kind: binary_expression
+                    has: { field: operator, regex: ^(==|!=)$ }
+metadata:
+  title: Debug.Assert whose condition has a side effect (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.debug.assert
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/attributes/general
+  since: 2026.12.0

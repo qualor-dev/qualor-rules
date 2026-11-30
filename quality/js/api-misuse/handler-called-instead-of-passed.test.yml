@@ -1,0 +1,74 @@
+id: js.handler-called-instead-of-passed
+invalid:
+  - |
+    const button = <button onClick={handleSave()}>Save</button>;
+  - |
+    const field = <input onChange={form.update()} onBlur={() => touch()} />;
+  - |
+    const view = <Panel onClose={closePanel()} />;
+  - |
+    node.addEventListener("click", showMenu());
+  - |
+    window.addEventListener("resize", relayout(), { passive: true });
+  - |
+    setTimeout(refresh(), 1000);
+  - |
+    const id = setInterval(poll(), 5000);
+  - |
+    class Clock {
+      tick(): any {
+        return () => {};
+      }
+      start(): void {
+        window.setTimeout(this.tick(), 200);
+      }
+    }
+  - |
+    function Row({ id }: { id: string }) {
+      return <li onMouseEnter={highlight()}>{id}</li>;
+    }
+valid:
+  - |
+    const button = <button onClick={handleSave}>Save</button>;
+  - |
+    const button = <button onClick={() => handleSave()}>Save</button>;
+  - |
+    const button = <button onClick={select(id)}>Save</button>;
+  - |
+    const button = <button onClick={handleSave.bind(null)}>Save</button>;
+  - |
+    const label = <span title={describe()}>x</span>;
+  - |
+    node.addEventListener("click", showMenu);
+  - |
+    node.addEventListener("click", showMenu(id));
+  - |
+    setTimeout(refresh, 1000);
+  - |
+    setTimeout(() => refresh(), 1000);
+  - |
+    const id = setInterval(poll(5), 5000);
+  - |
+    const view = <Panel render={makeRows()} />;
+  - |
+    setTimeout(refresh.bind(), 1000);
+  - |
+    setTimeout(run, delay());
+  - |
+    setInterval(run, period());
+  - |
+    el.addEventListener(eventName(), run);
+  - |
+    el.addEventListener("click", run, options());
+  - |
+    const dialog = <Drawer onCollapse={vi.fn()} onExpand={jest.fn()} />;
+  - |
+    function schedule(run: () => void, wait: number): number {
+      return window.setTimeout(run, wait);
+    }
+todoInvalid:
+  - |
+    const button = <button onClick={remove(id)}>Remove</button>;
+todoValid:
+  - |
+    const button = <button onClick={makeHandler()}>Save</button>;

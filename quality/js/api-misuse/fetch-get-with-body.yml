@@ -1,0 +1,206 @@
+id: js.fetch-get-with-body
+language: tsx
+severity: error
+message: >-
+  This request has a body but is a GET or HEAD request (a request with no method is a GET), and
+  fetch / Request throws a TypeError for that. Set a method that carries a body, such as
+  method: "POST", or drop the body and put the data in the URL.
+# The defect (MDN, Using the Fetch API: "You cannot include a body with GET requests"; the Fetch
+# Standard's Request constructor: "If either init["body"] exists and is non-null or inputBody is
+# non-null, and request's method is GET or HEAD, then throw a TypeError"). The call is
+# `fetch(url, { ... })`, `window.fetch(...)`, `globalThis.fetch(...)`, `self.fetch(...)` or
+# `new Request(url, { ... })` whose second argument is an object literal (also one wrapped in
+# `as T` or `satisfies T`) with a `body` member. Two alternatives of `any`:
+# 1. the options have `method: "GET"` or `"HEAD"` (any case; a quoted string or a template string
+#    without substitutions): reported.
+# 2. the options have no `method` and no `...spread` (the method may come from the spread): the default
+#    method is GET, reported when the first argument looks like a URL: a string, a template string,
+#    `new URL(...)`, a `+` chain with a string or a URL-like operand (`"/notes/" + id`,
+#    `API_URL + "/notes/" + id`, `baseUrl + id`), or a plain name or member
+#    access whose last word is url, uri, href, path, endpoint, link or route (`pageUrl`, `item.href`,
+#    `API_ENDPOINT`, `route`). `new Request(other, { body })` and
+#    `fetch(other, { body })` copy the method of an existing request, so another first argument (a
+#    call, another name) is not reported.
+# `body: null`, `body: undefined`, and a body behind a condition (`cond ? x : undefined`, `a && b`) are
+# fine and not counted as a body.
+# Known limits (the test file's todo lists):
+# - options held in a variable (`const init = { body }; fetch(url, init)`) are missed.
+# - a URL-like operand of a `+` chain is read only within the last five terms (a leaf operand of
+#   one of the five outermost `+` levels): `fetch(API_URL + a + b + c + d + e + f, { body })` is missed.
+#   The rule reads a fixed number of levels instead of walking the chain, because ast-grep overflows
+#   its stack on a walk over a chain of about 4 000 terms.
+# - a parenthesized operand is not read: `fetch((API_URL + "/n/") + id, { body })` is missed.
+# - `fetch(u, { body })` is missed when the first argument is a name that does not end in one of the
+#   words above, and so is one that is a call (`fetch(makeUrl(id), { body })`).
+utils:
+  fetch-call:
+    any:
+      - kind: call_expression
+        has:
+          field: function
+          any:
+            - kind: identifier
+              regex: ^fetch$
+            - kind: member_expression
+              all:
+                - has:
+                    field: object
+                    kind: identifier
+                    regex: ^(window|globalThis|self)$
+                - has:
+                    field: property
+                    regex: ^fetch$
+      - kind: new_expression
+        has:
+          field: constructor
+          kind: identifier
+          regex: ^Request$
+  body-member:
+    any:
+      - kind: shorthand_property_identifier
+        regex: ^body$
+      - kind: pair
+        has:
+          field: key
+          regex: ^(body|\x22body\x22|\x27body\x27)$
+        all:
+          - has:
+              field: value
+              not:
+                regex: ^(null|undefined)$
+          - has:
+              field: value
+              not:
+                kind: ternary_expression
+          - has:
+              field: value
+              not:
+                all:
+                  - kind: binary_expression
+                  - has:
+                      field: operator
+                      regex: '^(&&|\|\||\?\?)$'
+  method-member:
+    any:
+      - kind: shorthand_property_identifier
+        regex: ^method$
+      - kind: pair
+        has:
+          field: key
+          regex: ^(method|\x22method\x22|\x27method\x27)$
+  explicit-get-options:
+    kind: object
+    all:
+      - has: { matches: body-member }
+      - has:
+          kind: pair
+          all:
+            - has:
+                field: key
+                regex: ^(method|\x22method\x22|\x27method\x27)$
+            - has:
+                field: value
+                any:
+                  - kind: string
+                  - kind: template_string
+                regex: (?i)^[\x22\x27\x60](get|head)[\x22\x27\x60]$
+  implicit-get-options:
+    kind: object
+    all:
+      - has: { matches: body-member }
+      - not:
+          has: { matches: method-member }
+      - not:
+          has: { kind: spread_element }
+  url-leaf:
+    any:
+      - kind: string
+      - kind: template_string
+      - kind: new_expression
+        has: { field: constructor, regex: ^URL$ }
+      - kind: identifier
+        regex: ^(url|uri|href|path|endpoint|link|route)s?$|(Url|URL|Uri|URI|Href|HREF|Path|Endpoint|Link|Route)$|(^|_)(URL|URI|HREF|PATH|ENDPOINT|LINK|ROUTE)S?$
+      - kind: member_expression
+        has:
+          field: property
+          regex: ^(url|uri|href|path|endpoint|link|route)s?$|(Url|URL|Uri|URI|Href|HREF|Path|Endpoint|Link|Route)$|(^|_)(URL|URI|HREF|PATH|ENDPOINT|LINK|ROUTE)S?$
+  url-like:
+    any:
+      - matches: url-leaf
+      - kind: binary_expression
+        all:
+          - has: { field: operator, regex: ^\+$ }
+          - any:
+              - has: { matches: url-leaf }
+              - has:
+                  field: left
+                  kind: binary_expression
+                  all:
+                    - has: { field: operator, regex: ^\+$ }
+                    - any:
+                        - has: { matches: url-leaf }
+                        - has:
+                            field: left
+                            kind: binary_expression
+                            all:
+                                - has: { field: operator, regex: ^\+$ }
+                                - any:
+                                    - has: { matches: url-leaf }
+                                    - has:
+                                        field: left
+                                        kind: binary_expression
+                                        all:
+                                            - has: { field: operator, regex: ^\+$ }
+                                            - any:
+                                                - has: { matches: url-leaf }
+                                                - has:
+                                                    field: left
+                                                    kind: binary_expression
+                                                    all:
+                                                        - has: { field: operator, regex: ^\+$ }
+                                                        - any:
+                                                            - has: { matches: url-leaf }
+rule:
+  matches: fetch-call
+  any:
+    - has:
+        field: arguments
+        has:
+          nthChild: 2
+          any:
+            - matches: explicit-get-options
+            - any:
+                - kind: as_expression
+                - kind: satisfies_expression
+              has: { matches: explicit-get-options }
+    - all:
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              matches: url-like
+        - has:
+            field: arguments
+            has:
+              nthChild: 2
+              any:
+                - matches: implicit-get-options
+                - any:
+                    - kind: as_expression
+                    - kind: satisfies_expression
+                  has: { matches: implicit-get-options }
+metadata:
+  title: fetch or Request with a body and no body-carrying method (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#setting_a_body
+    - https://fetch.spec.whatwg.org/#request-class
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-invalid-fetch-options.md
+  since: 2026.12.0

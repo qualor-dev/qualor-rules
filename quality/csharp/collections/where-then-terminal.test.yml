@@ -1,0 +1,34 @@
+id: csharp.where-then-terminal
+invalid:
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).First(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).FirstOrDefault(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).Single(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).SingleOrDefault(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).Last(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).LastOrDefault(); } }'
+  - 'class A { bool F(List<Order> xs) { return xs.Where(o => o.Paid).Any(); } }'
+  - 'class A { int F(List<Order> xs) { return xs.Where(o => o.Paid).Count(); } }'
+  - 'class A { bool F(List<Order> xs) { return xs.Where(IsOpen).Any(); } }'
+  - 'class A { object F(List<Order> xs) { return xs
+      .Where(o => o.Paid && o.Total > 5)
+      .FirstOrDefault(); } }'
+valid:
+  - 'class A { object F(List<Order> xs) { return xs.Where(delegate (Order o, int i) { return i > 2; }).First(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where((o, /* position */ i) => i > 2).First(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).ToList(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).Select(o => o.Id); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).First(o => o.Total > 5); } }'
+  - 'class A { object F(List<Order> xs) { return xs.First(o => o.Paid); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where((o, i) => i > 2).First(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).Count; } }'
+  - 'class A { object F(List<Order> xs) { return xs.Where(o => o.Paid).Take(3).Any(); } }'
+  - 'class A { object F(Filter f) { return f.Where().First(); } }'
+  - 'class A { object F(Filter f) { return f.Where(1, 2).First(); } }'
+  - 'class A { object F(List<Order> xs) { return xs.First().Where(o => o.Paid); } }'
+todoInvalid:
+  - 'class A { object F(List<Order> xs) { return Enumerable.Where(xs, o => o.Paid).First(); } }'
+  - 'class A { object F(List<Order> xs) { return xs?.Where(o => o.Paid).First(); } }'
+  - 'class A { object F(List<Order> xs) { return (xs.Where(o => o.Paid)).First(); } }'
+todoValid:
+  - 'class A { object F(Catalog c) { return c.Where(o => o.Paid).SingleOrDefault(); } }'
+  - 'class A { object F(List<Order> xs, Func<Order, int, bool> p) { return xs.Where(p).First(); } }'

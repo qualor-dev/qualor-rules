@@ -1,0 +1,60 @@
+id: python.frozen-instance-assignment
+language: python
+severity: error
+message: >-
+  This class is a frozen dataclass: assigning or deleting `self.<field>` raises FrozenInstanceError. Set the
+  field with `object.__setattr__(self, "<field>", value)`, or build a new instance with
+  `dataclasses.replace`.
+# The defect (the dataclasses documentation, "Frozen instances"): `frozen=True` makes the generated
+# `__setattr__` and `__delattr__` raise FrozenInstanceError, so `__init__` "cannot use simple
+# assignment to initialize fields, and must use object.__setattr__()". That holds for every
+# method, `__post_init__` being the usual place of the mistake.
+# The rule: an attribute assignment (augmented, or as one of several targets) or a `del` of
+# `self.<name>`, in a
+# class whose decorator is `@dataclass(frozen=True)` or `@dataclasses.dataclass(frozen=True)`. The
+# nearest enclosing class must be the frozen one, so the assignment in a nested class is not
+# reported.
+# Known limits:
+# - `typing.NamedTuple` subclasses and `attrs` frozen classes fail the same way and are not looked at
+#   (todoInvalid cases of the test).
+# - The receiver must be named `self`, and `setattr(self, ...)` is not reported (todoInvalid cases).
+rule:
+  kind: attribute
+  pattern: self.$F
+  any:
+    - inside: { field: left, kind: assignment }
+    - inside: { field: left, kind: augmented_assignment }
+    - inside:
+        any: [{ kind: pattern_list }, { kind: tuple_pattern }, { kind: list_pattern }]
+        inside: { field: left, kind: assignment }
+    - inside: { kind: delete_statement }
+  inside:
+    kind: class_definition
+    stopBy: { kind: class_definition }
+    inside:
+      kind: decorated_definition
+      has:
+        kind: decorator
+        has:
+          kind: call
+          all:
+            - has:
+                field: function
+                regex: '^(dataclasses\.)?dataclass$'
+            - has:
+                field: arguments
+                has:
+                  kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: '^frozen$' }
+                    - has: { field: value, regex: '^True$' }
+metadata:
+  title: Assignment to a field of a frozen dataclass (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/dataclasses.html#frozen-instances
+  since: 2026.12.0

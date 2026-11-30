@@ -1,0 +1,61 @@
+id: csharp.count-sign-check
+language: csharp
+severity: warning
+message: >-
+  A count or a length is never negative, so this comparison is always the same: `< 0` is always
+  false and `>= 0` is always true. It is likely a typo for `> 0` or `== 0`.
+# The defect (learn.microsoft.com, List<T>.Count, Array.Length, Enumerable.Count): the number of
+# elements is an Int32 that is zero or more, so `count < 0` and `0 > count` are false and
+# `count >= 0` and `0 <= count` are true for every input.
+# The counted value is the member Count or Length, or the call Count() with no argument or one
+# predicate (Enumerable.Count has these two forms; a Count call with two arguments is another
+# method).
+# Known limits (the todoInvalid case of the test):
+# - A count first stored in a variable (`var n = xs.Count; return n < 0;`) is missed: the rule sees
+#   one comparison, not where its operand came from.
+# - Any member named Count or Length is assumed to be a count; a user-defined property of that name
+#   that can be negative is reported too.
+# - A constant zero other than the literal `0` (`const int None = 0; x.Count < None`) is missed.
+rule:
+  kind: binary_expression
+  any:
+    # xs.Count < 0, xs.Count >= 0
+    - all:
+        - has: { field: operator, regex: ^(<|>=)$ }
+        - has: { field: left, matches: count }
+        - has: { field: right, kind: integer_literal, regex: ^0$ }
+    # 0 > xs.Count, 0 <= xs.Count
+    - all:
+        - has: { field: operator, regex: ^(>|<=)$ }
+        - has: { field: right, matches: count }
+        - has: { field: left, kind: integer_literal, regex: ^0$ }
+utils:
+  count:
+    any:
+      - kind: member_access_expression
+        has: { field: name, regex: ^(Count|Length)$ }
+      - kind: invocation_expression
+        all:
+          - has:
+              field: function
+              kind: member_access_expression
+              has: { field: name, regex: ^Count$ }
+          - has:
+              field: arguments
+              not: { has: { kind: argument, nthChild: 2 } }
+metadata:
+  title: Count or length compared with zero in a way that is always the same (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.count
+    - https://learn.microsoft.com/en-us/dotnet/api/system.array.length
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.count
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1215
+  since: 2026.12.0

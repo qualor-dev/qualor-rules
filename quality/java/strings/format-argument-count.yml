@@ -1,0 +1,163 @@
+id: java.format-argument-count
+language: java
+severity: error
+message: >-
+  This format string has more `%` conversions than arguments, or a conversion Java does not have
+  (such as `%i`): the call throws MissingFormatArgumentException or
+  UnknownFormatConversionException when it runs. Pass one argument for every conversion, and write
+  `%d` for an integer.
+# The defect (java.util.Formatter javadoc, "Format String Syntax" and "Argument Index"): a
+# conversion without an index takes the next argument in order, and the call throws
+# MissingFormatArgumentException when there is none; a conversion letter that is not in the
+# table throws UnknownFormatConversionException. `%%` and `%n` take no argument, `%1$s` and
+# `%<s` reuse an argument by position and do not move the ordinary index.
+# Reported: String.format, any printf, format on String, System.out, System.err and receivers
+# named like a formatter or a stream, and "...".formatted(...), with the format a string literal
+# or a text block, with or without a leading Locale. The count is one alternative per argument
+# count from 0 to 4 (the format and its arguments), each with its own minimum of conversions.
+# Known limits (the first four are todoInvalid cases of the test):
+# - Five or more arguments: not counted.
+# - A format that is not one literal (a constant, a concatenation, a variable): not read.
+# - An explicit index past the last argument (`%3$s` with two arguments): not counted.
+# - One argument that is an Object[] (a variable named like an array is accepted, so is a cast,
+#   an array creation, an array access and toArray()): a single argument of another kind is
+#   counted as one argument.
+# - format on a receiver whose name does not look like a formatter or a stream is not read
+#   (a MessageFormatter, slf4j's `{}` formatter, is skipped on purpose).
+# - A leading argument is taken as a Locale (or a log4j Level) only when its text contains
+#   "locale", is `l`, `loc` or `lang`, or starts with `Level.`; with another name the call is not
+#   read, so a constant format passed with a literal that contains `%` is not misread.
+# - The first four limits above are todoInvalid cases; a lone `%` before a character that is not
+#   a letter is reported (`"done 100%!"`), as Java throws there too.
+utils:
+  # the first argument of a call with a Locale: not a string literal, and named like one
+  locale-like:
+    not: { kind: string_literal }
+    regex: '[Ll]ocale|LOCALE|^(l|loc|lang)$|^Level\.'
+  unknown-conversion:
+    kind: string_literal
+    regex: '^"+(?:[^%]|%(?:%|n|[-#+ 0-9,(<$]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])))*%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[ijklmpqruvwyzDFIJKLMNOPQRUVWYZ]|[^A-Za-z0-9%$.<#+ ,(-]|"+$)'
+rule:
+  kind: method_invocation
+  any:
+    # printf, and format on a String, System.out, System.err or a receiver named like a formatter
+    - all:
+        - any:
+            - has: { field: name, regex: ^printf$ }
+            - all:
+                - has: { field: name, regex: ^format$ }
+                - has: { field: object, regex: '^(String|java\.lang\.String|System\.(out|err)|[A-Za-z0-9_]*([Ff]ormatter|FORMATTER|[Ff]mt|[Pp]rinter|[Ww]riter|[Ss]tream|[Cc]onsole|[Oo]ut|OUT|[Ee]rr|ERR))$' }
+                - not: { has: { field: object, regex: '[Mm]essage[Ff]ormat' } }
+        - has:
+            field: arguments
+            any:
+              # 0 arguments
+              - all:
+                  - has: { nthChild: 1, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){1}' }
+                  - not: { has: { nthChild: 2 } }
+              # Locale and 0 arguments
+              - all:
+                  - has: { nthChild: 1, matches: locale-like }
+                  - has: { nthChild: 2, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){1}' }
+                  - not: { has: { nthChild: 3 } }
+              # 1 argument
+              - all:
+                  - has: { nthChild: 1, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){2}' }
+                  - not: { has: { nthChild: 3 } }
+                  - has: { nthChild: 2 }
+                  - has: { nthChild: 2, not: { any: [ { kind: array_creation_expression }, { kind: array_access }, { kind: cast_expression }, { kind: identifier, regex: '^(args?|arguments|params|parameters|values|vals|objects|objs|array|arr|varargs|row|fields|items|elements)$' }, { kind: method_invocation, has: { field: name, regex: ^toArray$ } } ] } }
+              # Locale and 1 argument
+              - all:
+                  - has: { nthChild: 1, matches: locale-like }
+                  - has: { nthChild: 2, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){2}' }
+                  - not: { has: { nthChild: 4 } }
+                  - has: { nthChild: 3 }
+                  - has: { nthChild: 3, not: { any: [ { kind: array_creation_expression }, { kind: array_access }, { kind: cast_expression }, { kind: identifier, regex: '^(args?|arguments|params|parameters|values|vals|objects|objs|array|arr|varargs|row|fields|items|elements)$' }, { kind: method_invocation, has: { field: name, regex: ^toArray$ } } ] } }
+              # 2 arguments
+              - all:
+                  - has: { nthChild: 1, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){3}' }
+                  - not: { has: { nthChild: 4 } }
+                  - has: { nthChild: 3 }
+              # Locale and 2 arguments
+              - all:
+                  - has: { nthChild: 1, matches: locale-like }
+                  - has: { nthChild: 2, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){3}' }
+                  - not: { has: { nthChild: 5 } }
+                  - has: { nthChild: 4 }
+              # 3 arguments
+              - all:
+                  - has: { nthChild: 1, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){4}' }
+                  - not: { has: { nthChild: 5 } }
+                  - has: { nthChild: 4 }
+              # Locale and 3 arguments
+              - all:
+                  - has: { nthChild: 1, matches: locale-like }
+                  - has: { nthChild: 2, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){4}' }
+                  - not: { has: { nthChild: 6 } }
+                  - has: { nthChild: 5 }
+              # 4 arguments
+              - all:
+                  - has: { nthChild: 1, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){5}' }
+                  - not: { has: { nthChild: 6 } }
+                  - has: { nthChild: 5 }
+              # Locale and 4 arguments
+              - all:
+                  - has: { nthChild: 1, matches: locale-like }
+                  - has: { nthChild: 2, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){5}' }
+                  - not: { has: { nthChild: 7 } }
+                  - has: { nthChild: 6 }
+              # unknown conversion
+              - all:
+                  - has: { nthChild: 1, matches: unknown-conversion }
+              # unknown conversion, Locale first
+              - all:
+                  - has: { nthChild: 1, matches: locale-like }
+                  - has: { nthChild: 2, matches: unknown-conversion }
+    # "...".formatted(...): the receiver is the format
+    - all:
+        - has: { field: name, regex: ^formatted$ }
+        - any:
+            # 0 arguments
+            - all:
+                - has: { field: object, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){1}' }
+                - has: { field: arguments, not: { has: { nthChild: 1 } } }
+            # 1 argument
+            - all:
+                - has: { field: object, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){2}' }
+                - has: { field: arguments, has: { nthChild: 1 } }
+                - has: { field: arguments, not: { has: { nthChild: 2 } } }
+                - has: { field: arguments, has: { nthChild: 1, not: { any: [ { kind: array_creation_expression }, { kind: array_access }, { kind: cast_expression }, { kind: identifier, regex: '^(args?|arguments|params|parameters|values|vals|objects|objs|array|arr|varargs|row|fields|items|elements)$' }, { kind: method_invocation, has: { field: name, regex: ^toArray$ } } ] } } }
+            # 2 arguments
+            - all:
+                - has: { field: object, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){3}' }
+                - has: { field: arguments, has: { nthChild: 2 } }
+                - has: { field: arguments, not: { has: { nthChild: 3 } } }
+            # 3 arguments
+            - all:
+                - has: { field: object, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){4}' }
+                - has: { field: arguments, has: { nthChild: 3 } }
+                - has: { field: arguments, not: { has: { nthChild: 4 } } }
+            # 4 arguments
+            - all:
+                - has: { field: object, kind: string_literal, regex: '^"+(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*(?:%[-#+ 0-9,(]*(?:\.[0-9]+)?(?:[bBhHsScCdoxXeEfgGaA]|[tT][a-zA-Z])(?:[^%]|%%|%n|%(?:[0-9]+\$|<)[-#+ 0-9,(]*(?:\.[0-9]+)?[a-zA-Z])*){5}' }
+                - has: { field: arguments, has: { nthChild: 4 } }
+                - has: { field: arguments, not: { has: { nthChild: 5 } } }
+            # unknown conversion
+            - has: { field: object, matches: unknown-conversion }
+metadata:
+  title: Format string with more conversions than arguments, or an unknown conversion (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Formatter.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/MissingFormatArgumentException.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/UnknownFormatConversionException.html
+    - https://errorprone.info/bugpattern/FormatString
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/FormatString
+  since: 2026.12.0

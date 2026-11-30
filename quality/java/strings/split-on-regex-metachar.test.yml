@@ -1,0 +1,24 @@
+id: java.split-on-regex-metachar
+invalid:
+  - 'class A { String[] f(String s) { return s.split("."); } }'
+  - 'class A { String[] f(String s) { return s.split("|"); } }'
+  - 'class A { String[] f(String s) { return s.split(".", 2); } }'
+  - 'class A { String f(String s) { return s.replaceAll(".", "_"); } }'
+  - 'class A { String f(String s) { return s.replaceFirst("|", "-"); } }'
+  - 'class A { String f(String s) { return s.replaceAll("|", ","); } }'
+valid:
+  - 'class A { String[] f(String s) { return s.split("\\."); } }'
+  - 'class A { String[] f(String s) { return s.split("\\|"); } }'
+  - 'class A { String[] f(String s) { return s.split(java.util.regex.Pattern.quote(".")); } }'
+  - 'class A { String[] f(String s) { return s.split("[.]"); } }'
+  - 'class A { String f(String s) { return s.replace(".", ""); } }'
+  - 'class A { boolean f(String s) { return s.matches("."); } }'
+  - 'class A { String[] f(String s) { return s.split(","); } }'
+  - 'class A { String f(String s, String r) { return s.replaceAll(r, "x"); } }'
+  - 'class A { String f(java.util.regex.Matcher m) { return m.replaceAll("."); } }'
+todoInvalid:
+  - 'class A { static final String DOT = "."; String[] f(String s) { return s.split(DOT); } }'
+  - 'class A { String[] f(String s) { return s.split("$"); } }'
+todoValid:
+  - 'class A { String[] f(java.util.regex.Pattern p) { return p.split("."); } }'
+  - 'class A { String mask(String s) { return s.replaceAll(".", "*"); } }'

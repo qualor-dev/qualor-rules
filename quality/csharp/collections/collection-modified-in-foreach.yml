@@ -1,0 +1,122 @@
+id: csharp.collection-modified-in-foreach
+language: csharp
+severity: error
+message: >-
+  This call changes the collection the enclosing foreach is reading, so the next step of the loop
+  throws InvalidOperationException. Loop over a copy (`items.ToList()`), collect the changes and
+  apply them after the loop, or leave the loop right after the change.
+# The defect (learn.microsoft.com, List<T>.Enumerator.MoveNext "Exceptions"): MoveNext throws
+# InvalidOperationException when the collection was changed after the enumerator was created.
+# A statement that calls Add, AddRange, Insert, InsertRange, RemoveAt, RemoveAll or Sort (and Remove
+# or Clear, see below) on the very expression the enclosing foreach iterates (same text, a name or
+# a chain of names) is reported, unless the next statement leaves the foreach: break (not the break
+# of a switch section or of an inner loop), return, throw or goto. A statement inside a lambda, an
+# anonymous method or a local function in the loop is not reported: it may run after the loop.
+# Dictionary.Remove and Clear do not invalidate enumerators since .NET Core 3.0 (documented), and
+# HashSet Remove and Clear do not throw on current .NET (not documented). The type is not known to
+# the rule, so Remove and Clear are reported only when the collection is a plain name declared as
+# List<...> or IList<...> in the same file (a parameter, a field, a local with an explicit type, or
+# a local initialised with `new List<...>()`).
+# Known limits (the first three bullets are todoInvalid cases of the test, the last two todoValid):
+# - The collection written differently in the loop head and the call (`items` and `this.items`) is
+#   missed: the two texts differ.
+# - Remove and Clear on a chain (`h.Items.Remove(x)`), on `this.items` or on a variable of another
+#   type (`ICollection<T>`, a `var` from a call) are missed: the type is not known.
+# - A loop over a view of the same list (`foreach (var x in items.Where(...))`) is missed: the
+#   loop expression differs from the changed one.
+# - A change followed by `break` further out (`if (c) { items.Remove(x); } break;`) is reported when
+#   it is not directly followed by it, although the loop ends after the change.
+# - Add on a collection whose enumerator does not fail (`ConcurrentBag<T>.Add`, or an EF `DbSet`
+#   written as a chain: `store.Entries.Add(u)` inside `foreach (var x in store.Entries)`) is reported.
+rule:
+  kind: expression_statement
+  all:
+    - any:
+        # Add, Insert, RemoveAt and the others fail on every type that has them.
+        - has:
+            kind: invocation_expression
+            has:
+              field: function
+              kind: member_access_expression
+              all:
+                - has: { field: expression, pattern: $C }
+                - has: { field: name, regex: '^(Add|AddRange|Insert|InsertRange|RemoveAt|RemoveAll|Sort)$' }
+        # Remove and Clear fail on a List but not on a Dictionary or HashSet: only a name declared as one.
+        - all:
+            - has:
+                kind: invocation_expression
+                has:
+                  field: function
+                  kind: member_access_expression
+                  all:
+                    - has: { field: expression, pattern: $C }
+                    - has: { field: name, regex: '^(Remove|Clear)$' }
+            - inside:
+                stopBy: end
+                has:
+                  stopBy: end
+                  any:
+                    - all:
+                        - kind: variable_declaration
+                        - has: { field: type, regex: '^(System\.Collections\.Generic\.)?I?List<' }
+                        - has: { kind: variable_declarator, has: { field: name, pattern: $C } }
+                    - all:
+                        - kind: variable_declarator
+                        - has: { field: name, pattern: $C }
+                        - has:
+                            kind: object_creation_expression
+                            has: { field: type, regex: '^(System\.Collections\.Generic\.)?List<' }
+                    - all:
+                        - kind: parameter
+                        - has: { field: type, regex: '^(System\.Collections\.Generic\.)?I?List<' }
+                        - has: { field: name, pattern: $C }
+    - inside:
+        kind: foreach_statement
+        stopBy: end
+        has: { field: right, pattern: $C }
+    # Deferred: a lambda, anonymous method or local function between the change and the loop runs later.
+    - not:
+        inside:
+          stopBy: { kind: foreach_statement }
+          any:
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+            - kind: local_function_statement
+    - not:
+        precedes:
+          stopBy: neighbor
+          any:
+            - kind: return_statement
+            - kind: throw_statement
+            - kind: goto_statement
+            # A break leaves the foreach unless a switch section or an inner loop is in between.
+            - all:
+                - kind: break_statement
+                - not:
+                    inside:
+                      stopBy:
+                        kind: foreach_statement
+                        has: { field: right, pattern: $C }
+                      any:
+                        - kind: switch_section
+                        - kind: for_statement
+                        - kind: while_statement
+                        - kind: do_statement
+                        - all:
+                            - kind: foreach_statement
+                            - not: { has: { field: right, pattern: $C } }
+constraints:
+  C:
+    regex: '^(this\.)?[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$'
+metadata:
+  title: Collection changed inside a foreach over it (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.enumerator.movenext
+    - https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.add
+    - https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.dictionary-2.remove
+  since: 2026.12.0

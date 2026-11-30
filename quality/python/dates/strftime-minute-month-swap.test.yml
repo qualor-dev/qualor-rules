@@ -1,0 +1,80 @@
+id: python.strftime-minute-month-swap
+invalid:
+  - |
+    from datetime import datetime
+
+    def stamp():
+        return datetime.now().strftime("%Y-%M-%d")
+  - |
+    def label(day):
+        return day.strftime("%d/%M/%Y")
+  - |
+    from datetime import datetime
+
+    def parse(text):
+        return datetime.strptime(text, "%Y-%M-%d %H:%M")
+  - |
+    import time
+
+    def clock(moment):
+        return time.strftime("%H:%m:%S", moment)
+  - |
+    def twelve(moment):
+        return moment.strftime("%I:%m %p")
+  - |
+    import datetime
+
+    def parse_dotted(raw):
+        return datetime.datetime.strptime(raw, "%d.%M.%y")
+  - |
+    def compact(day):
+        return day.strftime("%Y%M%d")
+  - |
+    def named(day):
+        return f"{day.strftime('%d %M %Y')}!"
+valid:
+  - |
+    from datetime import datetime
+
+    def stamp():
+        return datetime.now().strftime("%Y-%m-%d %H:%M")
+  - |
+    def clock(moment):
+        return moment.strftime("%M:%S")
+  - |
+    def us_date(day):
+        return day.strftime("%m/%d/%Y")
+  - |
+    def french_time(moment):
+        return moment.strftime("%Hh%M")
+  - |
+    def long_form(day):
+        return day.strftime("%d %b %Y %H:%M")
+  - |
+    from datetime import datetime
+
+    def parse(text):
+        return datetime.strptime("%Y-%M-%d", "%Y-%m-%d")
+  - |
+    def hour_then_date(moment):
+        return moment.strftime("%H %m/%d")
+  - |
+    def from_variable(day, layout):
+        return day.strftime(layout)
+  - |
+    def other_call(day):
+        return "%Y-%M-%d".format(day)
+todoInvalid:
+  - |
+    LAYOUT = "%Y-%M-%d"
+
+    def stamp(day):
+        return day.strftime(LAYOUT)
+  - |
+    def year_minute(day):
+        return day.strftime("%Y-%M")
+  - |
+    import pandas as pd
+
+    def convert(series):
+        return pd.to_datetime(series, format="%d/%M/%Y")

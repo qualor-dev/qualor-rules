@@ -1,0 +1,94 @@
+id: csharp.invalid-format-string
+language: csharp
+severity: error
+message: >-
+  This composite format string is wrong for its arguments: an item index is not below the number of
+  arguments, or a brace is not a valid `{index[,alignment][:format]}` item. It throws FormatException
+  at run time. Pass an argument for every index, double a literal brace (`{{` or `}}`), and use an
+  interpolated string for named values.
+# The defect (learn.microsoft.com, String.Format "Exceptions" and "Composite formatting"): the format
+# parameter is invalid, or the index of a format item is greater than or equal to the number of
+# arguments, so the call throws FormatException. A literal brace is written `{{` or `}}`.
+# Checked calls: string.Format, Console.Write and WriteLine, StringBuilder.AppendFormat (any
+# receiver) and Write and WriteLine on a receiver that is Console.Out, Console.Error or a name such
+# as writer or sw. The format is the first argument and a plain or verbatim string literal; the
+# call has at least one more argument (without arguments the text is not formatted).
+# Known limits (the first two are the todoInvalid cases of the test):
+# - A call with an IFormatProvider first (`string.Format(culture, "{0} {1}", a)`) is missed: the
+#   format is the second argument and each provider shape would double the branches.
+# - More than five arguments after the format are checked for a malformed item only, not for an
+#   index that is too high.
+# - A single argument that is an object[] held in a variable not named like args or values, or
+#   returned by a call other than ToArray or Split, is reported when the index is 1 or more (the
+#   array may hold enough values).
+# - A format held in a constant, built by concatenation or written as a raw string is not checked.
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, matches: format-callee }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has: { kind: argument, nthChild: 2 }
+          - any:
+              - has: { kind: argument, nthChild: 1, has: { matches: literal, not: { regex: '^@?"(?:[^{}]|\{\{|\}\}|\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\})*"$' } } }
+              - all:
+                  - has: { kind: argument, nthChild: 2 }
+                  - not: { has: { kind: argument, nthChild: 'n+3' } }
+                  - has: { kind: argument, nthChild: 1, has: { matches: literal, regex: '^@?"(?:[^{}]|\{\{|\}\}|\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\})*\{0*(?:[1-9]\d*)\s*[,:}]' } }
+                  - not: { has: { kind: argument, nthChild: 2, has: { matches: array-like } } }
+              - all:
+                  - has: { kind: argument, nthChild: 3 }
+                  - not: { has: { kind: argument, nthChild: 'n+4' } }
+                  - has: { kind: argument, nthChild: 1, has: { matches: literal, regex: '^@?"(?:[^{}]|\{\{|\}\}|\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\})*\{0*(?:[2-9]|[1-9]\d+)\s*[,:}]' } }
+              - all:
+                  - has: { kind: argument, nthChild: 4 }
+                  - not: { has: { kind: argument, nthChild: 'n+5' } }
+                  - has: { kind: argument, nthChild: 1, has: { matches: literal, regex: '^@?"(?:[^{}]|\{\{|\}\}|\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\})*\{0*(?:[3-9]|[1-9]\d+)\s*[,:}]' } }
+              - all:
+                  - has: { kind: argument, nthChild: 5 }
+                  - not: { has: { kind: argument, nthChild: 'n+6' } }
+                  - has: { kind: argument, nthChild: 1, has: { matches: literal, regex: '^@?"(?:[^{}]|\{\{|\}\}|\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\})*\{0*(?:[4-9]|[1-9]\d+)\s*[,:}]' } }
+              - all:
+                  - has: { kind: argument, nthChild: 6 }
+                  - not: { has: { kind: argument, nthChild: 'n+7' } }
+                  - has: { kind: argument, nthChild: 1, has: { matches: literal, regex: '^@?"(?:[^{}]|\{\{|\}\}|\{\d+\s*(?:,\s*-?\s*\d+\s*)?(?::[^{}]*)?\})*\{0*(?:[5-9]|[1-9]\d+)\s*[,:}]' } }
+utils:
+  literal:
+    any:
+      - kind: string_literal
+      - kind: verbatim_string_literal
+  # An argument that is probably the whole params array: the call then has an unknown count.
+  array-like:
+    any:
+      - kind: array_creation_expression
+      - kind: implicit_array_creation_expression
+      - kind: collection_expression
+      - regex: '(?i)(^|\.)_?(args|argv|arguments|params|parameters|values|objects|objs|array|arr|items)$'
+      # A call that returns an array: values.ToArray(), text.Split('-').
+      - kind: invocation_expression
+        has: { field: function, regex: '\.(ToArray|Split|ToObjectArray)$' }
+  format-callee:
+    kind: member_access_expression
+    any:
+      - all:
+          - has: { field: expression, regex: '^(string|String|System\.String)$' }
+          - has: { field: name, regex: '^Format$' }
+      - all:
+          - has: { field: expression, regex: '^((System\.)?Console(\.(Out|Error))?|(?i:_?(writer|textWriter|streamWriter|stringWriter|sw|tw|output|stdout|stderr)))$' }
+          - has: { field: name, regex: '^(Write|WriteLine)$' }
+      - has: { field: name, regex: '^AppendFormat$' }
+metadata:
+  title: Composite format string that throws FormatException (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.string.format
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/composite-formatting
+    - https://learn.microsoft.com/en-us/dotnet/api/system.text.stringbuilder.appendformat
+    - https://learn.microsoft.com/en-us/dotnet/api/system.console.writeline
+  since: 2026.12.0

@@ -1,0 +1,28 @@
+id: java.equals-null-argument
+language: java
+severity: warning
+message: >-
+  `equals(null)` is false for every object that is not null, and throws a NullPointerException
+  when the receiver is null, so it never tells whether a value is null. Compare with `== null`
+  (or `Objects.isNull`) instead.
+# The defect (the Object.equals contract: for any non-null reference x, x.equals(null) returns
+# false): the call can only return false, or throw. A method named `equals` that takes the literal
+# `null` as its one argument is reported with any receiver, or none.
+# Known limits (todoInvalid cases of the test):
+# - A parenthesised or cast null (`equals((null))`, `equals((Object) null)`) is not reported.
+# - `equalsIgnoreCase(null)` is always false too, but is a different method and is not reported.
+rule:
+  kind: method_invocation
+  any:
+    - pattern: $X.equals(null)
+    - pattern: equals(null)
+metadata:
+  title: equals called with null (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+  since: 2026.12.0

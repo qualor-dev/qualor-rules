@@ -1,0 +1,65 @@
+id: java.reassigned-loop-variable
+language: java
+severity: info
+message: >-
+  The loop variable is assigned inside the loop body, so the loop no longer runs the way its header reads. Use a separate local variable, or change the loop to a `while` loop.
+# The defect (JLS 14.14.1 the basic for statement and 14.14.2 the enhanced for statement: the
+# header's initialisation, condition and update drive the loop): an assignment to the counter or
+# to the for-each variable in the body overrides what the header says, for example restarting the
+# loop, or throwing away the element that was read.
+# Reported: an assignment (`=`, or a compound operator other than `+=` and `-=`) to a counter
+# declared in a basic for loop's initialisation, inside the loop body; any assignment, compound
+# assignment, `++` or `--` to the variable of an enhanced for loop, inside its body.
+# Not reported on purpose: `i++`, `i--`, `i += n` and `i -= n` in the body of a basic for loop
+# (the usual way to skip elements; a todoInvalid case).
+# Known limits:
+# - Only the first variable of a declaration with several (`int i = 0, j = 5`) is looked at (todoInvalid).
+# - A counter that the loop did not declare (`for (i = 0; ...)`) is not looked at (todoInvalid).
+# - A skip with `++`, `--`, `+=` or `-=` is not reported (todoInvalid).
+# - A variable of the same name declared in an anonymous or local class inside the body (a field,
+#   a method parameter or a local variable) is taken for the loop variable (todoValid).
+rule:
+  any:
+    - kind: for_statement
+      all:
+        - has:
+            field: init
+            kind: local_variable_declaration
+            has:
+              kind: variable_declarator
+              has: { field: name, pattern: $I }
+        - has:
+            field: body
+            has:
+              stopBy: end
+              kind: assignment_expression
+              all:
+                - has: { field: left, kind: identifier, pattern: $I }
+                - has: { field: operator, regex: ^(=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=|>>>=)$ }
+    - kind: enhanced_for_statement
+      all:
+        - has: { field: name, pattern: $V }
+        - has:
+            field: body
+            has:
+              stopBy: end
+              any:
+                - kind: assignment_expression
+                  has: { field: left, kind: identifier, pattern: $V }
+                - kind: update_expression
+                  has: { kind: identifier, pattern: $V }
+metadata:
+  title: Loop variable assigned in the loop body (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.14
+    - https://docs.pmd-code.org/latest/pmd_rules_java_bestpractices.html#avoidreassigningloopvariables
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_bestpractices.html#avoidreassigningloopvariables
+  since: 2026.12.0

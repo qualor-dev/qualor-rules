@@ -1,0 +1,26 @@
+id: java.static-formatter-field
+invalid:
+  - 'class A { private static final java.text.SimpleDateFormat STAMP = new java.text.SimpleDateFormat("yyyy-MM-dd"); }'
+  - 'import java.text.DateFormat; class A { static DateFormat shared = DateFormat.getDateInstance(); }'
+  - 'import java.text.DecimalFormat; class A { public static final DecimalFormat MONEY = new DecimalFormat("0.00"); }'
+  - 'import java.text.NumberFormat; class A { protected static volatile NumberFormat whole = NumberFormat.getIntegerInstance(); }'
+  - 'import java.text.MessageFormat; class A { static final MessageFormat TEMPLATE = new MessageFormat("{0} items"); }'
+  - 'import java.text.SimpleDateFormat; class A { static SimpleDateFormat a = new SimpleDateFormat("HH"), b = new SimpleDateFormat("mm"); }'
+  - 'import java.text.SimpleDateFormat; class A { @SuppressWarnings("x") private static final SimpleDateFormat F = new SimpleDateFormat("yy"); }'
+  - 'import java.text.SimpleDateFormat; interface Patterns { SimpleDateFormat DAY = new SimpleDateFormat("dd"); }'
+valid:
+  - 'import java.time.format.DateTimeFormatter; class A { private static final DateTimeFormatter F = DateTimeFormatter.ISO_DATE; }'
+  - 'import java.text.SimpleDateFormat; class A { private final SimpleDateFormat f = new SimpleDateFormat("yyyy"); }'
+  - 'import java.text.SimpleDateFormat; class A { String f(java.util.Date d) { SimpleDateFormat local = new SimpleDateFormat("yyyy"); return local.format(d); } }'
+  - 'import java.text.SimpleDateFormat; class A { private static final ThreadLocal<SimpleDateFormat> F = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy")); }'
+  - 'import java.text.NumberFormat; class A { static int count; NumberFormat nf; }'
+  - 'import java.text.DecimalFormat; class A { static String pattern = "0.00"; static DecimalFormat make() { return new DecimalFormat(pattern); } }'
+  - 'class A { private static final String DATE_FORMAT = "yyyy-MM-dd"; }'
+  - 'import java.text.SimpleDateFormat; class A { void f() { class B { } } static void g(SimpleDateFormat p) { } }'
+  - 'import java.text.SimpleDateFormat; class A { @SuppressWarnings("static-access") private final SimpleDateFormat f = new SimpleDateFormat("yyyy"); }'
+todoInvalid:
+  - 'import java.text.*; class A { private static final ChoiceFormat CF = new ChoiceFormat("0#none|1#one"); }'
+  - 'import java.text.DateFormat; import java.text.Format; class A { protected static Format shared = DateFormat.getTimeInstance(); }'
+todoValid:
+  - 'class A { static class DateFormat { } static DateFormat mine = new DateFormat(); }'
+  - 'import java.text.DecimalFormat; class A { private static final DecimalFormat GUARDED = new DecimalFormat("0.0"); static String show(double d) { synchronized (GUARDED) { return GUARDED.format(d); } } }'

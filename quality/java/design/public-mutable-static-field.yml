@@ -1,0 +1,47 @@
+id: java.public-mutable-static-field
+language: java
+severity: info
+message: >-
+  A static field that is neither `private` nor `final` is shared state that any class of the
+  package (or any class at all, when public) can change. Make it `final`, make it `private` behind
+  accessors, or pass the value in.
+# The defect (PMD MutableStaticState): non-private non-final static fields break encapsulation;
+# nothing guards or validates their value, and a change in one place surprises every reader.
+# Reported: a field declaration with the modifier static and neither private nor final. Interface
+# fields are implicitly final and have no modifiers node of this kind, so they are not reported.
+# A field annotated with the PMD suppression of this rule (SuppressWarnings with the value "PMD" or
+# "PMD.MutableStaticState", as the PMD documentation describes) is not reported: its author has
+# recorded the decision. Any other suppression (SuppressWarnings("unchecked"), a SpotBugs
+# annotation) or a comment does not exempt a field.
+# Known limits:
+# - A static in a package-private class, or one that a `main` method assigns, is reported too
+#   (todoValid).
+# - A field of a JPA static metamodel class (annotated StaticMetamodel, usually generated) is
+#   reported too (todoValid).
+rule:
+  kind: field_declaration
+  has:
+    kind: modifiers
+    all:
+      - has: { regex: '^static$' }
+      - not: { has: { regex: '^private$' } }
+      - not: { has: { regex: '^final$' } }
+      - not:
+          has:
+            kind: annotation
+            regex: '^@(\w+\.)*SuppressWarnings\b[\s\S]*"(PMD|PMD\.MutableStaticState)"'
+metadata:
+  title: Non-private non-final static field (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_design.html#mutablestaticstate
+    - https://docs.pmd-code.org/latest/pmd_userdocs_suppressing_warnings.html
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_design.html#mutablestaticstate
+  since: 2026.12.0

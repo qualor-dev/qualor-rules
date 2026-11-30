@@ -1,0 +1,25 @@
+id: java.public-static-array-constant
+invalid:
+  - 'public class Palette { public static final String[] SHADES = {"red", "green"}; }'
+  - 'public class Limits { public static final int[] STEPS = new int[] {1, 2, 4}; }'
+  - 'public class Buffers { public static final byte[] SCRATCH = new byte[64]; }'
+  - 'public class Grid { public static final int[][] CELLS = {{1, 2}, {3, 4}}; }'
+  - 'public class Names { static public final String[] LABELS = new String[] {"a"}; }'
+  - 'public interface Defaults { String[] KEYS = {"id", "name"}; }'
+  - 'public class Multi { public static final String[] FIRST = {"x"}, SECOND = {"y"}; }'
+  - 'public class Legacy { public static final String PERIODS[] = {"am", "pm"}; }'
+valid:
+  - 'public class Empty { public static final String[] NONE = {}; }'
+  - 'public class EmptyNew { public static final int[] NONE = new int[0]; }'
+  - 'import java.util.List; public class Shades { public static final List<String> ALL = List.of("red", "green"); }'
+  - 'public class Hidden { private static final String[] SHADES = {"red"}; public static String[] shades() { return SHADES.clone(); } }'
+  - 'public class Package { static final String[] SHADES = {"red"}; }'
+  - 'public class PerInstance { public final String[] shades = {"red"}; }'
+  - 'public class Replaceable { public static String[] shades = {"red"}; }'
+  - 'public class Protected { protected static final String[] SHADES = {"red"}; }'
+  - 'public class Lazy { public static final String[] SHADES = load(); static String[] load() { return new String[] {"a"}; } }'
+todoInvalid:
+  - 'public class Wrapped { public static final Object[] ITEMS = (Object[]) new String[] {"a"}; }'
+  - 'public class Choosy { public static final String[] PICK = flag() ? new String[] {"a"} : new String[] {"b"}; static boolean flag() { return true; } }'
+todoValid:
+  - 'class Hidden { public static final String[] SHADES = {"red"}; }'

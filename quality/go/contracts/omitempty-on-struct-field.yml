@@ -1,0 +1,44 @@
+id: go.omitempty-on-struct-field
+language: go
+severity: warning
+message: >-
+  `omitempty` never omits a struct value, so this field is always encoded: a zero time.Time is
+  written as "0001-01-01T00:00:00Z" and an empty struct as `{}`. Use a pointer (`*time.Time`),
+  or `omitzero` (Go 1.24 and later), which omits a value whose IsZero method reports true.
+# The defect (pkg.go.dev/encoding/json#Marshal): "The 'omitempty' option specifies that the field
+# should be omitted from the encoding if the field has an empty value, defined as false, 0, a nil
+# pointer, a nil interface value, and any array, slice, map, or string of length zero." A struct
+# is none of these. `omitzero` (Go 1.24) omits a zero value, using its IsZero method when present.
+# Reported: a struct field declaration whose type is `time.Time` or an inline `struct{...}` and
+# whose tag has `omitempty` among the options of the `json` key, with no `omitzero`
+# anywhere in the tag. Embedded fields and fields declared together (`A, B time.Time`) too.
+# Known limits (the todoInvalid cases of the test):
+# - A named struct type other than time.Time is not known without types and is not matched.
+# - A tag written as an interpreted string ("json:\"a,omitempty\"") is not matched.
+rule:
+  kind: field_declaration
+  all:
+    - has:
+        field: type
+        any:
+          - kind: struct_type
+          - kind: qualified_type
+            regex: ^time\.Time$
+    - has:
+        field: tag
+        regex: json:"[^"]*,omitempty(,[^"]*)?"
+    - not:
+        has:
+          field: tag
+          regex: omitzero
+metadata:
+  title: omitempty on a struct field never omits it (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/encoding/json#Marshal
+    - https://pkg.go.dev/time#Time.IsZero
+  since: 2026.12.0

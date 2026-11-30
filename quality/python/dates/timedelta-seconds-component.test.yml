@@ -1,0 +1,100 @@
+id: python.timedelta-seconds-component
+invalid:
+  - |
+    def elapsed(start, end):
+        return (end - start).seconds
+  - |
+    from datetime import datetime
+
+    def age(stamp):
+        return (datetime.now() - stamp).seconds
+  - |
+    from datetime import timedelta
+
+    def window(hours):
+        return timedelta(hours=hours).seconds
+  - |
+    import datetime
+
+    def window(days):
+        return datetime.timedelta(days=days).seconds
+  - |
+    def lag(a, b):
+        return (a - b).microseconds
+  - |
+    import time
+    from datetime import datetime
+
+    def wait_more(deadline):
+        while (deadline - datetime.now()).seconds > 0:
+            time.sleep(1)
+  - |
+    def over_limit(created, now, limit):
+        if (now - created).seconds > limit:
+            return True
+        return False
+  - |
+    def describe(first, last):
+        return f"took {(last - first).seconds}s"
+valid:
+  - |
+    def elapsed(start, end):
+        return (end - start).total_seconds()
+  - |
+    def elapsed_days(start, end):
+        return (end - start).days
+  - |
+    def split(delta):
+        return delta.seconds
+  - |
+    def whole(delta):
+        return delta.days * 86400 + delta.seconds
+  - |
+    def clock(moment):
+        return moment.second
+  - |
+    def scaled(a, b):
+        return (a * b).seconds
+  - |
+    def pad(a, b):
+        return (a - b).days, (a - b).total_seconds()
+  - |
+    from datetime import timedelta
+
+    def window(hours):
+        return timedelta(hours=hours).total_seconds()
+  - |
+    def left(a, b):
+        return (a - b)
+  - |
+    def split_parts(end, start):
+        return (end - start).days * 86400 + (end - start).seconds
+  - |
+    def describe(finish, begin):
+        return f"{(finish - begin).days} days, {(finish - begin).seconds // 3600} hours"
+  - |
+    def count(left, right):
+        return (left - right).seconds()
+todoInvalid:
+  - |
+    def summed(a, b):
+        return (a + b).seconds
+  - |
+    def elapsed(start, end):
+        return ((end - start)).seconds
+  - |
+    def elapsed(start, end):
+        gap = end - start
+        return gap.seconds
+todoValid:
+  - |
+    class Reading:
+        def __init__(self, seconds):
+            self.seconds = seconds
+
+    class Mark:
+        def __sub__(self, other):
+            return Reading(1)
+
+    def distance(first: Mark, second: Mark):
+        return (first - second).seconds

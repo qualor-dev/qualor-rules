@@ -1,0 +1,23 @@
+id: java.integer-division-to-floating
+invalid:
+  - 'class A { void f() { double ratio = 1 / 3; } }'
+  - 'class A { void f() { float part = 5 / 2; } }'
+  - 'class A { double f() { return (double) (7 / 2); } }'
+  - 'class A { static final float HALF = 1 / 2; }'
+  - 'class A { double share = 1 / 4; }'
+  - 'class A { void f() { double total = (3 / 2); } }'
+  - 'class A { double f() { return (float) 22 / 7 * 3 + (double) (3 / 4); } }'
+valid:
+  - 'class A { void f() { double ratio = 1.0 / 3; } }'
+  - 'class A { void f() { double ratio = 1d / 3; } }'
+  - 'class A { void f() { double ratio = 1 / 3.0; } }'
+  - 'class A { double f(int a, int b) { return (double) a / b; } }'
+  - 'class A { void f() { int q = 7 / 2; } }'
+  - 'class A { void f() { long q = 9 / 4; } }'
+  - 'class A { double f() { return (double) 7 / 2; } }'
+  - 'class A { void f() { double d = 8 * 2; } }'
+  - 'class A { double f(int a) { double r = a / 3; return r; } }'
+todoInvalid:
+  - 'class A { double f() { double d; d = 9 / 4; return d; } }'
+  - 'class A { double f() { return 1 / 3; } }'
+  - 'class A { double f(int a, int b) { double r = a / b; return r; } }'

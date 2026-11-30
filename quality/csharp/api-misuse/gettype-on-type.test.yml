@@ -1,0 +1,24 @@
+id: csharp.gettype-on-type
+invalid:
+  - 'class A { Type F() => typeof(string).GetType(); }'
+  - 'class A { string F(object o) => o.GetType().GetType().Name; }'
+  - 'class A { bool F() => typeof(Item).GetType() == typeof(Item); }'
+  - 'class A { Type F() => this.GetType().GetType(); }'
+  - 'class A { string F() => typeof(List<int>).GetType().FullName; }'
+  - 'class A { Type F(Node n) => n.Child.GetType().GetType(); }'
+  - 'class A { string F() => GetType().GetType().Name; }'
+valid:
+  - 'class A { Type F() => typeof(string); }'
+  - 'class A { Type F(object o) => o.GetType(); }'
+  - 'class A { Type F() => Type.GetType("System.String"); }'
+  - 'class A { string F(object o) => o.GetType().Name; }'
+  - 'class A { Type F() => typeof(string).BaseType; }'
+  - 'class A { Type F(Registry r) => r.Find().GetType(); }'
+  - 'class A { object F() => typeof(string).GetMethod("Trim"); }'
+  - 'class A { Type F(object o) => o.GetType().GetElementType(); }'
+  - 'class A { Type F(object o) => o.GetType().GetTypeInfo().AsType(); }'
+todoInvalid:
+  - 'class A { Type F(Type t) => t.GetType(); }'
+  - 'class A { Type F() => Type.GetType("System.String").GetType(); }'
+  - 'class A { Type F(object o) => o?.GetType().GetType(); }'
+  - 'class A { Type F() => (typeof(Fn)).GetType(); }'

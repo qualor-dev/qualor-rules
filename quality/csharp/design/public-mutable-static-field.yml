@@ -1,0 +1,46 @@
+id: csharp.public-mutable-static-field
+language: csharp
+severity: info
+message: >-
+  This static field is public or protected and neither `readonly` nor `const`. It is global state
+  that any code can change, and the change is not synchronised between threads. Make it
+  `readonly`, make it private and expose a property or a method, or pass the value in instead.
+# The defect (learn.microsoft.com, "Field design" of the framework design guidelines; Meziantou.Analyzer
+# MA0069): fields should be private, with static readonly and const fields the only exceptions. A
+# visible static field that can be assigned is shared state that any caller can change at any time.
+# The rule reports a field declaration whose own modifiers include `static` and `public` or
+# `protected` (so `protected internal` too) and neither `readonly` nor `private` (which
+# leaves out `private protected`); a `const` field is never `static`, so it is not read. It reads the
+# field only, except that a `static` field without an access modifier directly in an interface
+# (public by default) is reported.
+# Known limits (the todoValid cases of the test):
+# - A public field in an internal or private type (written or by default) cannot be reached from
+#   outside the assembly and is still reported.
+rule:
+  kind: field_declaration
+  all:
+    - has: { kind: modifier, regex: '^static$' }
+    - not: { has: { kind: modifier, regex: '^(readonly|private)$' } }
+    - any:
+        - has: { kind: modifier, regex: '^(public|protected)$' }
+        # a static field of an interface without an access modifier is public
+        - all:
+            - not: { has: { kind: modifier, regex: '^internal$' } }
+            - inside:
+                kind: declaration_list
+                inside: { kind: interface_declaration }
+metadata:
+  title: Public or protected static field that is not readonly (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/field
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0069.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0069.md
+  since: 2026.12.0

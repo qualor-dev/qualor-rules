@@ -1,0 +1,32 @@
+id: java.lock-on-shared-literal
+invalid:
+  - 'class A { void f() { synchronized ("lock") { work(); } } void work() { } }'
+  - 'class A { void f() { synchronized (Boolean.TRUE) { work(); } } void work() { } }'
+  - 'class A { void f() { synchronized (java.lang.Boolean.FALSE) { work(); } } void work() { } }'
+  - 'class A { void f() { synchronized (Integer.valueOf(1)) { work(); } } void work() { } }'
+  - 'class A { void f(long id) { synchronized (Long.valueOf(id)) { work(); } } void work() { } }'
+  - 'class A { private static final String LOCK = "lock"; void f() { synchronized (LOCK) { work(); } } void work() { } }'
+  - 'class A { private final String lock = "A"; void f() { synchronized (lock) { work(); } } void work() { } }'
+  - 'class A { private final Object lock = Boolean.TRUE; void f() { synchronized (lock) { work(); } } void work() { } }'
+  - 'class A { static final String TITLE = "t"; static final String GATE = "g"; void f() { synchronized (GATE) { work(); } } void work() { } }'
+  - 'class A { private final Integer gate = 42; void f() { synchronized (gate) { work(); } } void work() { } }'
+  - 'class A { private static final Boolean GATE = true; void f() { synchronized (GATE) { work(); } } void work() { } }'
+  - 'class A { private final Long gate = 0L; void f() { synchronized (gate) { work(); } } void work() { } }'
+  - 'class A { private final String gate = "g"; void f() { synchronized (this.gate) { work(); } } void work() { } }'
+valid:
+  - 'class A { private final Object lock = new Object(); void f() { synchronized (lock) { work(); } } void work() { } }'
+  - 'class A { void f() { synchronized (this) { work(); } } void work() { } }'
+  - 'class A { void f() { synchronized (A.class) { work(); } } void work() { } }'
+  - 'class A { private final String lock = new String("lock"); void f() { synchronized (lock) { work(); } } void work() { } }'
+  - 'class A { void f(Object o) { synchronized (o) { work(); } } void work() { } }'
+  - 'class A { void f(java.util.Map<String, Object> m) { synchronized (m.get("k")) { work(); } } void work() { } }'
+  - 'class A { private String name = "x"; private final Object lock = new Object(); void f() { synchronized (lock) { work(name); } } void work(String s) { } }'
+  - 'class A { void f() { Boolean b = Boolean.TRUE; work(b); } void work(Boolean b) { } }'
+  - 'class A { void f() { synchronized (Integer.getInteger("n")) { work(); } } void work() { } }'
+  - 'class A { private final Object gate = new Object(); private final String title = "t"; void f() { synchronized (gate) { work(title); } } void work(String s) { } }'
+  - 'class A { private final int count = 3; private final Object gate = new Object(); void f() { synchronized (this.gate) { work(count); } } void work(int n) { } }'
+todoValid:
+  - 'class A { private final String title = "t"; void f(Object title) { synchronized (title) { work(); } } void work() { } }'
+todoInvalid:
+  - 'class A { void f() { String lock = "lock"; synchronized (lock) { work(); } } void work() { } }'
+  - 'class A { static final String GATE = "g"; static class B { void f() { synchronized (A.GATE) { work(); } } void work() { } } }'

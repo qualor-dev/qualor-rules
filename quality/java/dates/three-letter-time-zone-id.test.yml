@@ -1,0 +1,25 @@
+id: java.three-letter-time-zone-id
+invalid:
+  - 'import java.util.TimeZone; class A { TimeZone f() { return TimeZone.getTimeZone("EST"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("PST"); } }'
+  - 'class A { java.util.TimeZone f() { return java.util.TimeZone.getTimeZone("CST"); } }'
+  - 'class A { java.time.ZoneId f() { return java.time.ZoneId.of("IST"); } }'
+  - 'import java.util.TimeZone; class A { void f(java.util.Calendar c) { c.setTimeZone(TimeZone.getTimeZone("MST")); } }'
+  - 'import java.time.ZoneId; import java.time.ZonedDateTime; class A { ZonedDateTime f() { return ZonedDateTime.now(ZoneId.of("JST")); } }'
+  - 'import java.util.TimeZone; class A { static final TimeZone ZONE = TimeZone.getTimeZone("BST"); }'
+valid:
+  - 'import java.util.TimeZone; class A { TimeZone f() { return TimeZone.getTimeZone("UTC"); } }'
+  - 'import java.util.TimeZone; class A { TimeZone f() { return TimeZone.getTimeZone("GMT"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("UTC"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("America/New_York"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("EST", ZoneId.SHORT_IDS); } }'
+  - 'import java.util.TimeZone; class A { TimeZone f() { return TimeZone.getTimeZone("Europe/Helsinki"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("CET"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f(String name) { return ZoneId.of(name); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("PST8PDT"); } }'
+  - 'class Zones { static Object of(String s) { return s; } } class A { Object f() { return Zones.of("PST"); } }'
+  - 'import java.time.ZoneId; class A { ZoneId f() { return ZoneId.of("EST5EDT"); } }'
+  - 'import java.util.TimeZone; class A { TimeZone f() { return TimeZone.getTimeZone("Zulu"); } }'
+  - 'import java.util.TimeZone; class A { TimeZone f() { return TimeZone.getTimeZone("AEST"); } }'
+todoInvalid:
+  - 'import java.util.TimeZone; class A { static final String ID = "EST"; TimeZone f() { return TimeZone.getTimeZone(ID); } }'

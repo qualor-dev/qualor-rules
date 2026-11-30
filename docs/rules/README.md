@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 69 security rules and 2 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 69 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -115,14 +115,305 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 
 Reliability rules find code that does not do what it says; maintainability rules find code that is harder to read or change than it needs to be.
 
+### JavaScript and TypeScript
+
+| Rule | Title | Quality | Severity |
+|---|---|---|---|
+| [`qualor:js/accessor-recursion`](js/accessor-recursion.md) | Getter or setter that uses its own property (JavaScript, TypeScript) | Reliability | High |
+| [`qualor:js/accumulating-spread`](js/accumulating-spread.md) | Accumulator spread in a reduce callback (JavaScript, TypeScript) | Maintainability | Low |
+| [`qualor:js/async-foreach-callback`](js/async-foreach-callback.md) | Async callback given to forEach | Reliability | Medium |
+| [`qualor:js/async-promise-executor`](js/async-promise-executor.md) | Async function as a Promise executor | Reliability | Medium |
+| [`qualor:js/await-in-promise-all`](js/await-in-promise-all.md) | await inside the array given to Promise.all | Reliability | Medium |
+| [`qualor:js/boolean-sort-comparator`](js/boolean-sort-comparator.md) | Sort comparator that returns a boolean or only 0 and 1 (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/case-conversion-comparison`](js/case-conversion-comparison.md) | Case-converted string compared with a literal in the other case (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/char-at-multichar-comparison`](js/char-at-multichar-comparison.md) | charAt compared with a literal of two or more characters (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/comparison-chain`](js/comparison-chain.md) | Chained comparison compares a boolean with the third operand (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/constant-binary-expression`](js/constant-binary-expression.md) | Comparison or ?? whose result the syntax fixes (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/date-component-out-of-range`](js/date-component-out-of-range.md) | Zero-based Date field used as one-based (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/date-without-new`](js/date-without-new.md) | Date called without new | Reliability | Medium |
+| [`qualor:js/encodeuri-for-component`](js/encodeuri-for-component.md) | encodeURI used for one URL component | Reliability | Medium |
+| [`qualor:js/fetch-get-with-body`](js/fetch-get-with-body.md) | fetch or Request with a body and no body-carrying method (JavaScript, TypeScript) | Reliability | High |
+| [`qualor:js/fill-with-shared-object`](js/fill-with-shared-object.md) | Array fill() with an object shared by every slot (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/filter-instead-of-find-or-some`](js/filter-instead-of-find-or-some.md) | filter used where find or some is meant (JavaScript, TypeScript) | Maintainability | Low |
+| [`qualor:js/global-regex-test`](js/global-regex-test.md) | test() on a global or sticky regular expression kept in a variable (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/handler-called-instead-of-passed`](js/handler-called-instead-of-passed.md) | Function called where a handler or callback is expected (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/in-operator-on-array-literal`](js/in-operator-on-array-literal.md) | in operator used on an array literal (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/index-at-length`](js/index-at-length.md) | Array read at its length index (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/index-result-as-boolean`](js/index-result-as-boolean.md) | Index-returning method used as a truth value (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/jsx-number-and-render`](js/jsx-number-and-render.md) | Number on the left of && in JSX | Reliability | Medium |
+| [`qualor:js/map-parseint`](js/map-parseint.md) | parseInt passed directly to map() (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/math-minmax-single-argument`](js/math-minmax-single-argument.md) | Math.max or Math.min called with a single argument (JS/TS) | Reliability | Medium |
+| [`qualor:js/math-random-round`](js/math-random-round.md) | Math.round of a scaled Math.random() skews the distribution (JS/TS) | Reliability | Medium |
+| [`qualor:js/misrefactored-compound-assignment`](js/misrefactored-compound-assignment.md) | Compound assignment that repeats its target (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/number-method-argument-out-of-range`](js/number-method-argument-out-of-range.md) | Number method called with an argument out of range (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/parseint-on-number`](js/parseint-on-number.md) | parseInt applied to a number instead of Math.trunc (JS/TS) | Reliability | Medium |
+| [`qualor:js/regex-argument-to-string-method`](js/regex-argument-to-string-method.md) | Regular expression passed to a string method that rejects it (JavaScript, TypeScript) | Reliability | High |
+| [`qualor:js/remove-listener-fresh-function`](js/remove-listener-fresh-function.md) | removeEventListener given a function that was never added | Reliability | Medium |
+| [`qualor:js/uninvoked-array-callback`](js/uninvoked-array-callback.md) | Array callback on an array of empty slots (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/unsafe-negation`](js/unsafe-negation.md) | Negation applied to the left operand of in, instanceof or an equality check (JavaScript, TypeScript) | Reliability | Medium |
+| [`qualor:js/unsafe-optional-chaining`](js/unsafe-optional-chaining.md) | Optional chain whose undefined result is used where it throws | Reliability | High |
+| [`qualor:js/xor-as-power`](js/xor-as-power.md) | Bitwise XOR used as a power, 2 ^ n (JS/TS) | Reliability | Medium |
+
+### Python
+
+| Rule | Title | Quality | Severity |
+|---|---|---|---|
+| [`qualor:python/asyncio-run-in-coroutine`](python/asyncio-run-in-coroutine.md) | asyncio.run() called inside a coroutine (Python) | Reliability | High |
+| [`qualor:python/attribute-hook-recursion`](python/attribute-hook-recursion.md) | Attribute hook that reads or assigns through self (Python) | Reliability | High |
+| [`qualor:python/bytes-api-given-str`](python/bytes-api-given-str.md) | str passed to an API that takes bytes (Python) | Reliability | High |
+| [`qualor:python/bytes-to-str-repr`](python/bytes-to-str-repr.md) | Bytes turned into text with str() or an f-string field (Python) | Reliability | Medium |
+| [`qualor:python/case-conversion-comparison`](python/case-conversion-comparison.md) | Lower- or upper-cased string compared with a literal of the other case (Python) | Reliability | Medium |
+| [`qualor:python/class-body-call-default`](python/class-body-call-default.md) | Class field default is a call of a clock or id function (Python) | Reliability | Medium |
+| [`qualor:python/coroutine-not-awaited`](python/coroutine-not-awaited.md) | asyncio coroutine called without await (Python) | Reliability | Medium |
+| [`qualor:python/count-instead-of-in-or-any`](python/count-instead-of-in-or-any.md) | Count compared with zero instead of `in` or any() (Python) | Maintainability | Low |
+| [`qualor:python/csv-file-without-newline`](python/csv-file-without-newline.md) | csv reader or writer on a file opened without newline="" (Python) | Reliability | Medium |
+| [`qualor:python/dunder-self-recursion`](python/dunder-self-recursion.md) | Special method that calls itself through self (Python) | Reliability | High |
+| [`qualor:python/duplicate-elif-condition`](python/duplicate-elif-condition.md) | Duplicate condition in an if/elif chain (Python) | Reliability | Medium |
+| [`qualor:python/file-used-after-with`](python/file-used-after-with.md) | File used after its with block has closed it (Python) | Reliability | High |
+| [`qualor:python/find-position-check`](python/find-position-check.md) | find() result compared with 0 instead of -1 (Python) | Reliability | Medium |
+| [`qualor:python/frozen-instance-assignment`](python/frozen-instance-assignment.md) | Assignment to a field of a frozen dataclass (Python) | Reliability | High |
+| [`qualor:python/lazy-iterator-statement`](python/lazy-iterator-statement.md) | Result of map, filter, zip, sorted or reversed is dropped (Python) | Reliability | Medium |
+| [`qualor:python/len-minus-one-index`](python/len-minus-one-index.md) | Index written as len(xs) - n instead of a negative index (Python) | Maintainability | Low |
+| [`qualor:python/listdir-name-without-directory`](python/listdir-name-without-directory.md) | Loop name from os.listdir passed to a file function without its directory (Python) | Reliability | Medium |
+| [`qualor:python/local-coroutine-not-awaited`](python/local-coroutine-not-awaited.md) | Coroutine function defined in this file called without await (Python) | Reliability | Medium |
+| [`qualor:python/method-not-called-in-condition`](python/method-not-called-in-condition.md) | Method or function named but not called in a condition (Python) | Reliability | Medium |
+| [`qualor:python/none-returning-method-result`](python/none-returning-method-result.md) | Result of an in-place method that returns None is used (Python) | Reliability | Medium |
+| [`qualor:python/path-join-absolute-segment`](python/path-join-absolute-segment.md) | Path segment that starts at the root discards the segments before it (Python) | Reliability | Medium |
+| [`qualor:python/property-setter-name-mismatch`](python/property-setter-name-mismatch.md) | Property setter or deleter named differently from its property (Python) | Reliability | High |
+| [`qualor:python/pytz-tzinfo-argument`](python/pytz-tzinfo-argument.md) | pytz time zone passed as the tzinfo argument (Python) | Reliability | Medium |
+| [`qualor:python/raise-with-format-args`](python/raise-with-format-args.md) | Exception raised with a message template and extra arguments (Python) | Reliability | Medium |
+| [`qualor:python/range-missing-negative-step`](python/range-missing-negative-step.md) | range() that counts down without a negative step (Python) | Reliability | Medium |
+| [`qualor:python/recursive-property`](python/recursive-property.md) | Property that reads or assigns itself (Python) | Reliability | High |
+| [`qualor:python/shared-inner-list`](python/shared-inner-list.md) | List repeated with * whose element is a mutable container (Python) | Reliability | Medium |
+| [`qualor:python/single-element-tuple-missing-comma`](python/single-element-tuple-missing-comma.md) | Parenthesised single value where a tuple is expected (Python) | Reliability | Medium |
+| [`qualor:python/strftime-minute-month-swap`](python/strftime-minute-month-swap.md) | Date format with minute and month codes swapped (Python) | Reliability | Medium |
+| [`qualor:python/subprocess-args-shell-mismatch`](python/subprocess-args-shell-mismatch.md) | subprocess arguments that do not match the shell setting (Python) | Reliability | Medium |
+| [`qualor:python/timedelta-seconds-component`](python/timedelta-seconds-component.md) | Seconds part of a timedelta used as its duration (Python) | Reliability | Medium |
+| [`qualor:python/unreachable-after-jump`](python/unreachable-after-jump.md) | Statement after return, raise, continue or break (Python) | Reliability | Medium |
+| [`qualor:python/unreachable-except-handler`](python/unreachable-except-handler.md) | Except clause that an earlier clause already catches (Python) | Reliability | Medium |
+| [`qualor:python/useless-super-delegation`](python/useless-super-delegation.md) | Method that only delegates to super() unchanged (Python) | Maintainability | Low |
+
 ### Java
 
 | Rule | Title | Quality | Severity |
 |---|---|---|---|
+| [`qualor:java/abs-of-random-or-hash`](java/abs-of-random-or-hash.md) | Math.abs of a hash code or an unbounded random value, still negative for MIN_VALUE (Java) | Reliability | Medium |
+| [`qualor:java/bigdecimal-double-constructor`](java/bigdecimal-double-constructor.md) | BigDecimal built from a floating-point literal (Java) | Reliability | Medium |
+| [`qualor:java/boolean-assignment-in-condition`](java/boolean-assignment-in-condition.md) | Boolean literal assigned in a condition (Java) | Reliability | Medium |
+| [`qualor:java/broken-null-check`](java/broken-null-check.md) | null check whose member access runs only when the value is null (Java) | Reliability | High |
+| [`qualor:java/case-change-equals`](java/case-change-equals.md) | Case change used only to compare strings (Java) | Maintainability | Low |
+| [`qualor:java/clone-without-cloneable`](java/clone-without-cloneable.md) | clone() in a class that is not Cloneable (Java) | Reliability | Medium |
+| [`qualor:java/collapsible-if`](java/collapsible-if.md) | Nested ifs that can be joined with && (Java) | Maintainability | Low |
+| [`qualor:java/compare-result-to-one`](java/compare-result-to-one.md) | compareTo or compare result compared with 1 or -1 (Java) | Reliability | Medium |
+| [`qualor:java/constructor-calls-overridable`](java/constructor-calls-overridable.md) | Constructor calls an overridable method of its own class (Java) | Reliability | Medium |
+| [`qualor:java/dead-exception`](java/dead-exception.md) | Exception created but never thrown (Java) | Reliability | Medium |
+| [`qualor:java/default-charset`](java/default-charset.md) | Conversion that relies on the platform default charset (Java) | Reliability | Medium |
+| [`qualor:java/double-checked-locking`](java/double-checked-locking.md) | Double-checked locking on a non-volatile field (Java) | Reliability | Medium |
+| [`qualor:java/duplicate-else-if-condition`](java/duplicate-else-if-condition.md) | Else-if branch repeats an earlier condition of its chain (Java) | Reliability | Medium |
+| [`qualor:java/duration-get-unsupported-unit`](java/duration-get-unsupported-unit.md) | Duration or Period get with an unsupported unit (Java) | Reliability | High |
+| [`qualor:java/empty-catch`](java/empty-catch.md) | Empty catch block (Java) | Maintainability | Low |
+| [`qualor:java/empty-statement-body`](java/empty-statement-body.md) | if or for with an empty statement as its body (Java) | Reliability | Medium |
+| [`qualor:java/equals-hashcode-pair`](java/equals-hashcode-pair.md) | Class overrides only one of equals and hashCode (Java) | Reliability | Medium |
+| [`qualor:java/equals-null-argument`](java/equals-null-argument.md) | equals called with null (Java) | Reliability | Medium |
+| [`qualor:java/equals-overload`](java/equals-overload.md) | equals overloads instead of overriding Object.equals (Java) | Reliability | Medium |
+| [`qualor:java/equals-unchecked-cast`](java/equals-unchecked-cast.md) | equals(Object) casts its argument without a type check (Java) | Reliability | Medium |
+| [`qualor:java/for-loop-wrong-direction`](java/for-loop-wrong-direction.md) | For loop whose update moves away from its bound (Java) | Reliability | Medium |
+| [`qualor:java/format-argument-count`](java/format-argument-count.md) | Format string with more conversions than arguments, or an unknown conversion (Java) | Reliability | High |
+| [`qualor:java/hashcode-remainder-index`](java/hashcode-remainder-index.md) | Remainder of a hash code used as an index, negative for half of all keys (Java) | Reliability | Medium |
+| [`qualor:java/identical-branches`](java/identical-branches.md) | Both branches of an if/else or a conditional expression are identical (Java) | Reliability | Medium |
+| [`qualor:java/identical-operands`](java/identical-operands.md) | Both operands are the same expression (Java) | Reliability | Medium |
+| [`qualor:java/ignored-date-time-result`](java/ignored-date-time-result.md) | Result of an immutable java.time method ignored (Java) | Reliability | Medium |
+| [`qualor:java/ignored-string-result`](java/ignored-string-result.md) | Result of an immutable String method ignored (Java) | Reliability | Medium |
+| [`qualor:java/indexof-positive-check`](java/indexof-positive-check.md) | indexOf result tested with > 0 instead of >= 0 (Java) | Reliability | Medium |
+| [`qualor:java/infinite-recursion`](java/infinite-recursion.md) | Method whose first statement calls itself (Java) | Reliability | High |
+| [`qualor:java/integer-division-to-floating`](java/integer-division-to-floating.md) | Integer division converted to floating point (Java) | Reliability | Medium |
+| [`qualor:java/interrupt-swallowed`](java/interrupt-swallowed.md) | InterruptedException caught and dropped (Java) | Reliability | Medium |
+| [`qualor:java/invalid-regex-literal`](java/invalid-regex-literal.md) | Regular expression literal that throws PatternSyntaxException (Java) | Reliability | High |
+| [`qualor:java/jumbled-incrementer`](java/jumbled-incrementer.md) | For loop whose update does not change the variable its condition tests (Java) | Reliability | Medium |
+| [`qualor:java/legacy-synchronized-collection`](java/legacy-synchronized-collection.md) | New Vector, Hashtable or Stack (Java) | Maintainability | Low |
+| [`qualor:java/lock-on-shared-literal`](java/lock-on-shared-literal.md) | Synchronizing on a shared literal or boxed value (Java) | Reliability | Medium |
+| [`qualor:java/log-placeholder-count`](java/log-placeholder-count.md) | Log message placeholders do not match its arguments (Java) | Reliability | Medium |
+| [`qualor:java/lost-exception-cause`](java/lost-exception-cause.md) | Exception thrown in a catch block without the caught one as cause (Java) | Reliability | Medium |
+| [`qualor:java/lowercase-long-suffix`](java/lowercase-long-suffix.md) | long literal with a lower-case l suffix (Java) | Maintainability | Low |
+| [`qualor:java/misnamed-object-method`](java/misnamed-object-method.md) | Method named like hashCode or toString but in other case (Java) | Reliability | Medium |
+| [`qualor:java/misplaced-null-check`](java/misplaced-null-check.md) | null check placed after the dereference it should guard (Java) | Reliability | Medium |
+| [`qualor:java/modify-collection-in-foreach`](java/modify-collection-in-foreach.md) | Collection changed inside the for-each loop over it (Java) | Reliability | Medium |
 | [`qualor:java/nan-comparison`](java/nan-comparison.md) | Comparison with NaN that never detects NaN (Java) | Reliability | Medium |
+| [`qualor:java/non-atomic-volatile-update`](java/non-atomic-volatile-update.md) | Non-atomic update of a volatile field (Java) | Reliability | Medium |
+| [`qualor:java/null-collection-return`](java/null-collection-return.md) | Method returning an array or collection returns null (Java) | Maintainability | Low |
+| [`qualor:java/null-ternary-unboxing`](java/null-ternary-unboxing.md) | Conditional with a null branch unboxed into a primitive (Java) | Reliability | High |
+| [`qualor:java/octal-literal`](java/octal-literal.md) | Integer literal with a leading zero is octal (Java) | Reliability | Medium |
+| [`qualor:java/optional-field-or-parameter`](java/optional-field-or-parameter.md) | Optional used as a field or a parameter type (Java) | Maintainability | Low |
+| [`qualor:java/optional-null-return`](java/optional-null-return.md) | Method returning Optional returns null (Java) | Reliability | Medium |
+| [`qualor:java/post-increment-self-assignment`](java/post-increment-self-assignment.md) | Variable assigned its own post-increment or post-decrement (Java) | Reliability | Medium |
+| [`qualor:java/print-stack-trace`](java/print-stack-trace.md) | printStackTrace called without arguments (Java) | Maintainability | Low |
+| [`qualor:java/public-mutable-static-field`](java/public-mutable-static-field.md) | Non-private non-final static field (Java) | Maintainability | Low |
+| [`qualor:java/public-static-array-constant`](java/public-static-array-constant.md) | Public static final array (Java) | Maintainability | Low |
+| [`qualor:java/random-cast-to-int`](java/random-cast-to-int.md) | Random value in [0, 1) cast to an integer type, always 0 (Java) | Reliability | Medium |
+| [`qualor:java/reassigned-loop-variable`](java/reassigned-loop-variable.md) | Loop variable assigned in the loop body (Java) | Maintainability | Low |
+| [`qualor:java/rethrow-only-catch`](java/rethrow-only-catch.md) | catch block that only rethrows (Java) | Maintainability | Low |
+| [`qualor:java/return-in-finally`](java/return-in-finally.md) | return statement in a finally block (Java) | Reliability | Medium |
+| [`qualor:java/self-assignment`](java/self-assignment.md) | Variable assigned to itself (Java) | Reliability | Medium |
+| [`qualor:java/serial-version-uid-modifiers`](java/serial-version-uid-modifiers.md) | serialVersionUID not declared static final long (Java) | Reliability | Medium |
+| [`qualor:java/serialization-method-signature`](java/serialization-method-signature.md) | Serialization hook method with the wrong signature (Java) | Reliability | Medium |
+| [`qualor:java/shift-out-of-range`](java/shift-out-of-range.md) | Shift distance out of range for the operand (Java) | Reliability | Medium |
+| [`qualor:java/simplify-boolean-return`](java/simplify-boolean-return.md) | Boolean returned through an if/else (Java) | Maintainability | Low |
+| [`qualor:java/size-sign-check`](java/size-sign-check.md) | Size or length compared with zero as if it could be negative (Java) | Reliability | Medium |
+| [`qualor:java/split-on-regex-metachar`](java/split-on-regex-metachar.md) | Regular expression metacharacter passed to split or replaceAll as a literal (Java) | Reliability | Medium |
+| [`qualor:java/static-assignment-in-constructor`](java/static-assignment-in-constructor.md) | Static field assigned in a constructor (Java) | Reliability | Medium |
+| [`qualor:java/static-formatter-field`](java/static-formatter-field.md) | Static field of a non-thread-safe formatter type (Java) | Reliability | Medium |
+| [`qualor:java/stream-without-terminal`](java/stream-without-terminal.md) | Stream pipeline without a terminal operation (Java) | Reliability | Medium |
+| [`qualor:java/string-case-without-locale`](java/string-case-without-locale.md) | String case conversion without a Locale (Java) | Reliability | Low |
+| [`qualor:java/string-copy-constructor`](java/string-copy-constructor.md) | Copy of a String made with new String(...) (Java) | Maintainability | Low |
+| [`qualor:java/string-reference-equality`](java/string-reference-equality.md) | String compared with a literal by reference (Java) | Reliability | Medium |
+| [`qualor:java/stringbuilder-char-capacity`](java/stringbuilder-char-capacity.md) | StringBuilder created with a char argument (Java) | Reliability | Medium |
+| [`qualor:java/super-equals-on-object`](java/super-equals-on-object.md) | super.equals or super.hashCode in a class without a superclass (Java) | Reliability | Medium |
+| [`qualor:java/switch-fall-through`](java/switch-fall-through.md) | Switch case falls through to the next case (Java) | Reliability | Medium |
+| [`qualor:java/synchronize-on-non-final-field`](java/synchronize-on-non-final-field.md) | Synchronized block on a non-final field (Java) | Reliability | Medium |
+| [`qualor:java/system-exit`](java/system-exit.md) | JVM exit outside a main method (Java) | Maintainability | Low |
+| [`qualor:java/system-gc-call`](java/system-gc-call.md) | Explicit garbage collection call (Java) | Maintainability | Low |
+| [`qualor:java/thread-local-instance-field`](java/thread-local-instance-field.md) | ThreadLocal stored in an instance field (Java) | Reliability | Medium |
+| [`qualor:java/thread-run-call`](java/thread-run-call.md) | Thread.run called instead of start (Java) | Reliability | Medium |
+| [`qualor:java/three-letter-time-zone-id`](java/three-letter-time-zone-id.md) | Three-letter time zone ID (Java) | Reliability | Medium |
+| [`qualor:java/throw-in-finally`](java/throw-in-finally.md) | throw statement in a finally block (Java) | Reliability | Medium |
+| [`qualor:java/throw-null-pointer-exception`](java/throw-null-pointer-exception.md) | NullPointerException thrown by hand (Java) | Maintainability | Low |
+| [`qualor:java/throw-raw-exception`](java/throw-raw-exception.md) | Throwing a raw exception type (Java) | Maintainability | Low |
+| [`qualor:java/toarray-cast`](java/toarray-cast.md) | Result of toArray() cast to a typed array (Java) | Reliability | High |
+| [`qualor:java/tostring-returns-null`](java/tostring-returns-null.md) | toString() returns null (Java) | Reliability | Medium |
+| [`qualor:java/try-finally-close`](java/try-finally-close.md) | Resource closed by hand in a finally block (Java) | Maintainability | Low |
+| [`qualor:java/unconditional-if`](java/unconditional-if.md) | if statement with a literal true or false condition (Java) | Maintainability | Low |
+| [`qualor:java/unformatted-placeholder`](java/unformatted-placeholder.md) | Format specifier in a string that is not formatted (Java) | Reliability | Medium |
+| [`qualor:java/unmodifiable-collection-mutation`](java/unmodifiable-collection-mutation.md) | Mutating call on a collection that cannot change (Java) | Reliability | High |
+| [`qualor:java/url-in-hash-collection`](java/url-in-hash-collection.md) | java.net.URL used as a Set element or Map key (Java) | Reliability | Medium |
+| [`qualor:java/wait-not-in-loop`](java/wait-not-in-loop.md) | Object.wait outside a loop (Java) | Reliability | Medium |
+| [`qualor:java/wait-notify-without-lock`](java/wait-notify-without-lock.md) | wait, notify or notifyAll without holding the lock (Java) | Reliability | Medium |
+| [`qualor:java/week-year-in-date-pattern`](java/week-year-in-date-pattern.md) | Date pattern with week-based year, day of year or minutes in a date part (Java) | Reliability | Medium |
+| [`qualor:java/xor-as-power`](java/xor-as-power.md) | Exclusive OR written as a power (Java) | Reliability | Medium |
+
+### Go
+
+| Rule | Title | Quality | Severity |
+|---|---|---|---|
+| [`qualor:go/broken-nil-check`](go/broken-nil-check.md) | Nil check whose other operand dereferences the nil pointer (Go) | Reliability | High |
+| [`qualor:go/bufio-writer-not-flushed`](go/bufio-writer-not-flushed.md) | Buffered writer never flushed (Go) | Reliability | Medium |
+| [`qualor:go/case-conversion-comparison`](go/case-conversion-comparison.md) | Lower-cased text compared with a literal that has upper-case letters (Go) | Reliability | High |
+| [`qualor:go/defer-in-loop`](go/defer-in-loop.md) | defer inside a loop (Go) | Reliability | Medium |
+| [`qualor:go/done-inside-waitgroup-go`](go/done-inside-waitgroup-go.md) | WaitGroup.Done called inside the function given to WaitGroup.Go (Go) | Reliability | High |
+| [`qualor:go/duration-bare-literal`](go/duration-bare-literal.md) | Bare integer literal used as a time.Duration (Go) | Reliability | Medium |
+| [`qualor:go/else-after-return`](go/else-after-return.md) | else after a block that ends in return (Go) | Maintainability | Low |
+| [`qualor:go/file-opened-read-only-written`](go/file-opened-read-only-written.md) | File opened read-only and then written (Go) | Reliability | Medium |
+| [`qualor:go/for-loop-wrong-direction`](go/for-loop-wrong-direction.md) | For loop counter moves away from its bound (Go) | Reliability | Medium |
+| [`qualor:go/goroutine-assigns-outer-err`](go/goroutine-assigns-outer-err.md) | Goroutine assigns the err variable of the enclosing function (Go) | Reliability | Medium |
+| [`qualor:go/http-error-without-return`](go/http-error-without-return.md) | http.Error without return in an if block (Go) | Reliability | Medium |
+| [`qualor:go/http-header-after-write`](go/http-header-after-write.md) | Header or status set after the response was written (Go) | Reliability | Medium |
+| [`qualor:go/index-at-length`](go/index-at-length.md) | Index at len(s), one past the last element (Go) | Reliability | High |
+| [`qualor:go/index-positive-check`](go/index-positive-check.md) | Search result compared with > 0 (Go) | Reliability | Medium |
+| [`qualor:go/integer-division-to-float`](go/integer-division-to-float.md) | Integer division converted to a float (Go) | Reliability | Medium |
+| [`qualor:go/make-length-capacity-mix-up`](go/make-length-capacity-mix-up.md) | Length given to make where a capacity was meant (Go) | Reliability | Medium |
+| [`qualor:go/omitempty-on-struct-field`](go/omitempty-on-struct-field.md) | omitempty on a struct field never omits it (Go) | Reliability | Medium |
+| [`qualor:go/query-rows-discarded`](go/query-rows-discarded.md) | Rows of a Query discarded without closing (Go) | Reliability | Medium |
+| [`qualor:go/rwmutex-unlock-mismatch`](go/rwmutex-unlock-mismatch.md) | RWMutex released in the wrong mode (Go) | Reliability | High |
+| [`qualor:go/strings-compare-call`](go/strings-compare-call.md) | strings.Compare compared with 0 (Go) | Maintainability | Low |
+| [`qualor:go/time-date-out-of-range`](go/time-date-out-of-range.md) | time.Date with a literal outside its range (Go) | Reliability | Medium |
+| [`qualor:go/time-layout-foreign-tokens`](go/time-layout-foreign-tokens.md) | Time layout written with date tokens of other languages (Go) | Reliability | High |
+| [`qualor:go/time-parse-reversed-arguments`](go/time-parse-reversed-arguments.md) | Date and layout given to time.Parse in the wrong order (Go) | Reliability | High |
+| [`qualor:go/typed-nil-as-error`](go/typed-nil-as-error.md) | Nil pointer returned as an error (Go) | Reliability | Medium |
+| [`qualor:go/xor-as-power`](go/xor-as-power.md) | Exclusive OR written as a power (Go) | Reliability | Medium |
 
 ### C#
 
 | Rule | Title | Quality | Severity |
 |---|---|---|---|
+| [`qualor:csharp/abs-of-hashcode`](csharp/abs-of-hashcode.md) | Math.Abs of a hash code (C#) | Reliability | Medium |
+| [`qualor:csharp/abstract-type-public-constructor`](csharp/abstract-type-public-constructor.md) | Public constructor on an abstract class (C#) | Maintainability | Low |
+| [`qualor:csharp/applicationexception-base`](csharp/applicationexception-base.md) | Class derives from ApplicationException (C#) | Maintainability | Low |
+| [`qualor:csharp/argument-literal-name`](csharp/argument-literal-name.md) | Parameter name given as a string literal instead of nameof (C#) | Maintainability | Low |
+| [`qualor:csharp/argument-name-as-message`](csharp/argument-name-as-message.md) | Message passed as the parameter name of an argument exception (C#) | Reliability | Medium |
+| [`qualor:csharp/async-lambda-to-action`](csharp/async-lambda-to-action.md) | Async lambda passed where a void-returning delegate is expected (C#) | Reliability | Medium |
+| [`qualor:csharp/async-void-method`](csharp/async-void-method.md) | async void method that is not an event handler (C#) | Reliability | Medium |
+| [`qualor:csharp/blocking-call-in-async`](csharp/blocking-call-in-async.md) | Blocking call inside an async method (C#) | Reliability | Medium |
+| [`qualor:csharp/broken-null-check`](csharp/broken-null-check.md) | Null check that reads the member when the value is null (C#) | Reliability | High |
+| [`qualor:csharp/case-conversion-comparison`](csharp/case-conversion-comparison.md) | Case-insensitive comparison by converting both strings (C#) | Reliability | Medium |
+| [`qualor:csharp/collection-modified-in-foreach`](csharp/collection-modified-in-foreach.md) | Collection changed inside a foreach over it (C#) | Reliability | High |
+| [`qualor:csharp/compare-result-to-one`](csharp/compare-result-to-one.md) | Result of CompareTo or Compare compared with 1 or -1 (C#) | Reliability | Medium |
+| [`qualor:csharp/contains-key-then-index`](csharp/contains-key-then-index.md) | ContainsKey check followed by an indexer read of the same key (C#) | Maintainability | Low |
+| [`qualor:csharp/count-instead-of-any`](csharp/count-instead-of-any.md) | Count() compared with zero instead of Any() (C#) | Maintainability | Low |
+| [`qualor:csharp/count-sign-check`](csharp/count-sign-check.md) | Count or length compared with zero in a way that is always the same (C#) | Reliability | Medium |
+| [`qualor:csharp/culture-sensitive-string-search`](csharp/culture-sensitive-string-search.md) | Culture-sensitive StartsWith or EndsWith without a StringComparison (C#) | Reliability | Medium |
+| [`qualor:csharp/datetime-result-ignored`](csharp/datetime-result-ignored.md) | Date method result ignored (C#) | Reliability | Medium |
+| [`qualor:csharp/debug-assert-side-effect`](csharp/debug-assert-side-effect.md) | Debug.Assert whose condition has a side effect (C#) | Reliability | Medium |
+| [`qualor:csharp/duplicate-else-if-condition`](csharp/duplicate-else-if-condition.md) | Else-if branch with a condition already tested earlier in the chain (C#) | Reliability | Medium |
+| [`qualor:csharp/empty-catch-all`](csharp/empty-catch-all.md) | Empty catch block that swallows every exception (C#) | Maintainability | Low |
+| [`qualor:csharp/empty-finalizer`](csharp/empty-finalizer.md) | Empty finalizer (C#) | Maintainability | Low |
+| [`qualor:csharp/empty-finally`](csharp/empty-finally.md) | Empty finally or else block (C#) | Maintainability | Low |
+| [`qualor:csharp/epsilon-as-tolerance`](csharp/epsilon-as-tolerance.md) | Floating-point Epsilon used as a comparison tolerance (C#) | Reliability | Medium |
+| [`qualor:csharp/equality-operator-recursion`](csharp/equality-operator-recursion.md) | Equality operator that calls itself (C#) | Reliability | High |
+| [`qualor:csharp/equals-null-argument`](csharp/equals-null-argument.md) | Equals(null) call that never detects null (C#) | Reliability | Medium |
+| [`qualor:csharp/equals-unchecked-cast`](csharp/equals-unchecked-cast.md) | Equals(object) casts its argument without a type test (C#) | Reliability | Medium |
+| [`qualor:csharp/event-raise-race`](csharp/event-raise-race.md) | Event or delegate checked for null and then called, so it is read twice (C#) | Reliability | Medium |
+| [`qualor:csharp/exception-not-thrown`](csharp/exception-not-thrown.md) | Exception created but never thrown (C#) | Reliability | Medium |
+| [`qualor:csharp/finalizer-disposes-managed`](csharp/finalizer-disposes-managed.md) | Finalizer calls Dispose that releases managed objects (C#) | Reliability | Medium |
+| [`qualor:csharp/floating-point-equality`](csharp/floating-point-equality.md) | Floating-point equality with a fractional literal (C#) | Reliability | Medium |
+| [`qualor:csharp/for-loop-wrong-counter`](csharp/for-loop-wrong-counter.md) | For loop that tests one variable and updates another (C#) | Reliability | Medium |
+| [`qualor:csharp/for-loop-wrong-direction`](csharp/for-loop-wrong-direction.md) | For loop whose update moves the counter away from its bound (C#) | Reliability | Medium |
+| [`qualor:csharp/format-arguments-unused`](csharp/format-arguments-unused.md) | Arguments passed to a format string without format items (C#) | Reliability | Medium |
+| [`qualor:csharp/gc-collect-call`](csharp/gc-collect-call.md) | GC.Collect called in application code (C#) | Maintainability | Low |
+| [`qualor:csharp/gettype-on-type`](csharp/gettype-on-type.md) | GetType() called on a Type object (C#) | Reliability | Medium |
+| [`qualor:csharp/hashcode-remainder-index`](csharp/hashcode-remainder-index.md) | Remainder of a hash code used as an index (C#) | Reliability | Medium |
+| [`qualor:csharp/httpclient-per-use`](csharp/httpclient-per-use.md) | HttpClient created and disposed for one use (C#) | Reliability | Medium |
+| [`qualor:csharp/identical-branches`](csharp/identical-branches.md) | Identical branches of an if/else or a conditional (C#) | Reliability | Medium |
+| [`qualor:csharp/identical-operands`](csharp/identical-operands.md) | Identical operands on both sides of an operator (C#) | Reliability | Medium |
+| [`qualor:csharp/if-return-boolean`](csharp/if-return-boolean.md) | If statement that only returns its own condition (C#) | Maintainability | Low |
+| [`qualor:csharp/indexof-positive-check`](csharp/indexof-positive-check.md) | IndexOf result compared with > 0 (C#) | Reliability | Medium |
+| [`qualor:csharp/integer-division-to-floating`](csharp/integer-division-to-floating.md) | Integer division converted to a floating type (C#) | Reliability | Medium |
+| [`qualor:csharp/interface-name-prefix`](csharp/interface-name-prefix.md) | Interface name does not start with I (C#) | Maintainability | Low |
+| [`qualor:csharp/invalid-format-string`](csharp/invalid-format-string.md) | Composite format string that throws FormatException (C#) | Reliability | High |
+| [`qualor:csharp/invalid-regex-literal`](csharp/invalid-regex-literal.md) | Regular expression literal that cannot be parsed (C#) | Reliability | High |
+| [`qualor:csharp/iterator-argument-validation`](csharp/iterator-argument-validation.md) | Argument validation in an iterator method runs lazily (C#) | Reliability | Medium |
+| [`qualor:csharp/linq-result-ignored`](csharp/linq-result-ignored.md) | LINQ query used as a statement (C#) | Reliability | Medium |
+| [`qualor:csharp/lock-on-public-object`](csharp/lock-on-public-object.md) | Lock on a publicly reachable or throwaway object (C#) | Reliability | Medium |
+| [`qualor:csharp/logging-interpolated-template`](csharp/logging-interpolated-template.md) | Interpolated string as the message of a logger call (C#) | Maintainability | Low |
+| [`qualor:csharp/logging-placeholder-count`](csharp/logging-placeholder-count.md) | Log message template with a different number of holes than arguments (C#) | Reliability | Medium |
+| [`qualor:csharp/lost-inner-exception`](csharp/lost-inner-exception.md) | Exception thrown in a catch clause without the caught exception (C#) | Reliability | Medium |
+| [`qualor:csharp/member-access-on-nullable-result`](csharp/member-access-on-nullable-result.md) | Member read on a result that may be null (C#) | Reliability | Medium |
+| [`qualor:csharp/member-name-pascal-case`](csharp/member-name-pascal-case.md) | Name starts with a lower-case letter (C#) | Maintainability | Low |
+| [`qualor:csharp/minutes-in-date-format`](csharp/minutes-in-date-format.md) | Minutes specifier `mm` used for the month in a date format (C#) | Reliability | Medium |
+| [`qualor:csharp/monitor-enter-without-finally`](csharp/monitor-enter-without-finally.md) | Monitor.Enter without a finally that calls Monitor.Exit (C#) | Reliability | Medium |
 | [`qualor:csharp/nan-comparison`](csharp/nan-comparison.md) | Comparison with NaN that never detects NaN (C#) | Reliability | Medium |
+| [`qualor:csharp/new-guid-empty`](csharp/new-guid-empty.md) | new Guid() creates the empty GUID (C#) | Reliability | Medium |
+| [`qualor:csharp/null-collection-return`](csharp/null-collection-return.md) | Collection-typed method or property returns null (C#) | Maintainability | Low |
+| [`qualor:csharp/orderby-twice`](csharp/orderby-twice.md) | OrderBy chained directly on OrderBy (C#) | Reliability | Medium |
+| [`qualor:csharp/post-increment-self-assignment`](csharp/post-increment-self-assignment.md) | Postfix increment assigned back to its variable (C#) | Reliability | Medium |
+| [`qualor:csharp/property-self-assignment`](csharp/property-self-assignment.md) | Property assigned to itself (C#) | Reliability | Medium |
+| [`qualor:csharp/public-instance-field`](csharp/public-instance-field.md) | Instance field that is not private (C#) | Maintainability | Low |
+| [`qualor:csharp/public-mutable-static-field`](csharp/public-mutable-static-field.md) | Public or protected static field that is not readonly (C#) | Maintainability | Low |
+| [`qualor:csharp/readonly-array-field`](csharp/readonly-array-field.md) | Public or protected readonly field of an array type (C#) | Maintainability | Low |
+| [`qualor:csharp/recursive-property`](csharp/recursive-property.md) | Property accessor that calls itself (C#) | Reliability | High |
+| [`qualor:csharp/redundant-boolean-conditional`](csharp/redundant-boolean-conditional.md) | Conditional expression that returns true or false (C#) | Maintainability | Low |
+| [`qualor:csharp/redundant-catch`](csharp/redundant-catch.md) | Catch clause that only rethrows (C#) | Maintainability | Low |
+| [`qualor:csharp/reserved-exception-thrown`](csharp/reserved-exception-thrown.md) | Throwing a general or reserved exception type (C#) | Maintainability | Low |
+| [`qualor:csharp/rethrow-caught-exception`](csharp/rethrow-caught-exception.md) | Caught exception rethrown with throw ex (C#) | Reliability | Medium |
+| [`qualor:csharp/return-null-task`](csharp/return-null-task.md) | Task-returning method returns null (C#) | Reliability | Medium |
+| [`qualor:csharp/shift-count-out-of-range`](csharp/shift-count-out-of-range.md) | Shift count larger than the literal's width (C#) | Reliability | Medium |
+| [`qualor:csharp/stackalloc-in-loop`](csharp/stackalloc-in-loop.md) | stackalloc inside a loop (C#) | Reliability | Medium |
+| [`qualor:csharp/static-field-forward-reference`](csharp/static-field-forward-reference.md) | Static field initializer reads a static field declared later (C#) | Reliability | Medium |
+| [`qualor:csharp/string-concat-in-loop`](csharp/string-concat-in-loop.md) | String built with += in a loop (C#) | Maintainability | Low |
+| [`qualor:csharp/string-result-ignored`](csharp/string-result-ignored.md) | String method result ignored (C#) | Reliability | Medium |
+| [`qualor:csharp/stringbuilder-append-concat`](csharp/stringbuilder-append-concat.md) | StringBuilder.Append given a string concatenation (C#) | Maintainability | Low |
+| [`qualor:csharp/stringbuilder-char-capacity`](csharp/stringbuilder-char-capacity.md) | StringBuilder created from a char sets the capacity (C#) | Reliability | Medium |
+| [`qualor:csharp/task-delay-not-awaited`](csharp/task-delay-not-awaited.md) | Task.Delay called as a statement and never awaited (C#) | Reliability | Medium |
+| [`qualor:csharp/task-factory-startnew-async`](csharp/task-factory-startnew-async.md) | Task.Factory.StartNew with an async lambda returns Task<Task> (C#) | Reliability | Medium |
+| [`qualor:csharp/task-returned-from-using`](csharp/task-returned-from-using.md) | Task returned from a using block without being awaited (C#) | Reliability | Medium |
+| [`qualor:csharp/threadstatic-initializer`](csharp/threadstatic-initializer.md) | ThreadStatic field with an initializer (C#) | Reliability | Medium |
+| [`qualor:csharp/threadstatic-instance-field`](csharp/threadstatic-instance-field.md) | ThreadStatic attribute on an instance field (C#) | Reliability | Medium |
+| [`qualor:csharp/throw-in-finalizer`](csharp/throw-in-finalizer.md) | Exception thrown in a finalizer (C#) | Reliability | High |
+| [`qualor:csharp/throw-in-finally`](csharp/throw-in-finally.md) | Exception thrown in a finally block (C#) | Reliability | Medium |
+| [`qualor:csharp/throw-in-object-override`](csharp/throw-in-object-override.md) | Exception thrown in ToString, Equals or GetHashCode (C#) | Reliability | Medium |
+| [`qualor:csharp/tostring-returns-null`](csharp/tostring-returns-null.md) | ToString override returns null (C#) | Reliability | Medium |
+| [`qualor:csharp/type-name-suffix`](csharp/type-name-suffix.md) | Class name lacks the suffix of its Attribute, Exception or EventArgs base (C#) | Maintainability | Low |
+| [`qualor:csharp/type-parameter-name-prefix`](csharp/type-parameter-name-prefix.md) | Type parameter name does not start with T (C#) | Maintainability | Low |
+| [`qualor:csharp/unformatted-placeholder`](csharp/unformatted-placeholder.md) | Format item in text that is not formatted (C#) | Reliability | Medium |
+| [`qualor:csharp/unnecessary-interpolated-string`](csharp/unnecessary-interpolated-string.md) | Interpolated string without an interpolation (C#) | Maintainability | Low |
+| [`qualor:csharp/virtual-call-in-constructor`](csharp/virtual-call-in-constructor.md) | Constructor calls a virtual member of its own class (C#) | Reliability | Medium |
+| [`qualor:csharp/where-then-terminal`](csharp/where-then-terminal.md) | Where followed by a terminal LINQ call that takes a predicate (C#) | Maintainability | Low |
+| [`qualor:csharp/xor-as-power`](csharp/xor-as-power.md) | Exclusive OR written as a power (C#) | Reliability | Medium |

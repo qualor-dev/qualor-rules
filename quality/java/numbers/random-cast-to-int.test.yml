@@ -1,0 +1,25 @@
+id: java.random-cast-to-int
+invalid:
+  - 'class A { int f() { return (int) Math.random(); } }'
+  - 'class A { int f(int n) { return (int) Math.random() * n; } }'
+  - 'class A { long f() { return (long) Math.random(); } }'
+  - 'class A { int f(java.util.Random rnd) { return (int) rnd.nextDouble(); } }'
+  - 'class A { int f() { return (int) new java.util.Random().nextFloat(); } }'
+  - 'class A { int f() { return (int) java.util.concurrent.ThreadLocalRandom.current().nextDouble(); } }'
+  - 'class A { short f() { return (short) StrictMath.random(); } }'
+  - 'class A { int f() { return (int) (Math.random()); } }'
+valid:
+  - 'class A { int f(int n) { return (int) (Math.random() * n); } }'
+  - 'class A { int f(java.util.Random rnd, int n) { return rnd.nextInt(n); } }'
+  - 'class A { double f() { return Math.random(); } }'
+  - 'class A { int f(java.util.Scanner scanner) { return (int) scanner.nextDouble(); } }'
+  - 'class A { int f(java.util.Random rnd, int n) { return (int) (rnd.nextDouble() * n); } }'
+  - 'class A { int f() { return (int) Math.floor(Math.random() * 6); } }'
+  - 'class A { int f(java.util.Random rnd) { return (int) rnd.nextGaussian(); } }'
+  - 'class A { double f(java.util.Random rnd) { return (double) rnd.nextFloat(); } }'
+  - 'class A { int f(java.util.PrimitiveIterator.OfDouble strandIter) { return (int) strandIter.nextDouble(); } }'
+todoInvalid:
+  - 'class A { int f(java.util.Random r) { return (int) r.nextDouble(); } }'
+  - 'class A { int f() { return (int) (float) Math.random(); } }'
+  - 'class A { int f() { return (int) -Math.random(); } }'
+  - 'class A { int f() { return (int) ((Math.random())); } }'

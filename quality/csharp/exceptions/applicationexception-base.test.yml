@@ -1,0 +1,27 @@
+id: csharp.applicationexception-base
+invalid:
+  - 'class WidgetError : ApplicationException { }'
+  - 'public class WidgetError : System.ApplicationException { public WidgetError(string m) : base(m) { } }'
+  - 'class WidgetError : global::System.ApplicationException, IWidgetInfo { }'
+  - 'namespace Shop { internal sealed class OrderRejected : ApplicationException { public int Code { get; } } }'
+  - 'class Outer { class Inner : ApplicationException { } }'
+  - |-
+    [Serializable]
+    public class QuotaReached : ApplicationException
+    {
+        public QuotaReached() { }
+        public QuotaReached(string message, Exception inner) : base(message, inner) { }
+    }
+valid:
+  - 'class WidgetError : Exception { }'
+  - 'class WidgetError : InvalidOperationException { }'
+  - 'class WidgetError : ArgumentException, IWidgetInfo { }'
+  - 'class WidgetError : SystemException { }'
+  - 'class Handler { void F() { throw new ApplicationException(); } }'
+  - 'class Handler { void F() { try { Run(); } catch (ApplicationException) { } } }'
+  - 'class WidgetError : Contoso.ApplicationException { }'
+  - 'class Registry : List<ApplicationException> { }'
+  - 'interface IWidgetInfo : IDisposable { }'
+  - 'class Plain { }'
+todoInvalid:
+  - 'using Failure = System.ApplicationException; class WidgetError : Failure { }'

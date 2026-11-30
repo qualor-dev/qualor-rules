@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { qualityFiles, readQualityRule } from './rules.mjs';
+import { QUALITY_LANGUAGE_GLOBS, qualityFiles, readQualityRule } from './rules.mjs';
 import { AST_GREP_ASSETS, AST_GREP_VERSION, hostPlatform } from './install-ast-grep.mjs';
 
 /** The pinned version and the binary to run: $AST_GREP, else the default install under `root`, else PATH. */
@@ -26,9 +26,10 @@ export function checkAstGrep(bin, pinned) {
 
 /**
  * Writes `rules` under dir/rules and `tests` under dir/tests (each `[relative path, text]`) with a
- * dir/sgconfig.yml that names them; returns the sgconfig path.
+ * dir/sgconfig.yml that names them and, when given, `languageGlobs` (ast-grep language → file globs);
+ * returns the sgconfig path.
  */
-export function writeConfig(dir, { rules, tests = [] }) {
+export function writeConfig(dir, { rules, tests = [], languageGlobs }) {
   const put = (sub, [rel, text]) => {
     const file = path.join(dir, sub, rel);
     mkdirSync(path.dirname(file), { recursive: true });
@@ -38,7 +39,12 @@ export function writeConfig(dir, { rules, tests = [] }) {
   for (const r of rules) put('rules', r);
   for (const t of tests) put('tests', t);
   const sg = path.join(dir, 'sgconfig.yml');
-  writeFileSync(sg, `ruleDirs:\n  - rules\n${tests.length > 0 ? 'testConfigs:\n  - testDir: tests\n' : ''}`);
+  // A JSON string is a YAML double-quoted scalar: a glob reads back as written.
+  const globs = Object.entries(languageGlobs ?? {}).map(([l, g]) => `  ${JSON.stringify(l)}:\n${g.map((x) => `    - ${JSON.stringify(x)}\n`).join('')}`);
+  writeFileSync(
+    sg,
+    `ruleDirs:\n  - rules\n${tests.length > 0 ? 'testConfigs:\n  - testDir: tests\n' : ''}${globs.length > 0 ? `languageGlobs:\n${globs.join('')}` : ''}`,
+  );
   return sg;
 }
 
@@ -72,8 +78,9 @@ export const matchLine = (m) => m.range.start.line + 1;
  * Copies the valid quality rules of `root` (and with `tests` their test files, as tests/<lang>/<cat>/<name>.yml)
  * under `dir` via writeConfig; ast-grep reads every YAML under a rule folder as a rule, so the
  * repository's rules/tests-next-to-each-other layout cannot be used directly. `only`: rule files or
- * directories under quality/ to keep. Returns the config and each rule's id, lang, language, severity
- * (its metadata severity), repository file, parsed test.
+ * directories under quality/ to keep. The config maps every quality language's extensions to its
+ * ast-grep language (QUALITY_LANGUAGE_GLOBS: `.js` and `.ts` to tsx), as Qualor's does. Returns the
+ * config and each rule's id, lang, language, severity (its metadata severity), repository file, parsed test.
  */
 export function stageQuality(root, dir, { tests = false, only } = {}) {
   const keep = (file) => only === undefined || only.some((o) => file === o || file.startsWith(`${o.replace(/\/+$/, '')}/`));
@@ -88,5 +95,5 @@ export function stageQuality(root, dir, { tests = false, only } = {}) {
     if (tests && r.test !== undefined) testFiles.push([rel, readFileSync(path.join(root, r.testFile), 'utf8')]);
     rules.push({ id: r.rule.id, lang: r.lang, language: r.rule.language, severity: r.rule.metadata?.severity, file, test: r.test });
   }
-  return { config: writeConfig(dir, { rules: ruleFiles, tests: testFiles }), rules };
+  return { config: writeConfig(dir, { rules: ruleFiles, tests: testFiles, languageGlobs: QUALITY_LANGUAGE_GLOBS }), rules };
 }

@@ -1,0 +1,21 @@
+id: csharp.throw-in-finalizer
+invalid:
+  - 'class A { ~A() { throw new InvalidOperationException("no"); } }'
+  - 'class A { ~A() { if (h != 0) { throw new ObjectDisposedException("A"); } } int h; }'
+  - 'class A { ~A() { var x = h ?? throw new InvalidOperationException(); } int? h; }'
+  - 'class A { ~A() { try { Close(); } catch (Exception) { throw; } } }'
+  - 'class A { ~A() { try { Close(); } finally { throw new Exception("x"); } } }'
+  - 'class A { ~A() { try { throw new InvalidOperationException(); } finally { Close(); } } }'
+  - 'class A { ~A() => throw new NotSupportedException(); }'
+  - 'class A { ~A() { try { Close(); } catch (Exception e) { throw new InvalidOperationException("x", e); } } }'
+valid:
+  - 'class A { ~A() { try { try { Close(); } catch (Exception) { throw; } } catch { } } }'
+  - 'class A { ~A() { try { throw new InvalidOperationException(); } catch (InvalidOperationException) { } } }'
+  - 'class A { ~A() { Action a = () => throw new Exception(); } }'
+  - 'class A { ~A() { void Local() { throw new Exception(); } } }'
+  - 'class A { void Dispose(bool disposing) { if (disposing) { throw new ObjectDisposedException("A"); } } }'
+  - 'class A { ~A() { Close(); } void Close() { throw new Exception(); } }'
+  - 'class A { public A() { throw new Exception(); } }'
+  - 'class A { ~A() { Func<int> f = delegate { throw new Exception(); }; } }'
+todoInvalid:
+  - 'class A { ~A() { try { throw new InvalidOperationException(); } catch (IOException) { } } }'

@@ -1,0 +1,65 @@
+id: python.timedelta-seconds-component
+language: python
+severity: warning
+message: >-
+  `.seconds` of a timedelta is only its seconds part (0 to 86 399), the days are dropped. For the
+  whole duration use `.total_seconds()`.
+# The defect (the datetime documentation): a timedelta keeps days, seconds and microseconds apart;
+# "It is a somewhat common bug for code to unintentionally use this attribute when it is actually
+# intended to get a total_seconds() value instead". A duration of 1 day and 5 seconds has
+# `.seconds == 5`.
+# The attribute `seconds` or `microseconds` read from a value that is a timedelta by construction,
+# and not called (a call means another library's method):
+# - a parenthesised subtraction, `(end - start).seconds`, `(datetime.now() - t).seconds`, unless the
+#   same statement (or an enclosing compound statement) also reads `.days` of the same subtraction
+#   (`(a - b).days * 86400 + (a - b).seconds`): both parts are used;
+# - a call of `timedelta(...)` (also `datetime.timedelta(...)`).
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A timedelta held in a name (`gap = end - start; gap.seconds`) is not followed.
+# - `(a + b).seconds`, a sum of timedeltas, and doubled parentheses are not reported.
+# - The subtraction of two values that are not dates, whose result has a `.seconds` attribute of its
+#   own, is reported.
+rule:
+  kind: attribute
+  all:
+    - has: { field: attribute, regex: '^(seconds|microseconds)$' }
+    - not:
+        inside: { kind: call, field: function }
+    - any:
+        - all:
+            - pattern: ($A - $B).$M
+            - not:
+                inside:
+                  stopBy: { any: [{ kind: function_definition }, { kind: module }] }
+                  any:
+                    - kind: expression_statement
+                    - kind: return_statement
+                    - kind: assert_statement
+                    - kind: if_statement
+                    - kind: elif_clause
+                    - kind: while_statement
+                    - kind: for_statement
+                    - kind: raise_statement
+                  has:
+                    stopBy: end
+                    pattern: ($A - $B).days
+        - has:
+            field: object
+            kind: call
+            has:
+              field: function
+              any:
+                - { kind: identifier, regex: '^timedelta$' }
+                - kind: attribute
+                  has: { field: attribute, regex: '^timedelta$' }
+metadata:
+  title: Seconds part of a timedelta used as its duration (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/datetime.html#datetime.timedelta.seconds
+    - https://docs.python.org/3/library/datetime.html#datetime.timedelta.total_seconds
+  since: 2026.12.0

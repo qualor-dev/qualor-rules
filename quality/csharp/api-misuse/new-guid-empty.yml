@@ -1,0 +1,36 @@
+id: csharp.new-guid-empty
+language: csharp
+severity: warning
+message: >-
+  `new Guid()` is Guid.Empty, a GUID of all zeros, not a new unique one. Call `Guid.NewGuid()` for
+  a fresh identifier, or write `Guid.Empty` when the empty value is meant.
+# The defect (learn.microsoft.com, Guid.Empty; Meziantou.Analyzer MA0067): Guid is a struct, so its
+# parameterless constructor gives the all-zero value, which is what Guid.Empty is. The call is
+# usually written for Guid.NewGuid().
+# Checked: an object creation of Guid or System.Guid with an empty argument list, except as the
+# default value of a parameter (Guid.Empty is not a compile-time constant there, `new Guid()` is
+# the allowed spelling).
+# Known limits (the case in todoInvalid):
+# - A target-typed `new()` assigned to a Guid is missed: the rule sees no declared type.
+# - A user type named Guid is reported too.
+rule:
+  kind: object_creation_expression
+  all:
+    - has: { field: type, regex: '^(global::)?(System\.)?Guid$' }
+    - has: { field: arguments, kind: argument_list, regex: '^\(\s*\)$' }
+    - not: { inside: { kind: parameter } }
+metadata:
+  title: new Guid() creates the empty GUID (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.guid.empty
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0067.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0067.md
+  since: 2026.12.0

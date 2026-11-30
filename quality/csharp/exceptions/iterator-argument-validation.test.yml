@@ -1,0 +1,28 @@
+id: csharp.iterator-argument-validation
+invalid:
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { if (src == null) throw new ArgumentNullException(nameof(src)); foreach (var i in src) yield return i; } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { if (src == null) { throw new ArgumentNullException("src"); } yield return 1; } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { ArgumentNullException.ThrowIfNull(src); yield return 1; } }'
+  - 'class A { IEnumerable<int> F(int n) { if (n < 0) throw new ArgumentOutOfRangeException(nameof(n)); for (var i = 0; i < n; i++) { yield return i; } } }'
+  - 'class A { IEnumerable<int> F(string s) { ArgumentException.ThrowIfNullOrEmpty(s); yield break; } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { var s = src ?? throw new ArgumentNullException(nameof(src)); foreach (var i in s) yield return i; } }'
+  - 'class A { IEnumerator<int> F(string s) { if (s.Length == 0) throw new System.ArgumentException("empty", nameof(s)); yield return 1; } }'
+  - 'class A { IEnumerable<int> F(int n) { Log(); if (n == 0) { throw new ArgumentException("zero"); } yield return n; } }'
+  - 'class A { async IAsyncEnumerable<int> F(IEnumerable<int> src) { if (src == null) throw new ArgumentNullException(nameof(src)); await Task.Yield(); yield return 1; } }'
+valid:
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { if (src == null) throw new ArgumentNullException(nameof(src)); return Iterate(src); IEnumerable<int> Iterate(IEnumerable<int> s) { foreach (var i in s) yield return i; } } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { foreach (var i in src) { if (i < 0) throw new ArgumentOutOfRangeException(nameof(src)); yield return i; } } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { yield return 1; if (src == null) throw new ArgumentNullException(nameof(src)); } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { if (src == null) throw new InvalidOperationException("none"); yield return 1; } }'
+  - 'class A { int F(int[] src) { if (src == null) throw new ArgumentNullException(nameof(src)); return src.Length; } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { ArgumentNullException.ThrowIfNull(src); return src.Where(i => i > 0); } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { if (src == null) throw new ArgumentNullException(nameof(src)); return src.Select(i => { return i; }); } }'
+  - 'class A { IEnumerable<int> F(int n) { Func<int> g = () => { if (n < 0) throw new ArgumentException("n"); return n; }; yield return g(); } }'
+  - 'class A { IEnumerable<int> F(int n) { yield return 0; if (n < 0) throw new ArgumentException("n"); yield return 1; } }'
+  - 'class A { async IAsyncEnumerable<int> F(IEnumerable<int> src) { await Task.Yield(); if (src == null) throw new ArgumentNullException(nameof(src)); yield return 1; } }'
+  - 'class A { IEnumerable<int> F(int n) { Func<int, int> g = v => v ?? throw new ArgumentException("n"); yield return g(n); } }'
+todoInvalid:
+  - 'class A { IEnumerable<int> F(int n) { if (n < 0) { Log(); if (n < -5) throw new ArgumentException("n"); } yield return n; } }'
+  - 'class A { IEnumerable<int> F(int n) { if (n > 0) { yield return n; } else { throw new ArgumentException("n"); } yield return 0; } }'
+  - 'class A { IEnumerable<int> F(int n) { switch (n) { case 1: yield return 1; break; default: throw new ArgumentException("n"); } yield return 0; } }'
+  - 'class A { IEnumerable<int> F(IEnumerable<int> src) { IEnumerable<int> Inner() { ArgumentNullException.ThrowIfNull(src); yield return 1; } return Inner(); } }'

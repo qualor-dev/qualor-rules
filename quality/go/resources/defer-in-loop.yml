@@ -1,0 +1,104 @@
+id: go.defer-in-loop
+language: go
+severity: warning
+message: >-
+  This defer runs when the surrounding function returns, not at the end of each iteration, so
+  every iteration adds one more pending call and the files, locks or connections it releases pile
+  up until the function ends. Move the loop body into its own function (or a function literal
+  called in the loop) so that the defer runs per iteration, or release the resource explicitly at
+  the end of the iteration.
+# The defect (https://go.dev/ref/spec#Defer_statements: "deferred functions are invoked immediately
+# before the surrounding function returns"): a defer in the body of a `for` loop (three-clause,
+# condition-only, infinite or range) is not run per iteration. The search for the loop stops at a
+# function literal, so a defer in a function literal called inside the loop is not reported, while
+# a loop inside a function literal is examined as usual.
+# Not reported, because the defer then runs at most once or is kept on purpose:
+# - the iteration ends after the defer: a later statement of the same block, or of a block around
+#   it inside the loop, is a `return`, a nested `for` that holds a `return` (the "scan the members
+#   for the one to read" shape), or a `break` that leaves the loop itself (not one inside a switch
+#   or select, which leaves only that statement). A `return` inside an `if` is not such an end;
+# - the deferred call is a function literal that is given arguments (`defer func(n int) { … }(i)`),
+#   the idiom that keeps one value per iteration for the end of the function;
+# - the deferred call's receiver itself is stored after the defer, as the whole right side of an
+#   index assignment (`m[k] = h`) or as a last argument of append (`all = append(all, h)`), so the
+#   value is kept for the function on purpose; a value computed from it is not such a store.
+# Known limits (the todo cases of the test):
+# - A defer that deliberately waits for the function end without such a sign (locking several
+#   mutexes in a loop) is reported (todoValid), and so is an iteration that ends in a `panic`
+#   (todoValid).
+# - A deferred function literal given the resource itself (`defer func(c *File) { c.Close() }(h)`)
+#   is not reported either (todoInvalid): its argument is not told from a loop index.
+# - A defer followed by a nested loop that returns only on an error is not reported, although the
+#   outer loop goes on (todoInvalid).
+rule:
+  kind: defer_statement
+  inside:
+    kind: for_statement
+    stopBy:
+      kind: func_literal
+  not:
+    any:
+      - matches: iteration-ends
+      - inside:
+          stopBy:
+            kind: for_statement
+          not:
+            kind: for_statement
+          matches: iteration-ends
+      - has:
+          kind: call_expression
+          all:
+            - has:
+                field: function
+                kind: func_literal
+            - has:
+                field: arguments
+                regex: ^\(\s*[^)\s]
+      - pattern: defer $X.$M($$$)
+        precedes:
+          stopBy: end
+          kind: assignment_statement
+          any:
+            - pattern: $A[$K] = $X
+            - pattern: $L = append($$$P, $X)
+utils:
+  # a statement after which the loop leaves, or runs the defer once: a later sibling that is a
+  # return, a for holding a return, or a break that is not inside a switch or select
+  iteration-ends:
+    any:
+      - precedes:
+          stopBy: end
+          kind: return_statement
+      - precedes:
+          stopBy: end
+          kind: for_statement
+          has:
+            stopBy:
+              kind: func_literal
+            kind: return_statement
+      - precedes:
+          stopBy: end
+          kind: break_statement
+        not:
+          inside:
+            stopBy:
+              kind: for_statement
+            any:
+              - kind: expression_switch_statement
+              - kind: type_switch_statement
+              - kind: select_statement
+metadata:
+  title: defer inside a loop (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/ref/spec#Defer_statements
+    - https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#defer
+  origin:
+    project: revive
+    licence: MIT
+    url: https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#defer
+  since: 2026.12.0

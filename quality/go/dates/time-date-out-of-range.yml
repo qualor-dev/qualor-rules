@@ -1,0 +1,57 @@
+id: go.time-date-out-of-range
+language: go
+severity: warning
+message: >-
+  A literal argument of time.Date is outside its usual range (month 1-12, day 1-31, hour 0-23,
+  minute and second 0-59). Date does not fail: it normalizes, so October 32 silently becomes
+  November 1. Write the date the code means, or compute the overflow explicitly.
+# The defect (pkg.go.dev/time#Date: "The month, day, hour, min, sec, and nsec values may be outside
+# their usual ranges and will be normalized during the conversion"): an out-of-range literal is
+# almost always a typo and yields a valid but wrong time. The rule reports a call of time.Date with
+# its eight arguments where a decimal literal month is 0 or above 12, the day above 31, the hour
+# above 23, or the minute or second above 59. A day of 0 (the last day of the previous month) and
+# arithmetic such as `m+1` or `d+1` are the documented idioms and are not reported.
+# Known limits (each is a todoInvalid case of the test):
+# - A day that does not exist in the month (`time.Date(2024, 2, 30, ...)`) is missed.
+# - A negative literal is missed.
+rule:
+  pattern:
+    context: 'func _() { time.Date($Y, $M, $D, $H, $MI, $S, $NS, $L) }'
+    selector: call_expression
+  has:
+    field: arguments
+    any:
+      - has:
+          nthChild: 2
+          kind: int_literal
+          regex: ^(0|1[3-9]|[2-9][0-9]|[1-9][0-9]{2,})$
+      - has:
+          nthChild: 3
+          kind: int_literal
+          regex: ^(3[2-9]|[4-9][0-9]|[1-9][0-9]{2,})$
+      - has:
+          nthChild: 4
+          kind: int_literal
+          regex: ^(2[4-9]|[3-9][0-9]|[1-9][0-9]{2,})$
+      - has:
+          nthChild: 5
+          kind: int_literal
+          regex: ^(6[0-9]|[7-9][0-9]|[1-9][0-9]{2,})$
+      - has:
+          nthChild: 6
+          kind: int_literal
+          regex: ^(6[0-9]|[7-9][0-9]|[1-9][0-9]{2,})$
+metadata:
+  title: time.Date with a literal outside its range (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/time#Date
+  origin:
+    project: revive
+    licence: MIT
+    url: https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#time-date
+  since: 2026.12.0

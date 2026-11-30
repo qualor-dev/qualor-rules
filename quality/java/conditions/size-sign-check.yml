@@ -1,0 +1,59 @@
+id: java.size-sign-check
+language: java
+severity: warning
+message: >-
+  A size or a length is never negative, so this test is always false (`< 0`) or always true
+  (`>= 0`) and is most likely a typo. To test for an empty collection or string use `isEmpty()`,
+  `== 0` or `> 0`.
+# The defect (Collection.size and String.length of the Java API, and the length of an array): all
+# three return a value of 0 or more, so a comparison with 0 by `< 0`, `>= 0`, `0 > x` or `0 <= x`
+# has the same result for every value.
+# Known limits (the todoInvalid case of the test):
+# - A size kept in a variable first (`int n = xs.size(); n < 0`) is not reported: the rule sees
+#   one comparison, not where the operand came from.
+# - The method is matched by its name and no argument, not by the type of the receiver: a user
+#   class whose `size()` can return a negative number (a "not known" marker) is reported too.
+rule:
+  kind: binary_expression
+  all:
+    - any:
+        # size() < 0, length() >= 0 and the same for the array length field.
+        - all:
+            - has:
+                field: operator
+                regex: ^(<|>=)$
+            - has:
+                field: right
+                regex: ^0$
+            - has: { field: left, matches: nonneg }
+        # 0 > size(), 0 <= length().
+        - all:
+            - has:
+                field: operator
+                regex: ^(>|<=)$
+            - has:
+                field: left
+                regex: ^0$
+            - has: { field: right, matches: nonneg }
+utils:
+  nonneg:
+    any:
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(size|length)$ }
+          - has: { field: arguments, regex: ^\(\s*\)$ }
+          - has: { field: object, regex: '[\s\S]' }
+      - kind: field_access
+        has: { field: field, regex: ^length$ }
+metadata:
+  title: Size or length compared with zero as if it could be negative (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collection.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-10.html#jls-10.7
+  since: 2026.12.0

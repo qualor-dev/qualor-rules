@@ -1,0 +1,105 @@
+id: java.hashcode-remainder-index
+language: java
+severity: warning
+message: >-
+  The remainder of a hash code takes the sign of the hash code, so a negative hash code gives a
+  negative result: an array index or bucket computed from it fails for about half of all keys.
+  Use `Math.floorMod(h, n)` or `(h & 0x7fffffff) % n`.
+# The defect (JLS 15.17.3: the sign of the result of `%` equals the sign of the dividend; a hash
+# code is any int, so it is negative for about half of all objects).
+# Reported: `%` whose left operand is a call of hashCode() without arguments, System.identityHashCode,
+# Objects.hash, Objects.hashCode, Arrays.hashCode or the static Long, Double and Float hashCode
+# (also in parentheses). Not reported, because they are fine or handle the sign: `h % n == 0`,
+# `h % n != 0` and `0 == h % n` (the test for divisibility does not depend on the sign),
+# `Math.abs(h % n)` (the bound is exact), and a remainder that is an operand of a sum
+# (`(h % n + n) % n`).
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A sign corrected in the next statement (`int i = key.hashCode() % n; if (i < 0) { i += n; }`)
+#   is reported although the code is correct (todoValid).
+# - A hash code kept in a variable first (`int h = key.hashCode(); h % n`) is missed.
+# - `h % n + 1` is not reported: a sum with the remainder as an operand is taken as the sign
+#   correction `(h % n + n) % n`, which cannot be told apart without types.
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: '^%$' }
+    - has:
+        field: left
+        any:
+          - matches: hash-call
+          - kind: parenthesized_expression
+            has:
+              any:
+                - matches: hash-call
+                - kind: parenthesized_expression
+                  has: { matches: hash-call }
+    # h % n == 0 and h % n != 0, with the 0 on either side, with or without parentheses around
+    # the remainder.
+    - not:
+        inside:
+          kind: binary_expression
+          all:
+            - has: { field: operator, regex: '^(==|!=)$' }
+            - any:
+                - has: { field: right, regex: '^0$' }
+                - has: { field: left, regex: '^0$' }
+    - not:
+        inside:
+          kind: parenthesized_expression
+          inside:
+            kind: binary_expression
+            all:
+              - has: { field: operator, regex: '^(==|!=)$' }
+              - any:
+                  - has: { field: right, regex: '^0$' }
+                  - has: { field: left, regex: '^0$' }
+    # Math.abs(h % n).
+    - not:
+        inside:
+          kind: argument_list
+          inside:
+            kind: method_invocation
+            all:
+              - has: { field: name, regex: '^abs$' }
+              - has: { field: object, regex: '^((java\.lang\.)?(Strict)?Math)$' }
+    # (h % n + n) % n, with or without parentheses around the remainder.
+    - not:
+        inside:
+          kind: binary_expression
+          has: { field: operator, regex: '^\+$' }
+    - not:
+        inside:
+          kind: parenthesized_expression
+          inside:
+            kind: binary_expression
+            has: { field: operator, regex: '^\+$' }
+utils:
+  hash-call:
+    kind: method_invocation
+    any:
+      - all:
+          - has: { field: name, regex: '^hashCode$' }
+          - has: { field: arguments, regex: '^\(\s*\)$' }
+      - all:
+          - has: { field: name, regex: '^identityHashCode$' }
+          - has: { field: object, regex: '^((java\.lang\.)?System)$' }
+      - all:
+          - has: { field: name, regex: '^(hash|hashCode)$' }
+          - has: { field: object, regex: '^((java\.util\.)?Objects)$' }
+      - all:
+          - has: { field: name, regex: '^hashCode$' }
+          - has: { field: object, regex: '^((java\.util\.)?Arrays)$' }
+      - all:
+          - has: { field: name, regex: '^hashCode$' }
+          - has: { field: object, regex: '^((java\.lang\.)?(Long|Double|Float))$' }
+metadata:
+  title: Remainder of a hash code used as an index, negative for half of all keys (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.17.3
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html
+  since: 2026.12.0

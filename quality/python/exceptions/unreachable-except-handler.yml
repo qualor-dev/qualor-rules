@@ -1,0 +1,145 @@
+id: python.unreachable-except-handler
+language: python
+severity: warning
+message: >-
+  This `except` clause can never run: an earlier clause of the same `try` already catches this
+  exception class, and Python runs the first clause that matches. Put the narrower class first, or
+  remove this clause.
+# The defect (docs.python.org, compound statements "except clause": the clauses are inspected in turn
+# until one matches; exceptions "Exception hierarchy"): a clause whose classes are all subclasses of
+# a class caught by an earlier clause of the same try is never reached. The rule reports it for a fixed
+# list of built-in pairs:
+# - after `except BaseException`: any later clause, a bare `except:` included;
+# - after `except Exception`: a clause naming only built-in exceptions that derive from Exception (not
+#   KeyboardInterrupt, SystemExit, GeneratorExit or asyncio.CancelledError, which are BaseException only);
+# - after OSError (or its aliases IOError, EnvironmentError): the OSError subclasses (FileNotFoundError,
+#   PermissionError, TimeoutError, ConnectionError and its subclasses, and so on); after ConnectionError:
+#   its subclasses; after LookupError: KeyError, IndexError; after ArithmeticError: ZeroDivisionError,
+#   OverflowError, FloatingPointError; after ValueError or UnicodeError: the Unicode errors; after
+#   ImportError: ModuleNotFoundError; after RuntimeError: NotImplementedError, RecursionError; after
+#   NameError: UnboundLocalError; after SyntaxError: IndentationError, TabError.
+# The earlier clause may be a tuple that contains the base class; the later clause may be a tuple only
+# when every class in it is covered. The later clause may carry `as name`.
+# The warning classes, ExceptionGroup and PythonFinalizationError count as Exception subclasses.
+# Known limits (the cases in todoInvalid / todoValid):
+# - A class of the project (even one derived from a covered built-in), and a qualified name such as
+#   `builtins.KeyError`, is not followed: the hierarchy is unknown.
+# - A name the module imports or defines itself with the name of a built-in subclass (`from lib import
+#   ConnectionError`, `class TimeoutError(Exception)`) is read as the built-in and reported.
+# - The regexes run on the clause text: a comment inside a tuple counts as code, so a comment that names
+#   Exception in an earlier tuple is read as `except Exception`, and a comment inside a later tuple
+#   hides that clause.
+rule:
+  kind: except_clause
+  any:
+    - follows:
+        stopBy: end
+        kind: except_clause
+        has: { field: value, regex: '(^|[(, \t\r\n])BaseException([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(Exception|ArithmeticError|AssertionError|AttributeError|BlockingIOError|BrokenPipeError|BufferError|ChildProcessError|ConnectionAbortedError|ConnectionError|ConnectionRefusedError|ConnectionResetError|EOFError|EnvironmentError|FileExistsError|FileNotFoundError|FloatingPointError|IOError|ImportError|IndentationError|IndexError|InterruptedError|IsADirectoryError|KeyError|LookupError|MemoryError|ModuleNotFoundError|NameError|NotADirectoryError|NotImplementedError|OSError|OverflowError|PermissionError|ProcessLookupError|RecursionError|ReferenceError|RuntimeError|StopAsyncIteration|StopIteration|SyntaxError|SystemError|TabError|TimeoutError|TypeError|UnboundLocalError|UnicodeDecodeError|UnicodeEncodeError|UnicodeError|UnicodeTranslateError|ValueError|ZeroDivisionError|Warning|UserWarning|DeprecationWarning|PendingDeprecationWarning|SyntaxWarning|RuntimeWarning|FutureWarning|ImportWarning|UnicodeWarning|BytesWarning|ResourceWarning|EncodingWarning|ExceptionGroup|PythonFinalizationError)([ \t\r\n]*,[ \t\r\n]*(Exception|ArithmeticError|AssertionError|AttributeError|BlockingIOError|BrokenPipeError|BufferError|ChildProcessError|ConnectionAbortedError|ConnectionError|ConnectionRefusedError|ConnectionResetError|EOFError|EnvironmentError|FileExistsError|FileNotFoundError|FloatingPointError|IOError|ImportError|IndentationError|IndexError|InterruptedError|IsADirectoryError|KeyError|LookupError|MemoryError|ModuleNotFoundError|NameError|NotADirectoryError|NotImplementedError|OSError|OverflowError|PermissionError|ProcessLookupError|RecursionError|ReferenceError|RuntimeError|StopAsyncIteration|StopIteration|SyntaxError|SystemError|TabError|TimeoutError|TypeError|UnboundLocalError|UnicodeDecodeError|UnicodeEncodeError|UnicodeError|UnicodeTranslateError|ValueError|ZeroDivisionError|Warning|UserWarning|DeprecationWarning|PendingDeprecationWarning|SyntaxWarning|RuntimeWarning|FutureWarning|ImportWarning|UnicodeWarning|BytesWarning|ResourceWarning|EncodingWarning|ExceptionGroup|PythonFinalizationError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])Exception([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(OSError|IOError|EnvironmentError|BlockingIOError|ChildProcessError|ConnectionError|BrokenPipeError|ConnectionAbortedError|ConnectionRefusedError|ConnectionResetError|FileExistsError|FileNotFoundError|InterruptedError|IsADirectoryError|NotADirectoryError|PermissionError|ProcessLookupError|TimeoutError)([ \t\r\n]*,[ \t\r\n]*(OSError|IOError|EnvironmentError|BlockingIOError|ChildProcessError|ConnectionError|BrokenPipeError|ConnectionAbortedError|ConnectionRefusedError|ConnectionResetError|FileExistsError|FileNotFoundError|InterruptedError|IsADirectoryError|NotADirectoryError|PermissionError|ProcessLookupError|TimeoutError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])(OSError|IOError|EnvironmentError)([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(ConnectionError|BrokenPipeError|ConnectionAbortedError|ConnectionRefusedError|ConnectionResetError)([ \t\r\n]*,[ \t\r\n]*(ConnectionError|BrokenPipeError|ConnectionAbortedError|ConnectionRefusedError|ConnectionResetError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])ConnectionError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(LookupError|KeyError|IndexError)([ \t\r\n]*,[ \t\r\n]*(LookupError|KeyError|IndexError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])LookupError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(ArithmeticError|ZeroDivisionError|OverflowError|FloatingPointError)([ \t\r\n]*,[ \t\r\n]*(ArithmeticError|ZeroDivisionError|OverflowError|FloatingPointError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])ArithmeticError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(ValueError|UnicodeError|UnicodeDecodeError|UnicodeEncodeError|UnicodeTranslateError)([ \t\r\n]*,[ \t\r\n]*(ValueError|UnicodeError|UnicodeDecodeError|UnicodeEncodeError|UnicodeTranslateError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])ValueError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(UnicodeError|UnicodeDecodeError|UnicodeEncodeError|UnicodeTranslateError)([ \t\r\n]*,[ \t\r\n]*(UnicodeError|UnicodeDecodeError|UnicodeEncodeError|UnicodeTranslateError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])UnicodeError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(ImportError|ModuleNotFoundError)([ \t\r\n]*,[ \t\r\n]*(ImportError|ModuleNotFoundError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])ImportError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(RuntimeError|NotImplementedError|RecursionError)([ \t\r\n]*,[ \t\r\n]*(RuntimeError|NotImplementedError|RecursionError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])RuntimeError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(NameError|UnboundLocalError)([ \t\r\n]*,[ \t\r\n]*(NameError|UnboundLocalError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])NameError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(SyntaxError|IndentationError|TabError)([ \t\r\n]*,[ \t\r\n]*(SyntaxError|IndentationError|TabError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])SyntaxError([^A-Za-z0-9_]|$)' }
+    - all:
+        - has:
+            field: value
+            regex: '^\(?[ \t\r\n]*(IndentationError|TabError)([ \t\r\n]*,[ \t\r\n]*(IndentationError|TabError))*[ \t\r\n]*,?[ \t\r\n]*\)?([ \t\r\n]+as[ \t\r\n]+[A-Za-z_][A-Za-z_0-9]*)?$'
+        - follows:
+            stopBy: end
+            kind: except_clause
+            has: { field: value, regex: '(^|[(, \t\r\n])IndentationError([^A-Za-z0-9_]|$)' }
+metadata:
+  title: Except clause that an earlier clause already catches (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/reference/compound_stmts.html#except-clause
+    - https://docs.python.org/3/library/exceptions.html#exception-hierarchy
+  since: 2026.12.0

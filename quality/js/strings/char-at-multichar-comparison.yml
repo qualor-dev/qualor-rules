@@ -1,0 +1,62 @@
+id: js.char-at-multichar-comparison
+language: tsx
+severity: warning
+message: >-
+  charAt returns exactly one UTF-16 code unit, so it can never equal a literal of two or more
+  characters: this comparison is always false (always true for != and !==). Use startsWith, slice or
+  substring to compare a longer piece of the string, or fix the literal (for example "/n" for "\n").
+# The defect (MDN, String.prototype.charAt, Return value: "exactly one UTF-16 code unit"; oxlint's
+# bad-char-at-comparison page reports the same comparison). A binary_expression `==`, `===`, `!=` or `!==`
+# with a call `x.charAt()` / `x.charAt(i)` (at most one argument) on one side and a string literal on
+# the other that is two or more characters long. An escape sequence (`\n`, `\u00e9`, `\x41`, `\u{e9}`) counts as one
+# character; a single astral character ("😀", two code units) is reported too.
+# `at(i)` and `[i]` are left out: they also read arrays of strings.
+# Known limits (the test file's todo lists):
+# - `"\u{1F600}"` (an astral escape, two code units) is not reported.
+# - a template literal without substitutions (`ab`) is not read as a string.
+utils:
+  char-at-call:
+    kind: call_expression
+    has:
+      field: function
+      kind: member_expression
+      has:
+        field: property
+        regex: ^charAt$
+    not:
+      has:
+        field: arguments
+        has:
+          nthChild: 2
+  long-literal:
+    kind: string
+    any:
+      - regex: '^"(?:[^\\"]|\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\[^ux]){2,}"$'
+      - regex: '^''(?:[^\\'']|\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\[^ux]){2,}''$'
+      - regex: '^["''][\x{10000}-\x{10FFFF}]["'']$'
+rule:
+  kind: binary_expression
+  has:
+    field: operator
+    regex: ^(===|!==|==|!=)$
+  any:
+    - all:
+        - has: { field: left, matches: char-at-call }
+        - has: { field: right, matches: long-literal }
+    - all:
+        - has: { field: right, matches: char-at-call }
+        - has: { field: left, matches: long-literal }
+metadata:
+  title: charAt compared with a literal of two or more characters (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/charAt#return_value
+  origin:
+    project: oxlint
+    licence: MIT
+    url: https://oxc.rs/docs/guide/usage/linter/rules/oxc/bad-char-at-comparison.html
+  since: 2026.12.0

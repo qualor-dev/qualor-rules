@@ -1,0 +1,25 @@
+id: csharp.throw-in-finally
+invalid:
+  - 'class A { void F() { try { Run(); } finally { throw new InvalidOperationException("cleanup failed"); } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { Log(); } finally { if (broken) throw new InvalidOperationException(); } } }'
+  - 'class A { void F(Stream s) { try { Run(); } finally { var v = s ?? throw new ArgumentNullException(nameof(s)); } } }'
+  - 'class A { void F() { try { Run(); } finally { try { Close(); } catch (IOException) { throw new InvalidOperationException("x"); } } } }'
+  - 'class A { void F() { try { Run(); } finally { try { Close(); } finally { throw new InvalidOperationException("x"); } } } }'
+  - 'class A { void F() { try { Run(); } finally { foreach (var d in items) { if (d.Failed) throw new InvalidOperationException(d.Name); } } } }'
+  - 'class A { int F() { try { return Run(); } finally { if (Check()) { throw new InvalidOperationException(); } } } }'
+  - 'class A { void F() { try { Run(); } finally { try { Close(); throw new InvalidOperationException("x"); } finally { Release(); } } } }'
+valid:
+  - 'class A { void F() { try { Run(); } finally { try { Close(); } catch (IOException) { } } } }'
+  - 'class A { void F() { try { Run(); } finally { try { throw new InvalidOperationException(); } catch (InvalidOperationException) { } } } }'
+  - 'class A { void F() { try { Run(); } finally { Action a = () => { throw new InvalidOperationException(); }; } } }'
+  - 'class A { void F() { try { Run(); } finally { void Fail() { throw new InvalidOperationException(); } } } }'
+  - 'class A { void F() { try { Run(); } finally { Func<int> f = delegate { throw new InvalidOperationException(); }; } } }'
+  - 'class A { void F() { try { throw new InvalidOperationException(); } finally { Close(); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception) { throw new InvalidOperationException(); } finally { Close(); } } }'
+  - 'class A { void F() { try { Run(); } finally { Func<int> f = () => throw new InvalidOperationException(); } } }'
+  - 'class A { void F() { try { Run(); } finally { Close(); } throw new InvalidOperationException("after"); } }'
+  - 'class A { void F() { throw new InvalidOperationException(); } }'
+todoInvalid:
+  - 'class A { void F() { try { Run(); } finally { try { throw new InvalidOperationException(); } catch (IOException) { } } } }'
+todoValid:
+  - 'class A { void F() { var ok = false; try { Run(); ok = true; } finally { if (ok && Leaked()) { throw new InvalidOperationException("leak"); } } } }'

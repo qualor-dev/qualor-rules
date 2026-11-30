@@ -1,0 +1,85 @@
+id: java.try-finally-close
+language: java
+severity: info
+message: >-
+  This local resource is closed by hand in a `finally` block. Declare it in a try-with-resources
+  statement instead: it is closed on every path, and a failure of `close()` no longer hides the
+  exception from the body.
+# The defect (Oracle tutorial, "The try-with-resources Statement"): closing in `finally` leaks the
+# next resource when an earlier close throws, and an exception from `close()` replaces the one
+# thrown by the body; try-with-resources closes everything and keeps the body's exception as the
+# primary one.
+# Matched: the statement `x.close();` where x is a plain name, inside a finally block (directly, in
+# an `if (x != null)`, or in a nested try), and x is declared as a local variable of the enclosing
+# method, constructor, compact constructor, static initializer or lambda, with a declared type that
+# names a standard-library closeable: a name ending in Stream, Reader, Writer or Channel, or
+# Connection, Statement, PreparedStatement, CallableStatement, ResultSet, Scanner, Socket,
+# ServerSocket, ZipFile, JarFile, Closeable, AutoCloseable, ExecutorService, optionally with type
+# arguments (names with XML in them are left out). Other types are left alone: some APIs have a
+# `close()` that is not AutoCloseable (for example javax.sql.PooledConnection). A close under an
+# `if` that is not a null check of x (`if (!ok) x.close();`, the close-on-failure idiom: the
+# resource is handed to the caller on success) is left alone, as are a field and a parameter: a
+# resource that outlives the method or belongs to the caller cannot be a try-with-resources
+# resource. A lambda or class body inside the finally block is a boundary.
+# Known limits (the todo cases of the test):
+# - A local whose type name looks like a stream but is not AutoCloseable is reported (todoValid).
+# - A local declared with `var`, or of a closeable type with another name (`RandomAccessFile`), a
+# local in an instance initializer block, and other ways to close by hand (a helper that closes
+# quietly) are not reported (todoInvalid).
+rule:
+  pattern: $X.close();
+  inside:
+    kind: finally_clause
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: class_body
+  all:
+    - not:
+        inside:
+          kind: if_statement
+          stopBy:
+            kind: finally_clause
+          not:
+            has:
+              field: condition
+              has:
+                stopBy: end
+                pattern: $X != null
+    - inside:
+        stopBy: end
+        any:
+          - kind: method_declaration
+          - kind: constructor_declaration
+          - kind: compact_constructor_declaration
+          - kind: static_initializer
+          - kind: lambda_expression
+        has:
+          stopBy: end
+          kind: local_variable_declaration
+          all:
+            - has:
+                kind: variable_declarator
+                has:
+                  field: name
+                  pattern: $X
+            - has:
+                field: type
+                regex: '^([a-z][A-Za-z0-9_]*\.)*([A-Za-z0-9]*(Stream|Reader|Writer|Channel)|Connection|Statement|PreparedStatement|CallableStatement|ResultSet|Scanner|Socket|ServerSocket|ZipFile|JarFile|Closeable|AutoCloseable|ExecutorService)(<.*>)?$'
+            - not:
+                has:
+                  field: type
+                  regex: 'XML|Xml'
+constraints:
+  X:
+    kind: identifier
+metadata:
+  title: Resource closed by hand in a finally block (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/tutorial/essential/exceptions/tryResourceClose.html
+  since: 2026.12.0

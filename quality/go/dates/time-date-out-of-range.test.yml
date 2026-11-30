@@ -1,0 +1,161 @@
+id: go.time-date-out-of-range
+invalid:
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, 13, 1, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, 10, 32, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, time.May, 1, 24, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, time.May, 1, 12, 60, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(loc *time.Location) time.Time {
+    	return time.Date(2024, time.May, 1, 12, 30, 61, 0, loc)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(year int) time.Time {
+    	return time.Date(year, 0, 1, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(year int) time.Time {
+    	return time.Date(year, time.January, 100, 0, 0, 0, 0, time.Local)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(year int) time.Time {
+    	return time.Date(year, 99, 99, 0, 0, 0, 0, time.UTC)
+    }
+valid:
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, time.March, 1, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, 12, 31, 23, 59, 59, 999999999, time.UTC)
+    }
+  # Day 0 is the documented idiom for the last day of the previous month.
+  - |-
+    package a
+
+    import "time"
+
+    func lastDay(y int, m time.Month) time.Time {
+    	return time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func nextDay(y int, m time.Month, d int) time.Time {
+    	return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(h, mi, s int) time.Time {
+    	return time.Date(2024, time.June, 15, h, mi, s, 0, time.UTC)
+    }
+  # A nanosecond count above 59 is in range.
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, 1, 1, 0, 0, 0, 500000000, time.UTC)
+    }
+  # The year may be any number.
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+    }
+  # Another package's Date (a parse-only near miss: the import does not resolve).
+  - |-
+    package a
+
+    import "example.com/calendar"
+
+    func f() calendar.Day {
+    	return calendar.Date(2024, 13, 40, 25, 70, 70, 0, nil)
+    }
+  # Not the eight arguments of time.Date.
+  - |-
+    package a
+
+    import "time"
+
+    func f(t time.Time) (int, time.Month, int) {
+    	return t.Date()
+    }
+todoInvalid:
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, 2, 30, 0, 0, 0, 0, time.UTC)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() time.Time {
+    	return time.Date(2024, 1, 1, 0, 0, -1, 0, time.UTC)
+    }

@@ -1,0 +1,158 @@
+id: js.async-foreach-callback
+invalid:
+  - |-
+    function saveAll(items) {
+      items.forEach(async (item) => {
+        await save(item);
+      });
+      done();
+    }
+  - |-
+    function saveAllOld(items) {
+      items.forEach(async function (item) {
+        await save(item);
+      });
+    }
+  - |-
+    const total = async (rows) => {
+      let sum = 0;
+      rows.forEach(async (row) => {
+        sum += await weigh(row);
+      });
+      return sum;
+    };
+  - |-
+    function loadAll(map) {
+      map.forEach(async (value, key) => await load(key, value));
+    }
+  - |-
+    function chained(a) {
+      a.list?.forEach(async (x) => {
+        await send(x);
+      });
+    }
+  - |-
+    function saveAllTyped(items: string[]): void {
+      items.forEach(async (item: string): Promise<void> => {
+        await save(item);
+      });
+    }
+  - |-
+    class Box {
+      run(items: number[]) {
+        items.forEach(async function (this: Box, n) {
+          await this.put(n);
+        }, this);
+      }
+    }
+  - |-
+    function Rows({ rows }) {
+      rows.forEach(async (r) => {
+        await track(r);
+      });
+      return <ul />;
+    }
+valid:
+  - |-
+    async function saveAll(items) {
+      for (const item of items) {
+        await save(item);
+      }
+    }
+  - |-
+    async function saveAllParallel(items) {
+      await Promise.all(items.map(async (item) => save(item)));
+    }
+  - |-
+    function enqueue(items) {
+      items.forEach((item) => queue.push(item));
+    }
+  - |-
+    function enqueueOld(items) {
+      items.forEach(function (item) {
+        queue.push(item);
+      });
+    }
+  - |-
+    function viaMap(items) {
+      const jobs = items.map(async (item) => save(item));
+      return Promise.all(jobs);
+    }
+  - |-
+    function named(items, handler) {
+      items.forEach(handler);
+    }
+  - |-
+    function other(emitter) {
+      emitter.on("data", async (chunk) => {
+        await write(chunk);
+      });
+    }
+  - |-
+    function loopAsyncHelper(items) {
+      items.forEach((item) => {
+        const run = async () => save(item);
+        jobs.push(run());
+      });
+    }
+  - |-
+    async function typed(items: string[]): Promise<void> {
+      await Promise.all(items.map(async (item: string) => save(item)));
+    }
+  - |-
+    function Rows({ rows }) {
+      return <ul>{rows.map((r) => <li key={r}>{r}</li>)}</ul>;
+    }
+  - |-
+    async function drain(readable) {
+      await readable.forEach(async (chunk) => {
+        await write(chunk);
+      });
+    }
+  - |-
+    async function drainSync(xs) {
+      await Readable.from(xs).forEach((chunk) => seen.push(chunk));
+    }
+  - |-
+    async function drainTyped(stream: Readable): Promise<void> {
+      await stream.forEach(async (chunk: Buffer) => {
+        await write(chunk);
+      });
+    }
+  - |-
+    async function drainParen(stream: Readable): Promise<void> {
+      await (stream.forEach(async (chunk) => {
+        await write(chunk);
+      }));
+    }
+todoInvalid:
+  - |-
+    async function waitForAll(items) {
+      await items.forEach((item) => queue.push(item));
+    }
+  - |-
+    async function waitForAsync(items) {
+      await items.forEach(async (item) => {
+        await save(item);
+      });
+    }
+  - |-
+    async function saveOne(item) {
+      await save(item);
+    }
+    function saveAll(items) {
+      items.forEach(saveOne);
+    }
+todoValid:
+  - |-
+    function drainReturned(stream) {
+      return stream.forEach(async (chunk) => {
+        await write(chunk);
+      });
+    }
+  - |-
+    function drainChained(stream, done) {
+      stream.forEach(async (chunk) => {
+        await write(chunk);
+      }).then(done);
+    }

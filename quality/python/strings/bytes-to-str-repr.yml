@@ -1,0 +1,147 @@
+id: python.bytes-to-str-repr
+language: python
+severity: warning
+message: >-
+  This value is bytes, and `str()` or an f-string field turns it into its repr (`b'...'`, prefix and
+  quotes included), not into text. Decode it (`.decode()`), pass an encoding (`str(data, "utf-8")`), or
+  ask the producer for text (`hexdigest()`, `text=True`).
+# The defect (the `str` documentation): "Passing a bytes object to str() without the encoding or
+# errors arguments falls under the first case of returning the informal string representation", and
+# an f-string field without a conversion calls format(), which does the same for bytes. The
+# functions below return bytes (the base64 documentation: "return the encoded bytes").
+# Two shapes, both on a "known bytes producer" (the `bytes-producer` util):
+# - `str(<producer>)` with exactly one argument (`str(b, "utf-8")` has two);
+# - an f-string field `{<producer>}` without `!r`, `!a` or the debug `=` (an explicit repr is
+#   deliberate).
+# The producers: `x.encode(...)` (no arguments, a string literal, an encoding keyword, or a name that
+# says encoding or charset first: str.encode, not another class's encode(obj)); the base64 encoders
+# and binascii hex/base64 converters; `hashlib.<algo>(...).digest()`, `hmac.new(...).digest()`,
+# `hmac.digest(...)`, `hashlib.pbkdf2_hmac(...)`; `os.urandom(...)`, `secrets.token_bytes(...)`;
+# `subprocess.check_output(...)` without `text`, `encoding`, `errors`, `universal_newlines` or a
+# `**options` dictionary.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A bytes value held in a name (`encoded = b64encode(x); str(encoded)`) is not followed.
+# - `.encode("abc")` of a class that is not a str (a JSON encoder given a string) is reported.
+rule:
+  any:
+    - all:
+        - pattern: str($A)
+        - has:
+            field: arguments
+            has: { nthChild: 1, matches: bytes-producer }
+    - all:
+        - kind: interpolation
+        - has: { field: expression, matches: bytes-producer }
+        - not:
+            has: { field: type_conversion, regex: '^![ra]$' }
+        - not:
+            regex: '[^=!<>]=\s*(![rsa])?\s*\}$'
+utils:
+  bytes-producer:
+    kind: call
+    any:
+      # x.encode(): str.encode takes an encoding and errors, never an object to serialise
+      - all:
+          - has:
+              field: function
+              kind: attribute
+              has: { field: attribute, regex: '^encode$' }
+          - has:
+              field: arguments
+              any:
+                - { kind: argument_list, regex: '^\(\s*\)$' }
+                - has: { nthChild: 1, kind: string }
+                - has: { nthChild: 1, kind: keyword_argument, regex: '^(encoding|errors)\s*=' }
+                - has:
+                    nthChild: 1
+                    any: [{ kind: identifier }, { kind: attribute }]
+                    regex: '(?i)encod|charset'
+      # base64.b64encode(x) and the other encoders, called through the module or imported by name
+      - has:
+          field: function
+          any:
+            - kind: attribute
+              all:
+                - has: { field: object, regex: '^base64$' }
+                - has: { field: attribute, regex: '^(b64encode|urlsafe_b64encode|standard_b64encode|b32encode|b32hexencode|b16encode|b85encode|a85encode|z85encode|encodebytes)$' }
+            - kind: identifier
+              regex: '^(b64encode|urlsafe_b64encode|standard_b64encode|b32encode|b32hexencode|b16encode|b85encode|a85encode)$'
+      # binascii.hexlify(x), binascii.b2a_base64(x) and the other converters that return bytes
+      - has:
+          field: function
+          kind: attribute
+          all:
+            - has: { field: object, regex: '^binascii$' }
+            - has: { field: attribute, regex: '^(hexlify|b2a_hex|unhexlify|a2b_hex|b2a_base64|a2b_base64|b2a_uu|a2b_uu|b2a_qp|a2b_qp)$' }
+      # modules whose function returns bytes: hmac.digest, hashlib.pbkdf2_hmac, os.urandom, ...
+      - has:
+          field: function
+          kind: attribute
+          any:
+            - all:
+                - has: { field: object, regex: '^hmac$' }
+                - has: { field: attribute, regex: '^digest$' }
+            - all:
+                - has: { field: object, regex: '^hashlib$' }
+                - has: { field: attribute, regex: '^(pbkdf2_hmac|scrypt)$' }
+            - all:
+                - has: { field: object, regex: '^os$' }
+                - has: { field: attribute, regex: '^urandom$' }
+            - all:
+                - has: { field: object, regex: '^secrets$' }
+                - has: { field: attribute, regex: '^token_bytes$' }
+      # hashlib.sha256(x).digest(), hmac.new(k, m, d).digest()
+      - all:
+          - has:
+              field: function
+              kind: attribute
+              all:
+                - has: { field: attribute, regex: '^digest$' }
+                - has:
+                    field: object
+                    kind: call
+                    has:
+                      field: function
+                      kind: attribute
+                      has: { field: object, regex: '^(hashlib|hmac)$' }
+          - has: { field: arguments, regex: '^\(\s*\)$' }
+      # subprocess.check_output(...) returns bytes unless asked for text
+      - all:
+          - has:
+              field: function
+              any:
+                - kind: attribute
+                  all:
+                    - has: { field: object, regex: '^subprocess$' }
+                    - has: { field: attribute, regex: '^check_output$' }
+                - kind: identifier
+                  regex: '^check_output$'
+          - not:
+              has:
+                field: arguments
+                has:
+                  any:
+                    - kind: keyword_argument
+                      has: { field: name, regex: '^(encoding|errors)$' }
+                    - kind: keyword_argument
+                      all:
+                        - has: { field: name, regex: '^(text|universal_newlines)$' }
+                        - not: { has: { field: value, kind: 'false' } }
+                    - kind: dictionary_splat
+metadata:
+  title: Bytes turned into text with str() or an f-string field (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#str
+    - https://docs.python.org/3/library/base64.html#base64.b64encode
+    - https://docs.python.org/3/library/hashlib.html#hashlib.hash.digest
+    - https://docs.python.org/3/library/subprocess.html#subprocess.check_output
+    - https://docs.python.org/3/library/binascii.html#binascii.hexlify
+    - https://docs.python.org/3/library/hmac.html#hmac.digest
+    - https://docs.python.org/3/library/os.html#os.urandom
+    - https://docs.python.org/3/library/secrets.html#secrets.token_bytes
+  since: 2026.12.0

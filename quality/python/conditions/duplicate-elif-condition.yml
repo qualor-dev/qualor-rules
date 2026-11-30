@@ -1,0 +1,67 @@
+id: python.duplicate-elif-condition
+language: python
+severity: warning
+message: >-
+  This `elif` tests the same condition as the `if` or an earlier `elif` of its chain, so it never
+  runs: the earlier test is false whenever this one is reached. Change the condition or remove the
+  branch.
+# The defect (the `if` statement documentation): the suite whose expression is true is the one
+# selected, "evaluating the expressions one by one until one is found to be true". An `elif` whose
+# expression is the same as an earlier one of the chain is reached only after that one was false, so
+# it is false again: its branch is dead (ESLint no-dupe-else-if, the same defect).
+# The `elif_clause` that has the same condition text as the `if` of its statement (the parent) or as
+# an earlier `elif_clause` (an earlier sibling, `stopBy: end`). The metavariable `$C` carries the
+# text from the clause to the relation, so the conditions are the same expression written the same
+# way. A condition with a call, `await`, `yield` or `:=` is left out (it may differ the second time),
+# and so is a duplicate that follows an `elif` whose condition has one (it may change the tested value).
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A condition that is a subset of an earlier `or` (`if a or b:` then `elif a:`) is not reported.
+# - The same expression written differently (`(kind == 1)` against `kind == 1`) is not reported.
+# - A condition that reads a property whose getter has side effects is reported.
+rule:
+  kind: elif_clause
+  all:
+    - has: { field: condition, pattern: $C }
+    - any:
+        - inside:
+            kind: if_statement
+            has: { field: condition, pattern: $C }
+        - follows:
+            stopBy: end
+            kind: elif_clause
+            has: { field: condition, pattern: $C }
+    - not:
+        has: { field: condition, matches: has-effect }
+    - not:
+        follows:
+          stopBy: end
+          kind: elif_clause
+          has: { field: condition, matches: has-effect }
+utils:
+  has-effect:
+    any:
+      - { kind: call }
+      - { kind: await }
+      - { kind: yield }
+      - { kind: named_expression }
+      - has:
+          stopBy: end
+          any:
+            - { kind: call }
+            - { kind: await }
+            - { kind: yield }
+            - { kind: named_expression }
+metadata:
+  title: Duplicate condition in an if/elif chain (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/reference/compound_stmts.html#the-if-statement
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-dupe-else-if
+  since: 2026.12.0

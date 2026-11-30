@@ -1,0 +1,46 @@
+id: js.in-operator-on-array-literal
+language: tsx
+severity: warning
+message: >-
+  The `in` operator tests property keys, so on an array it tests indexes, not values: `"bay" in
+  ["redwood", "bay"]` is false. Use `[...].includes(value)` to test membership.
+# The defect (MDN, the in operator "Basic usage": on an array `"bay" in trees` is false, "you must specify the
+# index number, not the value at that index"). A binary_expression with operator `in` whose right side is an
+# array literal, also inside parentheses, with `as` / `satisfies` in them. A number on the left is an index test
+# and is left alone (`2 in [a, b, c]`), like a variable array (`key in list`) and a `for (x in [...])` loop.
+# Known limits (the test file's todo lists):
+# - an array held in a variable (`const list = ["a"]; x in list`) is not read.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^in$
+    - has:
+        field: right
+        any:
+          - kind: array
+          - kind: parenthesized_expression
+            has:
+              kind: array
+          - kind: parenthesized_expression
+            has:
+              any:
+                - kind: as_expression
+                - kind: satisfies_expression
+              has:
+                kind: array
+    - not:
+        has:
+          field: left
+          kind: number
+metadata:
+  title: in operator used on an array literal (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/in#basic_usage
+  since: 2026.12.0

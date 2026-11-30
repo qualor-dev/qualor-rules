@@ -1,0 +1,41 @@
+id: python.len-minus-one-index
+language: python
+severity: info
+message: >-
+  A negative index counts from the end, so `len(xs) - n` as an index or as the end of a slice is `-n` for a
+  sequence of at least n items: write `xs[-1]` for the last item and `xs[:-1]` for all but the last.
+# The defect (docs.python.org, "Common sequence operations": "If i or j is negative, the index is relative
+# to the end of sequence s: len(s) + i or len(s) + j is substituted"): `xs[len(xs) - 1]` is `xs[-1]`, and
+# `xs[:len(xs) - 1]` is `xs[:-1]`. Reported, a subscript whose value `X` is a name, an attribute access or
+# a subscript (without a call) and whose index, or the end of a slice (`xs[:len(xs) - n]`,
+# `xs[a:len(xs) - n]`), is `len(X) - n` for the same `X` and a positive integer literal `n`. A variable
+# `n` is left out (it may be 0), and so is the start of a slice (`xs[len(xs) - 3:]`, which differs from
+# `xs[-3:]` when the sequence is shorter than 3). For n of 2 or more the negative form also differs on a
+# sequence shorter than n (`len` stays in range, `-n` raises IndexError or clamps).
+# Known limits (the cases in todoInvalid / todoValid):
+# - `xs[len(xs) - 1 - 1]` is not reported.
+# - An object whose `__getitem__` does not take negative indexes is reported.
+rule:
+  kind: subscript
+  any:
+    - pattern: $X[len($X) - $N]
+    - pattern: $X[:len($X) - $N]
+    - pattern: $X[$S:len($X) - $N]
+constraints:
+  N: { kind: integer, regex: '^[1-9][0-9]*$' }
+  X:
+    any:
+      - kind: identifier
+      - kind: attribute
+      - kind: subscript
+    not: { has: { kind: call, stopBy: end } }
+metadata:
+  title: Index written as len(xs) - n instead of a negative index (Python)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#common-sequence-operations
+  since: 2026.12.0

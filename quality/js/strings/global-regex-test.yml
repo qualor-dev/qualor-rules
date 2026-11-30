@@ -1,0 +1,100 @@
+id: js.global-regex-test
+language: tsx
+severity: warning
+message: >-
+  This regular expression has the g or y flag, so it keeps state (lastIndex) between calls, and test()
+  then answers true and false in turn for the same input. Remove the flag, or create the expression
+  where it is used (a new object at each evaluation).
+# The defect (MDN, RegExp.prototype.test: "JavaScript RegExp objects are stateful when they have the
+# global or sticky flags set"; each test() advances lastIndex, and a later call resumes there, even for
+# another string).
+# Reported: `NAME.test(...)` inside a function (declaration, expression, arrow, method), where NAME is
+# a variable declared at the top level of the same file with a regular expression literal that has
+# the g or y flag (`const RE = /x/g;`, also `export const`, `let`, `var`). The same name used in a
+# `lastIndex` assignment in the same function (`RE.lastIndex = 0`) clears the tests of it there.
+# Not reported: `/x/.test(s)`, `/x/g.test(s)` (a new object each time), a local expression
+# declared inside the function, a `test` in the condition of a `while` or `do ... while` (the loop
+# ends when it returns false, which resets lastIndex), and `match` or `replace` with the expression.
+# Known limits:
+# - An expression built with `new RegExp(source, "g")`, written `/x/g as RegExp`, or declared in an
+#   enclosing function and used in a nested one, is missed.
+# - A `for (; RE.test(s); )` head is reported, and so is a parameter or local that shadows the name.
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+utils:
+  global-declarator:
+    kind: variable_declarator
+    all:
+      - has:
+          field: name
+          pattern: $RE
+      - has:
+          field: value
+          kind: regex
+          has:
+            kind: regex_flags
+            regex: '[gy]'
+rule:
+  pattern: $RE.test($$$)
+  all:
+    - inside:
+        stopBy: end
+        any:
+          - kind: function_declaration
+          - kind: function_expression
+          - kind: arrow_function
+          - kind: method_definition
+          - kind: generator_function_declaration
+          - kind: generator_function
+    - not:
+        inside:
+          kind: parenthesized_expression
+          inside:
+            any:
+              - kind: while_statement
+              - kind: do_statement
+    - inside:
+        stopBy: end
+        kind: program
+        has:
+          any:
+            - kind: lexical_declaration
+              has:
+                matches: global-declarator
+            - kind: variable_declaration
+              has:
+                matches: global-declarator
+            - kind: export_statement
+              has:
+                any:
+                  - kind: lexical_declaration
+                  - kind: variable_declaration
+                has:
+                  matches: global-declarator
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: function_declaration
+            - kind: function_expression
+            - kind: arrow_function
+            - kind: method_definition
+            - kind: generator_function_declaration
+            - kind: generator_function
+          has:
+            stopBy: end
+            pattern: $RE.lastIndex = $_
+constraints:
+  RE:
+    kind: identifier
+metadata:
+  title: test() on a global or sticky regular expression kept in a variable (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/test#using_test_on_a_regex_with_the_global_flag
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/lastIndex
+  since: 2026.12.0

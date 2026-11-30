@@ -1,0 +1,104 @@
+id: go.typed-nil-as-error
+language: go
+severity: warning
+message: >-
+  This function returns a nil pointer as its `error` result. An interface that holds a typed nil
+  pointer is not nil, so the caller's `err != nil` is true and the call looks failed. Return an
+  explicit `nil` when there is no error.
+# The defect (Go FAQ "Why is my nil error value not equal to nil?"): an interface value is nil only
+# when both its type and its value are unset. `var p *T; return p` from a function whose result is
+# `error` returns an interface with type *T and a nil value, which is not equal to nil; the FAQ
+# names `return p // Will always return a non-nil error` as the mistake and `return nil` as the fix.
+# Two shapes are reported, in the nearest enclosing function whose last result is `error`:
+# - `return …, p` where p is declared in that function as `var p *T` (no initial value), is never
+#   assigned and never has its address taken there, and the return is not inside `if p != nil { … }`;
+# - `return …, (*T)(nil)`.
+# Known limits (the first is the todoInvalid case of the test):
+# - a pointer declared in an outer function and returned from a closure is missed: the declaration
+#   is looked for in the nearest function only.
+# - a pointer declared with `p := (*T)(nil)` or `var p = (*T)(nil)`, or taken from a call or a
+#   field, is missed: only the declaration `var p *T` is recognised.
+# - a pointer assigned anywhere in the function (even a nil) is not reported: the rule does not
+#   follow the flow, so it cannot tell when the assignment happens.
+utils:
+  fn:
+    any:
+      - kind: function_declaration
+      - kind: method_declaration
+      - kind: func_literal
+  # A function whose last result is `error`: `error`, `(int, error)`, `(n int, err error)`.
+  fn-returns-error:
+    all:
+      - matches: fn
+      - has:
+          field: result
+          any:
+            - { kind: type_identifier, regex: '^error$' }
+            - kind: parameter_list
+              has:
+                kind: parameter_declaration
+                nthChild: { position: 1, reverse: true }
+                has: { field: type, regex: '^error$' }
+rule:
+  kind: return_statement
+  any:
+    - all:
+        - has:
+            kind: expression_list
+            has:
+              nthChild: { position: 1, reverse: true }
+              pattern: $P
+              kind: identifier
+        - inside:
+            stopBy: { matches: fn }
+            matches: fn-returns-error
+            all:
+              - has:
+                  stopBy: end
+                  kind: var_spec
+                  all:
+                    - has: { field: name, pattern: $P }
+                    - has: { field: type, kind: pointer_type }
+                    - not: { has: { field: value, regex: '.' } }
+              - not:
+                  has:
+                    stopBy: end
+                    any:
+                      - pattern: $P = $$$V
+                      - pattern: $$$A, $P = $$$V
+                      - pattern: $P, $$$A = $$$V
+                      - pattern: '&$P'
+        - not:
+            inside:
+              stopBy: { matches: fn }
+              kind: if_statement
+              has:
+                field: condition
+                pattern: $P != nil
+    - all:
+        - has:
+            kind: expression_list
+            has:
+              nthChild: { position: 1, reverse: true }
+              kind: call_expression
+              all:
+                - has:
+                    field: function
+                    kind: parenthesized_expression
+                    has: { kind: unary_expression, has: { field: operator, regex: '^\*$' } }
+                - has: { field: arguments, kind: argument_list, regex: '^\(nil\)$' }
+        - inside:
+            stopBy: { matches: fn }
+            matches: fn-returns-error
+metadata:
+  title: Nil pointer returned as an error (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/doc/faq#nil_error
+    - https://go.dev/ref/spec#Interface_types
+    - https://go.dev/ref/spec#Comparison_operators
+  since: 2026.12.0

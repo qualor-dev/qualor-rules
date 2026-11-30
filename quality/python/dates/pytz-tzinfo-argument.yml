@@ -1,0 +1,46 @@
+id: python.pytz-tzinfo-argument
+language: python
+severity: warning
+message: >-
+  A pytz zone passed as tzinfo= gets its first historical offset (often a local mean time off by
+  minutes), not the zone's current one. Build the aware time with zone.localize(naive) instead.
+# The defect (pytz documentation, "Localized times and date arithmetic"): passing a pytz zone as the
+# tzinfo argument of a datetime constructor "does not work" for many zones, because pytz zones are
+# not plain tzinfo objects and the constructor picks the zone's first offset (a local mean time, off
+# by minutes). The fix the documentation gives is zone.localize(naive_datetime).
+# Reported: a tzinfo= keyword argument (datetime(...), time(...), dt.replace(...)) whose value is a
+# call of pytz.timezone(...). Not reported: pytz.utc, pytz.UTC and pytz.timezone("UTC"), which are
+# the fixed-offset zone and work as tzinfo; ZoneInfo; astimezone(...) and now(tz=...), which pytz
+# handles.
+# Known limits (the test file's todo lists):
+# - a zone held in a variable (`paris = pytz.timezone(...)`, then `tzinfo=paris`), a zone given as a
+#   positional argument, and a zone imported by name (`from pytz import timezone`) are missed.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: ^tzinfo$ }
+    - has:
+        field: value
+        kind: call
+        all:
+          - has:
+              field: function
+              kind: attribute
+              regex: ^pytz\.timezone$
+          - not:
+              has:
+                field: arguments
+                has:
+                  nthChild: 1
+                  kind: string
+                  regex: (?i)^[a-z]*[\x22\x27](etc/)?(utc|gmt)[\x22\x27]$
+metadata:
+  title: pytz time zone passed as the tzinfo argument (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [pytz]
+  sources:
+    - https://pythonhosted.org/pytz/#localized-times-and-date-arithmetic
+  since: 2026.12.0

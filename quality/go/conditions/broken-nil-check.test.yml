@@ -1,0 +1,159 @@
+id: go.broken-nil-check
+invalid:
+  - |
+    package p
+
+    type conn struct{ open bool }
+
+    func ready(c *conn) bool {
+    	return nil == c && c.open
+    }
+  - |
+    package p
+
+    type conn struct{ open bool }
+
+    func ready(c *conn) bool {
+    	return (c == nil) && c.open
+    }
+  - |
+    package p
+
+    type conn struct{ open bool }
+
+    func ready(c *conn) bool {
+    	return nil != c || c.open
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T) bool {
+    	return x == nil && x.ok
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T) bool {
+    	return x != nil || x.ok
+    }
+  - |
+    package p
+
+    type T struct{ n int }
+
+    func f(x *T) bool {
+    	if x == nil && x.n > 0 {
+    		return true
+    	}
+    	return false
+    }
+  - |
+    package p
+
+    func f(p *int) bool {
+    	return p == nil && *p == 0
+    }
+  - |
+    package p
+
+    type T struct{ name string }
+
+    type S struct{ t *T }
+
+    func f(s S) bool {
+    	return s.t == nil && s.t.name == ""
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T, y bool) bool {
+    	return y && (x != nil || x.ok)
+    }
+valid:
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T) bool {
+    	return x != nil && x.ok
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T) bool {
+    	return x == nil || x.ok
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x, y *T) bool {
+    	return x == nil && y.ok
+    }
+  - |
+    package p
+
+    func f(x []int) bool {
+    	return x == nil && len(x) == 0
+    }
+  - |
+    package p
+
+    func f(m map[string]int) bool {
+    	return m == nil && m["k"] == 0
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T) bool {
+    	return x == nil && x != nil && x.ok
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x *T) bool {
+    	return x == nil && func() bool { x = &T{}; return x.ok }()
+    }
+todoInvalid:
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func (t *T) Ready() bool { return t.ok }
+
+    func f(x *T) bool {
+    	return x == nil && x.Ready()
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func f(x, y *T) bool {
+    	return x == nil && y != nil && x.ok
+    }
+  - |
+    package p
+
+    type T struct{ ok bool }
+
+    func get() *T { return nil }
+
+    func f() bool {
+    	return get() == nil && get().ok
+    }

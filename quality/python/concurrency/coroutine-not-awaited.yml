@@ -1,0 +1,40 @@
+id: python.coroutine-not-awaited
+language: python
+severity: warning
+message: >-
+  This asyncio call returns a coroutine that nothing awaits, so the operation never runs and Python
+  warns "coroutine was never awaited". Put `await` in front of the call, or wrap it in
+  `asyncio.create_task(...)` and keep the task.
+# The defect (docs.python.org, asyncio "Coroutines": "simply calling a coroutine will not schedule it to
+# be executed"): an asyncio coroutine function called as a statement creates a coroutine object and
+# drops it. The rule names the coroutine functions of the asyncio module that are used as a statement:
+# sleep, wait_for, wait, open_connection, start_server, to_thread, create_subprocess_exec and
+# create_subprocess_shell. `asyncio.gather` and `asyncio.create_task` are not coroutine functions.
+# Known limits (the case in todoInvalid):
+# - A name imported with `from asyncio import sleep` is not seen: only the `asyncio.<name>(...)` form.
+# - A module imported under another name (`import asyncio as aio`) is not seen, and neither is a call in
+#   parentheses, `(asyncio.sleep(1))`.
+rule:
+  kind: expression_statement
+  has:
+    kind: call
+    has:
+      field: function
+      kind: attribute
+      all:
+        - has: { field: object, kind: identifier, regex: ^asyncio$ }
+        - has:
+            field: attribute
+            kind: identifier
+            regex: ^(sleep|wait_for|wait|open_connection|start_server|to_thread|create_subprocess_exec|create_subprocess_shell)$
+metadata:
+  title: asyncio coroutine called without await (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/asyncio-task.html#coroutines
+    - https://docs.python.org/3/library/asyncio-dev.html#detect-never-awaited-coroutines
+  since: 2026.12.0

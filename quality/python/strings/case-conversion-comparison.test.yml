@@ -1,0 +1,104 @@
+id: python.case-conversion-comparison
+invalid:
+  - |
+    def check(name):
+        return name.lower() == "Admin"
+  - |
+    def check(name):
+        if name.lower() != "Admin":
+            return 1
+  - |
+    def check(name):
+        return name.upper() == "admin"
+  - |
+    def check(name):
+        return name.casefold() == "Straße"
+  - |
+    def check(name):
+        return name.lower() in ("Yes", "no")
+  - |
+    def check(name):
+        return "Admin" == name.lower()
+  - |
+    def check(self):
+        return self.mode.strip().lower() == "Strict"
+  - |
+    def check(name):
+        return name.upper() in ["a", "B"]
+  - |
+    def check(name):
+        return name.lower() in {"Yes", "no"}
+  - |
+    def check(name):
+        return name.casefold() not in ["Yes", "no"]
+  - |
+    def check(name):
+        return name.lower() == f"Item-{name}"
+  - |
+    def check(name):
+        return "Admin" in name.lower()
+  - |
+    def check(name):
+        return name.lower() == "Done\n"
+valid:
+  - |
+    def check(name):
+        return name.lower() == "admin"
+  - |
+    def check(name):
+        return name.upper() == "ADMIN"
+  - |
+    def check(name, other):
+        return name.lower() == other.lower()
+  - |
+    def check(name):
+        return name.lower() == "a1-b"
+  - |
+    def check(name):
+        return name.title() == "Admin"
+  - |
+    def check(name):
+        return name.lower() in ("yes", "no")
+  - |
+    def check(name, expected):
+        return name.lower() == expected
+  - |
+    def check(name):
+        return name == "Admin"
+  - |
+    def check(name):
+        return name.lower().startswith("Admin")
+  - |
+    def check(name):
+        return name.upper() == "DONE\n"
+  - |
+    def check(name):
+        return name.lower() == "tab\there"
+  - |
+    def check(name):
+        return name.lower() == "caf\u00e9"
+  - |
+    def check(name):
+        return name.lower() < "Abc"
+  - |
+    def check(name):
+        return name.lower() in "Quick Fox"
+  - |
+    def check(name):
+        return name.upper() not in "Quick Fox"
+  - |
+    def check(name):
+        return name.lower(1) == "Abc"
+  - |
+    def check(name):
+        return "Abc" == name.lower(name)
+todoInvalid:
+  - |
+    def check(name):
+        return name.lower() is "Abc"
+  - |
+    def check(name):
+        return name.lower() == "Ärger"
+  - |
+    def check(name):
+        return name.upper() == "ß"

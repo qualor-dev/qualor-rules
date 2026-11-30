@@ -46,6 +46,24 @@ Pitfalls (from Task 1's timing spike):
 The spike found no costly shape, so there is no list of costly shapes: calls, comparisons, `has`,
 `inside` and identifier regexes each cost under 0.5 ms per rule per 1 000 lines.
 
+### JS/TS
+
+- `language: tsx`, always (`npm run check` refuses another): one rule per defect for every
+  `.js .mjs .cjs .jsx .ts .mts .cts .tsx` file, which Qualor and the tools parse with tsx
+  (`languageGlobs`). ast-grep refuses one rule id twice, so a defect cannot be three rules.
+- Snippets may be JavaScript, JSX or TypeScript: write each kind the defect occurs in. They are
+  parsed as tsx, so a generic arrow is written `<T,>(x: T) => x` and a type assertion `x as T`.
+- Known limit, for every js page's "Known limits": inside a `.ts` generic arrow `<T>(…) =>`, or
+  from an angle-bracket assertion `<T>value` to the end of its block, a rule may miss a match
+  (tsx reads JSX there).
+- Test code (`TEST_GLOBS`, Qualor's default `tests.include`, left out of the probe as a Qualor scan
+  leaves it out): for JS/TS `*.test.*`, `*.spec.*`, `__tests__/`, `src/test/`, `src/androidTest/`,
+  `src/*Test/`, `*Tests/`. On qualor-cc the probe takes qualor-cc's own `tests.include` instead (its
+  `test/` and `ui/e2e/` too), and in every project it skips dot paths and reads upper-case
+  extensions, as Qualor does.
+- Page examples: a ```js, ```jsx, ```ts or ```tsx block; the probe takes the REFERENCE.md js
+  projects and qualor-cc's `.ts` code.
+
 ## 4. Mutations
 
 | mutation | expected |

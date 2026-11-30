@@ -1,0 +1,93 @@
+id: python.pytz-tzinfo-argument
+invalid:
+  - |
+    import pytz
+    from datetime import datetime
+
+    opening = datetime(2024, 1, 1, 9, 0, tzinfo=pytz.timezone("Europe/Paris"))
+  - |
+    import pytz
+
+    def attach(moment):
+        return moment.replace(tzinfo=pytz.timezone("America/New_York"))
+  - |
+    import pytz
+    from datetime import datetime, time
+
+    def lunch():
+        return time(12, 30, tzinfo=pytz.timezone("Asia/Kolkata"))
+  - |
+    import pytz
+    import datetime
+
+    def build(zone_name):
+        return datetime.datetime(2025, 6, 1, tzinfo=pytz.timezone(zone_name))
+  - |
+    import pytz
+
+    def shift(moment, name):
+        return moment.replace(hour=8, tzinfo=pytz.timezone(name))
+  - |
+    import pytz
+    from datetime import datetime
+
+    stamp = datetime(
+        2024,
+        3,
+        31,
+        tzinfo=pytz.timezone("Europe/Helsinki"),
+    )
+valid:
+  - |
+    import pytz
+    from datetime import datetime
+
+    opening = pytz.timezone("Europe/Paris").localize(datetime(2024, 1, 1, 9, 0))
+  - |
+    import pytz
+    from datetime import datetime
+
+    opening = datetime(2024, 1, 1, tzinfo=pytz.utc)
+  - |
+    import pytz
+    from datetime import datetime
+
+    opening = datetime(2024, 1, 1, tzinfo=pytz.UTC)
+  - |
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    opening = datetime(2024, 1, 1, tzinfo=ZoneInfo("Europe/Paris"))
+  - |
+    import pytz
+
+    def convert(moment, name):
+        return moment.astimezone(pytz.timezone(name))
+  - |
+    import pytz
+    from datetime import datetime
+
+    opening = datetime(2024, 1, 1, tzinfo=pytz.timezone("UTC"))
+  - |
+    import pytz
+    from datetime import datetime
+
+    def now_in(name):
+        return datetime.now(tz=pytz.timezone(name))
+todoInvalid:
+  - |
+    import pytz
+    from datetime import datetime
+
+    paris = pytz.timezone("Europe/Paris")
+    opening = datetime(2024, 1, 1, tzinfo=paris)
+  - |
+    import pytz
+    from datetime import datetime
+
+    opening = datetime(2024, 1, 1, 9, 0, 0, 0, pytz.timezone("Europe/Paris"))
+  - |
+    from pytz import timezone
+    from datetime import datetime
+
+    opening = datetime(2024, 1, 1, tzinfo=timezone("Europe/Paris"))

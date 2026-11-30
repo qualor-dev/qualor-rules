@@ -1,0 +1,63 @@
+id: js.encodeuri-for-component
+language: tsx
+severity: warning
+message: >-
+  `encodeURI` leaves `&`, `=`, `?`, `#` and `/` as they are, so a value that contains them changes the
+  structure of the URL it is put into. For a single query value or path part use `encodeURIComponent`
+  (or `URLSearchParams`).
+# The defect (MDN, encodeURI: it differs from encodeURIComponent in leaving the reserved characters
+# ;/?:@&=+$,# unencoded, so it is meant for a whole URI, not for one part of it).
+# The rule reports `encodeURI(...)` written right after a string or template literal that ends in `=`,
+# `?` or `&`: `"/find?q=" + encodeURI(q)`, `a + "&b=" + encodeURI(b)`, and
+# `${base}?q=${encodeURI(q)}` (the call alone in a template substitution that follows such text).
+# Known limits (the todo cases of the test):
+# - A prefix kept in a variable, or an array joined later, is missed: only the literal right before
+#   the call is read.
+# - A call that is not the whole operand is missed: a method on it (`encodeURI(v).replace(...)`), a
+#   conditional (`"?k=" + (v ? encodeURI(v) : "")`), parentheses, `window.encodeURI`, and a string
+#   built with `.concat(...)`.
+# Left out on purpose (valid cases): a path part (`"/files/" + encodeURI(name)`), because no query
+# character precedes it and a multi-segment path may be passed through encodeURI.
+utils:
+  query-text:
+    any:
+      - kind: string
+        regex: '[=?&]["'']$'
+      - kind: template_string
+        regex: '[=?&]`$'
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: identifier
+        regex: '^encodeURI$'
+    - any:
+        - inside:
+            kind: template_substitution
+            follows:
+              kind: string_fragment
+              regex: '[=?&]$'
+        - inside:
+            kind: binary_expression
+            has:
+              field: operator
+              regex: '^\+$'
+          follows:
+            stopBy: end
+            any:
+              - matches: query-text
+              - kind: binary_expression
+                has:
+                  field: right
+                  matches: query-text
+metadata:
+  title: encodeURI used for one URL component
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURI#encodeuri_vs._encodeuricomponent
+  since: 2026.12.0

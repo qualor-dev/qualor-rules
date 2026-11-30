@@ -1,0 +1,31 @@
+id: csharp.equality-operator-recursion
+invalid:
+  - 'class A { public static bool operator ==(A a, A b) { return a == null; } public static bool operator !=(A a, A b) { return !(a == b); } }'
+  - 'class A { public static bool operator ==(A a, A b) { if (a == null || b == null) { return false; } return true; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A left, A right) => left == right; public static bool operator !=(A left, A right) => !(left == right); }'
+  - 'class A { public static bool operator ==(A a, A b) { return null == a; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, A b) => true; public static bool operator !=(A a, A b) { return a != null; } }'
+  - 'class A { public static bool operator ==(A a, A b) => true; public static bool operator !=(A a, A b) { return a != b; } }'
+  - 'class A { public static bool operator ==(A a, A b) { if (b == a) { return true; } return false; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A x, A y) { return x == null && y == null; } public static bool operator !=(A x, A y) => !(x == y); }'
+  - 'class A { [MethodImpl(MethodImplOptions.AggressiveInlining)] public static bool operator ==(A a, A b) { return a == null; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'struct S { public static bool operator ==(S a, S b) { return a == b; } public static bool operator !=(S a, S b) => !(a == b); }'
+valid:
+  - 'class A { public static bool operator ==(A a, A b) { return a is null ? b is null : a.Equals(b); } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, A b) { return ReferenceEquals(a, b); } public static bool operator !=(A a, A b) => !ReferenceEquals(a, b); }'
+  - 'class A { public static bool operator ==(A a, A b) { return (object)a == null; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public int Id; public static bool operator ==(A a, A b) { return a.Id == b.Id; } public static bool operator !=(A a, A b) { return a.Id != b.Id; } }'
+  - 'class A { public static bool operator ==(A a, A b) => true; public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, A b) { return (object)a == (object)b; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, A b) { return a is null && b is null; } public static bool operator !=(A a, A b) { return !(a == b); } }'
+  - 'class A { public int Id; public static bool operator ==(A a, A b) { var c = a.Id; return c == b.Id; } public static bool operator !=(A a, A b) { return a.Id != 0 && b.Id != 0; } }'
+  - 'class A { public static bool operator ==(A a, A b) => true; public static bool operator !=(A a, A b) => true; bool F(A p, A q) { return p == q; } }'
+  - 'class A { public static bool operator ==(A a, A b) { var other = new A(); return other == null; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, object b) => ReferenceEquals(a, b) || b == null; public static bool operator !=(A a, object b) => !(a == b); }'
+  - 'struct S { public static bool operator ==(S a, S b) { return a == null; } public static bool operator !=(S a, S b) => true; }'
+todoInvalid:
+  - 'class A { public static bool operator ==(A a, A b) { if (a != null) { return true; } return false; } public static bool operator !=(A a, A b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, B b) { return a == null; } public static bool operator !=(A a, B b) => !(a == b); }'
+  - 'class A { public static bool operator ==(A a, A b) { var c = a; return c == b; } public static bool operator !=(A a, A b) => !(a == b); }'
+todoValid:
+  - 'class A { public static bool operator ==(A a, A b) { return F(a => a == null, b); } public static bool operator !=(A a, A b) => !(a == b); }'

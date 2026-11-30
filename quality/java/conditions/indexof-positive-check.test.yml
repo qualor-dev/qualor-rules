@@ -1,0 +1,26 @@
+id: java.indexof-positive-check
+invalid:
+  - 'class A { boolean f(String s) { return s.indexOf("--") > 0; } }'
+  - 'class A { boolean f(java.util.List<String> xs, String t) { return xs.indexOf(t) > 0; } }'
+  - 'class A { boolean f(String s) { return 0 < s.indexOf("ab"); } }'
+  - 'class A { String f(StringBuilder sb) { if (sb.indexOf("##") > 0) { return "found"; } return "none"; } }'
+  - 'class A { boolean f(String s, String t) { return s.toLowerCase().indexOf(t) > 0 && s.length() > 3; } }'
+  - 'class A { boolean f(java.util.List<Integer> xs) { return xs.indexOf(Integer.valueOf(7)) > 0; } }'
+valid:
+  - 'class A { boolean f(String s) { return s.indexOf("--") >= 0; } }'
+  - 'class A { boolean f(String s) { return s.indexOf("--") != -1; } }'
+  - 'class A { boolean f(String s) { return s.indexOf("--") > -1; } }'
+  - 'class A { boolean f(String s) { return s.indexOf("--") > 1; } }'
+  - 'class A { boolean f(String s, int from) { return s.indexOf("--", from) > 0; } }'
+  - 'class A { boolean f(String s) { return s.length() > 0; } }'
+  - 'class A { boolean f(String s) { return s.indexOf("--") < 0; } }'
+  - 'class A { boolean f(String s) { return s.indexOf(''='') > 0; } }'
+  - 'class A { boolean f(String s) { return 0 < s.indexOf("/"); } }'
+todoInvalid:
+  - 'class A { boolean f(String s) { int at = s.indexOf("ok"); return at > 0; } }'
+  - 'class A { boolean f(String s) { return (s.indexOf("ok")) > 0; } }'
+  - 'class A { boolean f(String s) { return s.indexOf("--") <= 0; } }'
+  - 'class A { boolean f(String s) { return s.indexOf("x") > 0; } }'
+todoValid:
+  - 'class Table { int indexOf(String k) { return 1; } boolean f(Table t) { return t.indexOf("key") > 0; } }'
+  - 'class A { String f(String line) { if (line.indexOf("==") > 0) { return line.substring(0, line.indexOf("==")); } return ""; } }'

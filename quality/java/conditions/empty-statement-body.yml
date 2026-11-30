@@ -1,0 +1,78 @@
+id: java.empty-statement-body
+language: java
+severity: warning
+message: >-
+  The body of this `if` or `for` is a lone semicolon: an `if` does nothing and the statement after
+  it runs unconditionally, a loop repeats nothing. The semicolon is usually a typo; remove it or
+  write the intended block.
+# The defect (JLS 14.6, 14.9, 14.14): `;` is the empty statement, so `if (done);` ends the if
+# right there and the next line is no longer guarded. The rule matches an `if` without `else`, an
+# enhanced `for`, and a `for` whose init declares a variable, when the body is the empty statement.
+# A `for` whose init is empty or assigns an existing variable is left alone: it is a scan that
+# leaves its counter for the code after it (`for (; pos < size && buf[pos] == 32; pos++);`).
+# A `for` whose condition contains a method call, or whose first update is a method call or an
+# assignment, is a deliberate scanning loop (`for (int q = 0; q < 9; q = step(q));`) and is left
+# alone, as is one with two updates (`for (int p = 0, q = 0; p < n; p++, q += 2);`: the second
+# update changes a second counter, so the header does the work).
+# `while (...);` is never reported: a busy wait or a scan written that way is common.
+# Known limits (the todoValid case of the test):
+# - A `for` with a declared counter and a scan through an increment in the condition
+#   (`for (int i = 0; arr[i++] != 0; );`) is reported.
+rule:
+  any:
+    - kind: if_statement
+      has:
+        field: consequence
+        regex: '^;$'
+      not:
+        has:
+          field: alternative
+          regex: "."
+    - kind: for_statement
+      all:
+        - has:
+            field: body
+            regex: '^;$'
+        - has:
+            field: init
+            kind: local_variable_declaration
+      not:
+        any:
+          - has:
+              field: update
+              any:
+                - kind: assignment_expression
+                - kind: method_invocation
+          - has:
+              any:
+                - kind: update_expression
+                - kind: assignment_expression
+              follows:
+                stopBy: end
+                any:
+                  - kind: update_expression
+                  - kind: assignment_expression
+          - has:
+              field: condition
+              has:
+                stopBy: end
+                kind: method_invocation
+    - kind: enhanced_for_statement
+      has:
+        field: body
+        regex: '^;$'
+metadata:
+  title: if or for with an empty statement as its body (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.6
+    - https://errorprone.info/bugpattern/EmptyIf
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/EmptyIf
+  since: 2026.12.0

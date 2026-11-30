@@ -1,0 +1,99 @@
+id: go.make-length-capacity-mix-up
+language: go
+severity: warning
+message: >-
+  A length was given to `make` where a capacity was meant. `make([]T, n)` makes a slice that already
+  holds n zero values, so a later `append` adds after them; `bytes.NewBuffer(make([]byte, n))`
+  starts a buffer with n zero bytes; and `copy` into a slice of length 0 copies nothing. Use
+  `make([]T, 0, n)` for a capacity, and a length equal to the source for `copy`.
+# The defect (the builtin package and bytes.NewBuffer docs): "make([]int, 0, 10) allocates an
+# underlying array of size 10 and returns a slice of length 0 and capacity 10"; `copy` copies "the
+# minimum of len(src) and len(dst)" elements; bytes.NewBuffer's buf "should have the desired
+# capacity but a length of zero". Three shapes are reported, in the nearest enclosing function:
+# - `s = append(s, …)` where the function declares `s := make([]T, n)` or `var s = make([]T, n)`
+#   (also with a capacity argument) with n other than the literal 0, and never indexes s or passes
+#   it to a call other than append, len and cap;
+# - `bytes.NewBuffer(make([]byte, n))` with n other than 0;
+# - `copy(dst, src)` where the function declares `dst := make([]T, 0)` or `make([]T, 0, c)` and
+#   never assigns dst again (a reslice dst = dst[:n] is an assignment).
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - a slice that is passed to any call (a log line, a helper) before the append is not reported:
+#   the call may fill it, and the rule does not follow the flow.
+# - a slice made with a length on purpose, as a placeholder that the append goes after (a frame
+#   header of 4 bytes), is reported.
+# - the slice is matched by name in the function: a second declaration of the same name in another
+#   scope of the function counts as the first.
+utils:
+  fn:
+    any:
+      - kind: function_declaration
+      - kind: method_declaration
+      - kind: func_literal
+rule:
+  any:
+    # make([]T, n) ... s = append(s, ...)
+    - kind: assignment_statement
+      all:
+        - pattern: $S = append($S, $$$A)
+        - inside:
+            stopBy: { matches: fn }
+            matches: fn
+            all:
+              - has:
+                  stopBy: end
+                  any:
+                    - pattern: $S := make([]$T, $N)
+                    - pattern: $S := make([]$T, $N, $$$C)
+                    - pattern: var $S = make([]$T, $N)
+                    - pattern: var $S = make([]$T, $N, $$$C)
+              - not:
+                  has:
+                    stopBy: end
+                    any:
+                      - { kind: index_expression, has: { field: operand, pattern: $S } }
+                      - kind: call_expression
+                        all:
+                          - not: { has: { field: function, regex: '^(append|len|cap)$' } }
+                          - has: { field: arguments, has: { kind: identifier, pattern: $S } }
+    # bytes.NewBuffer(make([]byte, n))
+    - kind: call_expression
+      any:
+        - pattern: { context: 'func _() { bytes.NewBuffer(make([]byte, $N)) }', selector: call_expression }
+        - pattern: { context: 'func _() { bytes.NewBuffer(make([]byte, $N, $$$C)) }', selector: call_expression }
+    # make([]T, 0) or make([]T, 0, c) ... copy(dst, src)
+    - kind: call_expression
+      all:
+        - pattern: copy($D, $$$A)
+        - inside:
+            stopBy: { matches: fn }
+            matches: fn
+            all:
+              - has:
+                  stopBy: end
+                  any:
+                    - pattern: $D := make([]$T, 0)
+                    - pattern: $D := make([]$T, 0, $$$C)
+                    - pattern: var $D = make([]$T, 0)
+                    - pattern: var $D = make([]$T, 0, $$$C)
+              - not:
+                  has:
+                    stopBy: end
+                    any:
+                      - pattern: $D = $$$V
+constraints:
+  N:
+    not:
+      regex: '^0$'
+metadata:
+  title: Length given to make where a capacity was meant (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/builtin#make
+    - https://pkg.go.dev/builtin#copy
+    - https://pkg.go.dev/builtin#append
+    - https://pkg.go.dev/bytes#NewBuffer
+  since: 2026.12.0

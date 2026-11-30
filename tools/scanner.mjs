@@ -9,7 +9,8 @@
 //     (PRODUCT_EXCLUDES), and prints every finding. Exits 1 when a rule reports anything on qualor-cc,
 //     or when PRODUCT_EXCLUDES no longer equals qualor-cc's BUILTIN_EXCLUDES.
 //     Quality rules (files or directories under quality/) run on the host's ast-grep on the clones of
-//     their languages, without the language's test code (TEST_GLOBS), and are reported per rule with
+//     their languages (js: every JavaScript and TypeScript file, parsed with tsx), without the
+//     language's test code (TEST_GLOBS; qualor-cc: its own tests.include), and are reported per rule with
 //     findings per 1 000 lines (qualityReport); a density over 1 for a severity other than info and low
 //     fails the probe. qualor-cc's zero-findings rule is for security rules only.
 //   node tools/scanner.mjs scan <rule.yml|directory>... -- <file|directory>...       (npm run scan --)
@@ -33,7 +34,7 @@ import { astGrep, checkAstGrep, matchLine, scan as astScan, stageQuality, writeC
 import { referenceProjects } from './backlog.mjs';
 import { engine, modeName } from './engine.mjs';
 import { AST_GREP_VERSION } from './install-ast-grep.mjs';
-import { LANGS, QUALITY_LANGS } from './rules.mjs';
+import { LANGS, QUALITY_LANGUAGE_GLOBS, QUALITY_LANGS } from './rules.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The pinned OpenGrep and the taint mode the rules are tested in (package.json, tools/engine.mjs). */
@@ -96,17 +97,35 @@ export function targetExcludes(own = []) {
   return [...PRODUCT_EXCLUDES, ...own];
 }
 
-// Test code per language, for the quality probe. Hand-translated from COVERAGE.md "Test code", whose lists
-// are fragments (`*_test.go`, `src/test/`, `*.Tests/`), not globs: a file fragment `*X` becomes `**/*X`
-// (anywhere in the tree), a directory fragment `d/` becomes `**/d/**` (a path fragment such as `src/test/`
-// keeps its parent: `**/src/test/**`). Matching is case-sensitive, as in COVERAGE.md. No js: quality/js
-// is refused until the 0.20 plan.
-export const TEST_GLOBS = Object.freeze({
-  go: ['**/*_test.go'],
-  python: ['**/test_*.py', '**/*_test.py', '**/conftest.py', '**/tests.py', '**/tests/**', '**/test/**'],
-  java: ['**/src/test/**', '**/src/testFixtures/**', '**/src/integrationTest/**', '**/src/intTest/**', '**/*Test.java', '**/*Tests.java', '**/*TestCase.java', '**/*IT.java', '**/*ITCase.java'],
-  csharp: ['**/test/**', '**/tests/**', '**/*.Tests/**', '**/*.UnitTests/**', '**/*.IntegrationTests/**', '**/*.Test/**', '**/*.Specs/**', '**/*Tests.cs', '**/*Test.cs'],
-});
+// Test code, for the quality probe: a copy of qualor-cc's default `tests.include`
+// (packages/shared/src/config/schema.ts, which cli/src/discovery/ applies to the files of every language), so
+// the probe leaves out exactly the test files a Qualor scan without its own `tests.include` leaves out of the
+// quality rules. One list for every language, as in Qualor: a glob naming another language's extension never
+// matches. Matching is case-sensitive, as picomatch's is there. The quality probe fails when the copy differs
+// (ccScopeProblems). The qualor-cc target uses qualor-cc's own `tests.include` instead, as Qualor's scan of it
+// does. (COVERAGE.md "Test code" lists what the security rules skip with `paths: exclude`, a wider list.)
+export const TEST_GLOBS = Object.freeze([
+  '**/*.test.*',
+  '**/*.spec.*',
+  '**/__tests__/**',
+  '**/src/test/**',
+  '**/src/androidTest/**',
+  '**/src/*Test/**',
+  '**/*Tests/**',
+  '**/test/**/*.cs',
+  '**/tests/**/*.cs',
+  '**/test_*.py',
+  '**/*_test.py',
+  '**/*_test.go',
+  '**/conftest.py',
+  '**/tests.py',
+  '**/tests/**/*.py',
+  '**/*Test.php',
+  '**/*_spec.rb',
+  '**/*_test.rb',
+  '**/spec/**/*.rb',
+  '**/test/**/*.rb',
+]);
 
 // A RegExp for a /-separated path from the glob forms PRODUCT_EXCLUDES and TEST_GLOBS use: `**/` (any
 // directories, also none) at the start or inside, `/**` at the end (everything below), `*` (within one
@@ -138,8 +157,15 @@ export function globToRegExp(glob) {
 }
 
 /**
- * The lines of the git-tracked files of `dir` with one of `exts`, leaving out the paths the `excludes` globs
- * match; a last line without a newline counts.
+ * A path a Qualor scan reads by default: no segment starts with a dot (its `sources.include` `**` + `/*` is
+ * matched without dotfiles, ruling C16), as ast-grep's own walk skips hidden files.
+ */
+const undotted = (f) => !f.split('/').some((s) => s.startsWith('.'));
+
+/**
+ * The lines of the git-tracked files of `dir` with one of `exts` in any case (as Qualor reads `.JS`), leaving
+ * out dot paths (`.storybook/`, `.eslintrc.js`) and the paths the `excludes` globs match; a last line without a
+ * newline counts.
  */
 export function countLines(dir, exts, excludes) {
   const res = excludes.map(globToRegExp);
@@ -147,7 +173,7 @@ export function countLines(dir, exts, excludes) {
   if (out.status !== 0) throw new Error(`git -C ${dir} ls-files: ${out.stderr.trim()}`);
   let n = 0;
   for (const f of out.stdout.split('\0')) {
-    if (f === '' || !exts.some((e) => f.endsWith(e)) || res.some((re) => re.test(f))) continue;
+    if (f === '' || !exts.some((e) => f.toLowerCase().endsWith(e)) || !undotted(f) || res.some((re) => re.test(f))) continue;
     let text;
     try {
       text = readFileSync(path.join(dir, f), 'utf8');
@@ -190,9 +216,37 @@ export function builtinExcludesOf(schemaText) {
 }
 
 /**
+ * The quoted entries of the default of `tests: z ... include: z ... .default([ ... ])` in the text of qualor-cc's
+ * packages/shared/src/config/schema.ts (the test files of a scan without its own `tests.include`), or undefined
+ * when the text has no such default. The probe compares them with TEST_GLOBS.
+ */
+export function testIncludeDefaultsOf(schemaText) {
+  const m = /^\s*tests: z\b[\s\S]*?\binclude: z\b[\s\S]*?\.default\(\[([\s\S]*?)\]\)/m.exec(schemaText);
+  if (!m) return undefined;
+  return [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
+}
+
+const SCHEMA = 'packages/shared/src/config/schema.ts';
+
+/**
+ * Why a copy of qualor-cc's schema list (`copy`, named `name` in tools/scanner.mjs) cannot be trusted, or null:
+ * the list `read` from the clone's schema differs, or could not be read at all (undefined: the schema moved or
+ * changed its shape, and `reader` no longer finds the list).
+ */
+export function copyProblem(name, copy, read, what, reader) {
+  if (read === undefined) return `could not read qualor-cc's ${what} from ${SCHEMA}: update ${reader} (tools/scanner.mjs) to its new shape, then compare ${name} with it.`;
+  return JSON.stringify(read) === JSON.stringify(copy) ? null : `${name} (tools/scanner.mjs) differs from qualor-cc's ${what} (${SCHEMA}): copy it again.`;
+}
+
+/** The PRODUCT_EXCLUDES check of the qualor-cc target `cc` (its schema's BUILTIN_EXCLUDES), or null. */
+export const excludesProblem = (cc) => copyProblem('PRODUCT_EXCLUDES', PRODUCT_EXCLUDES, cc.builtin, 'BUILTIN_EXCLUDES', 'builtinExcludesOf');
+
+/**
  * The probe's targets: the REFERENCE.md projects `sel` selects ({ recall, only, langs }), cloned with
- * `clone(project)`, and qualor-cc's local main (`ccClone()`: { dir, sha, excludes }) unless `only` leaves it out;
- * each with the built-in excludes, qualor-cc's own sources.exclude after them.
+ * `clone(project)`, and qualor-cc's local main (`ccClone()`: { dir, sha, excludes, tests, builtin, testDefaults })
+ * unless `only` leaves it out; each with the built-in excludes, qualor-cc's own sources.exclude after them.
+ * qualor-cc's target also carries its own `tests.include` (`tests`), which replaces the default test globs
+ * there as in Qualor's scan of it.
  */
 export function probeTargets(projects, sel, clone, ccClone) {
   const { recall, only, langs } = sel;
@@ -203,7 +257,16 @@ export function probeTargets(projects, sel, clone, ccClone) {
   }
   if (!only || only.has('qualor-cc')) {
     const cc = ccClone();
-    targets.push({ name: 'qualor-cc', label: `qualor-cc (main ${cc.sha.slice(0, 12)})`, dir: cc.dir, excludes: targetExcludes(cc.excludes), builtin: cc.builtin });
+    targets.push({
+      name: 'qualor-cc',
+      label: `qualor-cc (main ${cc.sha.slice(0, 12)})`,
+      dir: cc.dir,
+      excludes: targetExcludes(cc.excludes),
+      ...(cc.tests !== undefined && { tests: cc.tests }),
+      testsExclude: cc.testsExclude ?? [],
+      builtin: cc.builtin,
+      testDefaults: cc.testDefaults,
+    });
   }
   return targets;
 }
@@ -274,7 +337,7 @@ export function configs(list, base = root) {
       const doc = parse(readFileSync(full, 'utf8'));
       if (doc !== null && typeof doc === 'object' && typeof doc.language === 'string' && !('rules' in doc)) {
         const l = Object.keys(QUALITY_LANGS).find((k) => QUALITY_LANGS[k].language === doc.language.toLowerCase());
-        if (l === undefined) throw new Error(`${c}: ast-grep rule language ${doc.language} is not one of ${Object.keys(QUALITY_LANGS).join(', ')}`);
+        if (l === undefined) throw new Error(`${c}: ast-grep rule language ${doc.language} is not one of ${Object.values(QUALITY_LANGS).map((q) => q.language).join(', ')}`);
         langs.add(l);
         scratch.push({ file: r, lang: l });
         continue;
@@ -378,11 +441,30 @@ function qualorCcClone(cache, main) {
     .sort((a, b) => b.t - a.t)
     .slice(KEEP_QUALOR_CC - 1);
   for (const { d } of old) rmSync(path.join(cache, d), { recursive: true, force: true });
-  // Qualor scans itself without these paths (qualor.yml sources.exclude): fixtures are vulnerable on purpose.
-  const config = parse(readFileSync(path.join(dest, 'qualor.yml'), 'utf8'));
-  const schema = path.join(dest, 'packages/shared/src/config/schema.ts');
-  const builtin = existsSync(schema) ? builtinExcludesOf(readFileSync(schema, 'utf8')) : undefined;
-  return { dir: dest, sha, excludes: config?.sources?.exclude ?? [], builtin };
+  return { dir: dest, sha, ...qualorCcScope(dest) };
+}
+
+/**
+ * How Qualor scans the qualor-cc tree at `dir`, from its qualor.yml and its config schema:
+ * - `excludes`: its `sources.exclude` (fixtures are vulnerable on purpose);
+ * - `tests`: its own `tests.include` when it sets one, which replaces the default test globs for every
+ *   language (its files are test code, which the quality rules never see); `testsExclude`: its
+ *   `tests.exclude`, which the probe cannot apply (ast-grep's `--globs` cannot take a file back);
+ * - `builtin` and `testDefaults`: the schema's BUILTIN_EXCLUDES and default `tests.include`, which the probe
+ *   compares with PRODUCT_EXCLUDES and TEST_GLOBS.
+ */
+export function qualorCcScope(dir) {
+  const config = parse(readFileSync(path.join(dir, 'qualor.yml'), 'utf8'));
+  const schemaFile = path.join(dir, SCHEMA);
+  const schema = existsSync(schemaFile) ? readFileSync(schemaFile, 'utf8') : '';
+  const tests = config?.tests?.include;
+  return {
+    excludes: config?.sources?.exclude ?? [],
+    ...(Array.isArray(tests) && { tests }),
+    testsExclude: config?.tests?.exclude ?? [],
+    builtin: builtinExcludesOf(schema),
+    testDefaults: testIncludeDefaultsOf(schema),
+  };
 }
 
 /** The container's shell script for scanTargets: one `opengrep scan` per target, with the target's excludes. */
@@ -432,20 +514,24 @@ function qualityOnly(quality, lang) {
 /** The languages the quality paths name. */
 const qualityLangs = (quality, scratch = []) => new Set([...quality.flatMap((q) => (q === 'quality' ? Object.keys(QUALITY_LANGS) : [q.split('/')[1]])), ...scratch.map((x) => x.lang)]);
 
-/** The quality rules of `quality` staged per language under `tmp`: Map language → { config, rules }; throws when none is valid. */
+/**
+ * The quality rules of `quality` (of the tree at `base`) staged per language under `tmp`: Map language →
+ * { config, rules }, each config with QUALITY_LANGUAGE_GLOBS (js: every JavaScript and TypeScript file to
+ * tsx); throws when none is valid.
+ */
 export function stagePerLanguage(quality, tmp, scratch = [], base = root) {
   const langs = qualityLangs(quality, scratch);
   const staged = new Map();
   for (const lang of Object.keys(QUALITY_LANGS)) {
     const only = qualityOnly(quality, lang);
     if (!langs.has(lang) || only.length === 0) continue;
-    const s = stageQuality(root, path.join(tmp, lang), { only });
+    const s = stageQuality(base, path.join(tmp, lang), { only });
     if (s.rules.length > 0) staged.set(lang, s);
   }
   for (const x of scratch) {
     // A scratch rule runs next to the staged ones of its language, in the same temporary config.
     const dir = path.join(tmp, x.lang);
-    if (!staged.has(x.lang)) staged.set(x.lang, { config: writeConfig(dir, { rules: [] }), rules: [] });
+    if (!staged.has(x.lang)) staged.set(x.lang, { config: writeConfig(dir, { rules: [], languageGlobs: QUALITY_LANGUAGE_GLOBS }), rules: [] });
     const file = path.join(dir, 'rules', 'scratch', path.basename(x.file));
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, readFileSync(path.join(base, x.file), 'utf8'));
@@ -458,8 +544,49 @@ export function stagePerLanguage(quality, tmp, scratch = [], base = root) {
 const findingLine = (m) => `  ${m.ruleId}  ${m.file.replaceAll('\\', '/').replace(/^\.\//, '')}:${matchLine(m)}  ${String(m.lines ?? m.text).split('\n')[0].trim().slice(0, 120)}`;
 
 /**
+ * What the quality probe says about the qualor-cc target `cc`: `problems` (the probe fails) when TEST_GLOBS no
+ * longer equals qualor-cc's default `tests.include`, or that default could not be read; `warnings` when
+ * qualor-cc sets a `tests.exclude` the probe cannot apply.
+ */
+export function ccScopeProblems(cc) {
+  const problems = [];
+  const warnings = [];
+  const tests = copyProblem('TEST_GLOBS', TEST_GLOBS, cc.testDefaults, 'default tests.include', 'testIncludeDefaultsOf');
+  if (tests !== null) problems.push(tests);
+  if ((cc.testsExclude ?? []).length > 0) {
+    warnings.push(`qualor-cc's tests.exclude (${cc.testsExclude.join(', ')}) is not applied: the probe counts those files as test code.`);
+  }
+  return { problems, warnings };
+}
+
+/**
+ * One target ({ dir, excludes, tests? }) of the quality probe, scanned by ast-grep `bin` from its directory with
+ * the `staged` rules (stagePerLanguage) of the language `own` (undefined: of every staged language), without the
+ * target's excludes and its test code: its own `tests` (qualor-cc's tests.include) or else TEST_GLOBS (Qualor's
+ * default). Returns the matches, the rules run and the lines of the scanned code (the language's extensions,
+ * QUALITY_LANGS).
+ */
+export function scanQualityTarget(bin, staged, t, own) {
+  const matches = [];
+  const rules = [];
+  let lines = 0;
+  for (const [lang, s] of staged) {
+    if (own !== undefined && own !== lang) continue;
+    // qualor-cc's own tests.include replaces the defaults, for every language, as in Qualor's scan of it.
+    const globs = [...t.excludes, ...(t.tests ?? TEST_GLOBS)];
+    // `!.*`: no dot path, as a Qualor scan has none by default (ast-grep skips hidden directories, not files).
+    const extra = ['--no-ignore', 'parent', '--globs', '!.*', ...globs.flatMap((g) => ['--globs', `!${g}`])];
+    matches.push(...astScan(bin, s.config, ['.'], { cwd: t.dir, extra }));
+    rules.push(...s.rules);
+    lines += countLines(t.dir, QUALITY_LANGS[lang].exts, globs);
+  }
+  return { matches, rules, lines };
+}
+
+/**
  * The quality part of a probe: each target scanned by the host's ast-grep from its clone with the rules of its
- * language (qualor-cc: of every staged language), without the target's excludes and the language's TEST_GLOBS.
+ * language (qualor-cc: of every staged language), without the target's excludes and its test code (TEST_GLOBS,
+ * Qualor's default; qualor-cc: its own tests.include).
  * Prints every finding and each rule's density; returns true when a rule is over the bar.
  */
 function probeQuality(quality, projects, targets, scratch = []) {
@@ -471,17 +598,7 @@ function probeQuality(quality, projects, targets, scratch = []) {
     const staged = stagePerLanguage(quality, tmp, scratch);
     for (const t of targets) {
       const own = projects.find((p) => p.project === t.name)?.lang;
-      const matches = [];
-      const rules = [];
-      let lines = 0;
-      for (const [lang, s] of staged) {
-        if (own !== undefined && own !== lang) continue;
-        const globs = [...t.excludes, ...TEST_GLOBS[lang]];
-        const extra = ['--no-ignore', 'parent', ...globs.flatMap((g) => ['--globs', `!${g}`])];
-        matches.push(...astScan(ast.bin, s.config, ['.'], { cwd: t.dir, extra }));
-        rules.push(...s.rules);
-        lines += countLines(t.dir, [QUALITY_LANGS[lang].ext], globs);
-      }
+      const { matches, rules, lines } = scanQualityTarget(ast.bin, staged, t, own);
       const report = qualityReport(matches, rules, lines, `${t.label ?? t.name} (ast-grep ${ast.version})`);
       console.log(report.lines[0]);
       for (const m of matches) console.log(findingLine(m));
@@ -510,8 +627,9 @@ function probe(argv) {
   if (args.length > 0) {
     const targets = probeTargets(projects, { recall, only, langs }, clone, ccClone);
     const ccTarget = targets.find((t) => t.name === 'qualor-cc');
-    if (ccTarget && JSON.stringify(ccTarget.builtin) !== JSON.stringify(PRODUCT_EXCLUDES)) {
-      console.log("PRODUCT_EXCLUDES (tools/scanner.mjs) differs from qualor-cc's BUILTIN_EXCLUDES (packages/shared/src/config/schema.ts): copy them again.");
+    const excluded = ccTarget ? excludesProblem(ccTarget) : null;
+    if (excluded !== null) {
+      console.log(excluded);
       failed = true;
     }
     const out = outDir();
@@ -531,9 +649,12 @@ function probe(argv) {
     // The quality part takes the projects of the quality rules' languages only, not those of the OpenGrep rules.
     const targets = probeTargets(projects, { recall, only, langs: qualityLangs(quality, scratch) }, clone, ccClone);
     const ccTarget = targets.find((t) => t.name === 'qualor-cc');
-    if (args.length === 0 && ccTarget && JSON.stringify(ccTarget.builtin) !== JSON.stringify(PRODUCT_EXCLUDES)) {
-      console.log("PRODUCT_EXCLUDES (tools/scanner.mjs) differs from qualor-cc's BUILTIN_EXCLUDES (packages/shared/src/config/schema.ts): copy them again.");
-      failed = true;
+    if (ccTarget) {
+      // The OpenGrep part above has said it already.
+      const excluded = args.length === 0 ? excludesProblem(ccTarget) : null;
+      const { problems, warnings } = ccScopeProblems(ccTarget);
+      for (const l of [...(excluded === null ? [] : [excluded]), ...problems, ...warnings]) console.log(l);
+      if (excluded !== null || problems.length > 0) failed = true;
     }
     if (probeQuality(quality, projects, targets, scratch)) failed = true;
   }

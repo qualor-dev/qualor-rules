@@ -1,0 +1,26 @@
+id: csharp.broken-null-check
+invalid:
+  - 'class A { bool F(string s) => s == null && s.Length == 0; }'
+  - 'class A { bool F(string s) => s != null || s.Length == 0; }'
+  - 'class A { bool F(string s) => null == s && s.Length > 0; }'
+  - 'class A { bool F(string s) => null != s || s.IsEmpty(); }'
+  - 'class A { bool F(Node a, Node b) => a != null && b == null && b.Run(); }'
+  - 'class A { bool F(Node n) => n.Next == null && n.Next.Done; }'
+  - 'class A { bool F(Node n) => n == null && Check(n.Id); }'
+  - 'class A { void F(Node n) { if (n == null && n.Ready) { Go(); } } }'
+valid:
+  - 'class A { bool F(string s) => s == null || s.Length == 0; }'
+  - 'class A { bool F(string s) => s != null && s.Length > 0; }'
+  - 'class A { bool F(string s) => s?.Length == 0; }'
+  - 'class A { bool F(string s, string t) => s == null && t.Length > 0; }'
+  - 'class A { bool F(string s) => s is null || s.Length == 0; }'
+  - 'class A { bool F(string s) => s == null && Log(s); }'
+  - 'class A { bool F(string s) => s != null || t.Length == 0; }'
+  - 'class A { bool F(Node n) => n == null && (n = Create()).Ready; }'
+  - 'class A { bool F(Node n) => n.Next != null && n.Next.Done; }'
+  - 'class A { bool F(Node n, Node m) => n == null && m == null; }'
+todoInvalid:
+  - 'class A { bool F(string s) => s is null && s.Length > 0; }'
+  - 'class A { bool F(int[] a) => a == null && a[0] > 0; }'
+todoValid:
+  - 'class A { bool F(int? n) => n == null && n.HasValue; }'

@@ -1,0 +1,23 @@
+id: java.throw-null-pointer-exception
+invalid:
+  - 'class Cache { void put(String k) { if (k == null) { throw new NullPointerException("k"); } } }'
+  - 'class Cache { void put(String k) { if (k == null) throw new NullPointerException(); } }'
+  - 'class Cache { void put(Object v) { if (v == null) { throw new java.lang.NullPointerException("v must be set"); } } }'
+  - 'class Cache { Object get(int n) { return switch (n) { case 0 -> "zero"; default -> throw new NullPointerException("none"); }; } }'
+  - 'class Cache { void put(String k) { try { use(k); } catch (IllegalStateException e) { throw new NullPointerException(e.getMessage()); } } void use(String k) { } }'
+  - 'class Cache { Runnable job(Object o) { return () -> { throw new NullPointerException("in lambda"); }; } }'
+valid:
+  - 'class Cache { void put(String k) { java.util.Objects.requireNonNull(k, "k"); } }'
+  - 'class Cache { void put(String k) { if (k == null) { throw new IllegalArgumentException("k"); } } }'
+  - 'class Cache { void put(String k) { try { use(k); } catch (NullPointerException e) { throw e; } } void use(String k) { } }'
+  - 'class Cache { static class MissingKey extends NullPointerException { MissingKey() { super("missing"); } } void put() { throw new MissingKey(); } }'
+  - 'class Cache { void put() { throw new NullPointerException("sub") { }; } }'
+  - 'class Cache { Object get() { return new NullPointerException("not thrown"); } }'
+  - 'class Cache { void put(String k) { if (k == null) { throw new IllegalStateException("null key"); } } }'
+todoInvalid:
+  - 'class Cache { void put() { NullPointerException e = new NullPointerException("late"); throw e; } }'
+  - 'class Cache { void put() { throw (new NullPointerException("parenthesised")); } }'
+  - 'class Cache { String get(java.util.Optional<String> o) { return o.orElseThrow(() -> new NullPointerException("absent")); } }'
+  - 'class Cache { String get(java.util.Optional<String> o) { return o.orElseThrow(NullPointerException::new); } }'
+todoValid:
+  - 'class Cache { static class NullPointerException extends RuntimeException { } void put() { throw new NullPointerException(); } }'

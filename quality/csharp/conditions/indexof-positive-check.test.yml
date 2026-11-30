@@ -1,0 +1,23 @@
+id: csharp.indexof-positive-check
+invalid:
+  - 'class A { bool F(string s) => s.IndexOf("x") > 0; }'
+  - 'class A { bool F(string s) => s.IndexOf(''x'') > 0; }'
+  - 'class A { bool F(List<int> xs) => xs.IndexOf(7) > 0; }'
+  - 'class A { bool F(string s) => s.IndexOf("x", StringComparison.Ordinal) > 0; }'
+  - 'class A { bool F(string s) => 0 < s.IndexOf("x"); }'
+  - 'class A { bool F(int[] xs) => Array.IndexOf(xs, 3) > 0; }'
+  - 'class A { void G(string s) { if (s.IndexOf("x") > 0) { } } }'
+valid:
+  - 'class A { bool F(string s) => s.IndexOf("x") >= 0; }'
+  - 'class A { bool F(string s) => s.IndexOf("x") != -1; }'
+  - 'class A { bool F(string s, int start) => s.IndexOf("x") > start; }'
+  - 'class A { bool F(string s) => s.IndexOf("x") > 1; }'
+  - 'class A { bool F(string s) => s.LastIndexOf("x") == 0; }'
+  - 'class A { bool F(Table t) => t.Offset("x") > 0; }'
+  - 'class A { bool F(string s) => s.Length > 0; }'
+  - 'class A { bool F(string s) => s.IndexOf("x", 2) > 0; }'
+  - 'class A { bool F(Registry r) => r.IndexOfKey("x") > 0; }'
+todoInvalid:
+  - 'class A { bool F(string s) { var i = s.IndexOf("x"); return i > 0; } }'
+todoValid:
+  - 'class A { bool F(string s) => s.IndexOf("=") > 0; }'

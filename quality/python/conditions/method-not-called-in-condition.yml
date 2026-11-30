@@ -1,0 +1,89 @@
+id: python.method-not-called-in-condition
+language: python
+severity: warning
+message: >-
+  This names a method or function but does not call it: the bound method is always true and never
+  equal to a string. Add the parentheses (`s.isdigit()`).
+# The defect (the "Truth Value Testing" section of the standard library documentation): "By default,
+# an object is considered true". A method looked up without a call (`s.isdigit`) is an object, so
+# `if s.isdigit:` is always taken and `s.lower == "x"` is always false (a method is never a str).
+# Three alternatives, each on an attribute node:
+# - a str method of the list below, except `lower`, `upper` and `strip`, tested for truth: the condition of `if`, `elif`, `while`, the
+#   `if` of a comprehension, the operand of `assert` or `not`, an operand of `and`/`or` inside one of
+#   those (climbing through `and`, `or`, `not` and parentheses), or the test of a conditional
+#   expression. A receiver named `self` or `cls` is left out (an own property may carry the name);
+# - an `os.path` test (`exists`, `isfile`, `isdir`, ...) tested for truth in the same places;
+# - a str method (all names, `lower`, `upper` and `strip` included) compared with `==` or `!=` to a
+#   string literal (either side). `lower`, `upper` and `strip` are common data-attribute names
+#   (the bounds of an `ast.Slice`, an argparse `--strip` or `--upper` flag), so they are not
+#   reported as a bare truth test.
+# A value position is not reported: `name = alias or s.lower`, a list of methods, `key=str.lower`.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - `lower`, `upper` and `strip` as a bare truth test (`while s.strip:`) are not reported.
+# - `getattr(s, "isdigit")` is not followed, and a bound method that is the left operand of `and`
+#   or `or` outside a condition (`value = s.isdigit and flag`) is not reported.
+# - A receiver named `self` or `cls` is left out, so a str subclass's own `self.isdigit` is missed.
+# - The receiver's type is unknown: an object whose attribute is named like a str method and holds
+#   a flag (`opts.isascii`) is reported, and so is `opts.lower == "x"` when `lower` is a string
+#   attribute.
+rule:
+  any:
+    - all:
+        - kind: attribute
+        - matches: str-method-attribute
+        - not:
+            has: { field: attribute, regex: '^(lower|upper|strip)$' }
+        - matches: truth-tested
+    - all:
+        - kind: attribute
+        - matches: os-path-attribute
+        - matches: truth-tested
+    - all:
+        - kind: comparison_operator
+        - any:
+            - pattern: { context: '$A == $B', selector: comparison_operator }
+            - pattern: { context: '$A != $B', selector: comparison_operator }
+        - has: { kind: string }
+        - has: { matches: str-method-attribute }
+utils:
+  str-method-attribute:
+    kind: attribute
+    all:
+      - has:
+          field: attribute
+          regex: '^(isdigit|isdecimal|isnumeric|isalpha|isalnum|isspace|islower|isupper|istitle|isidentifier|isascii|isprintable|startswith|endswith|lower|upper|strip)$'
+      - not:
+          has: { field: object, regex: '^(self|cls)$' }
+  os-path-attribute:
+    kind: attribute
+    all:
+      - has:
+          field: attribute
+          regex: '^(exists|lexists|isfile|isdir|islink|isabs|ismount)$'
+      - has: { field: object, kind: attribute, regex: '^os\.path$' }
+  truth-tested:
+    any:
+      - inside:
+          stopBy: { not: { any: [{ kind: boolean_operator }, { kind: not_operator }, { kind: parenthesized_expression }] } }
+          any:
+            - kind: if_statement
+            - kind: elif_clause
+            - kind: while_statement
+            - kind: if_clause
+            - kind: assert_statement
+            - kind: not_operator
+      - all:
+          - nthChild: 2
+          - inside: { kind: conditional_expression }
+metadata:
+  title: Method or function named but not called in a condition (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#truth-value-testing
+    - https://docs.python.org/3/library/stdtypes.html#str.isdigit
+    - https://docs.python.org/3/library/os.path.html#os.path.exists
+  since: 2026.12.0

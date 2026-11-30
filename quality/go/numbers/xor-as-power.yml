@@ -1,0 +1,37 @@
+id: go.xor-as-power
+language: go
+severity: warning
+message: >-
+  `^` is the bitwise exclusive OR in Go, not exponentiation: `2 ^ 8` is 10, not 256. For a power of
+  two use a shift (`1 << 8`), and for another power use math.Pow(10, 3) (a float64) or a table.
+# The defect (https://go.dev/ref/spec#Arithmetic_operators: "^ bitwise XOR"): the binary `^`
+# computes the exclusive OR of its integer operands. The rule reports the literal bases people most
+# often write a power with, 2 and 10, with a decimal literal exponent.
+# Known limits (the todoInvalid case of the test):
+# - A variable exponent (`2 ^ n`) is not reported: with a variable the exclusive OR can be meant.
+# - Other literal bases (`3 ^ 4`) are not reported.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^\^$
+    - has:
+        field: left
+        kind: int_literal
+        regex: ^(2|10)$
+    - has:
+        field: right
+        kind: int_literal
+        regex: ^(0|[1-9][0-9_]*)$
+metadata:
+  title: Exclusive OR written as a power (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/ref/spec#Arithmetic_operators
+    - https://pkg.go.dev/math#Pow
+  since: 2026.12.0

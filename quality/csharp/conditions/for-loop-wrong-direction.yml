@@ -1,0 +1,122 @@
+id: csharp.for-loop-wrong-direction
+language: csharp
+severity: warning
+message: >-
+  The update of this for loop moves the counter away from the bound in its condition, so the loop
+  never reaches it: it runs until the counter overflows, or does not end. Make the update match the
+  condition (`i++` for `i < n`, `i--` for `i > 0`) or fix the comparison.
+# The defect (learn.microsoft.com, the for statement and the arithmetic operators; ESLint for-direction
+# is the same logic for JavaScript): a counter that must grow to leave the loop (`i < n`, `i <= n`) is
+# decremented, or one that must shrink (`i > n`, `i >= n`) is incremented. In the default unchecked
+# context the integer wraps around after billions of iterations.
+# Reported: a for loop whose condition is one comparison of a counter `i` (on either side) with
+# another expression, and one of whose update expressions is `i++`, `++i`, `i--`, `--i`, `i += 3`,
+# `i -= 3`, `i += -3` or `i -= -3` (a non-zero integer literal) in the wrong direction. The counter is
+# a name or a member access chain; the same text must be in the condition and the update.
+# Known limits (the first three are todoInvalid cases of the test, the last todoValid):
+# - A condition of several terms (`i < n && go`) is missed: only a single comparison is read.
+# - A step held in a constant or variable (`i += step`, with `step = -1`) is missed: its sign is
+#   unknown to the rule.
+# - A condition in parentheses (`(i < n)`) is missed.
+# - The unsigned count-down idiom `for (uint i = len - 1; i < len; i--)` is reported: it ends when
+#   the counter wraps past the bound, and the rule has no types.
+rule:
+  kind: for_statement
+  any:
+    # the counter must grow, the update shrinks it
+    - all:
+        - has:
+            field: condition
+            any:
+              - pattern:
+                  context: 'class A { object M() => $I < $B; }'
+                  selector: binary_expression
+              - pattern:
+                  context: 'class A { object M() => $I <= $B; }'
+                  selector: binary_expression
+              - pattern:
+                  context: 'class A { object M() => $B > $I; }'
+                  selector: binary_expression
+              - pattern:
+                  context: 'class A { object M() => $B >= $I; }'
+                  selector: binary_expression
+        - has:
+            stopBy: neighbor
+            any:
+              - pattern:
+                  context: 'class A { object M() => $I--; }'
+                  selector: postfix_unary_expression
+              - pattern:
+                  context: 'class A { object M() => --$I; }'
+                  selector: prefix_unary_expression
+              - all:
+                  - pattern:
+                      context: 'class A { object M() => $I -= $S; }'
+                      selector: assignment_expression
+                  - has: { field: right, matches: positive-literal }
+              - all:
+                  - pattern:
+                      context: 'class A { object M() => $I += $S; }'
+                      selector: assignment_expression
+                  - has: { field: right, matches: negative-literal }
+    # the counter must shrink, the update grows it
+    - all:
+        - has:
+            field: condition
+            any:
+              - pattern:
+                  context: 'class A { object M() => $I > $B; }'
+                  selector: binary_expression
+              - pattern:
+                  context: 'class A { object M() => $I >= $B; }'
+                  selector: binary_expression
+              - pattern:
+                  context: 'class A { object M() => $B < $I; }'
+                  selector: binary_expression
+              - pattern:
+                  context: 'class A { object M() => $B <= $I; }'
+                  selector: binary_expression
+        - has:
+            stopBy: neighbor
+            any:
+              - pattern:
+                  context: 'class A { object M() => $I++; }'
+                  selector: postfix_unary_expression
+              - pattern:
+                  context: 'class A { object M() => ++$I; }'
+                  selector: prefix_unary_expression
+              - all:
+                  - pattern:
+                      context: 'class A { object M() => $I += $S; }'
+                      selector: assignment_expression
+                  - has: { field: right, matches: positive-literal }
+              - all:
+                  - pattern:
+                      context: 'class A { object M() => $I -= $S; }'
+                      selector: assignment_expression
+                  - has: { field: right, matches: negative-literal }
+utils:
+  positive-literal:
+    kind: integer_literal
+    not: { regex: ^0+$ }
+  # -3: a minus sign and a non-zero integer literal.
+  negative-literal:
+    kind: prefix_unary_expression
+    all:
+      - regex: ^-
+      - has: { kind: integer_literal, not: { regex: ^0+$ } }
+metadata:
+  title: For loop whose update moves the counter away from its bound (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/iteration-statements
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/arithmetic-operators
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/for-direction
+  since: 2026.12.0

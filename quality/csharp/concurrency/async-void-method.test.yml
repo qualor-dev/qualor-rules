@@ -1,0 +1,22 @@
+id: csharp.async-void-method
+invalid:
+  - 'class A { async void Run() { await Task.Delay(1); } }'
+  - 'class A { public static async void Save(string path) { await Task.Delay(1); } }'
+  - 'class A { private async void OnTick(object sender) { await Task.Delay(1); } }'
+  - 'class A { async void Handle(string s, EventArgs e) { await Task.Delay(1); } }'
+  - 'class A { void M() { async void Inner() { await Task.Delay(1); } Inner(); } }'
+  - 'class A { async void Load(object a, object b) { await Task.Delay(1); } }'
+  - 'class A { internal async void Fire() => await Task.Delay(1); }'
+valid:
+  - 'class A { async void OnCreated(object? sender, GenericEventArgs<Info> e) { await Task.Delay(1); } }'
+  - 'class A { async void Pin(Object sender, PinClickedEventArgs e) { await Task.Delay(1); } }'
+  - 'class A { async void Button_Click(object sender, EventArgs e) { await Task.Delay(1); } }'
+  - 'class A { private async void OnTapped(object? sender, RoutedEventArgs e) { await Task.Delay(1); } }'
+  - 'class A { async Task Run() { await Task.Delay(1); } }'
+  - 'class A : Base { protected override async void OnStart() { await Task.Delay(1); } }'
+  - 'class A { void Run() { } }'
+  - 'class A { async ValueTask Run() { await Task.Delay(1); } }'
+  - 'class A { async Task<int> Count() { await Task.Delay(1); return 1; } }'
+  - 'class A { void M() { async Task Inner() { await Task.Delay(1); } } }'
+todoValid:
+  - 'class A { async void OnChanged(object sender, MyEvent e) { await Task.Delay(1); } }'

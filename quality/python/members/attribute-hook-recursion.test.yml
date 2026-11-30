@@ -1,0 +1,141 @@
+id: python.attribute-hook-recursion
+invalid:
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            self.x = value
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            if name == "x":
+                value = int(value)
+            self.values = value
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            self.count += 1
+            object.__setattr__(self, name, value)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return self.__dict__[name]
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return self.data[name]
+  - |
+    class A:
+        def __getattribute__(self, name):
+            if name.startswith("_"):
+                raise AttributeError(name)
+            return self.lookup(name)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            log(self.__class__)
+            return object.__getattribute__(self, name)
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            self.__dict__ = {}
+valid:
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            object.__setattr__(self, name, value)
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            super().__setattr__(name, value)
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            self.__dict__[name] = value
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return object.__getattribute__(self, name)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return super().__getattribute__(name)
+  - |
+    class A:
+        def __getattr__(self, name):
+            return self.data[name]
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return type(self).registry[name]
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            other.x = value
+            object.__setattr__(self, name, value)
+  - |
+    class A:
+        def __init__(self):
+            self.x = 1
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            def later():
+                self.x = value
+            object.__setattr__(self, name, later)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return lambda: self.x
+  - |
+    class A:
+        def __getattribute__(self, name):
+            other = object.__getattribute__(self, "other")
+            return other.value
+  - |
+    class A:
+        def __getattribute__(self, name):
+            object.__setattr__(self, "seen", name)
+            other.seen = name
+            return object.__getattribute__(self, name)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            value = object.__getattribute__(self, name)
+            value.owner = self
+            return value
+  - |
+    class A:
+        def __getattribute__(self, name):
+            self.last = name
+            return object.__getattribute__(self, name)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            self.first, self.second = name, name
+            return object.__getattribute__(self, name)
+  - |
+    class A:
+        def __getattribute__(self, name):
+            (self.first, self.second) = name, name
+            return object.__getattribute__(self, name)
+todoInvalid:
+  - |
+    class A:
+        def __getattribute__(self, name):
+            return getattr(self, name)
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            self.first, self.second = value
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            setattr(self, name, value)
+todoValid:
+  - |
+    class A:
+        def __setattr__(self, name, value):
+            if name == "alias":
+                self.target = value
+            else:
+                object.__setattr__(self, name, value)

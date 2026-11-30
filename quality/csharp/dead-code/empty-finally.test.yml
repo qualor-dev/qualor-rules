@@ -1,0 +1,68 @@
+id: csharp.empty-finally
+invalid:
+  - 'class A { void M() { try { Run(); } finally { } } }'
+  - 'class A { void M() { try { Run(); } catch (Exception e) { Log(e); } finally { } } }'
+  - 'class A { void M(bool b) { if (b) { Run(); } else { } } }'
+  - 'class A { void M(bool b, bool c) { if (b) { Run(); } else if (c) { Stop(); } else { } } }'
+  - |-
+    class A
+    {
+        void M(int n)
+        {
+            if (n > 0)
+            {
+                Run();
+            }
+            else
+            {
+            }
+        }
+    }
+  - 'class A { int M(int n) { if (n > 0) return 1; else { } return 0; } }'
+  - 'class A { async Task M() { try { await Run(); } finally {} } }'
+todoInvalid:
+  - 'class A { void M(bool b) { if (b) { Run(); } else ; } }'
+valid:
+  - 'class A { void M() { try { Run(); } finally { Cleanup(); } } }'
+  - 'class A { void M(bool b) { if (b) { Run(); } else { Stop(); } } }'
+  - 'class A { void M(bool b) { if (b) { Run(); } else if (!b) { Stop(); } } }'
+  - 'class A { void M(bool b) { if (b) { } else { Stop(); } } }'
+  - 'class A { void M() { try { Run(); } catch (Exception) { } } }'
+  - |-
+    class A
+    {
+        void M()
+        {
+            try { Run(); }
+            finally
+            {
+                // released by the runtime
+            }
+        }
+    }
+  - |-
+    class A
+    {
+        void M(bool b)
+        {
+            if (b) { Run(); }
+            else
+            {
+                // nothing else to do
+            }
+        }
+    }
+  - |-
+    class A
+    {
+        void M()
+        {
+            try { Run(); }
+            finally
+            {
+    #if DEBUG
+                Trace();
+    #endif
+            }
+        }
+    }

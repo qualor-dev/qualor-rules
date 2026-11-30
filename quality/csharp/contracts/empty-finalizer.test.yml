@@ -1,0 +1,41 @@
+id: csharp.empty-finalizer
+invalid:
+  - 'class Buffer { ~Buffer() { } }'
+  - 'public class Buffer : IDisposable { public void Dispose() { } ~Buffer() {} }'
+  - |-
+    class Pool
+    {
+        private int _count;
+
+        ~Pool()
+        {
+        }
+    }
+  - 'sealed class Gate { int x; ~Gate() { } void Open() { x = 1; } }'
+  - 'class Outer { class Inner { ~Inner() { } } }'
+todoInvalid:
+  - |-
+    class Pool
+    {
+        ~Pool()
+        {
+            // nothing to release
+        }
+    }
+valid:
+  - 'class Buffer { IntPtr _handle; ~Buffer() { Release(_handle); } }'
+  - 'class Buffer { ~Buffer() => Release(); }'
+  - 'class Buffer { public void Dispose() { } }'
+  - 'class Buffer { ~Buffer() { Dispose(false); } void Dispose(bool disposing) { } }'
+  - 'class Buffer { void Close() { } }'
+  - |-
+    class Buffer
+    {
+        ~Buffer()
+        {
+    #if DEBUG
+            Log("finalized");
+    #endif
+        }
+    }
+  - 'class Buffer { Buffer() { } }'

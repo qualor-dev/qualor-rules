@@ -1,0 +1,27 @@
+id: java.wait-not-in-loop
+invalid:
+  - 'class A { boolean ready; void f(Object lock) throws InterruptedException { synchronized (lock) { if (!ready) { lock.wait(); } } } }'
+  - 'class A { boolean ready; synchronized void f() throws InterruptedException { if (!ready) { wait(); } } }'
+  - 'class A { boolean ready; synchronized void f() throws InterruptedException { if (!ready) { this.wait(500); } } }'
+  - 'class A { void f(Object lock) throws InterruptedException { synchronized (lock) { lock.wait(100, 5); } } }'
+  - 'class A { boolean ready; void f(Object lock) throws InterruptedException { while (true) { Runnable r = () -> { try { lock.wait(); } catch (InterruptedException e) { } }; r.run(); } } }'
+  - 'class A { boolean ready; void f(Object lock) throws InterruptedException { synchronized (lock) { if (!ready) { lock.wait(); } while (!ready) { lock.wait(); } } } }'
+  - 'class A { boolean ready; Object monitor = new Object(); void waitUntilReady() throws InterruptedException { synchronized (monitor) { if (!ready) { monitor.wait(); } } } }'
+  - 'class A { boolean ready; synchronized void awaitReady(long ms) throws InterruptedException { if (!ready) { wait(ms); } } }'
+valid:
+  - 'class A { boolean ready; void f(Object lock) throws InterruptedException { synchronized (lock) { while (!ready) { lock.wait(); } } } }'
+  - 'class A { boolean ready; synchronized void f() throws InterruptedException { do { wait(); } while (!ready); } }'
+  - 'class A { boolean ready; void f(Object lock) throws InterruptedException { synchronized (lock) { for (int i = 0; i < 3 && !ready; i++) { lock.wait(100); } } } }'
+  - 'class A { void f(java.util.concurrent.locks.Condition c) throws InterruptedException { c.await(); } }'
+  - 'class A { void f(java.util.concurrent.CountDownLatch l) throws InterruptedException { l.await(); } }'
+  - 'class A { void f(Process p) throws InterruptedException { p.waitFor(); } }'
+  - 'class A { void f(Object lock) throws InterruptedException { for (Object o : java.util.List.of(lock)) { synchronized (o) { o.wait(10); } } } }'
+  - 'class A { void f(Object lock) { lock.notifyAll(); } }'
+  - 'class A { synchronized void await() throws InterruptedException { wait(); } }'
+  - 'class A { void timedWait(Object o, long ms) throws InterruptedException { if (ms > 0) { o.wait(ms); } } }'
+  - 'class A { synchronized void __timedWait() throws InterruptedException { wait(); } }'
+todoValid:
+  - 'class A { boolean ready; void pause(Object lock) throws InterruptedException { synchronized (lock) { lock.wait(); } } void f(Object lock) throws InterruptedException { while (!ready) { pause(lock); } } }'
+  - 'class A { void wait(String what, int n) { } void f() { wait("x", 1); } }'
+todoInvalid:
+  - 'class A { boolean ready; void f(java.util.List<Object> locks) throws InterruptedException { for (Object l : locks) { if (!ready) { synchronized (l) { l.wait(); } } } } }'

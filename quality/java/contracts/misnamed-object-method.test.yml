@@ -1,0 +1,26 @@
+id: java.misnamed-object-method
+invalid:
+  - 'class Seat { int n; public int hashcode() { return n; } }'
+  - 'class Seat { int n; public int HASHCODE() { return n; } }'
+  - 'class Seat { int n; public String tostring() { return "Seat " + n; } }'
+  - 'class Seat { int n; public String toSTRING() { return "Seat " + n; } }'
+  - 'class Seat { int n; @Override public String Tostring() { return "Seat " + n; } }'
+  - 'class Seat { int n; int Hashcode() { return n; } }'
+  - 'class Seat { int n; public java.lang.String tostring() { return "Seat " + n; } }'
+  - 'class Seat { int n; public final int hashcode() { return n; } public String tostring() { return ""; } }'
+  - 'interface Keyed { int hashcode(); }'
+  - 'enum Level { LOW; public String tostring() { return "low"; } }'
+valid:
+  - 'class Seat { int n; @Override public int hashCode() { return n; } }'
+  - 'class Seat { int n; @Override public String toString() { return "Seat " + n; } }'
+  - 'class Seat { int n; public int hashcode(int seed) { return seed + n; } }'
+  - 'class Seat { int n; public String tostring(String prefix) { return prefix + n; } }'
+  - 'class Seat { int n; public long hashcode() { return n; } }'
+  - 'class Seat { int n; public void tostring() { } }'
+  - 'class Seat { int n; public static int hashcode() { return 1; } }'
+  - 'class Seat { int n; public int hash() { return n; } public String text() { return ""; } }'
+  - 'class Seat { int n; public String toStringValue() { return ""; } public int hashCodeOf() { return n; } }'
+  - 'class Seat { int n; public int use() { return hashCode() + toString().length(); } }'
+  - 'class Seat { int n; public int hashcode; public String tostring; }'
+todoInvalid:
+  - 'class Seat { int n; public Integer hashcode() { return n; } }'

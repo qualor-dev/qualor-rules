@@ -1,0 +1,26 @@
+id: go.make-length-capacity-mix-up
+invalid:
+  - 'package a; func double(src []int) []int { out := make([]int, len(src)); for _, v := range src { out = append(out, v*2) }; return out }'
+  - 'package a; func names() []string { var list = make([]string, 5); list = append(list, "x"); return list }'
+  - 'package a; func grow(n int) []byte { b := make([]byte, n, n+4); b = append(b, 1, 2); return b }'
+  - 'package a; func fresh() *bytes.Buffer { return bytes.NewBuffer(make([]byte, 64)) }'
+  - 'package a; func fresh(n int) *bytes.Buffer { return bytes.NewBuffer(make([]byte, n, n*2)) }'
+  - 'package a; func clone(src []int) []int { dst := make([]int, 0); copy(dst, src); return dst }'
+  - 'package a; func clone(src []int, n int) []int { dst := make([]int, 0, n); copy(dst, src); return dst }'
+  - 'package a; func clone(src []int, n int) int { dst := make([]int, 0, n); k := copy(dst, src); return k }'
+  - 'package a; func pad(n int) []int { var row = make([]int, n); row = append(row, 7); return row }'
+valid:
+  - 'package a; func double(src []int) []int { out := make([]int, 0, len(src)); for _, v := range src { out = append(out, v*2) }; return out }'
+  - 'package a; func fill(n int) []int { s := make([]int, n); for i := range s { s[i] = i }; return s }'
+  - 'package a; func clone(src []int) []int { dst := make([]int, len(src)); copy(dst, src); return dst }'
+  - 'package a; func fresh() *bytes.Buffer { return bytes.NewBuffer(make([]byte, 0, 64)) }'
+  - 'package a; func wrap(data []byte) *bytes.Buffer { return bytes.NewBuffer(data) }'
+  - 'package a; func start() []int { s := make([]int, 0); s = append(s, 1); return s }'
+  - 'package a; func head(r io.Reader) []byte { b := make([]byte, 8); io.ReadFull(r, b); b = append(b, 0); return b }'
+  - 'package a; func reuse(src []int, n int) []int { dst := make([]int, 0, n); dst = dst[:len(src)]; copy(dst, src); return dst }'
+  - 'package a; func swap(src []int, n int) []int { dst := make([]int, 0, n); dst = grow(dst, len(src)); copy(dst, src); return dst }'
+  - 'package a; func seed(n int) []int { s := make([]int, n); s[0] = 1; s = append(s, 2); return s }'
+todoInvalid:
+  - 'package a; func shout(n int) []int { s := make([]int, n); log.Println(s); s = append(s, 1); return s }'
+todoValid:
+  - 'package a; func frame(body []byte) []byte { b := make([]byte, 4); b = append(b, body...); return b }'

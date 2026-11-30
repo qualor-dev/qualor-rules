@@ -154,7 +154,9 @@ test('the quality table checks its rows against quality/', () => {
   assert.match(backlog2(DONE, [Q.replace('reliability', 'maintainability')], addDemo), /quality maintainability, but .*demo\.yml says reliability/);
   assert.match(backlog2(DONE, [Q.replace('| docs |', '| PMD |')], addDemo), /source PMD, but .*demo\.yml has no origin/);
   assert.match(backlog2(DONE, [], addDemo), /quality\/csharp\/conditions\/demo\.yml: no BACKLOG\.md row csharp\.demo/);
-  assert.match(backlog2(DONE, ['| js.unused | js | dead-code | maintainability | docs | todo | |']), /"js\.unused" is not <lang>\.<name>/);
+  assert.match(backlog2(DONE, ['| kotlin.unused | kotlin | dead-code | maintainability | docs | todo | |']), /"kotlin\.unused" is not <lang>\.<name>/);
+  // JS/TS quality rows are open (quality/js, tsx rules).
+  assert.equal(backlog2(DONE, ['| js.unused | js | dead-code | maintainability | docs | todo | |']), '');
   assert.match(backlog2([...DONE, '| csharp.demo | csharp | conditions | CWE-1 | issue | x | done | |'], [Q], addDemo), /csharp\.demo is in both tables/);
   assert.match(backlog2(DONE, [Q, Q], addDemo), /also on line/);
   assert.match(backlog2(DONE, [Q.replace('done', 'todo')], addDemo), /csharp\.demo has a rule file but status todo/);

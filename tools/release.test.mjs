@@ -244,6 +244,20 @@ test('ast-grep rules go in astGrepRules, never in rules[] (released CLIs refuse 
   assert.deepEqual(Object.keys(e), ['id', 'path', 'sha256', 'languages', 'kind', 'severity', 'cwe', 'title', 'quality', 'engine']);
 });
 
+test('a js quality rule enters astGrepRules with languages ["tsx"], next to the other languages', () => {
+  const dir = addDemo(copyRepo({ quality: false }));
+  mkdirSync(path.join(dir, 'quality/js/conditions'), { recursive: true });
+  const js = qualityRule('js', 'demo').replace('language: js', 'language: tsx').replace('frameworks: [dotnet]', 'frameworks: [stdlib]');
+  writeFileSync(path.join(dir, 'quality/js/conditions/demo.yml'), js);
+  writeFileSync(path.join(dir, 'quality/js/conditions/demo.test.yml'), 'id: js.demo\nvalid:\n  - Other();\ninvalid:\n  - Demo();\n');
+  const m = JSON.parse(buildRelease(dir).manifestText);
+  assert.deepEqual(m.astGrepRules.map((r) => [r.id, r.path, r.languages]), [
+    ['csharp/demo', 'quality/csharp/conditions/demo.yml', ['csharp']],
+    ['js/demo', 'quality/js/conditions/demo.yml', ['tsx']],
+  ]);
+  assert.ok(!m.rules.some((r) => r.path.startsWith('quality/')));
+});
+
 test('without quality/ the manifest has an empty astGrepRules', () => {
   const m = JSON.parse(buildRelease(copyRepo({ quality: false })).manifestText);
   assert.deepEqual(m.astGrepRules, []);

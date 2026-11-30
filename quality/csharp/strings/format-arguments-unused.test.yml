@@ -1,0 +1,31 @@
+id: csharp.format-arguments-unused
+invalid:
+  - 'class A { string F(int n) => string.Format("done", n); }'
+  - 'class A { string F(int a, int b) => String.Format("no items here", a, b); }'
+  - 'class A { void F(int n) { Console.WriteLine("total", n); } }'
+  - 'class A { void F(string v) { Console.Write("value:", v); } }'
+  - 'class A { void F(StringBuilder sb, int a) { sb.AppendFormat("literal", a); } }'
+  - 'class A { void F(TextWriter writer, int a) { writer.WriteLine("braces {{x}}", a); } }'
+  - 'class A { void F(Exception e) { Console.Error.WriteLine("failed", e); } }'
+  - 'class A { string F(int a) => string.Format(@"C:\temp\out", a); }'
+  - 'class A { string F(int a) => string.Format("escaped {{0}}", a); }'
+  - 'class A { TextWriter writer; void F(int k) { this.writer.WriteLine("done", k); } }'
+  - 'class A { void F(int n) { Console.WriteLine("total", /* count */ n); } }'
+valid:
+  - 'class A { string F(int n) => string.Format("{0}", n); }'
+  - 'class A { void F() { Console.WriteLine("done"); } }'
+  - 'class A { void F(string msg, int n) { Console.WriteLine(msg, n); } }'
+  - 'class A { void F(ILogger log, int n) { log.LogInformation("count", n); } }'
+  - 'class A { string F(int a, int b) => string.Format("{0} {1}", a, b); }'
+  - 'class A { void F(double x) { Console.WriteLine("{0:N2}", x); } }'
+  - 'class A { void F(Point p, int a) { p.Format("text", a); } }'
+  - 'class A { string F(int a) => string.Format("{0,-8}|", a); }'
+  - 'class A { string F(int a) => string.Format("{ bad", a); }'
+  - 'class A { string F(int a) => $"total {a}"; }'
+todoInvalid:
+  - 'class A { const string Fmt = "no items"; string F(int a) => string.Format(Fmt, a); }'
+  - 'class A { string F(int a) => string.Format("""no items""", a); }'
+  - 'class A { string F(CultureInfo c, int a) => string.Format(c, "no items", a); }'
+  - 'class A { string F(int a, int b) => string.Format("{0}", a, b); }'
+todoValid:
+  - 'class A { void F(IOutput output) { output.WriteLine("Done", ConsoleColor.Green); } }'

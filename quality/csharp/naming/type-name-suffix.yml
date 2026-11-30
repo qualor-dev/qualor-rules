@@ -1,0 +1,74 @@
+id: csharp.type-name-suffix
+language: csharp
+severity: info
+message: >-
+  This class derives from a type whose name ends in Attribute, Exception or EventArgs, but its own
+  name does not end the same way. The design guidelines ask for the suffix, so a reader can tell
+  what the class is from its name alone. Rename it with the suffix.
+# The defect (learn.microsoft.com, .NET Framework Design Guidelines, "Names of Classes, Structs, and
+# Interfaces", table of common types): a class that derives from System.Attribute ends in
+# "Attribute", from System.Exception in "Exception", from System.EventArgs in "EventArgs". The same
+# is checked by Meziantou.Analyzer MA0057, MA0058 and MA0059.
+# The rule reads the base list of a class. A base is taken as such a type when its name, with any
+# namespace in front, ends in the suffix and does not look like an interface (`I` and a capital,
+# then a lower-case letter, as in `IWithException`), and, for Attribute, is not one of the XML node
+# classes XAttribute and XmlAttribute. The class's own name must then end in the same suffix.
+# Not reported: interfaces, structs and records, classes whose base is deeper in the hierarchy
+# than the name shows, and classes whose name already ends in the suffix.
+# Known limits (the todoInvalid cases of the test):
+# - A base the rule cannot know is an exception, attribute or event-arguments type (`: Failure`
+#   where Failure derives from Exception) is missed.
+# - A generic base (`: GenericAttribute<int>`) is missed.
+rule:
+  kind: class_declaration
+  any:
+    - all:
+        - has:
+            kind: base_list
+            has:
+              regex: Attribute$
+              not:
+                regex: ^(.*\.)?(I[A-Z][a-z]|X(ml)?Attribute$)
+        - not:
+            has:
+              field: name
+              regex: Attribute$
+    - all:
+        - has:
+            kind: base_list
+            has:
+              regex: Exception$
+              not:
+                regex: ^(.*\.)?I[A-Z][a-z]
+        - not:
+            has:
+              field: name
+              regex: Exception$
+    - all:
+        - has:
+            kind: base_list
+            has:
+              regex: EventArgs$
+              not:
+                regex: ^(.*\.)?I[A-Z][a-z]
+        - not:
+            has:
+              field: name
+              regex: EventArgs$
+metadata:
+  title: Class name lacks the suffix of its Attribute, Exception or EventArgs base (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/names-of-classes-structs-and-interfaces
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0057.md
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0058.md
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0059.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0057.md
+  since: 2026.12.0

@@ -1,0 +1,21 @@
+id: java.stringbuilder-char-capacity
+invalid:
+  - 'class A { Object f() { return new StringBuilder(''x''); } }'
+  - 'class A { Object f() { return new StringBuffer(''x''); } }'
+  - 'class A { Object f() { StringBuilder sb = new StringBuilder(''['');  sb.append("a"); return sb; } }'
+  - 'class A { Object f() { return new java.lang.StringBuilder(''x''); } }'
+  - 'class A { Object f(int n) { return new StringBuilder((char) n); } }'
+  - 'class A { Object f() { return new StringBuilder(''\n''); } }'
+valid:
+  - 'class A { Object f() { return new StringBuilder("x"); } }'
+  - 'class A { Object f() { return new StringBuilder(16); } }'
+  - 'class A { Object f() { return new StringBuilder().append(''x''); } }'
+  - 'class A { Object f() { return new StringBuilder(); } }'
+  - 'class A { Object f() { return new StringBuilder(String.valueOf(''x'')); } }'
+  - 'class A { Object f() { return new StringBuilder(Character.toString(''x'')); } }'
+  - 'class A { Object f() { return new Builder(''x''); } }'
+  - 'class A { Object f() { return new StringBuilder("x" + 1); } }'
+todoInvalid:
+  - 'class A { Object f(char c) { return new StringBuilder(c); } }'
+  - 'class A { Object f() { return new StringBuilder(''x'' + 1); } }'
+  - 'class A { Object f() { return new StringBuilder((''x'')); } }'

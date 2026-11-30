@@ -1,0 +1,50 @@
+id: java.throw-null-pointer-exception
+language: java
+severity: info
+message: >-
+  `NullPointerException` thrown by hand reads like a fault of the JVM. Check a parameter with
+  `Objects.requireNonNull(value, "name")`, or throw `IllegalArgumentException` (or
+  `IllegalStateException`) with a message that says what was wrong.
+# The defect (a style rule of PMD; the java.lang.NullPointerException javadoc allows applications
+# to throw it for an illegal use of null, so the severity is low): readers of a stack trace
+# assume that the JVM threw a NullPointerException, that is, that a null was dereferenced by
+# mistake. A deliberate check is better written as `Objects.requireNonNull`, a recognised
+# idiom that does the if and the throw in one call, or as an IllegalArgumentException with a
+# message that says what was wrong.
+# Reported: a throw statement whose value is `new NullPointerException(...)` or
+# `new java.lang.NullPointerException(...)`, and not an anonymous subclass.
+# Known limits:
+# - A null pointer exception that is stored in a variable first and thrown later, one written
+#   in parentheses (`throw (new NullPointerException())`), one created in a supplier lambda
+#   (`orElseThrow(() -> new NullPointerException())`) and the constructor reference
+#   `NullPointerException::new` are not seen (todoInvalid x4).
+# - A project class that is named NullPointerException is reported (todoValid).
+rule:
+  kind: throw_statement
+  has:
+    kind: object_creation_expression
+    not:
+      has:
+        kind: class_body
+    has:
+      field: type
+      any:
+        - kind: type_identifier
+          regex: '^NullPointerException$'
+        - kind: scoped_type_identifier
+          regex: '^java\.lang\.NullPointerException$'
+metadata:
+  title: NullPointerException thrown by hand (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_design.html#avoidthrowingnullpointerexception
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/NullPointerException.html
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_design.html#avoidthrowingnullpointerexception
+  since: 2026.12.0

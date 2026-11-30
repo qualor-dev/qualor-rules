@@ -1,0 +1,49 @@
+id: csharp.empty-catch-all
+language: csharp
+severity: info
+message: >-
+  This catch handles every exception and does nothing, so any failure, a bug included, disappears
+  without a trace. Catch the specific exceptions you expect, and log or rethrow the rest.
+# The defect (learn.microsoft.com, "Best practices for exceptions"): when your code cannot recover from
+# an exception it should not catch it, so callers further up can; a catch-all with an empty block
+# recovers from nothing and leaves no sign of what went wrong. The C# reference says a catch clause
+# without a type matches any exception.
+# The rule reports a `catch { }`, `catch (Exception) { }` or `catch (Exception e) { }` (also
+# `System.Exception`) whose block holds nothing, not even a comment. A catch with a `when` filter
+# is not a catch-all and is not reported, nor is a catch of a specific exception type.
+# Known limits (the todoInvalid cases of the test):
+# - A block that holds only a comment is missed: the comment is a deliberate note that the failure
+#   is ignored, and the rule cannot tell a good reason from a bad one.
+# - A block holding only an empty statement (`;`) is missed.
+# - A block that holds only another empty block (`catch (Exception) { { } }`) is missed.
+# - The `global::System.Exception` spelling and a `using` alias of Exception are missed.
+rule:
+  kind: catch_clause
+  all:
+    - has:
+        field: body
+        kind: block
+        regex: '^\{\s*\}$'
+    - not: { has: { kind: catch_filter_clause } }
+    - any:
+        # catch { }
+        - not: { has: { kind: catch_declaration } }
+        # catch (Exception) { }, catch (System.Exception e) { }
+        - has:
+            kind: catch_declaration
+            has: { field: type, regex: ^(System\.)?Exception$ }
+metadata:
+  title: Empty catch block that swallows every exception (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/exceptions/best-practices-for-exceptions
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/exception-handling-statements
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1075
+  since: 2026.12.0

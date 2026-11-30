@@ -1,0 +1,191 @@
+id: python.bytes-to-str-repr
+invalid:
+  - |
+    def pack(text):
+        return str(text.encode("utf-8"))
+  - |
+    import base64
+
+    def token(raw):
+        return str(base64.b64encode(raw))
+  - |
+    import base64
+
+    def token(raw):
+        return str(base64.urlsafe_b64encode(raw))
+  - |
+    import hashlib
+
+    def fingerprint(data):
+        return str(hashlib.sha256(data).digest())
+  - |
+    import subprocess
+
+    def branch_name():
+        return str(subprocess.check_output(["git", "branch", "--show-current"]))
+  - |
+    import base64
+
+    def label(raw):
+        return f"id-{base64.b64encode(raw)}"
+  - |
+    from base64 import b32encode
+
+    def label(raw):
+        return f"{b32encode(raw)}"
+  - |
+    import hmac
+
+    def sign(key, message):
+        return str(hmac.new(key, message, "sha256").digest())
+  - |
+    import binascii
+
+    def dump(raw):
+        return str(binascii.hexlify(raw))
+  - |
+    def pack(text):
+        return str(text.encode())
+  - |
+    import subprocess
+
+    def listing(path):
+        out = str(subprocess.check_output(["ls", path], cwd=path))
+        return out.splitlines()
+  - |
+    import hashlib
+
+    def label(data):
+        return f"{hashlib.md5(data).digest()!s}"
+  - |
+    def pack(text, enc):
+        return str(text.encode(encoding="utf-8"))
+  - |
+    def pack(text, target_encoding):
+        return str(text.encode(target_encoding))
+  - |
+    import hmac
+
+    def sign(key, message):
+        return str(hmac.digest(key, message, "sha256"))
+  - |
+    import hashlib
+
+    def derive(secret, salt):
+        return str(hashlib.pbkdf2_hmac("sha256", secret, salt, 1000))
+  - |
+    import hashlib
+
+    def derive(secret, salt):
+        return str(hashlib.scrypt(secret, salt=salt, n=16384, r=8, p=1))
+  - |
+    import os
+
+    def nonce():
+        return str(os.urandom(8))
+  - |
+    import secrets
+
+    def nonce():
+        return f"{secrets.token_bytes(8)}"
+  - |
+    from subprocess import check_output
+
+    def branch_name():
+        return str(check_output(["git", "branch"]))
+  - |
+    import subprocess
+
+    def branch_name():
+        return str(subprocess.check_output(["git", "branch"], text=False))
+valid:
+  - |
+    import base64
+
+    def token(raw):
+        return base64.b64encode(raw).decode()
+  - |
+    def unpack(blob):
+        return str(blob, "utf-8")
+  - |
+    def unpack(blob):
+        return str(blob, encoding="ascii")
+  - |
+    import subprocess
+
+    def branch_name():
+        return str(subprocess.check_output(["git", "branch", "--show-current"], text=True))
+  - |
+    import subprocess
+
+    def branch_name():
+        return str(subprocess.check_output(["git", "branch"], universal_newlines=True))
+  - |
+    import subprocess
+
+    def branch_name():
+        return str(subprocess.check_output(["git", "branch"], encoding="utf-8"))
+  - |
+    import hashlib
+
+    def fingerprint(data):
+        return str(hashlib.sha256(data).hexdigest())
+  - |
+    import base64
+
+    def label(raw):
+        return f"{base64.b64encode(raw).decode()}"
+  - |
+    import base64
+
+    def label(raw):
+        return f"{base64.b64encode(raw)!r}"
+  - |
+    import json
+
+    def render(encoder, value):
+        return str(encoder.encode(value))
+  - |
+    import base64
+
+    def show(raw, width):
+        return f"{base64.b64encode(raw).decode():>{width}}"
+  - |
+    import base64
+
+    def token(raw, options):
+        return str(base64.b64encode(raw), "ascii")
+  - |
+    import subprocess
+
+    def run_quiet(args, **options):
+        return str(subprocess.check_output(args, **options))
+  - |
+    import subprocess
+
+    def listing(path):
+        return str(subprocess.check_output(["ls", path], errors="replace"))
+  - |
+    import base64
+
+    def label(raw):
+        return f"{base64.b64encode(raw)!a}"
+  - |
+    def label(word):
+        return f"{word.encode()=}"
+  - |
+    def label(word):
+        return f"{word.encode() = }"
+todoInvalid:
+  - |
+    import base64
+
+    def token(raw):
+        encoded = base64.b64encode(raw)
+        return str(encoded)
+todoValid:
+  - |
+    import json
+
+    def render():
+        return str(json.JSONEncoder().encode("abc"))

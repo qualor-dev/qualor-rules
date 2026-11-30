@@ -1,0 +1,76 @@
+id: java.abs-of-random-or-hash
+language: java
+severity: warning
+message: >-
+  Math.abs of a random or hash value is still negative for Integer.MIN_VALUE (Long.MIN_VALUE), so
+  an index or bucket computed from it fails, rarely and hard to reproduce. Use
+  `rnd.nextInt(n)`, `Math.floorMod(h, n)` or `(h & 0x7fffffff) % n`.
+# The defect (java.lang.Math.abs javadoc: if the argument is equal to Integer.MIN_VALUE or
+# Long.MIN_VALUE, the result is that same value, which is negative). A hash code or an unbounded
+# random int or long takes that value with probability 2^-32 (2^-64) per call.
+# Reported: Math.abs or StrictMath.abs whose argument is
+# - a call of hashCode() without arguments, System.identityHashCode, Objects.hash,
+#   Objects.hashCode, Arrays.hashCode or the static Long, Double and Float hashCode;
+# - a call of nextInt() or nextLong() without arguments on a receiver with rand, rnd or rng at
+#   the start of a name part (`rnd`, `diceRandom`; not `strandIter`), so that `scanner.nextInt()`
+#   is left alone;
+# also when the argument is in parentheses.
+# `Math.abs(h % n)` and `Math.abs(rnd.nextInt(n))` are fine and are not reported: the argument is
+# not one of those calls.
+# Known limits (the first is the todoInvalid case of the test):
+# - A hash or random value kept in a variable first (`int h = key.hashCode(); Math.abs(h)`) is
+#   missed.
+# - A Random in a variable whose name has none of rand, rnd or rng (`r.nextInt()`) is missed.
+rule:
+  kind: method_invocation
+  all:
+    - has: { field: name, regex: '^abs$' }
+    - has: { field: object, regex: '^((java\.lang\.)?(Strict)?Math)$' }
+    - has:
+        field: arguments
+        has:
+          any:
+            - matches: hash-call
+            - matches: random-call
+            - kind: parenthesized_expression
+              has:
+                any:
+                  - matches: hash-call
+                  - matches: random-call
+utils:
+  hash-call:
+    kind: method_invocation
+    any:
+      - all:
+          - has: { field: name, regex: '^hashCode$' }
+          - has: { field: arguments, regex: '^\(\s*\)$' }
+      - all:
+          - has: { field: name, regex: '^identityHashCode$' }
+          - has: { field: object, regex: '^((java\.lang\.)?System)$' }
+      - all:
+          - has: { field: name, regex: '^(hash|hashCode)$' }
+          - has: { field: object, regex: '^((java\.util\.)?Objects)$' }
+      - all:
+          - has: { field: name, regex: '^hashCode$' }
+          - has: { field: object, regex: '^((java\.util\.)?Arrays)$' }
+      - all:
+          - has: { field: name, regex: '^hashCode$' }
+          - has: { field: object, regex: '^((java\.lang\.)?(Long|Double|Float))$' }
+  random-call:
+    kind: method_invocation
+    all:
+      - has: { field: name, regex: '^(nextInt|nextLong)$' }
+      - has: { field: object, regex: '(^|[^A-Za-z])(?i:rand|rnd|rng)|R(?:and|nd|ng)' }
+      - has: { field: arguments, regex: '^\(\s*\)$' }
+metadata:
+  title: Math.abs of a hash code or an unbounded random value, still negative for MIN_VALUE (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Random.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+  since: 2026.12.0

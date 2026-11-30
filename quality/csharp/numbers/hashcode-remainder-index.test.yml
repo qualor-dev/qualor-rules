@@ -1,0 +1,32 @@
+id: csharp.hashcode-remainder-index
+invalid:
+  - 'class A { object F(object[] slots, string k) { return slots[k.GetHashCode() % slots.Length]; } }'
+  - 'class A { int F(string k, int n) { return k.GetHashCode() % n; } }'
+  - 'class A { int F(int n) { return GetHashCode() % n; } }'
+  - 'class A { int F(int a, int b, int n) { return HashCode.Combine(a, b) % n; } }'
+  - 'class A { int F(string k) { int bucket = k.GetHashCode() % 16; return bucket; } }'
+  - 'class A { int F(string k, int n) { return this.GetHashCode() % n; } }'
+  - 'class A { int F(Item it, int n) { return it.Name.GetHashCode() % n; } }'
+  - 'class A { int F(string k, int n) { return k.GetHashCode(StringComparison.Ordinal) % n; } }'
+  - 'class A { int F(IEqualityComparer<string> c, string k, int n) { return c.GetHashCode(k) % n; } }'
+valid:
+  - 'class A { int F(string k, int n) { return (k.GetHashCode() & 0x7FFFFFFF) % n; } }'
+  - 'class A { int F(string k, int n) { return (int)((uint)k.GetHashCode() % (uint)n); } }'
+  - 'class A { int F(string k, int n) { return Math.Abs(k.GetHashCode() % n); } }'
+  - 'class A { bool F(string k) { return k.GetHashCode() % 2 == 0; } }'
+  - 'class A { int F(int h, int n) { return h % n; } }'
+  - 'class A { int F(string k, int n) { return k.Length % n; } }'
+  - 'class A { int F(string k, int n) { return n % k.GetHashCode(); } }'
+  - 'class A { int F(string k, int n) { return ((k.GetHashCode() % n) + n) % n; } }'
+  - 'class A { int F(string k, int n) { return (k.GetHashCode() % n + n) % n; } }'
+  - 'class A { bool F(string k) { return (k.GetHashCode() % 2) == 0; } }'
+  - 'class A { bool F(string k) { return k.GetHashCode() % 2 is 0; } }'
+  - 'class A { bool F(string k) { return k.GetHashCode() % 10 is >= 0 and < 3; } }'
+todoInvalid:
+  - 'class A { int F(string k, int n) { int h = k.GetHashCode(); return h % n; } }'
+  - 'class A { int F(string k, int n) { return (k.GetHashCode()) % n; } }'
+todoValid:
+  - 'class A { int F(string k, int n) { return Math.Abs(1 + k.GetHashCode() % n); } }'
+  - 'class A { int F(string k, int n) { int slot = k.GetHashCode() % n; if (slot < 0) slot += n; return slot; } }'
+  - 'class A { bool F(string k) { return object.Equals(k.GetHashCode() % 4, 0); } }'
+  - 'class A { public override int GetHashCode() => base.GetHashCode() % 1000; }'

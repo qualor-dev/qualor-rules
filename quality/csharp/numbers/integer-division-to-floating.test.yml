@@ -1,0 +1,26 @@
+id: csharp.integer-division-to-floating
+invalid:
+  - 'class A { void F() { double ratio = 1 / 3; } }'
+  - 'class A { void F() { float half = 5 / 2; } }'
+  - 'class A { double F() { return (double)(7 / 2); } }'
+  - 'class A { double share = 3 / 4; }'
+  - 'class A { void F() { decimal part = 10 / 4; } }'
+  - 'class A { void F() { double a = 1 / 3, b = 0.5; } }'
+  - 'class A { void F() { const double ratio = 22 / 7; } }'
+  - 'class A { float F() { return (float)(9 / 2); } }'
+valid:
+  - 'class A { void F() { double r = 1.0 / 3; } }'
+  - 'class A { void F() { double r = 1d / 3; } }'
+  - 'class A { double F(int a, int b) { return (double)a / b; } }'
+  - 'class A { void F() { int q = 7 / 2; } }'
+  - 'class A { void F() { float r = 5 / 2f; } }'
+  - 'class A { void F() { double r = 6 / 3 + 0.5; } }'
+  - 'class A { void F(int a) { double r = a / 2; } }'
+  - 'class A { void F() { decimal r = 1 / 3m; } }'
+  - 'class A { int F() { return (int)(7 / 2); } }'
+  - 'class A { void F() { double r = 2 * 3; } }'
+  - 'class A { void F(int a) { double r = 2 / a; } }'
+todoInvalid:
+  - 'class A { void F(int a, int b) { double r = a / b; } }'
+todoValid:
+  - 'class A { void F() { double r = 6 / 3; } }'

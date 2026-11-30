@@ -1,0 +1,48 @@
+id: python.asyncio-run-in-coroutine
+language: python
+severity: error
+message: >-
+  asyncio.run() is called inside a coroutine, where an event loop is already running in this
+  thread, so the call raises RuntimeError. Await the coroutine instead, or use
+  asyncio.run_coroutine_threadsafe() from another thread.
+# The defect (docs.python.org, asyncio.run): "This function cannot be called when another asyncio event
+# loop is running in the same thread." The body of an async def runs inside an event loop, so a call
+# of asyncio.run there raises RuntimeError. The nearest enclosing function must be an async def: a
+# plain def or a lambda nested in the coroutine has its own scope (it may run in another thread, for
+# example through asyncio.to_thread) and is not reported.
+# Known limits (the todo cases of the test):
+# - the function imported by name (`from asyncio import run`) or the module under another name
+#   (`import asyncio as aio`) is missed: the rule matches the written name asyncio.run.
+# - a module that imports nest_asyncio is not reported (the library makes nested loops work), but only
+#   when the import is at the top level of the module; an import inside a function is not seen
+#   and the call is reported (todoValid).
+# - `loop.run_until_complete(...)` fails the same way but its docs page does not say so: left out.
+rule:
+  kind: call
+  pattern: asyncio.run($$$)
+  inside:
+    kind: function_definition
+    regex: ^async\s
+    stopBy:
+      any:
+        - kind: function_definition
+        - kind: lambda
+  not:
+    inside:
+      kind: module
+      stopBy: end
+      has:
+        any:
+          - kind: import_statement
+          - kind: import_from_statement
+        regex: nest_asyncio
+metadata:
+  title: asyncio.run() called inside a coroutine (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/asyncio-runner.html#asyncio.run
+  since: 2026.12.0

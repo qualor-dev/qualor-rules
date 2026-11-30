@@ -1,0 +1,43 @@
+id: csharp.rethrow-caught-exception
+language: csharp
+severity: warning
+message: >-
+  `throw $E;` rethrows the caught exception as if it were thrown here: its stack trace restarts at
+  this line and the original throw site is lost. Write `throw;` to rethrow it unchanged.
+# The defect (learn.microsoft.com, exception best practices and the throw statement): `throw;`
+# rethrows the current exception and keeps its stack trace; `throw ex;` resets the trace to the
+# throw statement. The rule reports `throw X;` where X is a bare identifier equal to the name of
+# the catch variable of an enclosing catch clause. A throw in a lambda, an anonymous method or a
+# local function declared in the catch is not reported (it runs later, not as the catch's rethrow).
+# Known limits (the first is the todoInvalid case, the second the todoValid case of the test):
+# - a parenthesised `throw (ex);` is missed.
+# - a catch variable assigned another exception before the throw (`ex = new X(); throw ex;`) is
+#   reported: the rule does not follow assignments.
+rule:
+  pattern: throw $E;
+  inside:
+    kind: catch_clause
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: anonymous_method_expression
+        - kind: local_function_statement
+    has:
+      kind: catch_declaration
+      has: { field: name, pattern: $E }
+metadata:
+  title: Caught exception rethrown with throw ex (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/exceptions/best-practices-for-exceptions
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/exception-handling-statements
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1044
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1044
+  since: 2026.12.0

@@ -1,0 +1,186 @@
+id: python.dunder-self-recursion
+invalid:
+  - |
+    class A:
+        def __str__(self):
+            return "A(" + str(self) + ")"
+  - |
+    class A:
+        def __repr__(self):
+            return repr(self)
+  - |
+    class A:
+        def __len__(self):
+            return len(self)
+  - |
+    class A:
+        def __hash__(self):
+            return hash(self)
+  - |
+    class A:
+        def __bool__(self):
+            return bool(self)
+  - |
+    class A:
+        def __iter__(self):
+            return iter(self)
+  - |
+    class A:
+        def __eq__(self, other):
+            return self == other
+  - |
+    class A:
+        def __ne__(self, other):
+            return self != other
+  - |
+    class A:
+        def __lt__(self, other):
+            return self < other
+  - |
+    class A:
+        def __le__(self, other):
+            return self <= other
+  - |
+    class A:
+        def __gt__(self, other):
+            return self > other
+  - |
+    class A:
+        def __ge__(self, other):
+            return self >= other
+  - |
+    class A:
+        def __contains__(self, item):
+            return item in self
+  - |
+    class A:
+        def __getitem__(self, key):
+            return self[key]
+  - |
+    class A:
+        def __eq__(self, other):
+            if isinstance(other, A):
+                return self == other
+            return NotImplemented
+  - |
+    class A:
+        def __contains__(self, item):
+            return item not in self
+valid:
+  - |
+    class A:
+        def __str__(self):
+            return str(self.value)
+  - |
+    class A:
+        def __repr__(self):
+            return "A(" + super().__repr__() + ")"
+  - |
+    class A:
+        def __len__(self):
+            return len(self.items)
+  - |
+    class A:
+        def __hash__(self):
+            return hash((self.a, self.b))
+  - |
+    class A:
+        def __eq__(self, other):
+            return self.x == other.x
+  - |
+    class A:
+        def __eq__(self, other):
+            return self is other
+  - |
+    class A:
+        def __str__(self):
+            return repr(self)
+  - |
+    class A:
+        def __iter__(self):
+            return iter(self.items)
+  - |
+    class A:
+        def __str__(self):
+            def render():
+                return str(self)
+            return render
+  - |
+    class A:
+        def __len__(self):
+            return lambda: len(self)
+  - |
+    class A:
+        def __getitem__(self, key):
+            self[key] = 1
+            return self.data[key]
+  - |
+    class A:
+        def __contains__(self, item):
+            return item in self.items
+  - |
+    class A:
+        def __bool__(self):
+            return bool(self.items)
+  - |
+    class A:
+        def render(self):
+            return str(self)
+  - |
+    class A:
+        def __getitem__(self, index):
+            if isinstance(index, slice):
+                return [self[i] for i in range(*index.indices(len(self.items)))]
+            return self.items[index]
+  - |
+    class A:
+        def __getitem__(self, index):
+            if index < 0:
+                return self[index + len(self.items)]
+            return self.items[index]
+  - |
+    class A:
+        def __eq__(self, other):
+            if isinstance(other, str):
+                return self == Version(other)
+            return self.parts == other.parts
+  - |
+    class A:
+        def __contains__(self, item):
+            return Key(item) in self.keys
+  - |
+    class A:
+        def __contains__(self, item):
+            if isinstance(item, str):
+                return Key(item) in self
+            return item in self.keys
+  - |
+    class A:
+        def __lt__(self, other):
+            return self < Version(other)
+todoInvalid:
+  - |
+    class A:
+        def __iter__(self):
+            for item in self:
+                yield item
+  - |
+    class A:
+        def __str__(self):
+            return f"<{self}>"
+  - |
+    class A:
+        def __eq__(self, other):
+            return self.__eq__(other)
+  - |
+    class A:
+        def __len__(this):
+            return len(this)
+todoValid:
+  - |
+    class A:
+        def __len__(self):
+            if self._busy:
+                return 0
+            self._busy = True
+            return len(self)

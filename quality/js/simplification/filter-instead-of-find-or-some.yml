@@ -1,0 +1,56 @@
+id: js.filter-instead-of-find-or-some
+language: tsx
+severity: info
+message: >-
+  `filter` builds a whole new array and calls the callback on every element, only for this code to take
+  the first match or ask whether there is one. Use `find(...)` for the first match and `some(...)` for
+  the yes/no question: they stop at the first match.
+# The defect (MDN, Array.prototype.filter: it "constructs a new array of all the values" that pass; find and
+# some are the methods for one element and for the existence test). Forms reported, all with a one-argument
+# `.filter(callback)` call:
+#   xs.filter(f)[0]          xs.filter(f).shift()          const [x] = xs.filter(f)
+#   xs.filter(f).length > 0  xs.filter(f).length !== 0     xs.filter(f).length != 0   xs.filter(f).length >= 1
+# Precision: a receiver that is jQuery-like (starts with `$` or `jQuery`, has a `$(` call or a `.$name`
+# member) and a string first argument (a selector) are left out: a jQuery set has `filter`, and its `find`
+# means something else. A receiver that is some other non-array is not known (no types).
+# Known limits (the test file's todo lists):
+# - `filter(callback, thisArg)` (two arguments) is not read.
+# - `.length` used as a condition (`if (xs.filter(f).length)`), `0 < xs.filter(f).length`, `xs?.filter(f)[0]`,
+#   `xs.filter(f).at(0)`, `xs.filter<T>(f)[0]` and `[v] = xs.filter(f)` (no declaration) are not read.
+# - a receiver that is not an array and has a `filter` of its own (not jQuery-like) is reported (todoValid).
+rule:
+  any:
+    - pattern: $X.filter($F)[0]
+    - pattern: $X.filter($F).shift()
+    - pattern:
+        context: 'const [$V] = $X.filter($F)'
+        selector: variable_declarator
+    - pattern: $X.filter($F).length > 0
+    - pattern: $X.filter($F).length !== 0
+    - pattern: $X.filter($F).length != 0
+    - pattern: $X.filter($F).length >= 1
+constraints:
+  X:
+    not:
+      regex: ^\$|^jQuery|\.\$|\$\(
+  F:
+    not:
+      any:
+        - kind: string
+        - kind: template_string
+metadata:
+  title: filter used where find or some is meant (JavaScript, TypeScript)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/filter
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/prefer-array-find.md
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/prefer-array-some.md
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/prefer-array-find.md
+  since: 2026.12.0

@@ -1,0 +1,60 @@
+id: js.uninvoked-array-callback
+invalid:
+  - |
+    const items = new Array(5).map((_) => makeItem());
+  - |
+    function fill(n, out) {
+      Array(n).forEach((_, i) => {
+        out.push(i);
+      });
+    }
+  - |
+    const kept = new Array(count).filter(Boolean);
+  - |
+    const any = Array(10).some((x) => x === undefined);
+  - |
+    const all = new Array(rows * cols).every((cell) => cell === undefined);
+  - |
+    const acc = Array(n).reduce((sum, _, i) => sum + i, 0);
+  - |
+    const pairs = new Array(n).flatMap((_, i) => [i, i]);
+  - |
+    const rows: number[][] = new Array<number[]>(h).map(() => []);
+  - |
+    function lines(n: number): string[] {
+      return Array<string>(n).map((_, i) => String(i));
+    }
+  - |
+    function Dots({ count }) {
+      return <ul>{Array(count).map((_, i) => <li key={i}>.</li>)}</ul>;
+    }
+  - |
+    const down = Array(n).reduceRight((sum, _, i) => sum + i, 0);
+valid:
+  - |
+    const items = new Array(5).fill().map((_) => makeItem());
+  - |
+    const items = Array.from({ length: n }, (_, i) => makeItem(i));
+  - |
+    const items = [...Array(n)].map((_, i) => i);
+  - |
+    const pair = new Array(a, b).map((x) => x * 2);
+  - |
+    const first = Array(n).find((x) => x === undefined);
+    const at = Array(n).findIndex((x) => x === undefined);
+  - |
+    const letters = new Array("x").map((s) => s.toUpperCase());
+  - |
+    const nested = new Array([1, 2]).map((xs) => xs.length);
+  - |
+    const zeros = Array(n).fill(0).map((x, i) => x + i);
+  - |
+    const spread = Array(...sizes).map((x) => x + 1);
+  - |
+    function Dots({ count }: { count: number }) {
+      return <ul>{Array.from({ length: count }, (_, i) => <li key={i}>.</li>)}</ul>;
+    }
+todoInvalid:
+  - |
+    const slots = new Array(n);
+    const labels = slots.map((_, i) => String(i));

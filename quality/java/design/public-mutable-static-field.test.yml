@@ -1,0 +1,27 @@
+id: java.public-mutable-static-field
+invalid:
+  - 'public class Registry { public static int count; }'
+  - 'public class Settings { public static String mode = "fast"; }'
+  - 'public class Cache { public static java.util.Map<String, String> entries = new java.util.HashMap<>(); }'
+  - 'public class Flags { public static volatile boolean ready; }'
+  - 'public class Shared { protected static long total; }'
+  - 'public class Hidden { static int hits; }'
+  - 'public class Pair { public static int left, right; }'
+  - 'public enum Tier { LOW, HIGH; public static Tier preferred = LOW; }'
+  - 'public class Tolerant { @SuppressWarnings("unchecked") public static java.util.List backlog; }'
+  - 'public class Quiet { @Deprecated public static int oldValue; }'
+valid:
+  - 'public class Constants { public static final int LIMIT = 10; }'
+  - 'public class Counter { private static int count; }'
+  - 'public class PerInstance { public int count; }'
+  - 'public interface Defaults { int LIMIT = 5; String NAME = "x"; }'
+  - 'public class Holder { private static volatile Holder instance; static final Object LOCK = new Object(); }'
+  - 'public class Utility { public static void reset() { } static int twice(int n) { return n * 2; } }'
+  - 'public class Locals { static void f() { int count = 0; count++; } }'
+  - 'public class Nested { static final class Inner { int value; } }'
+  - 'public class Tally { @SuppressWarnings("PMD.MutableStaticState") public static int total; }'
+  - 'public class Chosen { @SuppressWarnings({"unchecked", "PMD.MutableStaticState"}) protected static long picks; }'
+  - 'public class Broad { @java.lang.SuppressWarnings("PMD") static String label; }'
+todoValid:
+  - 'class Helper { static int scratch; public static void main(String[] args) { scratch = 1; } }'
+  - 'import jakarta.persistence.metamodel.SingularAttribute; import jakarta.persistence.metamodel.StaticMetamodel; @StaticMetamodel(Invoice.class) public class Invoice_ { public static volatile SingularAttribute<Invoice, Long> number; } class Invoice { }'

@@ -1,0 +1,50 @@
+id: java.three-letter-time-zone-id
+language: java
+severity: warning
+message: >-
+  This time zone is given as a three-letter ID, which is deprecated and ambiguous (`CST` is US
+  Central and China Standard Time, and `PST` observes daylight saving while `EST` does not).
+  `ZoneId.of` rejects several of them. Use a region ID such as `America/New_York`, or `UTC`.
+# The defect (java.util.TimeZone javadoc, "Three-letter time zone IDs"; ZoneId.SHORT_IDS): the
+# abbreviations are kept for JDK 1.1 compatibility, their use is deprecated, and one abbreviation
+# often names several zones (CST: US Central and China). SHORT_IDS says EST, MST and HST mean fixed
+# offsets without daylight saving, while PST is America/Los_Angeles with it. ZoneId.of(String)
+# does not read the abbreviations as aliases.
+# The rule matches `TimeZone.getTimeZone(s)` and `ZoneId.of(s)` (with a `java.util.` or
+# `java.time.` qualifier or without) with ONE argument that is a string literal of exactly three
+# capital letters, other than the three-letter IDs that are real zone IDs: UTC, GMT, UCT, PRC, ROK
+# and the European CET, EET, MET, WET. `ZoneId.of("EST", ZoneId.SHORT_IDS)` has two arguments and
+# is the documented way to keep the old meaning, so it is not reported.
+# Known limits (the todoInvalid case of the test):
+# - An ID held in a constant or variable is missed: only a string literal is checked.
+# - A static import of `getTimeZone` or `of` is missed: the call needs its class name.
+# - An abbreviation that is not three capital letters (`Est`, `PDT8`) is not looked at.
+rule:
+  kind: method_invocation
+  any:
+    - pattern: TimeZone.getTimeZone($S)
+    - pattern: java.util.TimeZone.getTimeZone($S)
+    - pattern: ZoneId.of($S)
+    - pattern: java.time.ZoneId.of($S)
+constraints:
+  S:
+    kind: string_literal
+    regex: '^"[A-Z]{3}"$'
+    not:
+      regex: '^"(UTC|GMT|UCT|PRC|ROK|CET|EET|MET|WET)"$'
+metadata:
+  title: Three-letter time zone ID (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/TimeZone.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/ZoneId.html
+    - https://errorprone.info/bugpattern/ThreeLetterTimeZoneID
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/ThreeLetterTimeZoneID
+  since: 2026.12.0

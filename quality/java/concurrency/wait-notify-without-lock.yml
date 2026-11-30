@@ -1,0 +1,134 @@
+id: java.wait-notify-without-lock
+language: java
+severity: warning
+message: >-
+  `wait`, `notify` and `notifyAll` need the thread to hold the monitor of the object they are called
+  on, or they throw IllegalMonitorStateException. Call this inside `synchronized (x)` on the same
+  object, or from a synchronized method when the call is on `this`.
+# The defect (the Object.wait, notify and notifyAll javadoc): the calling thread must own the
+# monitor of the object, otherwise IllegalMonitorStateException is thrown. The monitor is owned
+# inside `synchronized (x)` on that object, or in a synchronized instance method for `this`.
+# A call on `this` (written alone or as `this.wait()`) is accepted inside any synchronized block or
+# synchronized method; a call on another object `x` is accepted only inside `synchronized (x)` with
+# the same text. A lambda body or a nested class body does not inherit the lock of its surroundings.
+# The field of a lock is the same with and without `this.` (`synchronized (lock)` covers
+# `this.lock.notify()`, and the other way round).
+# A method that is private or protected, carries @GuardedBy or @Holds..., or has wait, notify,
+# signal or locked in its name is taken for a helper that its callers call under the lock, and is
+# not reported (a probe of Jenkins showed helpers are the common pattern).
+# The severity stays medium although a missing lock is a certain IllegalMonitorStateException on the
+# path: the helper exemptions below mean a report is only likely, which `confidence: medium` states.
+# Known limits:
+# - A helper of another visibility and name that is only called while its caller holds the lock is
+#   reported (todoValid).
+# - A lock held under another name (`synchronized (a)` where a is the same object as `b` in
+#   `b.notify()`) is reported.
+# - A call on this inside a block that locks some other object is accepted.
+# - A private or protected method that never gets the lock is not reported (todoInvalid).
+# - The name half and the annotation half of the helper exemption hide real defects the same way: a
+#   public `notifyListeners()` that calls `notifyAll()` without the lock is not reported
+#   (todoInvalid).
+# - A static synchronized method holds the class monitor, but `Name.class.notifyAll()` in it is
+#   reported (todoValid).
+rule:
+  kind: method_invocation
+  all:
+    - any:
+        - all:
+            - any:
+                - pattern: wait()
+                - pattern: wait($A)
+                - pattern: wait($A, $B)
+                - pattern: notify()
+                - pattern: notifyAll()
+                - pattern: this.wait()
+                - pattern: this.wait($A)
+                - pattern: this.wait($A, $B)
+                - pattern: this.notify()
+                - pattern: this.notifyAll()
+            - not:
+                inside:
+                  any:
+                    - kind: synchronized_statement
+                    - all:
+                        - kind: method_declaration
+                        - has: { kind: modifiers, regex: \bsynchronized\b }
+                  stopBy:
+                    any:
+                      - kind: lambda_expression
+                      - kind: class_body
+        - all:
+            - any:
+                - pattern: $O.wait()
+                - pattern: $O.wait($A)
+                - pattern: $O.wait($A, $B)
+                - pattern: $O.notify()
+                - pattern: $O.notifyAll()
+            - not:
+                has:
+                  field: object
+                  any:
+                    - kind: this
+                    - kind: field_access
+                      has: { field: object, kind: this }
+            - not:
+                inside:
+                  any:
+                    - kind: synchronized_statement
+                      has:
+                        kind: parenthesized_expression
+                        has:
+                          pattern: $O
+                    - kind: synchronized_statement
+                      has:
+                        kind: parenthesized_expression
+                        has:
+                          pattern: this.$O
+                  stopBy:
+                    any:
+                      - kind: lambda_expression
+                      - kind: class_body
+                      - kind: method_declaration
+        - all:
+            - any:
+                - pattern: this.$F.wait()
+                - pattern: this.$F.wait($A)
+                - pattern: this.$F.wait($A, $B)
+                - pattern: this.$F.notify()
+                - pattern: this.$F.notifyAll()
+            - not:
+                inside:
+                  any:
+                    - kind: synchronized_statement
+                      has:
+                        kind: parenthesized_expression
+                        has:
+                          pattern: $F
+                    - kind: synchronized_statement
+                      has:
+                        kind: parenthesized_expression
+                        has:
+                          pattern: this.$F
+                  stopBy:
+                    any:
+                      - kind: lambda_expression
+                      - kind: class_body
+                      - kind: method_declaration
+    - not:
+        inside:
+          kind: method_declaration
+          any:
+            - has: { kind: modifiers, regex: \b(private|protected)\b|GuardedBy|Holds }
+            - has: { field: name, regex: (?i)wait|notify|signal|locked }
+          stopBy: end
+metadata:
+  title: wait, notify or notifyAll without holding the lock (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/IllegalMonitorStateException.html
+  since: 2026.12.0

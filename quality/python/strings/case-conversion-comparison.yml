@@ -1,0 +1,89 @@
+id: python.case-conversion-comparison
+language: python
+severity: warning
+message: >-
+  The converted string is compared with a literal whose letters have the other case, so the
+  comparison never matches (`!=` and `not in` are always true). Write the literal in the case
+  the conversion produces.
+# The defect (the `str.lower` and `str.upper` documentation): the result has all its cased
+# characters in one case, so it can never equal a literal that has a letter of the other case.
+# Matched shapes, with `.lower()` and `.casefold()` against an ASCII capital in the literal and
+# `.upper()` against an ASCII lower-case letter (a call without arguments):
+# - `==` and `!=`, the call and the string (or a tuple, list or set literal holding one) on
+#   either side;
+# - `in` and `not in`: a string on the left of the call (`"Ab" in s.lower()`), or the call on the
+#   left of a tuple, list or set literal (that element is dead). A string on the right of `in` is a
+#   substring test, which is not constant, so it is not reported.
+# Letters inside escape sequences (`\n`, `\x41`, `é`, `\N{...}`) are not counted. An f-string
+# is checked by its literal parts.
+# Known limits (the todoInvalid cases of the test):
+# - Non-ASCII letters are not checked (`"Ärger"`, `"ß"`): their case mapping has special cases.
+# - Other operators (`<`, `is`) are not checked.
+rule:
+  kind: comparison_operator
+  any:
+    - all:
+        - any:
+            - pattern: { context: '$L == $R', selector: comparison_operator }
+            - pattern: { context: '$L != $R', selector: comparison_operator }
+        - any:
+            - all: [ { has: { matches: lower-call } }, { has: { matches: upper-literal } } ]
+            - all: [ { has: { matches: upper-call } }, { has: { matches: lower-literal } } ]
+    - all:
+        - any:
+            - pattern: { context: '$L in $R', selector: comparison_operator }
+            - pattern: { context: '$L not in $R', selector: comparison_operator }
+        - any:
+            - all: [ { has: { nthChild: 1, matches: upper-string } }, { has: { nthChild: 2, matches: lower-call } } ]
+            - all: [ { has: { nthChild: 1, matches: lower-string } }, { has: { nthChild: 2, matches: upper-call } } ]
+            - all: [ { has: { nthChild: 1, matches: lower-call } }, { has: { nthChild: 2, matches: upper-collection } } ]
+            - all: [ { has: { nthChild: 1, matches: upper-call } }, { has: { nthChild: 2, matches: lower-collection } } ]
+utils:
+  lower-call:
+    any:
+      - pattern: $O.lower()
+      - pattern: $O.casefold()
+  upper-call:
+    pattern: $O.upper()
+  upper-literal:
+    any:
+      - matches: upper-string
+      - matches: upper-collection
+  lower-literal:
+    any:
+      - matches: lower-string
+      - matches: lower-collection
+  upper-collection:
+    any:
+      - kind: tuple
+        has: { matches: upper-string }
+      - kind: list
+        has: { matches: upper-string }
+      - kind: set
+        has: { matches: upper-string }
+  lower-collection:
+    any:
+      - kind: tuple
+        has: { matches: lower-string }
+      - kind: list
+        has: { matches: lower-string }
+      - kind: set
+        has: { matches: lower-string }
+  upper-string:
+    kind: string
+    has: { kind: string_content, regex: '^(?:[^\x5cA-Z]|\x5c(?:N\{[^}]*\}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[^NxuU]))*[A-Z]' }
+  lower-string:
+    kind: string
+    has: { kind: string_content, regex: '^(?:[^\x5ca-z]|\x5c(?:N\{[^}]*\}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[^NxuU]))*[a-z]' }
+metadata:
+  title: Lower- or upper-cased string compared with a literal of the other case (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#str.lower
+    - https://docs.python.org/3/library/stdtypes.html#str.upper
+    - https://docs.python.org/3/library/stdtypes.html#str.casefold
+  since: 2026.12.0

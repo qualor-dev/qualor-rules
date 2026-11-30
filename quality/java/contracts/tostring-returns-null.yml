@@ -1,0 +1,56 @@
+id: java.tostring-returns-null
+language: java
+severity: warning
+message: >-
+  This `toString()` returns null. String concatenation and `String.valueOf` turn it into the text
+  "null", and a caller that uses the value as a string throws NullPointerException. Return a
+  string, an empty one if there is nothing to show.
+# The defect (java.lang.Object.toString): toString returns "a string representation of the
+# object", and callers (string concatenation, String.valueOf, logging, debuggers, `x.toString().trim()`)
+# rely on a non-null result.
+# Matched: `return null;` (also `return (null);` and `return (String) null;`) whose nearest enclosing method is a `toString()` with no parameters. A
+# return inside a lambda, or inside a method of an anonymous or nested class, belongs to that
+# lambda or method and is not reported (the nearest enclosing method is looked up, not any method
+# further out; a lambda between the return and the method stops the match).
+# Known limits (todoInvalid):
+# - `return cond ? null : x;` is missed.
+# - A null that is returned through a variable (`String s = null; return s;`) is missed.
+rule:
+  kind: return_statement
+  has:
+    any:
+      - kind: null_literal
+      - kind: parenthesized_expression
+        has: { kind: null_literal }
+      - kind: cast_expression
+        has: { field: value, kind: null_literal }
+  not:
+    inside:
+      stopBy:
+        kind: method_declaration
+      kind: lambda_expression
+  inside:
+    stopBy:
+      kind: method_declaration
+    kind: method_declaration
+    all:
+      - has: { field: name, regex: ^toString$ }
+      - has:
+          field: parameters
+          not:
+            has: { kind: formal_parameter }
+metadata:
+  title: toString() returns null (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#toString()
+    - https://errorprone.info/bugpattern/ToStringReturnsNull
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/ToStringReturnsNull
+  since: 2026.12.0

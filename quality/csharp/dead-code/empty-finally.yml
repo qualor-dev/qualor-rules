@@ -1,0 +1,34 @@
+id: csharp.empty-finally
+language: csharp
+severity: info
+message: >-
+  This `finally` or `else` block is empty and does nothing. Delete it, or put the code that was
+  meant to run in it.
+# The defect: a `finally` clause or an `else` branch whose block holds no statement, left over
+# after an edit (Meziantou MA0090). The rule reports the empty block of a `finally` clause and
+# the empty block that is the `else` branch of an `if`. An `else if` is another `if` and is judged
+# by its own `else`. A block that holds a comment or a preprocessor directive is not reported, as
+# it may carry a reminder.
+# Known limits (the todoInvalid case of the test):
+# - An `else` with an empty statement (`else ;`) is missed.
+rule:
+  kind: block
+  regex: '^\{\s*\}$'
+  any:
+    - inside: { kind: finally_clause }
+    - inside: { kind: if_statement, field: alternative }
+metadata:
+  title: Empty finally or else block (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0090.md
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/exception-handling-statements
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0090.md
+  since: 2026.12.0

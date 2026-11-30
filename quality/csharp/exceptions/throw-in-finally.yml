@@ -1,0 +1,55 @@
+id: csharp.throw-in-finally
+language: csharp
+severity: warning
+message: >-
+  This throw in a finally block replaces any exception already propagating from the try or catch
+  block, which is lost. Do not throw from finally: catch and log the cleanup failure, or move the
+  check out of the finally block.
+# The defect (learn.microsoft.com, the try-finally statement): the finally block runs when the try
+# or a catch block ends by an exception, and an exception thrown there replaces the one in flight.
+# The rule reports a throw statement or a throw expression (`x ?? throw ...`) in a finally block.
+# Not reported: a throw in a lambda, an anonymous method or a local function declared there (it
+# runs later), and a throw in the body of a try statement that has a catch clause inside the
+# finally block (it is handled there).
+# Known limits (the first is the todoInvalid case of the test, the second the todoValid case):
+# - a catch clause that names another exception type (`catch (IOException)`) is taken as handling
+#   the throw: the rule does not compare types.
+# - a throw that runs only when the try block completed (a flag set at its end, tested in the
+#   finally block) replaces no exception, but the rule does not follow flags and reports it.
+rule:
+  any:
+    - kind: throw_statement
+    - kind: throw_expression
+  inside:
+    kind: finally_clause
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: anonymous_method_expression
+        - kind: local_function_statement
+  not:
+    inside:
+      kind: try_statement
+      field: body
+      has: { kind: catch_clause }
+      stopBy:
+        any:
+          - kind: finally_clause
+          - kind: lambda_expression
+          - kind: anonymous_method_expression
+          - kind: local_function_statement
+metadata:
+  title: Exception thrown in a finally block (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/exception-handling-statements
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0072.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0072.md
+  since: 2026.12.0

@@ -1,0 +1,219 @@
+id: go.time-layout-foreign-tokens
+invalid:
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("%M")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("%S")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("%Y")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("mm:ss")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("YYYY-MM-DD HH:mm:ss")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) (time.Time, error) {
+        return time.Parse("YYYY", text)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) (time.Time, error) {
+        return time.Parse("01/02/yyyy", text)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(text string, loc *time.Location) (time.Time, error) {
+        return time.ParseInLocation("2006-01-dd 15:04", text, loc)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("2006-01-DD")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("%m/%d/2006")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time, buf []byte) []byte {
+        return when.AppendFormat(buf, "15:04 HH")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format(`hh:mm`)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show() string {
+        return time.Now().Format("%H")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) (time.Time, error) {
+        return time.Parse("2006-01-02 hh:mm", text)
+    }
+valid:
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) (time.Time, error) {
+        return time.Parse("2006-01-02 15:04:05", text)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format(time.RFC3339)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("Jan _2 15:04")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("Monday")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time) string {
+        return when.Format("Added on 2006-01-02 DDoS HHS")
+    }
+  - |
+    package main
+
+    type printer struct{}
+
+    func (printer) Format(s string) string { return s }
+
+    func show(p printer) string {
+        return p.Format("%d items")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read() (time.Time, error) {
+        return time.Parse("2006-01-02", "YYYY-MM-DD")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time, layout string) string {
+        return when.Format(layout)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func show(when time.Time, buf []byte, text string) []byte {
+        return when.AppendFormat(buf, text+"YYYY")
+    }
+todoInvalid:
+  - |
+    package main
+
+    import "time"
+
+    const layout = "YYYY-MM-DD"
+
+    func show(when time.Time) string {
+        return when.Format(layout)
+    }
+  - |
+    package main
+
+    import clock "time"
+
+    func read(text string) (clock.Time, error) {
+        return clock.Parse("YYYY-MM-DD", text)
+    }
+todoValid:
+  - |
+    package main
+
+    type stamp struct{}
+
+    func (stamp) Format(s string) string { return s }
+
+    func show(p stamp) string {
+        return p.Format("%Y")
+    }

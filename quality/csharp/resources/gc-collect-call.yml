@@ -1,0 +1,56 @@
+id: csharp.gc-collect-call
+language: csharp
+severity: info
+message: >-
+  GC.Collect forces a garbage collection. The runtime picks better moments itself, and a forced
+  collection costs a pause and often hides the real memory problem. Remove the call, or pass
+  GCCollectionMode.Optimized so the collector decides whether a collection pays off.
+# The defect (learn.microsoft.com, "Induced Collections"): in most cases the collector knows the
+# best time to collect and should run on its own; forcing it too often costs performance. The rule
+# reports every GC.Collect call (`GC.Collect()`, `System.GC.Collect()`, with a generation or a
+# mode) except one whose arguments name GCCollectionMode.Optimized, the mode the page recommends.
+# Known limits (todoInvalid and todoValid cases of the test):
+# - A call justified by a comment (the page names rare cases, such as freeing a closed dialog's
+#   memory) is reported all the same; a comment is not read.
+# - A parameter or local variable named GC (`GC.Collect()` on it) is not told apart from the
+#   System.GC type (todoValid).
+# - `using static System.GC;` with a bare `Collect()`, and the method group `GC.Collect`, are not
+#   reported (todoInvalid).
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        kind: member_access_expression
+        all:
+          - has: { field: name, kind: identifier, regex: '^Collect$' }
+          - has:
+              field: expression
+              any:
+                - kind: identifier
+                  regex: '^GC$'
+                - kind: member_access_expression
+                  all:
+                    - has: { field: name, kind: identifier, regex: '^GC$' }
+                    - has:
+                        field: expression
+                        any:
+                          - kind: identifier
+                            regex: '^System$'
+                          - kind: alias_qualified_name
+    - not:
+        has:
+          field: arguments
+          kind: argument_list
+          regex: 'GCCollectionMode\s*\.\s*Optimized'
+metadata:
+  title: GC.Collect called in application code (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/induced
+    - https://learn.microsoft.com/en-us/dotnet/api/system.gc.collect
+  since: 2026.12.0

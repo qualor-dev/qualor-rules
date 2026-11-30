@@ -1,0 +1,125 @@
+id: python.none-returning-method-result
+invalid:
+  - |
+    def run(names):
+        ordered = names.sort()
+        return ordered
+  - |
+    def run(names):
+        return names.reverse()
+  - |
+    import random
+
+    def run(cards):
+        cards = random.shuffle(cards)
+        return cards
+  - |
+    def run(first, second):
+        merged = first.extend(second)
+        return merged
+  - |
+    def run(names):
+        shifted = names.insert(0, "root")
+        return shifted
+  - |
+    def run(names):
+        emptied = names.clear()
+        return emptied
+  - |
+    def run(names):
+        ordered = names.sort(key=len, reverse=True)
+        return ordered
+  - |
+    def run(names):
+        print(names.sort())
+  - |
+    class Holder:
+        def run(self, names):
+            self.result = names.extend(["a", "b"])
+  - |
+    def run(rows, send):
+        send(body=rows.sort())
+valid:
+  - |
+    def run(names):
+        names.sort()
+        return names
+  - |
+    def run(names):
+        ordered = sorted(names)
+        return ordered
+  - |
+    def run(names):
+        copied = names.copy()
+        return copied
+  - |
+    def run(names):
+        last = names.pop()
+        return last
+  - |
+    def run(table, key):
+        value = table.setdefault(key, [])
+        return value
+  - |
+    import random
+
+    def run(cards):
+        random.shuffle(cards)
+        return cards
+  - |
+    def run(names, extra):
+        names.extend(extra)
+        names.insert(0, "root")
+        names.clear()
+  - |
+    def run(names):
+        names.append("x")
+        return names.index("x")
+  - |
+    def run(frame, key):
+        return frame.update(key)
+  - |
+    def run(texts):
+        return texts.sort
+  - |
+    def run(names):
+        return sorted(names).reverse
+  - |
+    def run(rows):
+        return rows.sort("score", 1)
+  - |
+    def run(rows):
+        return rows.sort([("score", 1), ("name", -1)])
+  - |
+    def run(values):
+        return values.sort(axis=0)
+todoValid:
+  - |
+    def run(query):
+        recent = query.reverse()
+        return recent
+  - |
+    def run(columns):
+        wider = columns.insert(0, "id")
+        return wider
+  - |
+    def run(tensor):
+        ranked = tensor.sort()
+        return ranked
+todoInvalid:
+  - |
+    from random import shuffle
+
+    def run(deck):
+        deck = shuffle(deck)
+        return deck
+  - |
+    import random
+
+    def run(deck):
+        mixed = random.Random(4).shuffle(deck)
+        return mixed
+  - |
+    def run(rows):
+        pair = (rows.sort(), 1)
+        return pair

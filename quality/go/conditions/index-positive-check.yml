@@ -1,0 +1,48 @@
+id: go.index-positive-check
+language: go
+severity: warning
+message: >-
+  A search result is compared with `> 0`, so a match at position 0 counts as absent: the functions
+  of strings and bytes return the index of the match, or -1 when there is none. Test `>= 0` or
+  `!= -1`, or call Contains.
+# The defect (pkg.go.dev/strings#Index: "Index returns the index of the first instance of substr in
+# s, or -1 if substr is not present in s"): the "not found" value is -1, so "found" is `>= 0`. A
+# check of `> 0` also drops a match at the very start. The rule reports the comparison of the direct
+# result of strings or bytes Index, IndexByte, IndexRune, IndexAny, IndexFunc, LastIndex,
+# LastIndexByte, LastIndexAny or LastIndexFunc with the literal 0, in both operand orders.
+# A `> 0` that is meant ("a separator after at least one character") is common as an operand of
+# `&&` or `||`, where the other operand often tests the first character; such operands are not
+# reported. The slip shows as a whole condition or return value.
+# Known limits (each is a todoInvalid case of the test, or a valid case for the deliberate idiom):
+# - The result kept in a variable first (`i := strings.Index(s, x); i > 0`) is missed.
+# - A parenthesised call, `>= 1` and `1 <=` are missed.
+# - A slip that is an operand of `&&` or `||` is missed; a deliberate `> 0` that stands alone
+#   (a whole condition) is reported.
+rule:
+  any:
+    - pattern:
+        context: 'func _() { _ = $P.$F($A, $B) > 0 }'
+        selector: binary_expression
+    - pattern:
+        context: 'func _() { _ = 0 < $P.$F($A, $B) }'
+        selector: binary_expression
+  # A comparison that is an operand of && or || is a deliberate "after the first character" test.
+  not:
+    inside:
+      kind: binary_expression
+      has: { field: operator, regex: ^(&&|\|\|)$ }
+constraints:
+  P: { regex: ^(strings|bytes)$ }
+  F: { regex: ^(Last)?Index(Byte|Rune|Any|Func)?$ }
+metadata:
+  title: Search result compared with > 0 (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/strings#Index
+    - https://pkg.go.dev/strings#LastIndex
+    - https://pkg.go.dev/bytes#Index
+  since: 2026.12.0

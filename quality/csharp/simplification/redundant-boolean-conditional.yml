@@ -1,0 +1,35 @@
+id: csharp.redundant-boolean-conditional
+language: csharp
+severity: info
+message: >-
+  This conditional expression returns the literals true and false, so it is the condition itself
+  (`c ? true : false`) or its negation (`c ? false : true`). Use the condition directly.
+# The defect (learn.microsoft.com, "?: operator"): when the two branches are the boolean literals
+# true and false, the whole expression has the value of the condition (or its negation); the
+# conditional adds nothing.
+# Known limits (todoInvalid cases of the test):
+# - `c ? x : false` (an `&&`) and `c ? true : x` (an `||`) are not reported.
+rule:
+  kind: conditional_expression
+  any:
+    - all:
+        - has: { field: consequence, kind: boolean_literal, regex: '^true$' }
+        - has: { field: alternative, kind: boolean_literal, regex: '^false$' }
+    - all:
+        - has: { field: consequence, kind: boolean_literal, regex: '^false$' }
+        - has: { field: alternative, kind: boolean_literal, regex: '^true$' }
+metadata:
+  title: Conditional expression that returns true or false (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/conditional-operator
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1104
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1104
+  since: 2026.12.0

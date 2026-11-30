@@ -1,0 +1,75 @@
+id: java.week-year-in-date-pattern
+language: java
+severity: warning
+message: >-
+  This date pattern mixes up pattern letters: `Y` is the week-based year (it gives the wrong year
+  for days around New Year; use `y`, or `u` with DateTimeFormatter, unless the pattern has a week `w`), `D` is the day of
+  the year (use `d` for the day of the month), and `m` is minutes (use `M` for the month).
+# The defect (SimpleDateFormat and DateTimeFormatter javadoc, pattern letters): `Y` is the week
+# year, `D` the day in the year, `m` the minute and `M` the month, `y` the year and `d` the day of
+# the month. A week year differs from the calendar year for days near 1 January and is only
+# meant to be written together with a week of the year (`w`); `D` beside the month `M` and a
+# minute `m` beside a year or day are always a mistake.
+# The rule looks at the first argument when it is a string literal, of `new SimpleDateFormat(...)`,
+# `DateTimeFormatter.ofPattern(...)`, `DateTimeFormatterBuilder.appendPattern(...)` and
+# `applyPattern(...)` (SimpleDateFormat). Text in single quotes (`'Year'`) is skipped by every
+# regex: each steps over a quoted segment as a unit. Files that import org.joda.time are left
+# out, because there `Y` is the year of era and appendPattern is correct with it.
+# Known limits (the first is the todoInvalid case of the test):
+# - A pattern held in a constant or variable (`new SimpleDateFormat(PATTERN)`), or built by
+#   concatenation, is missed: only a string literal as the argument is checked.
+# - Minutes are reported only with a year or day letter around them and no hour letter (H, h, K,
+#   k) or month letter (M) between; `mm` beside other letters (`ss.mm`) or with a single date
+#   letter (`mm/dd`) is not looked at (the second todoInvalid case).
+# - applyLocalizedPattern takes localized letters and is not looked at.
+# - `Y` with a week `w` anywhere in the pattern is treated as the intended week year.
+rule:
+  kind: string_literal
+  nthChild: 1
+  all:
+    - not:
+        inside:
+          kind: program
+          stopBy: end
+          has:
+            kind: import_declaration
+            regex: 'org.joda.time'
+    - any:
+        # Y outside quotes, and no unquoted w.
+        - all:
+            - regex: '^"(?:[^''Y"\\]|''[^'']*'')*Y'
+            - not:
+                regex: '^"(?:[^''w"\\]|''[^'']*'')*w'
+        # D (day of year) together with M (month).
+        - all:
+            - regex: '^"(?:[^''D"\\]|''[^'']*'')*D'
+            - regex: '^"(?:[^''M"\\]|''[^'']*'')*M'
+        # m (minutes) after a year, or between date letters, with no hour or month letter.
+        - regex: '^"(?:[^''"\\]|''[^'']*'')*?(?:[yYdD][^''"HhKkM]*m[^''"HhKkM]*[yYdD]|[yY][^''"HhKkM]*m)'
+        # m before a day and a year, with no hour letter before it (mm/dd/yyyy).
+        - regex: '^"(?:[^''"\\HhKk]|''[^'']*'')*?m[^''"HhKkM]*[dD][^''"HhKkM]*[yY]'
+    - inside:
+        kind: argument_list
+        inside:
+          any:
+            - kind: object_creation_expression
+              has:
+                field: type
+                regex: '(^|\.)SimpleDateFormat$'
+            - kind: method_invocation
+              all:
+                - has: { field: name, regex: '^ofPattern$' }
+                - has: { field: object, regex: '(^|\.)DateTimeFormatter$' }
+            - kind: method_invocation
+              has: { field: name, regex: '^(appendPattern|applyPattern)$' }
+metadata:
+  title: Date pattern with week-based year, day of year or minutes in a date part (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/SimpleDateFormat.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html
+  since: 2026.12.0

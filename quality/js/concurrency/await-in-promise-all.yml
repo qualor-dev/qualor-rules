@@ -1,0 +1,75 @@
+id: js.await-in-promise-all
+language: tsx
+severity: warning
+message: >-
+  `await` inside the array given to `Promise.all` (or allSettled, any, race) settles that promise
+  before the array is built, so the operations run one after the other. Pass the promise itself,
+  or wrap the dependent steps in an async function that is called without `await`.
+# The defect (MDN, Promise.all: the operations run concurrently when their promises are created
+# up front, and sequentially when each is awaited before the next one starts), described for this
+# shape by eslint-plugin-unicorn's no-await-in-promise-methods.
+# The rule reports an `await` that sits, at any depth, inside the array literal given as the first
+# argument of `Promise.all|allSettled|any|race(...)`, but not inside a function written in the array (an
+# async arrow, an async function expression: the usual wrapper that keeps the work concurrent).
+# The finding is on the `await`; two awaits in one array give two findings.
+# The rule starts from the `await` and walks up, never down from the call: a downward search with a
+# rule as `stopBy` overflows ast-grep's stack on a very long `+` chain inside the array.
+# tree-sitter reads `await Promise.all<T>([...])` (type arguments) with the await as the callee, so
+# that shape is matched through the await_expression.
+# Known limits (the todo cases of the test):
+# - An array built in a variable (`const jobs = [await a(), b()]; Promise.all(jobs)`) is missed.
+# - An array with a cast (`[...] as const`, `satisfies`), `globalThis.Promise.all` and
+#   `Promise["all"]` are missed.
+# - Any object named `Promise` is matched by name, including one imported from a promise library.
+utils:
+  promise-method:
+    kind: member_expression
+    all:
+      - has:
+          field: object
+          regex: '^Promise$'
+      - has:
+          field: property
+          regex: '^(all|allSettled|any|race)$'
+rule:
+  kind: await_expression
+  inside:
+    stopBy:
+      any:
+        - kind: arrow_function
+        - kind: function_expression
+        - kind: function_declaration
+        - kind: method_definition
+        - kind: class_body
+    kind: array
+    nthChild:
+      position: 1
+      ofRule:
+        not:
+          kind: comment
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has:
+          field: function
+          any:
+            - matches: promise-method
+            - kind: await_expression
+              has:
+                matches: promise-method
+metadata:
+  title: await inside the array given to Promise.all
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-await-in-promise-methods.md
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-await-in-promise-methods.md
+  since: 2026.12.0

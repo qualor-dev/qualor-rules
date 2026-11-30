@@ -1,0 +1,40 @@
+id: go.strings-compare-call
+language: go
+severity: info
+message: >-
+  `strings.Compare(a, b)` is compared with 0: the built-in operators say the same and are faster.
+  Write `a == b`, `a != b`, `a < b` and so on (`strings.Compare(a, b) < 0` is `a < b`).
+# The defect (pkg.go.dev/strings#Compare): "It is usually clearer and always faster to use the
+# built-in string comparison operators ==, <, >, and so on." `strings.Compare(a, b) op 0` is the
+# same test as `a op b` for each of ==, !=, <, <=, >, >=.
+# Reported: a binary comparison (==, !=, <, <=, >, >=) of a direct `strings.Compare(a, b)` call
+# with the integer literal 0, the literal on either side.
+# Not reported: `strings.Compare` passed as a function value or returned, a comparison with a
+# number other than 0 (only the sign of the result is specified), `bytes.Compare`.
+# Known limits (the todoInvalid case of the test):
+# - The result held in a variable and compared later is not followed.
+rule:
+  kind: binary_expression
+  has: { field: operator, regex: ^(==|!=|<|<=|>|>=)$ }
+  any:
+    - all:
+        - has: { field: left, matches: compare-call }
+        - has: { field: right, kind: int_literal, regex: ^0$ }
+    - all:
+        - has: { field: right, matches: compare-call }
+        - has: { field: left, kind: int_literal, regex: ^0$ }
+utils:
+  compare-call:
+    pattern:
+      context: 'func _() { strings.Compare($A, $B) }'
+      selector: call_expression
+metadata:
+  title: strings.Compare compared with 0 (Go)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/strings#Compare
+  since: 2026.12.0

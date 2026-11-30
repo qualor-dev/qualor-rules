@@ -1,0 +1,39 @@
+id: csharp.post-increment-self-assignment
+invalid:
+  - |-
+    class A { void F(int i) { i = i++; } }
+  - |-
+    class A { void F(int i) { i = i--; } }
+  - |-
+    class A { int count; void F() { count = count++; } }
+  - |-
+    class A { int count; void F() { this.count = this.count++; } }
+  - |-
+    class A { void F(int[] xs, int k) { xs[k] = xs[k]++; } }
+  - |-
+    class A { void F() { for (int n = 0; n < 3; n = n++) { } } }
+  - |-
+    class A { long total; void F(A other) { other.total = other.total--; } }
+valid:
+  - |-
+    class A { void F(int i) { i++; } }
+  - |-
+    class A { int F(int i) { int j; j = i++; return j; } }
+  - |-
+    class A { void F(int i) { i += 1; } }
+  - |-
+    class A { void F(int i) { i = ++i; } }
+  - |-
+    class A { void F(int i, int j) { i = j++; } }
+  - |-
+    class A { void F(int i) { i = i + 1; } }
+  - |-
+    class A { void F(int i, int j) { i = j--; j = i++; } }
+  - |-
+    class A { void F(int[] xs, int k, int m) { xs[k] = xs[m]++; } }
+  - |-
+    class A { int a; int b; void F() { a = b++; } }
+todoInvalid:
+  - |-
+    class A { void F(int i) { i = (i++); } }
+todoValid: []

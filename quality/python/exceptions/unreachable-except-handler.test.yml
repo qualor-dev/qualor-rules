@@ -1,0 +1,310 @@
+id: python.unreachable-except-handler
+invalid:
+  - |
+    def read(path):
+        try:
+            return open(path).read()
+        except Exception:
+            return ""
+        except ValueError:
+            return None
+  - |
+    def run(job):
+        try:
+            job()
+        except BaseException:
+            raise
+        except Exception as err:
+            print(err)
+  - |
+    def open_log(path):
+        try:
+            return open(path)
+        except OSError:
+            return None
+        except FileNotFoundError:
+            return None
+  - |
+    def send(sock, data):
+        try:
+            sock.send(data)
+        except (OSError, TimeoutError):
+            pass
+        except (BrokenPipeError, PermissionError) as err:
+            print(err)
+  - |
+    def pick(items, key):
+        try:
+            return items[key]
+        except LookupError:
+            return None
+        except (KeyError, IndexError):
+            return 0
+  - |
+    def ratio(a, b):
+        try:
+            return a / b
+        except ArithmeticError:
+            return 0
+        except ZeroDivisionError:
+            return float("inf")
+  - |
+    def decode(raw):
+        try:
+            return raw.decode()
+        except ValueError:
+            return ""
+        except UnicodeDecodeError:
+            return None
+  - |
+    def connect(sock):
+        try:
+            sock.connect(("h", 1))
+        except ConnectionError:
+            pass
+        except ConnectionResetError:
+            pass
+  - |
+    def guard(job):
+        try:
+            job()
+        except BaseException:
+            raise
+        except:
+            pass
+  - |
+    def load(name):
+        try:
+            return __import__(name)
+        except ImportError:
+            return None
+        except ModuleNotFoundError:
+            return None
+  - |
+    def work(job):
+        try:
+            job()
+        except KeyError:
+            pass
+        except Exception:
+            pass
+        except TypeError:
+            pass
+        finally:
+            print("done")
+  - |
+    def run(job):
+        try:
+            job()
+        except UnicodeError:
+            pass
+        except UnicodeDecodeError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except RuntimeError:
+            pass
+        except RecursionError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except NameError:
+            pass
+        except UnboundLocalError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except SyntaxError:
+            pass
+        except IndentationError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except IndentationError:
+            pass
+        except TabError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except DeprecationWarning:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except ExceptionGroup:
+            pass
+valid:
+  - |
+    def open_log(path):
+        try:
+            return open(path)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return None
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except KeyboardInterrupt:
+            raise
+  - |
+    import asyncio
+
+    async def run(job):
+        try:
+            await job()
+        except Exception:
+            pass
+        except asyncio.CancelledError:
+            raise
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except (SystemExit, GeneratorExit):
+            raise
+  - |
+    class Rejected(Exception):
+        pass
+
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except Rejected:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except (KeyError, SystemExit):
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except:
+            raise
+  - |
+    def run(job):
+        try:
+            job()
+        except OSError:
+            pass
+        except ValueError:
+            pass
+  - |
+    def connect(sock):
+        try:
+            sock.connect(("h", 1))
+        except ConnectionResetError:
+            pass
+        except ConnectionError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        try:
+            job()
+        except ValueError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except ValueError:
+            pass
+        except OSError:
+            pass
+        except KeyError:
+            pass
+todoInvalid:
+  - |
+    class Broken(ValueError):
+        pass
+
+    def run(job):
+        try:
+            job()
+        except ValueError:
+            pass
+        except Broken:
+            pass
+  - |
+    import builtins
+
+    def run(job):
+        try:
+            job()
+        except Exception:
+            pass
+        except builtins.KeyError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except LookupError:
+            pass
+        except (KeyError,  # absent
+                IndexError):
+            pass
+todoValid:
+  - |
+    from netlib import ConnectionError
+
+    def run(sock):
+        try:
+            sock.send(b"x")
+        except OSError:
+            pass
+        except ConnectionError:
+            pass
+  - |
+    class TimeoutError(Exception):
+        pass
+
+    def run(job):
+        try:
+            job()
+        except OSError:
+            pass
+        except TimeoutError:
+            pass
+  - |
+    def run(job):
+        try:
+            job()
+        except (KeyError,  # not an Exception here
+                ValueError):
+            pass
+        except OSError:
+            pass

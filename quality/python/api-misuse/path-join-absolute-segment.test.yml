@@ -1,0 +1,114 @@
+id: python.path-join-absolute-segment
+invalid:
+  - |
+    import os
+
+    def static_dir(base):
+        return os.path.join(base, "/static")
+  - |
+    from pathlib import Path
+
+    def static_dir(base):
+        return Path(base) / "/static"
+  - |
+    from pathlib import Path
+
+    def static_dir(base):
+        return Path(base).joinpath("/static")
+  - |
+    import os
+
+    def nested(root, name):
+        return os.path.join(root, "assets", "/img", name)
+  - |
+    import posixpath
+
+    def link(root):
+        return posixpath.join(root, "/latest")
+  - |
+    import os
+
+    def windows_drive(root):
+        return os.path.join(root, "D:\\data")
+  - |
+    from pathlib import Path
+
+    def raw_rooted(root):
+        return Path(root) / r"\logs"
+  - |
+    from pathlib import Path, PurePosixPath
+
+    def rebuilt(root):
+        return PurePosixPath(root, "/var/log")
+  - |
+    import os
+
+    def log_file(base, name):
+        return os.path.join(base, f"/logs/{name}.txt")
+valid:
+  - |
+    import os
+
+    def root_first():
+        return os.path.join("/", "etc")
+  - |
+    import os
+
+    def static_dir(base):
+        return os.path.join(base, "static")
+  - |
+    def static_dir(base):
+        return base + "/static"
+  - |
+    from urllib.parse import urljoin
+
+    def endpoint(base):
+        return urljoin(base, "/api/v1")
+  - |
+    from pathlib import Path
+
+    def config():
+        return Path("/etc") / "passwd"
+  - |
+    import os
+
+    def nested(base):
+        return os.path.join(base, "a/b", "c")
+  - |
+    import os
+
+    def first_absolute(name):
+        return os.path.join("/srv", name)
+  - |
+    from pathlib import Path
+
+    def shares(total):
+        return total / 4
+  - |
+    import os
+
+    def tilde(base):
+        return os.path.join(base, "~/work")
+  - |
+    from pathlib import Path
+
+    def first_of_ctor():
+        return Path("/var/log", "app")
+todoInvalid:
+  - |
+    import os
+
+    SLASH_NAME = "/static"
+
+    def static_dir(base):
+        return os.path.join(base, SLASH_NAME)
+  - |
+    import os
+
+    def static_dir(base, name):
+        return os.path.join(base, "/" + name)
+  - |
+    from os.path import join
+
+    def static_dir(base):
+        return join(base, "/static")

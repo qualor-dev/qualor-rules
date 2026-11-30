@@ -1,0 +1,62 @@
+id: csharp.format-arguments-unused
+language: csharp
+severity: warning
+message: >-
+  This format string has no format item (`{0}`), so the arguments after it are ignored. Add the
+  items the text needs, or drop the arguments.
+# The defect (learn.microsoft.com, composite formatting): "an object that isn't referenced by a
+# format item is ignored", so a format string without any item formats nothing and its arguments are
+# dropped without an error. Meziantou.Analyzer MA0183 reports the same shape.
+# Checked calls (as in csharp.invalid-format-string): string.Format, Console.Write and WriteLine,
+# StringBuilder.AppendFormat (any receiver) and Write and WriteLine on Console.Out, Console.Error or
+# a receiver named like a writer. The format is the first argument, a plain or verbatim string
+# literal whose only braces are doubled (`{{`, `}}`), and at least one argument follows it. A
+# literal with a single brace (`{name}`, `{ bad`) is left to csharp.invalid-format-string.
+# Known limits (the todoInvalid cases of the test):
+# - A call with an IFormatProvider first (`string.Format(culture, "text", x)`) is missed.
+# - A format with items that leave some arguments unused (`string.Format("{0}", a, b)`) is missed.
+# - A receiver named like a writer (`writer`, `sw`, `output`) is taken for a TextWriter: an own type
+#   whose `WriteLine(string, ConsoleColor)` does not format is reported (todoValid).
+# - A format held in a constant, built by concatenation or written as a raw string is not checked.
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, matches: format-callee }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has: { kind: argument, nthChild: { position: 2, ofRule: { kind: argument } } }
+          - has:
+              kind: argument
+              nthChild: { position: 1, ofRule: { kind: argument } }
+              has:
+                any:
+                  - kind: string_literal
+                  - kind: verbatim_string_literal
+                regex: '^@?"(?:[^{}]|\{\{|\}\})*"$'
+utils:
+  format-callee:
+    kind: member_access_expression
+    any:
+      - all:
+          - has: { field: expression, regex: '^(string|String|System\.String)$' }
+          - has: { field: name, regex: '^Format$' }
+      - all:
+          - has: { field: expression, regex: '^((System\.)?Console(\.(Out|Error))?|(?i:(this\.)?_?(writer|textWriter|streamWriter|stringWriter|sw|tw|output|stdout|stderr)))$' }
+          - has: { field: name, regex: '^(Write|WriteLine)$' }
+      - has: { field: name, regex: '^AppendFormat$' }
+metadata:
+  title: Arguments passed to a format string without format items (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0183.md
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/composite-formatting
+  since: 2026.12.0

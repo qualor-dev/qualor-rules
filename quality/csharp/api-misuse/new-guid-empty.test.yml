@@ -1,0 +1,22 @@
+id: csharp.new-guid-empty
+invalid:
+  - 'class A { Guid Id = new Guid(); }'
+  - 'class A { Guid F() { return new Guid(); } }'
+  - 'class A { void F(Order o) { o.Id = new Guid(); } }'
+  - 'class A { Guid F() => new System.Guid(); }'
+  - 'class A { Guid F() => new global::System.Guid(); }'
+  - 'class A { bool F(Guid g) => g == new Guid(); }'
+  - 'class A { void F() { var id = new Guid(); Save(id); } }'
+valid:
+  - 'class A { Guid F() => Guid.NewGuid(); }'
+  - 'class A { Guid F() => Guid.Empty; }'
+  - 'class A { Guid F(byte[] b) => new Guid(b); }'
+  - 'class A { Guid F() => new Guid("0f8fad5b-d9cb-469f-a165-70867728950e"); }'
+  - 'class A { void F(Guid id = new Guid()) { } }'
+  - 'class A { A(string name, Guid id = new Guid()) { } }'
+  - 'class A { Ticket F() => new Ticket(); }'
+  - 'class A { Guid F() => new Guid(1, 2, 3, new byte[8]); }'
+todoInvalid:
+  - 'class A { Guid Id = new(); }'
+todoValid:
+  - 'class Guid { } class A { Guid G = new Guid(); }'

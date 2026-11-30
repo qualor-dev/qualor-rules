@@ -1,0 +1,28 @@
+id: csharp.equals-null-argument
+invalid:
+  - 'class A { bool F(object o) { return o.Equals(null); } }'
+  - 'class A { bool F(string s) { if (s.Equals(null)) { return true; } return false; } }'
+  - 'class A { bool F(Box b) => b.Content.Equals(null); }  class Box { public object Content; }'
+  - 'class A { bool F(Box b) => !b.Equals(null); }  class Box { }'
+  - 'class A { bool F() => this.Equals(null); }'
+  - 'class A { bool F(int n) => n.Equals(null); }'
+  - 'class A { bool F(object[] items) => items[0].Equals(null); }'
+  - 'class A { bool F(object o) { return o.Equals((object)null); } }'
+  - 'class A { bool F(object o) { return o.Equals(null!); } }'
+  - 'class A { bool F(string s) { return s.Equals(null, System.StringComparison.Ordinal); } }'
+  - 'using System; class A { bool F(string s) { return s.Equals(null, StringComparison.OrdinalIgnoreCase); } }'
+valid:
+  - 'class A { bool F(object o) { return o is null; } }'
+  - 'class A { bool F(object o) { return o == null; } }'
+  - 'class A { bool F(object o) { return Equals(o, null); } }'
+  - 'class A { bool F(object o) { return object.Equals(o, null); } }'
+  - 'class A { bool F(object o, object p) { return o.Equals(p); } }'
+  - 'class A { bool F(string s) { return s.Equals("null"); } }'
+  - 'class A { bool F(string s) { return string.Equals(s, null, System.StringComparison.Ordinal); } }'
+  - 'class A { bool F(Cmp c, string s) { return c.Equals(null, s); } } class Cmp { public bool Equals(string x, string y) => x == y; }'
+  - 'class A { bool F(string s) { return s.Equals("x", System.StringComparison.Ordinal); } }'
+todoInvalid:
+  - 'class A { bool F(object o) { return o?.Equals(null) == true; } }'
+  - 'class A { bool F() { return Equals(null); } }'
+todoValid:
+  - 'class A { bool F(int? q) { return q.Equals(null); } }'

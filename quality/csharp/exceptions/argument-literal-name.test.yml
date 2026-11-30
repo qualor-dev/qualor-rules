@@ -1,0 +1,33 @@
+id: csharp.argument-literal-name
+invalid:
+  - 'class A { void F(string path) { if (path == null) throw new ArgumentNullException("path"); } }'
+  - 'class A { void F(int size) { if (size < 0) throw new ArgumentOutOfRangeException("size", size, "must not be negative"); } }'
+  - 'class A { void F(string label) { throw new ArgumentException("bad label", "label"); } }'
+  - 'class A { void F(string label) { throw new ArgumentException("bad label", "label", new FormatException()); } }'
+  - 'class A { void F(string label) { throw new ArgumentException("bad label", paramName: "label"); } }'
+  - 'class A { void F(string label) { throw new ArgumentNullException(paramName: "label"); } }'
+  - 'class A { string name; string Name { set { name = value ?? throw new ArgumentNullException("value"); } } }'
+  - 'class A { string name; string Name { init { if (value.Length == 0) throw new ArgumentException("empty", "value"); name = value; } } }'
+  - 'class A { A(int width, int height) { if (height < 1) throw new System.ArgumentOutOfRangeException("height"); } }'
+  - 'class A { void F(int a) { void Check(string text) { if (text == null) throw new ArgumentNullException("text"); } Check(null); } }'
+  - 'class A { int F(int amount) => amount > 0 ? amount : throw new ArgumentOutOfRangeException("amount"); }'
+  - 'class A { void F(int a) { Action<string> g = (string item) => throw new ArgumentNullException("item"); } }'
+  - 'class A(string seed) { void F() { throw new ArgumentNullException("seed"); } }'
+valid:
+  - 'class A { void F(string path) { if (path == null) throw new ArgumentNullException(nameof(path)); } }'
+  - 'class A { void F(string path) { if (path == null) throw new ArgumentNullException("other"); } }'
+  - 'class A { void F(string path) { throw new ArgumentException("path"); } }'
+  - 'class A { void F(string path) { throw new ArgumentException("path", nameof(path)); } }'
+  - 'class A { void F(string path) { throw new InvalidOperationException("path"); } }'
+  - 'class A { void F(string path) { Log("path"); } void G(int count) { throw new ArgumentNullException("path"); } }'
+  - 'class A { string name; string Name { set { name = value ?? throw new ArgumentNullException(nameof(value)); } } }'
+  - 'class A { string name; string Name { get { throw new ArgumentNullException("value"); } } }'
+  - 'class A { void F(string path) { throw new ArgumentNullException("the path is required", new Exception()); } }'
+  - 'class A { void F(string path) { throw new ArgumentOutOfRangeException(); } }'
+  - 'class A { void F(string path) { throw new ArgumentNullException($"path"); } }'
+  - 'class A { void F(string path) { void Check(int k) { throw new ArgumentNullException("path2"); } } }'
+todoInvalid:
+  - 'class A { void F(string path) { const string Key = "path"; throw new ArgumentNullException(Key); } }'
+  - 'class A { void F(string path) { throw new ArgumentNullException(@"path"); } }'
+todoValid:
+  - 'class A { void F(string path) { throw new ArgumentNullException("path", new Exception()); } }'

@@ -1,0 +1,131 @@
+id: java.non-atomic-volatile-update
+language: java
+severity: warning
+message: >-
+  This update of a volatile field is a read followed by a write, and another thread can write
+  between the two, so one of the updates is lost. `volatile` does not make `++`, `+=` or
+  `x = x + n` atomic. Use an AtomicInteger or AtomicLong, or synchronize the update.
+# The defect (JLS 17.4 and 8.3.1.4): a volatile field gives every read and every write its own
+# ordering guarantee, but `count++`, `count += n` and `count = count + n` are a read, a computation
+# and a write, three steps; two threads can read the same value and one write overwrites the other.
+# The field's name is bound once (`$F`) and must be the one a volatile field of an enclosing class
+# declares; a plain `count = n` is not an update of its own value and is not reported. An update
+# inside a synchronized block, or in a synchronized method, of the same class body is not reported.
+# A method, constructor, initializer or lambda that declares the same name as a parameter, a local
+# variable, a for-each variable or a lambda parameter hides the field in its
+# whole body, and its updates are not reported.
+# Known limits (todoValid and todoInvalid cases of the test):
+# - An update under an explicit lock (`lock.lock(); try { count++; } finally { ... }`) is reported,
+#   and so is an update that only one thread makes (one scheduled task) (todoValid).
+# - A field of an inner class with the same name as a volatile field of the outer class is taken
+#   for the outer one (todoValid).
+# - A field of another object (`other.count++`) is not looked at, only the unqualified name and
+#   `this.name` (todoInvalid).
+# - `x = x + a + b`, `x = f(x)` and `(x)++` are not reported (todoInvalid).
+# - A volatile field of an enum is not found: its body is not a class body (todoInvalid).
+# - An update in a lambda inside a synchronized method is not reported, though the lambda runs
+#   later without the lock (todoInvalid).
+rule:
+  all:
+    - any:
+        - kind: update_expression
+          has:
+            any:
+              - { kind: identifier, pattern: $F }
+              - { kind: field_access, pattern: this.$F }
+        - kind: assignment_expression
+          all:
+            - has:
+                field: left
+                any:
+                  - { kind: identifier, pattern: $F }
+                  - { kind: field_access, pattern: this.$F }
+            - any:
+                - has:
+                    field: operator
+                    regex: ^(\+|-|\*|/|%|&|\||\^|<<|>>|>>>)=$
+                - has:
+                    field: right
+                    kind: binary_expression
+                    has:
+                      field: left
+                      any:
+                        - { kind: identifier, pattern: $F }
+                        - { kind: field_access, pattern: this.$F }
+                - has:
+                    field: right
+                    kind: binary_expression
+                    has:
+                      field: right
+                      any:
+                        - { kind: identifier, pattern: $F }
+                        - { kind: field_access, pattern: this.$F }
+    - inside:
+        stopBy: end
+        kind: class_body
+        has:
+          kind: field_declaration
+          all:
+            - has: { kind: modifiers, regex: \bvolatile\b }
+            - has:
+                kind: variable_declarator
+                has: { field: name, pattern: $F }
+    - not:
+        inside:
+          stopBy: { kind: class_body }
+          any:
+            - kind: synchronized_statement
+            - kind: method_declaration
+              has:
+                kind: modifiers
+                regex: \bsynchronized\b
+    - not:
+        inside:
+          stopBy: { kind: class_body }
+          any:
+            - kind: method_declaration
+            - kind: constructor_declaration
+            - kind: static_initializer
+            - kind: block
+              inside: { kind: class_body }
+          has:
+            stopBy: end
+            any:
+              - kind: formal_parameter
+                has: { field: name, pattern: $F }
+              - kind: local_variable_declaration
+                has:
+                  kind: variable_declarator
+                  has: { field: name, pattern: $F }
+              - kind: enhanced_for_statement
+                has: { field: name, pattern: $F }
+    - not:
+        inside:
+          stopBy: { kind: class_body }
+          kind: lambda_expression
+          has:
+            field: parameters
+            any:
+              - { kind: identifier, pattern: $F }
+              - kind: inferred_parameters
+                has: { kind: identifier, pattern: $F }
+              - kind: formal_parameters
+                has:
+                  kind: formal_parameter
+                  has: { field: name, pattern: $F }
+metadata:
+  title: Non-atomic update of a volatile field (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.3.1.4
+    - https://errorprone.info/bugpattern/NonAtomicVolatileUpdate
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/NonAtomicVolatileUpdate
+  since: 2026.12.0

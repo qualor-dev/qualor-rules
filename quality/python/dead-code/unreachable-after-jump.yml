@@ -1,0 +1,73 @@
+id: python.unreachable-after-jump
+language: python
+severity: warning
+message: >-
+  This statement follows a return, raise, continue or break in the same block, so it never runs.
+  Remove it, or move it before the jump.
+# The defect (docs.python.org, simple statements): `return` leaves the current function call,
+# `raise` raises an exception, `break` terminates the nearest enclosing loop and `continue` goes to
+# the next cycle of the loop; the rest of the block is skipped. The rule reports the first statement
+# (or the first definition) after such a statement in the same block or module, once per block, also
+# when comments lie between them or it follows a semicolon on the jump line.
+# Not reported: a bare `yield` (a yield with no value; `yield 1` is reported; the idiom that makes a
+# function a generator), comments, and anything in another block (the code after an `if` whose
+# branch returns, `finally` and `else` clauses).
+# Known limits (the three todoInvalid cases of the test file):
+# - a call that never returns (`sys.exit()`, `os._exit()`, a function typed NoReturn) is not a jump
+#   here, so code after it is missed.
+# - code after an `if`/`else` whose every branch returns is missed.
+# - code after `while True:` without a break is missed.
+rule:
+  all:
+    - any:
+        # an expression statement, except a bare yield
+        - kind: expression_statement
+          not:
+            has: { kind: yield, regex: "^yield$" }
+        - kind: return_statement
+        - kind: raise_statement
+        - kind: pass_statement
+        - kind: delete_statement
+        - kind: assert_statement
+        - kind: import_statement
+        - kind: import_from_statement
+        - kind: global_statement
+        - kind: nonlocal_statement
+        - kind: if_statement
+        - kind: for_statement
+        - kind: while_statement
+        - kind: try_statement
+        - kind: with_statement
+        - kind: match_statement
+        - kind: function_definition
+        - kind: class_definition
+        - kind: decorated_definition
+        - kind: break_statement
+        - kind: continue_statement
+        - kind: print_statement
+        - kind: exec_statement
+        - kind: type_alias_statement
+    - follows:
+        stopBy:
+          not:
+            any:
+              - kind: comment
+              - regex: "^;$"
+        any:
+          - kind: return_statement
+          - kind: raise_statement
+          - kind: continue_statement
+          - kind: break_statement
+metadata:
+  title: Statement after return, raise, continue or break (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/reference/simple_stmts.html#the-return-statement
+    - https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement
+    - https://docs.python.org/3/reference/simple_stmts.html#the-break-statement
+    - https://docs.python.org/3/reference/simple_stmts.html#the-continue-statement
+  since: 2026.12.0

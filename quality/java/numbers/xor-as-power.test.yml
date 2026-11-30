@@ -1,0 +1,16 @@
+id: java.xor-as-power
+invalid:
+  - 'class A { int f() { return 2 ^ 8; } }'
+  - 'class A { int f() { return 10 ^ 3; } }'
+  - 'class A { long f() { long size = 2 ^ 20; return size; } }'
+  - 'class A { int f() { return 2 ^ 31; } }'
+  - 'class A { double f() { return 10 ^ 6; } }'
+valid:
+  - 'class A { int f() { return 1 << 8; } }'
+  - 'class A { double f() { return Math.pow(10, 3); } }'
+  - 'class A { int f(int b) { return 0xFF ^ b; } }'
+  - 'class A { int f(int b) { return b ^ 2; } }'
+  - 'class A { int f() { return 3 ^ 8; } }'
+  - 'class A { boolean f(boolean p) { return p ^ true; } }'
+todoInvalid:
+  - 'class A { int f(int n) { return 2 ^ n; } }'

@@ -1,0 +1,266 @@
+id: python.useless-super-delegation
+language: python
+severity: info
+message: >-
+  This method only calls the same method of the parent class with its own parameters, so it adds
+  nothing: the class inherits the parent's method without it. Delete it, or add the behaviour it
+  was meant to have.
+# The defect (docs.python.org, super): a subclass method is for extending or replacing the inherited
+# one; `super().m(args)` as the whole body, with the parameters passed on unchanged, is what
+# inheritance does by itself. The rule reports a method in the body of a class that has no
+# decorator, not decorated itself and not async, whose body is (a docstring aside)
+# `return super().m(p1, ...)` or the same call as a statement, with the call's arguments equal, in
+# order, to the method's parameters after the first. A return annotation is allowed.
+# Supported parameter lists: up to three plain parameters after `self`, `*args`, `**kwargs`, both,
+# and one or two plain parameters before a splat. A parameter with a default or an annotation never
+# equals the plain argument, so such a method is not reported. Left out because deleting the method
+# changes the behaviour: `__hash__` (a class that defines `__eq__` loses its hash without it),
+# `__str__` and `__format__` (an Enum mixed with str installs its own), an `__init__` without
+# `*args` and `**kwargs` (it may narrow the parent's signature), and every method of a decorated
+# class (a dataclass keeps the generated method only when none is defined).
+# Known limits (the test file's todo lists):
+# - a parameter with an annotation is not reported although the method is still redundant.
+# - more than three plain parameters, a positional-only marker or keyword-only parameters are not
+#   reported, and neither is a call written in parentheses.
+# - a comment before the call hides the method (the pattern's statement list does not span comments).
+# - the two-argument form `super(Shape, self).m(...)` is not reported.
+# - a method that narrows the parent's signature on purpose (fewer parameters, same call) is reported.
+rule:
+  kind: function_definition
+  regex: 'super\(\)\.'
+  inside:
+    kind: block
+    inside:
+      kind: class_definition
+      not:
+        inside:
+          kind: decorated_definition
+  all:
+    - any:
+        - pattern: |
+            def $F($S):
+                $$$
+                return super().$F()
+        - pattern: |
+            def $F($S):
+                $$$
+                super().$F()
+        - pattern: |
+            def $F($S) -> $T:
+                $$$
+                return super().$F()
+        - pattern: |
+            def $F($S) -> $T:
+                $$$
+                super().$F()
+        - pattern: |
+            def $F($S, $A):
+                $$$
+                return super().$F($A)
+        - pattern: |
+            def $F($S, $A):
+                $$$
+                super().$F($A)
+        - pattern: |
+            def $F($S, $A) -> $T:
+                $$$
+                return super().$F($A)
+        - pattern: |
+            def $F($S, $A) -> $T:
+                $$$
+                super().$F($A)
+        - pattern: |
+            def $F($S, $A, $B):
+                $$$
+                return super().$F($A, $B)
+        - pattern: |
+            def $F($S, $A, $B):
+                $$$
+                super().$F($A, $B)
+        - pattern: |
+            def $F($S, $A, $B) -> $T:
+                $$$
+                return super().$F($A, $B)
+        - pattern: |
+            def $F($S, $A, $B) -> $T:
+                $$$
+                super().$F($A, $B)
+        - pattern: |
+            def $F($S, $A, $B, $C):
+                $$$
+                return super().$F($A, $B, $C)
+        - pattern: |
+            def $F($S, $A, $B, $C):
+                $$$
+                super().$F($A, $B, $C)
+        - pattern: |
+            def $F($S, $A, $B, $C) -> $T:
+                $$$
+                return super().$F($A, $B, $C)
+        - pattern: |
+            def $F($S, $A, $B, $C) -> $T:
+                $$$
+                super().$F($A, $B, $C)
+        - pattern: |
+            def $F($S, *$R):
+                $$$
+                return super().$F(*$R)
+        - pattern: |
+            def $F($S, *$R):
+                $$$
+                super().$F(*$R)
+        - pattern: |
+            def $F($S, *$R) -> $T:
+                $$$
+                return super().$F(*$R)
+        - pattern: |
+            def $F($S, *$R) -> $T:
+                $$$
+                super().$F(*$R)
+        - pattern: |
+            def $F($S, **$K):
+                $$$
+                return super().$F(**$K)
+        - pattern: |
+            def $F($S, **$K):
+                $$$
+                super().$F(**$K)
+        - pattern: |
+            def $F($S, **$K) -> $T:
+                $$$
+                return super().$F(**$K)
+        - pattern: |
+            def $F($S, **$K) -> $T:
+                $$$
+                super().$F(**$K)
+        - pattern: |
+            def $F($S, *$R, **$K):
+                $$$
+                return super().$F(*$R, **$K)
+        - pattern: |
+            def $F($S, *$R, **$K):
+                $$$
+                super().$F(*$R, **$K)
+        - pattern: |
+            def $F($S, *$R, **$K) -> $T:
+                $$$
+                return super().$F(*$R, **$K)
+        - pattern: |
+            def $F($S, *$R, **$K) -> $T:
+                $$$
+                super().$F(*$R, **$K)
+        - pattern: |
+            def $F($S, $A, *$R):
+                $$$
+                return super().$F($A, *$R)
+        - pattern: |
+            def $F($S, $A, *$R):
+                $$$
+                super().$F($A, *$R)
+        - pattern: |
+            def $F($S, $A, *$R) -> $T:
+                $$$
+                return super().$F($A, *$R)
+        - pattern: |
+            def $F($S, $A, *$R) -> $T:
+                $$$
+                super().$F($A, *$R)
+        - pattern: |
+            def $F($S, $A, **$K):
+                $$$
+                return super().$F($A, **$K)
+        - pattern: |
+            def $F($S, $A, **$K):
+                $$$
+                super().$F($A, **$K)
+        - pattern: |
+            def $F($S, $A, **$K) -> $T:
+                $$$
+                return super().$F($A, **$K)
+        - pattern: |
+            def $F($S, $A, **$K) -> $T:
+                $$$
+                super().$F($A, **$K)
+        - pattern: |
+            def $F($S, $A, *$R, **$K):
+                $$$
+                return super().$F($A, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, *$R, **$K):
+                $$$
+                super().$F($A, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, *$R, **$K) -> $T:
+                $$$
+                return super().$F($A, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, *$R, **$K) -> $T:
+                $$$
+                super().$F($A, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, $B, *$R, **$K):
+                $$$
+                return super().$F($A, $B, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, $B, *$R, **$K):
+                $$$
+                super().$F($A, $B, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, $B, *$R, **$K) -> $T:
+                $$$
+                return super().$F($A, $B, *$R, **$K)
+        - pattern: |
+            def $F($S, $A, $B, *$R, **$K) -> $T:
+                $$$
+                super().$F($A, $B, *$R, **$K)
+    - not:
+        regex: '^async[ ]'
+    - not:
+        has:
+          field: name
+          regex: '^(__hash__|__str__|__format__)$'
+    - any:
+        - not:
+            has:
+              field: name
+              regex: '^__init__$'
+        - has:
+            field: parameters
+            has:
+              any:
+                - kind: list_splat_pattern
+                - kind: dictionary_splat_pattern
+    - has:
+        field: body
+        kind: block
+        not:
+          has:
+            all:
+              - not:
+                  kind: comment
+              - not:
+                  kind: expression_statement
+                  has:
+                    kind: string
+              - not:
+                  nthChild:
+                    position: 1
+                    reverse: true
+                    ofRule:
+                      not:
+                        kind: comment
+metadata:
+  title: Method that only delegates to super() unchanged (Python)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/functions.html#super
+    - https://pmd.github.io/pmd/pmd_rules_java_design.html#uselessoverridingmethod
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://pmd.github.io/pmd/pmd_rules_java_design.html#uselessoverridingmethod
+  since: 2026.12.0

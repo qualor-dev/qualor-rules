@@ -1,0 +1,53 @@
+id: python.none-returning-method-result
+language: python
+severity: warning
+message: >-
+  This method works in place and returns `None`, so the value used here is `None`. Call it as a
+  statement, or use the copying form (`sorted(...)`, `reversed(...)`, `list(...)`).
+# The defect (the `list.sort` and `random.shuffle` documentation): `sort`, `reverse`, `extend`,
+# `insert` and `clear` change the list in place and return None "to remind users that it
+# operates by side effect"; `random.shuffle` does the same. Using the call as a value (the right
+# side of an assignment, a returned value or an argument) gives None.
+# Each name is bound to the argument shape of the standard method: `sort()` with only the
+# keyword arguments `key` and `reverse` (`list.sort` takes nothing else, so a positional or other
+# keyword argument is another library's method), `reverse()`, `clear()`, `extend(x)`,
+# `insert(i, x)`. `append`, `update` and `add` are left out: pandas and ORMs return values from
+# methods of those names. Value positions: the right side of an assignment, a returned value, a
+# positional or keyword argument.
+# Known limits (the todo cases of the test):
+# - The receiver type is unknown (todoValid): a Django QuerySet's `reverse()` returns a new
+#   queryset, and pandas `insert(0, x)`, torch and polars `sort()` return a new value.
+# - `shuffle` imported by name and `random.Random(...).shuffle(x)` are not reported (todoInvalid).
+# - Other value positions (a tuple element, `yield`, a dict value, a conditional expression) are
+#   not reported (todoInvalid).
+rule:
+  kind: call
+  all:
+    - any:
+        - pattern: random.shuffle($$$ARGS)
+        - pattern: $OBJ.sort()
+        - pattern: $OBJ.sort(key=$K)
+        - pattern: $OBJ.sort(reverse=$R)
+        - pattern: $OBJ.sort(key=$K, reverse=$R)
+        - pattern: $OBJ.sort(reverse=$R, key=$K)
+        - pattern: $OBJ.reverse()
+        - pattern: $OBJ.clear()
+        - pattern: $OBJ.extend($ITEMS)
+        - pattern: $OBJ.insert($INDEX, $ITEM)
+    - any:
+        - inside: { kind: assignment, field: right }
+        - inside: { kind: return_statement }
+        - inside: { kind: argument_list }
+        - inside: { kind: keyword_argument, field: value }
+metadata:
+  title: Result of an in-place method that returns None is used (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#list.sort
+    - https://docs.python.org/3/library/random.html#random.shuffle
+    - https://docs.python.org/3/tutorial/datastructures.html#more-on-lists
+  since: 2026.12.0

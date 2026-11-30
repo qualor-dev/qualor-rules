@@ -1,0 +1,231 @@
+id: go.http-error-without-return
+invalid:
+  - |-
+    package a
+
+    import (
+    	"net/http"
+    	"strconv"
+    )
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+    	if err != nil {
+    		http.Error(w, "bad n", http.StatusBadRequest)
+    	}
+    	w.Write([]byte(strconv.Itoa(n)))
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method != http.MethodPost {
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    	}
+    	process(r)
+    	w.WriteHeader(http.StatusNoContent)
+    }
+
+    func process(r *http.Request) {}
+  - |-
+    package a
+
+    import (
+    	"log"
+    	"net/http"
+    )
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if err := r.ParseForm(); err != nil {
+    		log.Println(err)
+    		http.Error(w, err.Error(), http.StatusBadRequest)
+    	}
+    	w.Write([]byte(r.Form.Get("name")))
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func middleware(next http.Handler) http.Handler {
+    	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+    		if r.Header.Get("Authorization") == "" {
+    			http.Error(w, "unauthorized", http.StatusUnauthorized)
+    		}
+    		next.ServeHTTP(w, r)
+    	})
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	for _, id := range r.URL.Query()["id"] {
+    		if id == "" {
+    			http.Error(w, "empty id", http.StatusBadRequest)
+    		}
+    		w.Write([]byte(id))
+    	}
+    }
+valid:
+  - |-
+    package a
+
+    import (
+    	"net/http"
+    	"strconv"
+    )
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+    	if err != nil {
+    		http.Error(w, "bad n", http.StatusBadRequest)
+    		return
+    	}
+    	w.Write([]byte(strconv.Itoa(n)))
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	w.Header().Set("X-A", "b")
+    	if r.Method != http.MethodGet {
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    	}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method == http.MethodGet {
+    		w.Write([]byte("ok"))
+    	} else {
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    	}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method == http.MethodGet {
+    		http.Error(w, "gone", http.StatusGone)
+    	} else {
+    		w.Write([]byte("ok"))
+    	}
+    	cleanup()
+    }
+
+    func cleanup() {}
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	for _, id := range r.URL.Query()["id"] {
+    		if id == "" {
+    			http.Error(w, "empty id", http.StatusBadRequest)
+    			continue
+    		}
+    		w.Write([]byte(id))
+    	}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	for _, id := range r.URL.Query()["id"] {
+    		if id == "" {
+    			http.Error(w, "empty id", http.StatusBadRequest)
+    			break
+    		}
+    		w.Write([]byte(id))
+    	}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method != http.MethodGet {
+    		w.WriteHeader(http.StatusMethodNotAllowed)
+    	}
+    	w.Write([]byte("ok"))
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method != http.MethodGet {
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    	}
+    	return
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func check(w http.ResponseWriter, r *http.Request) error {
+    	if r.Method != http.MethodGet {
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    	}
+    	return r.ParseForm()
+    }
+todoInvalid:
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method == http.MethodGet {
+    		w.Write([]byte("ok"))
+    	} else if r.Method == http.MethodPost {
+    		http.Error(w, "no posts", http.StatusMethodNotAllowed)
+    	}
+    	w.Write([]byte("done"))
+    }
+  - |-
+    package a
+
+    import (
+    	"log"
+    	"net/http"
+    )
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	if r.Method != http.MethodGet {
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    		log.Println("rejected")
+    	}
+    	w.Write([]byte("ok"))
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func handler(w http.ResponseWriter, r *http.Request) {
+    	switch r.Method {
+    	case http.MethodGet:
+    		w.Write([]byte("ok"))
+    	default:
+    		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+    	}
+    	w.Write([]byte("done"))
+    }

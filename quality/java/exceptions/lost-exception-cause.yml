@@ -1,0 +1,117 @@
+id: java.lost-exception-cause
+language: java
+severity: warning
+message: >-
+  This `throw` in a `catch` block creates a new exception, and the caught exception is not used
+  anywhere in the block, so its stack trace and cause are lost. Pass the caught exception to the
+  constructor as the cause, or call `initCause`.
+# The defect: Throwable keeps the chain of causes (java.lang.Throwable javadoc, "Throwable causes"
+# and getCause). A new exception built in a catch block without the caught exception starts a new
+# chain, so the place where the failure really happened is gone from the logs.
+# Matched, kept narrow on purpose: `throw new X(...)` of a general JDK exception type
+# (RuntimeException, IllegalStateException, IllegalArgumentException, Exception, IOException,
+# UncheckedIOException, SecurityException, UnsupportedOperationException: a domain or HTTP exception
+# type is a deliberate translation and is left out) in a catch block whose parameter is not
+# used anywhere in that block: not passed, not logged, not read (`e.getMessage()` counts as a
+# use, and so does any other mention). The nearest enclosing catch clause is the one looked at; a
+# lambda or a class body is a boundary. A throw in a catch block nested in another catch block is
+# left out: it may carry the outer exception. A catch variable named `ignored...` is left out.
+# A catch whose try block calls valueOf or a parse method (an input conversion) is left out too.
+# A catch of FileNotFoundException, NumberFormatException, URISyntaxException or ParseException
+# is left out: the failure is an input problem, and the new message usually carries the input.
+# `throw e;`, a throw of a variable, and `new X(..).initCause(e)` are not creation expressions in
+# the throw, and are not reported.
+# Known limits:
+# - A throw of anything but a `new` expression (a cast, a variable built earlier) is not looked at
+#   (todoInvalid).
+# - A message-only use (`"failed: " + e`, `e.getMessage()`) counts as a use, so the cause is
+#   not reported lost there (todoInvalid).
+# - A catch variable read only by an unrelated statement (`boolean flag = e.getMessage() == null`)
+#   counts as used (todoInvalid).
+rule:
+  all:
+    - kind: throw_statement
+    - has:
+        kind: object_creation_expression
+        has:
+          field: type
+          regex: ^(java\.lang\.|java\.io\.)?(RuntimeException|IllegalStateException|IllegalArgumentException|Exception|IOException|UncheckedIOException|SecurityException|UnsupportedOperationException)$
+    - inside:
+        kind: catch_clause
+        stopBy:
+          any:
+            - kind: catch_clause
+            - kind: lambda_expression
+            - kind: class_body
+        has:
+          kind: catch_formal_parameter
+          not:
+            has:
+              kind: catch_type
+              regex: (FileNotFoundException|NumberFormatException|URISyntaxException|ParseException)
+          has:
+            field: name
+            pattern: $E
+            not:
+              regex: ^ignore
+    - not:
+        inside:
+          kind: catch_clause
+          stopBy:
+            any:
+              - kind: catch_clause
+              - kind: lambda_expression
+              - kind: class_body
+          has:
+            field: body
+            has:
+              stopBy: end
+              kind: identifier
+              pattern: $E
+    # The try block converts an input (valueOf, parse...): the catch reports a bad input and the new
+    # message usually carries it.
+    - not:
+        inside:
+          kind: catch_clause
+          stopBy:
+            any:
+              - kind: catch_clause
+              - kind: lambda_expression
+              - kind: class_body
+          inside:
+            has:
+              field: body
+              has:
+                stopBy: end
+                kind: method_invocation
+                has:
+                  field: name
+                  regex: ^(valueOf|parse.*)$
+    - not:
+        inside:
+          kind: catch_clause
+          stopBy:
+            any:
+              - kind: lambda_expression
+              - kind: class_body
+          inside:
+            kind: catch_clause
+            stopBy:
+              any:
+                - kind: lambda_expression
+                - kind: class_body
+metadata:
+  title: Exception thrown in a catch block without the caught one as cause (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_bestpractices.html#preservestacktrace
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_bestpractices.html#preservestacktrace
+  since: 2026.12.0

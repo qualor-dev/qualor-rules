@@ -1,0 +1,39 @@
+id: java.url-in-hash-collection
+language: java
+severity: warning
+message: >-
+  `java.net.URL` is used as the element or key type of a hash-based collection. `URL.equals` and
+  `hashCode` resolve host names, which blocks on the network and can give different answers over
+  time. Use `java.net.URI` as the key, or keep the URLs in a `List`.
+# The defect (java.net.URL javadoc): `equals` considers two hosts equal when their names resolve
+# to the same addresses, and says "this operation is a blocking operation"; `hashCode` is blocking
+# too. A HashSet or HashMap calls both on every add, lookup and resize, so each is a possible DNS
+# request, and the answer changes with the network (two equal URLs today may differ tomorrow).
+# The rule matches a generic type: Set,
+# HashSet, LinkedHashSet, Map, HashMap, LinkedHashMap, ConcurrentMap, ConcurrentHashMap, WeakHashMap or
+# Hashtable (with or without a `java.util.` qualifier) whose FIRST type argument is `URL` or
+# `java.net.URL`: the element of a set, the key of a map. `Map<String, URL>` (a value) and
+# `List<URL>` are fine. A declaration, a field, a parameter and a `new HashSet<URL>()` are all
+# types of this shape; `new HashSet<>()` is covered by the declared type it is assigned to.
+# Known limits (the todoValid cases of the test):
+# - A class of the project named `URL` is not told from java.net.URL.
+# - `Map<URL, V>` or `Set<URL>` used for a TreeMap or TreeSet with a comparator is reported.
+rule:
+  kind: generic_type
+  regex: '^(java\.util\.(concurrent\.)?)?(Set|HashSet|LinkedHashSet|Map|HashMap|LinkedHashMap|ConcurrentMap|ConcurrentHashMap|WeakHashMap|Hashtable)\s*<'
+  has:
+    kind: type_arguments
+    has:
+      nthChild: 1
+      regex: '^(java\.net\.)?URL$'
+metadata:
+  title: java.net.URL used as a Set element or Map key (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URL.html
+    - https://errorprone.info/bugpattern/URLEqualsHashCode
+  since: 2026.12.0

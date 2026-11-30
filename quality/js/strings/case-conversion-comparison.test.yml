@@ -1,0 +1,107 @@
+id: js.case-conversion-comparison
+invalid:
+  - |
+    function isYes(answer) {
+      return answer.toLowerCase() === "Yes";
+    }
+  - |
+    function isCode(code) {
+      if (code.toUpperCase() === "Abc") {
+        return true;
+      }
+      return false;
+    }
+  - |
+    function differs(text) {
+      return text.toLowerCase() !== "Mixed Case";
+    }
+  - |
+    function looseEqual(text) {
+      return text.toUpperCase() == "ok" || text.toUpperCase() != "no";
+    }
+  - |
+    function reversed(answer) {
+      return "Yes" === answer.toLowerCase();
+    }
+  - |
+    function locale(name) {
+      return name.toLocaleLowerCase("en-US") === "John";
+    }
+  - |
+    function localeUpper(name) {
+      return name.toLocaleUpperCase() === "john";
+    }
+  - |
+    function chained(input) {
+      return input.trim().toLowerCase() == "Hello";
+    }
+  - |
+    function optional(input) {
+      return input?.toUpperCase() === "a";
+    }
+  - |
+    function afterUnicodeEscape(text) {
+      return text.toLowerCase() === "\u00e9A";
+    }
+  - |
+    function afterEscape(input) {
+      return input.toLowerCase() === "\nAbc" || input.toUpperCase() === "\tabc";
+    }
+  - |
+    export function tagIs(value: unknown): boolean {
+      return (value as string).toLowerCase() === "DIV";
+    }
+  - |
+    const Tag = ({ name }) => <b>{name.toLowerCase() === "Span" ? "span" : "other"}</b>;
+valid:
+  - |
+    function isYes(answer) {
+      return answer.toLowerCase() === "yes" && answer.toUpperCase() === "YES";
+    }
+  - |
+    function sameFold(a, b) {
+      return a.toLowerCase() === b.toLowerCase();
+    }
+  - |
+    function digits(code) {
+      return code.toLowerCase() === "a-1" && code.toUpperCase() === "A-1";
+    }
+  - |
+    function escapes(text) {
+      return text.toUpperCase() === "\n" || text.toUpperCase() === "\u0041" || text.toUpperCase() === "\x41";
+    }
+  - |
+    function hexEscapes(text) {
+      return text.toLowerCase() === "\u00E9" || text.toLowerCase() === "\u{1F600}";
+    }
+  - |
+    function noCaseMapping(text) {
+      return text.toUpperCase() === "ª" || text.toLowerCase() === "ß";
+    }
+  - |
+    function variable(text, expected) {
+      return text.toLowerCase() === expected;
+    }
+  - |
+    function ordering(text) {
+      return text.toLowerCase() < "Abc" || text.toLowerCase().length === 3;
+    }
+  - |
+    export function slug(text: string): boolean {
+      return text.toLowerCase() === "web" && text.trim() === "Web";
+    }
+  - |
+    const Name = ({ value }) => <i>{value === "Ada" ? value.toUpperCase() : value}</i>;
+todoInvalid:
+  - |
+    function viaTrim(text) {
+      return text.toLowerCase().trim() === "Abc";
+    }
+  - |
+    function viaTemplate(text) {
+      return text.toLowerCase() === `Abc`;
+    }
+  - |
+    function letterAsEscape(text) {
+      return text.toLowerCase() === "\x4A";
+    }

@@ -1,0 +1,53 @@
+id: csharp.throw-in-finalizer
+language: csharp
+severity: error
+message: >-
+  This throw escapes the finalizer, and an exception that leaves a finalizer ends the process: the
+  runtime cannot handle it. Catch the exception inside the finalizer, or do the work that can fail
+  outside it (in Dispose).
+# The defect (learn.microsoft.com, Object.Finalize): an exception that is not handled inside a
+# finalizer terminates the process. A throw is accepted when it sits in the body of a try statement
+# that has a catch clause, and in a lambda, an anonymous method or a local function (a call there
+# is another matter). A throw in a catch or finally clause leaves the finalizer and is reported.
+# Known limits (the first is the todoInvalid case of the test):
+# - a catch clause that names another exception type (`catch (IOException)`) is taken as handling
+#   the throw: the rule does not compare types.
+# - a throw in a method that the finalizer calls is not seen.
+rule:
+  any:
+    - kind: throw_statement
+    - kind: throw_expression
+  inside:
+    kind: destructor_declaration
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: anonymous_method_expression
+        - kind: local_function_statement
+  not:
+    inside:
+      kind: try_statement
+      field: body
+      has:
+        kind: catch_clause
+      stopBy:
+        any:
+          - kind: destructor_declaration
+          - kind: lambda_expression
+          - kind: anonymous_method_expression
+          - kind: local_function_statement
+metadata:
+  title: Exception thrown in a finalizer (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.finalize
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0086.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0086.md
+  since: 2026.12.0

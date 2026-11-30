@@ -1,0 +1,84 @@
+id: go.http-header-after-write
+language: go
+severity: warning
+message: >-
+  The response headers (or the status) are already sent by the earlier write on the same writer, so
+  this call has no effect. Set headers and call WriteHeader before the first Write.
+# The defect (net/http, ResponseWriter): "Changing the header map after a call to WriteHeader (or
+# Write) has no effect unless the HTTP status code was of the 1xx class or the modified headers are
+# trailers", and "If WriteHeader is not called explicitly, the first call to Write will trigger an
+# implicit WriteHeader(http.StatusOK)". Reported, as statements of one block that use the same
+# writer expression (`$W`):
+# - `$W.Header().Set/Add/Del(…)` after `$W.Write(…)`, `fmt.Fprint/Fprintf/Fprintln($W, …)`,
+#   `io.WriteString($W, …)`, `json.NewEncoder($W).Encode(…)`, or after `$W.WriteHeader(…)` (a 1xx
+#   status such as 103 Early Hints is skipped);
+# - `$W.WriteHeader(…)` after one of the writes.
+# Skipped: a function that mentions a trailer (a string starting with "Trailer" or
+# http.TrailerPrefix), where a header set after the body may be a trailer.
+# Known limits (the first is the todoInvalid case of the test):
+# - a write inside an `if`, `for` or `switch` followed by a header call in the enclosing block is
+#   missed: only statements of the same block are compared.
+# - writes through a helper (`render(w, …)`, `http.Error(w, …)`, `http.ServeContent`) are not
+#   recognised as writes.
+# - a second `WriteHeader` after `WriteHeader` is not reported (a different defect).
+utils:
+  fn:
+    any:
+      - kind: function_declaration
+      - kind: method_declaration
+      - kind: func_literal
+  # A statement that writes the body to the writer `$W`.
+  body-write:
+    any:
+      - pattern: { context: 'func _() { $W.Write($$$B) }', selector: expression_statement }
+      - pattern: { context: 'func _() { fmt.Fprint($W, $$$B) }', selector: expression_statement }
+      - pattern: { context: 'func _() { fmt.Fprintf($W, $$$B) }', selector: expression_statement }
+      - pattern: { context: 'func _() { fmt.Fprintln($W, $$$B) }', selector: expression_statement }
+      - pattern: { context: 'func _() { io.WriteString($W, $$$B) }', selector: expression_statement }
+      - pattern: { context: 'func _() { json.NewEncoder($W).Encode($$$B) }', selector: expression_statement }
+rule:
+  kind: expression_statement
+  any:
+    - all:
+        - any:
+            - pattern: { context: 'func _() { $W.Header().Set($$$A) }', selector: expression_statement }
+            - pattern: { context: 'func _() { $W.Header().Add($$$A) }', selector: expression_statement }
+            - pattern: { context: 'func _() { $W.Header().Del($$$A) }', selector: expression_statement }
+        - follows:
+            stopBy: end
+            kind: expression_statement
+            any:
+              - matches: body-write
+              # `$S` is constrained below to a status that is not 1xx.
+              - pattern: { context: 'func _() { $W.WriteHeader($S) }', selector: expression_statement }
+        - not:
+            inside:
+              stopBy: { matches: fn }
+              matches: fn
+              has:
+                stopBy: end
+                any:
+                  - { kind: interpreted_string_literal, regex: '^"Trailer' }
+                  - { kind: selector_expression, regex: 'TrailerPrefix' }
+    - all:
+        - pattern: { context: 'func _() { $W.WriteHeader($$$A) }', selector: expression_statement }
+        - follows:
+            stopBy: end
+            kind: expression_statement
+            matches: body-write
+constraints:
+  S:
+    not:
+      regex: '^(1[0-9][0-9]|http\.Status(Continue|SwitchingProtocols|Processing|EarlyHints))$'
+metadata:
+  title: Header or status set after the response was written (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/net/http#ResponseWriter
+    - https://pkg.go.dev/net/http#Header
+    - https://pkg.go.dev/net/http#TrailerPrefix
+  since: 2026.12.0

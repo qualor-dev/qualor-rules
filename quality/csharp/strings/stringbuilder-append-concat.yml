@@ -1,0 +1,79 @@
+id: csharp.stringbuilder-append-concat
+language: csharp
+severity: info
+message: >-
+  This Append or AppendLine call is given a string concatenation, which builds a temporary string
+  before the StringBuilder copies it. Chain the parts instead: sb.Append(a).Append(b).
+# The defect (learn.microsoft.com, StringBuilder; Roslynator RCS1197): each `+` creates a new
+# string that is appended and thrown away, where chained Append calls write the parts straight into
+# the builder. Matched by method name with one argument (the other overloads take an index and a
+# count or a format), so the receiver's type is not checked. An interpolated string is not
+# reported on purpose: StringBuilder.Append has an overload for the interpolated-string handler
+# (.NET 6 and later) that writes the parts without a temporary string. A concatenation of string
+# literals only is folded by the compiler and an addition with a numeric literal is a sum.
+# Known limits (todoInvalid / todoValid cases of the test):
+# - an argument in parentheses (`sb.Append((a + b))`) is not seen, nor is a call through `?.`.
+# - an addition of a string and a numeric literal (`city + 7`) is not seen (it is skipped like a sum).
+# - an addition of two numeric variables is reported (no types); so is a char plus an int
+#   (`'a' + shift`) and a sum of two `const` fields (their values are not known).
+# - a call of another type's Append (the LINQ `tags.Append(head + " " + tail)`) is reported.
+# - on .NET Framework and netstandard2.0 there is no interpolated-string-handler overload, so
+#   `sb.Append($"...{x}...")` builds a temporary string there and is not reported.
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        kind: member_access_expression
+        has:
+          field: name
+          kind: identifier
+          regex: '^Append(Line)?$'
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has:
+              kind: argument
+              nthChild: { position: 1, ofRule: { kind: argument } }
+          - not:
+              has:
+                kind: argument
+                nthChild: { position: 2, ofRule: { kind: argument } }
+          - has:
+              kind: argument
+              has:
+                kind: binary_expression
+                all:
+                  - has:
+                      field: operator
+                      regex: '^[+]$'
+                  - not:
+                      has:
+                        field: left
+                        any:
+                          - kind: integer_literal
+                          - kind: real_literal
+                  - not:
+                      has:
+                        field: right
+                        any:
+                          - kind: integer_literal
+                          - kind: real_literal
+                  - not:
+                      regex: '^\s*(?:(?:"(?:[^"\\]|\\.)*"|@"(?:[^"]|"")*"|nameof\([^()]*\))\s*\+\s*)+(?:"(?:[^"\\]|\\.)*"|@"(?:[^"]|"")*"|nameof\([^()]*\))\s*$'
+metadata:
+  title: StringBuilder.Append given a string concatenation (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.text.stringbuilder.append
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1197
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1197
+  since: 2026.12.0

@@ -1,0 +1,72 @@
+id: python.count-instead-of-in-or-any
+language: python
+severity: info
+message: >-
+  Counting every match only to compare the count with zero does more work than needed. Use `x in xs`
+  for a single value, or `any(...)` for a condition: they stop at the first match and say what is
+  meant.
+# The defect (docs.python.org): `x in s` is the membership test of every sequence, and `any()`
+# returns as soon as one element is true, while `count()` and a filtered list read the whole
+# input. The rule reports a comparison "is at least one" (`> 0`, `!= 0`, `>= 1`, and the mirrored
+# `0 < n`, `0 != n`, `1 <= n`) whose number is a `.count(x)` call with exactly one positional
+# argument, or `len(...)` of a list comprehension with an `if` clause or of `list(filter(f, xs))`.
+# A chained comparison (`0 < xs.count(x) < 3`) is a range check and is left out, and so is a
+# receiver named `func`, bare or at the end of a dotted name (the SQL aggregate builder of
+# SQLAlchemy), and a call with a keyword argument (the built-in method takes none).
+# Known limits (the test file's todo lists):
+# - a list kept in a variable first (`found = [...]` then `len(found) > 0`) is missed.
+# - `len(tuple(...))`, `len(list(<generator with if>))` and a set comprehension are missed.
+# - a count in parentheses (`(xs.count(x)) > 0`) is missed.
+# - a vectorised `count` with one positional argument (a pandas `.str.count("x")`, a PySpark
+#   `F.count("v")`) is reported.
+rule:
+  kind: comparison_operator
+  not:
+    has:
+      nthChild: 3
+  any:
+    - pattern: $N > 0
+    - pattern: $N != 0
+    - pattern: $N >= 1
+    - pattern: 0 < $N
+    - pattern: 0 != $N
+    - pattern: 1 <= $N
+constraints:
+  N:
+    any:
+      - pattern: $S.count($X)
+        not:
+          any:
+            - has:
+                field: arguments
+                has:
+                  kind: keyword_argument
+            - has:
+                field: function
+                has:
+                  field: object
+                  regex: '(^|\.)func$'
+      - pattern: len(list(filter($F, $I)))
+      - pattern: len($L)
+        has:
+          field: arguments
+          has:
+            kind: list_comprehension
+            has:
+              kind: if_clause
+metadata:
+  title: Count compared with zero instead of `in` or any() (Python)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#common-sequence-operations
+    - https://docs.python.org/3/library/functions.html#any
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/prefer-array-some.md
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/prefer-array-some.md
+  since: 2026.12.0

@@ -1,0 +1,27 @@
+id: java.duration-get-unsupported-unit
+invalid:
+  - 'class A { long f(java.time.Duration d) { return d.get(java.time.temporal.ChronoUnit.MINUTES); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.HOURS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.MILLIS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.MICROS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Period p) { return p.get(ChronoUnit.WEEKS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.HALF_DAYS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f() { return java.time.Duration.ofDays(2).get(ChronoUnit.MINUTES); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get( ChronoUnit.HOURS ); } }'
+valid:
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.SECONDS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.NANOS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Period p) { return p.get(ChronoUnit.DAYS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Period p) { return p.get(ChronoUnit.MONTHS) + p.get(ChronoUnit.YEARS); } }'
+  - 'class A { long f(java.time.Duration d) { return d.toMinutes(); } }'
+  - 'import java.time.temporal.ChronoField; class A { int f(java.time.Instant i) { return i.get(ChronoField.MILLI_OF_SECOND); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.util.Map<String, Long> m) { return m.get("MINUTES"); } }'
+  - 'class A { long f(java.util.List<Long> l) { return l.get(3); } }'
+  - 'class A { long f(java.util.concurrent.TimeUnit u, java.util.function.Function<java.util.concurrent.TimeUnit, Long> g) { return g.apply(java.util.concurrent.TimeUnit.MINUTES); } }'
+todoInvalid:
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(/* unit */ ChronoUnit.MINUTES); } }'
+  - 'import static java.time.temporal.ChronoUnit.MINUTES; class A { long f(java.time.Duration d) { return d.get(MINUTES); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Duration d) { return d.get(ChronoUnit.DAYS); } }'
+  - 'import java.time.temporal.ChronoUnit; class A { long f(java.time.Period p) { return p.get(ChronoUnit.SECONDS); } }'
+todoValid:
+  - 'import java.time.temporal.ChronoUnit; class A { String f(java.util.EnumMap<ChronoUnit, String> labels) { return labels.get(ChronoUnit.HOURS); } }'

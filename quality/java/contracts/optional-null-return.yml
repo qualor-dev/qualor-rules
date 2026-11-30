@@ -1,0 +1,52 @@
+id: java.optional-null-return
+language: java
+severity: warning
+message: >-
+  This method returns an Optional but returns `null` here. A caller that calls `isPresent`, `map`
+  or `orElse` on the result throws NullPointerException. Return `Optional.empty()` for "no
+  result", or `Optional.ofNullable(value)` when the value may be null.
+# The defect (java.util.Optional javadoc, API note): a variable whose type is Optional should
+# never itself be null. A method that declares an Optional return type and returns `null` makes
+# every caller's `isPresent()`, `map(...)` or `orElse(...)` throw NullPointerException.
+# The rule matches a `return null;`, or a `return cond ? null : x;` (a null in either branch), in
+# a method whose declared type is Optional, OptionalInt, OptionalLong or OptionalDouble (with or
+# without the `java.util.` qualifier). The nearest enclosing method decides: a return inside a
+# lambda, an anonymous class or a local class belongs to that body, not to the Optional method.
+# Known limits (the first is the todoInvalid case of the test):
+# - A null reached through a variable (`Optional<T> r = null; return r;`) is missed.
+# - A method of another Optional type (Guava's, or a class called Optional of the project) is
+#   treated the same way, which is right for those types too.
+rule:
+  kind: return_statement
+  all:
+    - any:
+        - has: { kind: null_literal }
+        - has:
+            kind: ternary_expression
+            has:
+              kind: null_literal
+              field: consequence
+        - has:
+            kind: ternary_expression
+            has:
+              kind: null_literal
+              field: alternative
+    - inside:
+        kind: method_declaration
+        stopBy:
+          any:
+            - kind: lambda_expression
+            - kind: method_declaration
+        has:
+          field: type
+          regex: '^(java\.util\.)?Optional(Int|Long|Double)?(<[\s\S]*>)?$'
+metadata:
+  title: Method returning Optional returns null (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Optional.html
+  since: 2026.12.0

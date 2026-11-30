@@ -1,0 +1,247 @@
+id: js.accumulating-spread
+invalid:
+  - |
+    function gather(xs) {
+      return xs.reduce((acc, x) => [...acc, x], []);
+    }
+  - |
+    function lengths(lists) {
+      return lists.reduce((sizes, l) => {
+        return [...sizes, l.length];
+      }, []);
+    }
+  - |
+    function flatten(groups) {
+      return groups.reduce(function (flat, g) {
+        return [...flat, ...g.items];
+      }, []);
+    }
+  - |
+    function prepend(xs) {
+      return xs.reduce((out, x) => [x, ...out], []);
+    }
+  - |
+    function reversed(items) {
+      return items.reduce((stack, v) => {
+        return [v, ...stack];
+      }, []);
+    }
+  - |
+    function reversedAgain(items) {
+      return items.reduce(function (queue, v) {
+        return [v, ...queue];
+      }, []);
+    }
+  - |
+    function sizeByWord(words) {
+      return words.reduce((acc, w) => ({ ...acc, [w]: w.length }), {});
+    }
+  - |
+    function sizeByName(pairs) {
+      return pairs.reduce((table, p) => {
+        return { ...table, [p.name]: p.size };
+      }, {});
+    }
+  - |
+    function sizeById(pairs) {
+      return pairs.reduce(function (dict, p) {
+        return { ...dict, [p.id]: p.size };
+      }, {});
+    }
+  - |
+    function flagsLast(names) {
+      return names.reduce((acc, v) => ({ [v]: v.length, ...acc }), {});
+    }
+  - |
+    function tagLast(names) {
+      return names.reduce((acc, v) => {
+        return { tag: v, ...acc };
+      }, {});
+    }
+  - |
+    function tagLastAgain(names) {
+      return names.reduce(function (acc, v) {
+        return { tag: v, ...acc };
+      }, {});
+    }
+  - |
+    function bagUp(letters) {
+      return letters.reduceRight(
+        (bag, ch) => ({ ...bag, [ch]: Object.hasOwn(bag, ch) ? bag[ch] + 1 : 1 }),
+        {},
+      );
+    }
+  - |
+    type Row = { id: string; n: number };
+    function numbers(rows: Row[]) {
+      return rows.reduce((acc: number[], r: Row) => [...acc, r.n], []);
+    }
+  - |
+    type Row = { id: string; n: number };
+    function numbersBlock(rows: Row[]) {
+      return rows.reduce((acc: number[], r: Row) => {
+        return [...acc, r.n];
+      }, []);
+    }
+  - |
+    type Row = { id: string; n: number };
+    function numbersFunction(rows: Row[]) {
+      return rows.reduce(function (acc: number[], r: Row) {
+        return [...acc, r.n];
+      }, []);
+    }
+  - |
+    type Row = { id: string; n: number };
+    function numbersFirst(rows: Row[]) {
+      return rows.reduce((acc: number[], r: Row) => [r.n, ...acc], []);
+    }
+  - |
+    type Row = { id: string; n: number };
+    function numbersFirstBlock(rows: Row[]) {
+      return rows.reduce((acc: number[], r: Row) => {
+        return [r.n, ...acc];
+      }, []);
+    }
+  - |
+    type Row = { id: string; n: number };
+    function numbersFirstFunction(rows: Row[]) {
+      return rows.reduce(function (acc: number[], r: Row) {
+        return [r.n, ...acc];
+      }, []);
+    }
+  - |
+    type Row = { id: string; n: number };
+    function sizes(rows: Row[]) {
+      return rows.reduce((acc: Record<string, number>, r: Row) => ({ ...acc, [r.id]: r.n }), {});
+    }
+  - |
+    type Row = { id: string; n: number };
+    function sizesBlock(rows: Row[]) {
+      return rows.reduce((acc: Record<string, number>, r: Row) => {
+        return { ...acc, [r.id]: r.n };
+      }, {});
+    }
+  - |
+    type Row = { id: string; n: number };
+    function sizesFunction(rows: Row[]) {
+      return rows.reduce(function (acc: Record<string, number>, r: Row) {
+        return { ...acc, [r.id]: r.n };
+      }, {});
+    }
+  - |
+    type Row = { id: string; n: number };
+    function sizesLast(rows: Row[]) {
+      return rows.reduce((acc: Record<string, number>, r: Row) => ({ [r.id]: r.n, ...acc }), {});
+    }
+  - |
+    type Row = { id: string; n: number };
+    function sizesLastBlock(rows: Row[]) {
+      return rows.reduce((acc: Record<string, number>, r: Row) => {
+        return { [r.id]: r.n, ...acc };
+      }, {});
+    }
+  - |
+    type Row = { id: string; n: number };
+    function sizesLastFunction(rows: Row[]) {
+      return rows.reduce(function (acc: Record<string, number>, r: Row) {
+        return { [r.id]: r.n, ...acc };
+      }, {});
+    }
+  - |
+    function Tags({ entries }) {
+      const byLabel = entries.reduce((acc, link) => ({ ...acc, [link.label]: link.rank * 2 }), {});
+      return <ul>{Object.keys(byLabel).map((k) => <li key={k}>{k}</li>)}</ul>;
+    }
+valid:
+  - |
+    function notReduce(pairs) {
+      return pairs.map((acc, x) => [...acc, x]);
+    }
+  - |
+    function collect(xs) {
+      return xs.reduce((acc, x) => {
+        acc.push(x);
+        return acc;
+      }, []);
+    }
+  - |
+    function indexById(rows) {
+      return Object.fromEntries(rows.map((row) => [row.id, row]));
+    }
+  - |
+    function copies(groups) {
+      return groups.reduce((acc, g) => {
+        acc.push([...g.items]);
+        return acc;
+      }, []);
+    }
+  - |
+    function mapped(xs) {
+      return xs.map((x) => [...x.parts, x.id]);
+    }
+  - |
+    function widen(rows) {
+      return rows.reduce((acc, row) => ({ ...row, total: acc.total + row.n }), { total: 0 });
+    }
+  - |
+    function assign(entries) {
+      return entries.reduce((acc, entry) => Object.assign(acc, { [entry.name]: entry.size }), {});
+    }
+  - |
+    function once(base, extra) {
+      return [...base, extra];
+    }
+  - |
+    function total(xs) {
+      return xs.reduce((acc, x) => acc + x.length, 0);
+    }
+  - |
+    function otherParam(xs, seed) {
+      return xs.reduce((acc, x) => [...seed, x], []);
+    }
+  - |
+    type Cell = { v: number };
+    function pushed(cells: Cell[]) {
+      return cells.reduce((acc: number[], c: Cell) => {
+        acc.push(c.v);
+        return acc;
+      }, []);
+    }
+  - |
+    function Chips({ rows }) {
+      return <ul>{rows.map((r) => <li key={r.id}>{[...r.tags, r.id].join(",")}</li>)}</ul>;
+    }
+todoInvalid:
+  - |
+    function earlyBranch(xs) {
+      return xs.reduce((acc, x) => {
+        if (x.big) {
+          return [...acc, x.id];
+        }
+        return acc;
+      }, []);
+    }
+  - |
+    function viaAssign(rows) {
+      return rows.reduce((acc, r) => Object.assign({}, acc, { [r.key]: r.size }), {});
+    }
+  - |
+    function ternaryBody(xs) {
+      return xs.reduce((acc, x) => (x.ok ? [...acc, x.id] : acc), []);
+    }
+  - |
+    function middleSpread(xs) {
+      return xs.reduce((acc, x) => [0, ...acc, x], []);
+    }
+  - |
+    function namedStep(xs) {
+      const step = (acc, x) => [...acc, x];
+      return xs.reduce(step, []);
+    }
+  - |
+    function namedExpression(xs) {
+      return xs.reduce(function step(acc, x) {
+        return [...acc, x];
+      }, []);
+    }
+todoValid: []

@@ -1,0 +1,29 @@
+id: csharp.empty-catch-all
+invalid:
+  - 'class A { void F() { try { Run(); } catch { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Exception) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (System.Exception) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (System.Exception e) { } finally { Done(); } } void Run() { } void Done() { } }'
+  - 'class A { void F() { try { Run(); } catch (ArgumentException) { throw; } catch { } } void Run() { } }'
+  - "class A { void F() { try { Run(); } catch {\n  } } void Run() { } }"
+  - 'class A { void F() { foreach (var x in new int[0]) { try { Run(); } catch (Exception _) { } } } void Run() { } }'
+  - 'class A { async Task F() { try { await Run(); } catch (Exception) { } } Task Run() => null; }'
+valid:
+  - 'class A { void F() { try { Run(); } catch (OperationCanceledException) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Log(ex); } } void Run() { } void Log(Exception e) { } }'
+  - 'class A { void F() { try { Run(); } catch { throw; } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Exception) { Count++; } } void Run() { } int Count; }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) when (ex is IOException) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } finally { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (MyException) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Exception) { return; } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Outer.Exception) { } } void Run() { } }'
+todoInvalid:
+  - 'class A { void F() { try { Run(); } catch (Exception) { /* ignored */ } } void Run() { } }'
+  - "class A { void F() { try { Run(); } catch { // nothing to do\n  } } void Run() { } }"
+  - 'class A { void F() { try { Run(); } catch (Exception) { ; } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (global::System.Exception) { } } void Run() { } }'
+  - 'using Ex = System.Exception; class A { void F() { try { Run(); } catch (Ex) { } } void Run() { } }'
+  - 'class A { void F() { try { Run(); } catch (Exception) { { } } } void Run() { } }'

@@ -1,0 +1,27 @@
+id: java.string-reference-equality
+invalid:
+  - 'class A { boolean ok(String mode) { return mode == "on"; } }'
+  - 'class A { boolean ok(String mode) { return mode != "on"; } }'
+  - 'class A { boolean ok(String mode) { return "on" == mode; } }'
+  - 'class A { void run(String mode) { if (mode == "fast") { go(); } } void go() { } }'
+  - 'class A { String mode; boolean ok() { return this.mode == "x"; } }'
+  - 'class A { boolean ok(java.util.List<String> xs) { return xs.get(0) == "a"; } }'
+  - 'class A { boolean ok(String a) { return a.trim() != "b"; } }'
+  - 'class A { boolean ok(String a) { while (a != "") { a = a.substring(1); } return true; } }'
+  - 'class A { boolean ok(String a) { return a == """
+      text
+      """; } }'
+valid:
+  - 'class A { boolean ok(String mode) { return "on".equals(mode); } }'
+  - 'class A { boolean ok(String mode) { return mode == null; } }'
+  - 'class A { boolean ok(String mode) { return null != mode; } }'
+  - 'class A { boolean ok(String a, String b) { return java.util.Objects.equals(a, b); } }'
+  - 'class A { boolean ok(String a, String b) { return a == b; } }'
+  - 'class A { int f(String s) { switch (s) { case "on": return 1; default: return 0; } } }'
+  - 'class A { boolean ok(int n) { return n == 3; } }'
+  - 'class A { boolean ok(char c) { return c == ''x''; } }'
+  - 'class A { boolean ok(String s) { return s.equals("a") || s.isEmpty(); } }'
+  - 'class A { boolean ok() { return "a" == "a"; } }'
+  - 'class A { boolean ok(String s) { return s.length() == 1 && s.charAt(0) == ''y''; } }'
+todoInvalid:
+  - 'class A { boolean ok(String s) { return s == "a" + "b"; } }'

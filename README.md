@@ -42,7 +42,7 @@ finding to its rule's page, `docs/rules/<lang>/<name>.md`.
 - Next to each rule, its test file `<name>.<ext>` with `ruleid: <id>` and `ok: <id>` comments on
   the line before each expected (or forbidden) finding, for `opengrep scan --test`.
 - `quality/<lang>/<category>/<name>.yml`: one ast-grep code-quality rule per file, `<lang>` as above
-  (`js` is not open yet), with its test `<name>.test.yml` next to it (the `ast-grep test` format;
+  (a `js` rule has `language: tsx` and runs on every JavaScript and TypeScript file), with its test `<name>.test.yml` next to it (the `ast-grep test` format;
   known limits as `todoInvalid` and `todoValid` lists). Its `id` is `<lang>.<name>` too, and its
   `metadata` carries `quality` (`reliability` or `maintainability`). The release lists these rules
   in the manifest's separate `astGrepRules[]`.

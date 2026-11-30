@@ -1,0 +1,59 @@
+id: go.for-loop-wrong-direction
+language: go
+severity: warning
+message: >-
+  The post statement of this for loop moves the counter away from its bound: it counts down while
+  the condition wants it to stay below the bound, or counts up while it wants it above. The loop
+  never ends (until the counter wraps around) or never runs. Check the direction of the update and
+  of the comparison.
+# The defect (go.dev/ref/spec#For_statements: the condition is evaluated before each iteration and
+# the post statement runs after each one): `for i := 0; i < n; i--` starts true and the counter only
+# gets smaller, so the condition stays true until `i` wraps around; `for i := n; i > 0; i++` is the
+# mirror image. The rule reports a for clause whose condition is `i < n` or `i <= n` and whose post
+# statement is `i--` or `i -= <integer literal>`, or whose condition is `i > n` or `i >= n` and whose
+# post statement is `i++` or `i += <integer literal>`; the counter is the same name in both, and the
+# clause may have no init statement. A variable step (`i -= step`) is left out: it may be negative.
+# Known limits (each is a todoInvalid case of the test):
+# - The bound on the left (`n > i; i--`) is missed.
+# - A post statement written out (`i = i - 1`) is missed.
+# - A compound condition (`i < n && ok; i--`) is missed.
+# - An unsigned countdown that ends on purpose by wrapping past zero
+#   (`for k := uint(len(x)) - 1; k < uint(len(x)); k--`) is reported (todoValid).
+rule:
+  any:
+    # Up condition, down update, with an init statement.
+    - pattern: 'for $A; $I < $N; $I-- { $$$B }'
+    - pattern: 'for $A; $I <= $N; $I-- { $$$B }'
+    - pattern: 'for $A; $I < $N; $I -= $S { $$$B }'
+    - pattern: 'for $A; $I <= $N; $I -= $S { $$$B }'
+    # Down condition, up update, with an init statement.
+    - pattern: 'for $A; $I > $N; $I++ { $$$B }'
+    - pattern: 'for $A; $I >= $N; $I++ { $$$B }'
+    - pattern: 'for $A; $I > $N; $I += $S { $$$B }'
+    - pattern: 'for $A; $I >= $N; $I += $S { $$$B }'
+    # The same without an init statement.
+    - pattern: 'for ; $I < $N; $I-- { $$$B }'
+    - pattern: 'for ; $I <= $N; $I-- { $$$B }'
+    - pattern: 'for ; $I < $N; $I -= $S { $$$B }'
+    - pattern: 'for ; $I <= $N; $I -= $S { $$$B }'
+    - pattern: 'for ; $I > $N; $I++ { $$$B }'
+    - pattern: 'for ; $I >= $N; $I++ { $$$B }'
+    - pattern: 'for ; $I > $N; $I += $S { $$$B }'
+    - pattern: 'for ; $I >= $N; $I += $S { $$$B }'
+constraints:
+  # The step is a decimal literal (a variable step may be negative); it is an expression list in an assignment.
+  S: { regex: "^[1-9][0-9]*$" }
+metadata:
+  title: For loop counter moves away from its bound (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/ref/spec#For_statements
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/for-direction
+  since: 2026.12.0

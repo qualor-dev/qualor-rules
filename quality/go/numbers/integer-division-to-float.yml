@@ -1,0 +1,96 @@
+id: go.integer-division-to-float
+language: go
+severity: warning
+message: >-
+  Both operands of this division are integers, so the division truncates (7 / 2 is 3) before the
+  conversion to a float. Convert an operand first: float64(a) / float64(b).
+# The defect (go.dev/ref/spec#Integer_operators: for integer operands "x / y" is truncated towards
+# zero): `float64(len(done) / len(all))` converts the already truncated quotient, so a ratio of
+# 0.4 becomes 0. The rule reports a conversion to float32 or float64 whose operand is a division
+# of two operands that are integers by syntax: an integer literal, a call of len or cap, a
+# conversion to an integer type (`int(x)`, `uint8(x)`), or a sum, difference, product, quotient or
+# remainder of those, parenthesised or not (two levels). A float literal as the other operand
+# (`len(x) / 2.0`) counts too when the operand beside it holds a call (len, cap, conversion): the
+# constant converts to int, so it is still an integer division.
+# Known limits (each is a todoInvalid case of the test):
+# - Operands that are names (`float64(n / m)` with int variables) are left out: their type is not
+#   in the syntax, and they may be floats.
+rule:
+  pattern:
+    context: 'func _() { $T($A / $B) }'
+    selector: call_expression
+  # A float literal operand counts only beside an operand with an integer type (a len, cap or
+  # conversion call somewhere in it): the constant converts to int, so it is an integer division.
+  not:
+    has:
+      field: arguments
+      has:
+        matches: float-without-int-operand
+constraints:
+  T: { regex: ^float(32|64)$ }
+  A: { any: [{ matches: int-shaped }, { kind: float_literal }] }
+  B: { any: [{ matches: int-shaped }, { kind: float_literal }] }
+utils:
+  float-without-int-operand:
+    kind: binary_expression
+    any:
+      - all:
+          - has: { field: left, kind: float_literal }
+          - has: { field: right, matches: untyped-operand }
+      - all:
+          - has: { field: right, kind: float_literal }
+          - has: { field: left, matches: untyped-operand }
+  # Neither a call nor holding one: nothing in it shows an integer type.
+  untyped-operand:
+    not:
+      any:
+        - kind: call_expression
+        - has: { kind: call_expression, stopBy: end }
+  # An operand that is an integer by its syntax alone.
+  int-leaf:
+    any:
+      - kind: int_literal
+      - kind: call_expression
+        has:
+          field: function
+          kind: identifier
+          regex: ^(len|cap|u?int(8|16|32|64)?|uintptr|rune|byte)$
+  # A leaf, or an arithmetic expression of leaves, parenthesised or not.
+  int-small:
+    any:
+      - matches: int-leaf
+      - kind: parenthesized_expression
+        has: { matches: int-small-inner }
+      - kind: binary_expression
+        has: { field: operator, regex: ^(\+|-|\*|/|%)$ }
+        all:
+          - has: { field: left, matches: int-leaf }
+          - has: { field: right, matches: int-leaf }
+  int-small-inner:
+    any:
+      - matches: int-leaf
+      - kind: binary_expression
+        has: { field: operator, regex: ^(\+|-|\*|/|%)$ }
+        all:
+          - has: { field: left, matches: int-leaf }
+          - has: { field: right, matches: int-leaf }
+  int-shaped:
+    any:
+      - matches: int-leaf
+      - matches: int-small
+      - kind: binary_expression
+        has: { field: operator, regex: ^(\+|-|\*|/|%)$ }
+        all:
+          - has: { field: left, matches: int-small }
+          - has: { field: right, matches: int-small }
+metadata:
+  title: Integer division converted to a float (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/ref/spec#Integer_operators
+    - https://go.dev/ref/spec#Conversions
+  since: 2026.12.0

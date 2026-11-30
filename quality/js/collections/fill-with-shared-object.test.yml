@@ -1,0 +1,88 @@
+id: js.fill-with-shared-object
+invalid:
+  - |
+    function makeGrid(rows) {
+      return Array(rows).fill([]);
+    }
+  - |
+    const slots = new Array(3).fill({});
+  - |
+    function makeBoard(height, width) {
+      const board = new Array(height).fill(new Array(width));
+      board[0][0] = 1;
+      return board;
+    }
+  - |
+    const counts = Array(4).fill(new Map());
+    counts[2].set("k", 1);
+  - |
+    const matrix = Array(h).fill(Array(w).fill(0));
+    matrix[1][1] = 5;
+  - |
+    const marks = new Array(n).fill(new Set());
+  - |
+    const cells = Array(10).fill({}, 0, 5);
+  - |
+    const table: number[][] = Array(rows).fill([] as number[]);
+  - |
+    function build(n: number): string[][] {
+      return Array<string[]>(n).fill([]);
+    }
+  - |
+    function Switches() {
+      const state = Array(4).fill({});
+      state[1].on = true;
+      return <ul>{state.map((s, i) => <li key={i}>{String(s.on)}</li>)}</ul>;
+    }
+  - |
+    const sheet = Array(h).fill(Array(w));
+  - |
+    const lanes = new Array(n).fill(Array.from({ length: m }));
+  - |
+    const typed: number[][] = new Array<number[]>(h).fill(new Array<number>(w).fill(0));
+  - |
+    const sheet2: number[][] = Array(h).fill(Array<number>(w));
+valid:
+  - |
+    const zeros = Array(n).fill(0);
+  - |
+    const empties = new Array(n).fill(null);
+  - |
+    const blanks = Array(n).fill("");
+  - |
+    const rows = Array.from({ length: n }, () => []);
+  - |
+    const lists = new Array(n).fill().map(() => []);
+  - |
+    function paint(ctx, path) {
+      ctx.fill(new Path2D(path));
+    }
+  - |
+    const buffer = new Uint8Array(16);
+    buffer.fill(0);
+  - |
+    const flags = Array(n).fill(false);
+    const handlers = Array(n).fill(() => ({}));
+  - |
+    const initial = 0;
+    const shared = Array(n).fill(initial);
+  - |
+    const frozen: ReadonlyArray<object> = Array(3).fill(Object.freeze({}));
+  - |
+    function Spinner() {
+      const dots = Array(3).fill("o");
+      return <span>{dots.join(" ")}</span>;
+    }
+todoInvalid:
+  - |
+    const flags = Array(4).fill({ on: false });
+    flags[1].on = true;
+  - |
+    const rows = new Array(n);
+    rows.fill([]);
+  - |
+    const empty = [];
+    const grid = Array(n).fill(empty);
+todoValid:
+  - |
+    const copied = new Array(h).fill(new Array(w).fill(0)).map((row) => row.slice());

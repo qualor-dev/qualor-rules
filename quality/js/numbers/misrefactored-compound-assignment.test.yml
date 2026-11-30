@@ -1,0 +1,105 @@
+id: js.misrefactored-compound-assignment
+invalid:
+  - |
+    let total = 0;
+    total += total + step;
+  - |
+    let area = 1;
+    area *= area * factor;
+  - |
+    let sum = 0;
+    sum += extra + sum;
+  - |
+    let scale = 2;
+    scale *= base * scale;
+  - |
+    let rest = 100;
+    rest %= rest % width;
+  - |
+    let power = 2;
+    power **= power ** exponent;
+  - |
+    let bits = 1;
+    bits <<= bits << shift;
+  - |
+    let mask = 1024;
+    mask >>= mask >> shift;
+  - |
+    let word = 1;
+    word >>>= word >>> shift;
+  - |
+    class Counter {
+      n = 0;
+      bump(by) {
+        this.n += this.n + by;
+      }
+    }
+  - |
+    class Gauge {
+      #level = 0;
+      raise(by) {
+        this.#level *= this.#level * by;
+      }
+    }
+  - |
+    function grow(base: number, k: number): number {
+      let x = base;
+      x *= k * x;
+      return x;
+    }
+  - |
+    const view = <button onClick={() => { size += size + 1; }}>go</button>;
+valid:
+  - |
+    let total = 0;
+    total += step;
+  - |
+    let total = 0;
+    total = total + step;
+  - |
+    let total = 0;
+    total += step + extra;
+  - |
+    let total = 0;
+    total += 2 * total;
+  - |
+    let total = 0;
+    total += total - step;
+  - |
+    let left = 10;
+    left -= step - left;
+  - |
+    let total = 0;
+    total += other + step;
+  - |
+    let w = 0;
+    w += (w + step) * 2;
+  - |
+    let i = 0;
+    arr[i++] += arr[i++] + 1;
+  - |
+    let ok = true;
+    ok &&= flag;
+  - |
+    let offset = 10;
+    offset -= offset - base;
+  - |
+    let flags = 0;
+    flags |= flags | MASK;
+  - |
+    function grow(base: number, k: number): number {
+      let x = base;
+      x += k * x;
+      return x;
+    }
+  - |
+    const view = <button onClick={() => { size += step; }}>go</button>;
+todoInvalid:
+  - |
+    let total = 0;
+    total += total + step + extra;
+  - |
+    let total = 0;
+    total += (total + step);
+  - |
+    cells[k] += cells[k] + 1;

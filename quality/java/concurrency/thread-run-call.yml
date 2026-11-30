@@ -1,0 +1,82 @@
+id: java.thread-run-call
+language: java
+severity: warning
+message: >-
+  `run()` called on a Thread runs the task on the current thread, like any method call: no new
+  thread is created (for a virtual thread it does nothing). Call `start()` to run it on its own thread, or call the Runnable's `run()`
+  if running it here was meant.
+# The defect (the java.lang.Thread javadoc): `start()` schedules the thread to begin execution
+# and the thread then calls its `run`; calling `run()` directly is not intended and executes
+# the task in the caller's thread (for a virtual thread, "invoking this method directly does
+# nothing").
+# Reported: `run()` with no arguments called on a `new Thread(...)` or `new java.lang.Thread(...)`
+# expression, and on a plain identifier that the same method, constructor or lambda body (or its
+# parameter list) declares with the type Thread or java.lang.Thread, or with `var` initialised by
+# a `new Thread(...)` expression. A call on `this`, on
+# `super` (`super.run()` in a subclass) and on a Runnable is not reported.
+# Known limits:
+# - A field of type Thread, and a loop variable (`for (Thread t : ts)`), are not looked at, so
+#   `worker.run()` on them is missed (todoInvalid).
+# - Any declaration of the name with the type Thread in the enclosing method counts, also when
+#   the call is in a nested anonymous or local class, so a second variable of the same name in
+#   another block, or a parameter of an inner class method that shadows it, is reported
+#   (todoValid x2).
+# - A parenthesised creation (`(new Thread(task)).run()`) and a thread from a builder
+#   (`Thread.ofVirtual().unstarted(task).run()`) are missed (todoInvalid).
+rule:
+  kind: method_invocation
+  any:
+    - pattern: new Thread($$$A).run()
+    - pattern: new java.lang.Thread($$$A).run()
+    - all:
+        - pattern: $T.run()
+        - has: { field: object, kind: identifier }
+        - inside:
+            any:
+              - kind: method_declaration
+              - kind: constructor_declaration
+              - kind: lambda_expression
+            stopBy: end
+            has:
+              stopBy:
+                any:
+                  - kind: lambda_expression
+                  - kind: class_body
+              any:
+                - kind: local_variable_declaration
+                  all:
+                    - has:
+                        field: type
+                        regex: ^(java.lang.)?Thread$
+                    - has:
+                        kind: variable_declarator
+                        has: { field: name, pattern: $T }
+                - kind: local_variable_declaration
+                  all:
+                    - has: { field: type, regex: ^var$ }
+                    - has:
+                        kind: variable_declarator
+                        all:
+                          - has: { field: name, pattern: $T }
+                          - has:
+                              field: value
+                              kind: object_creation_expression
+                              has:
+                                field: type
+                                regex: ^(java\.lang\.)?Thread$
+                - kind: formal_parameter
+                  all:
+                    - has:
+                        field: type
+                        regex: ^(java.lang.)?Thread$
+                    - has: { field: name, pattern: $T }
+metadata:
+  title: Thread.run called instead of start (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.html
+  since: 2026.12.0

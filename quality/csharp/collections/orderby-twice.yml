@@ -1,0 +1,76 @@
+id: csharp.orderby-twice
+language: csharp
+severity: warning
+message: >-
+  This OrderBy or OrderByDescending is called directly on the result of another one, so it starts
+  a new primary ordering: the first key no longer leads the order (at most it breaks ties, and a
+  query provider drops it). Chain ThenBy or ThenByDescending to sort by a second key.
+# The defect (learn.microsoft.com, Enumerable.OrderBy and ThenBy): OrderBy is a primary sort, it
+# does not keep the order of an earlier sort; ThenBy adds a key to the existing one. The call is
+# matched by name with the argument count of the LINQ method (a key selector, optionally a
+# comparer), and reported on the outer call.
+# Known limits (todoInvalid cases of the test):
+# - a Where, Skip or Take between the two sorts is not seen, the sorts are not "directly chained".
+# - a query expression with two orderby clauses is not seen.
+# - a call with explicit type arguments (`OrderBy<T, K>(...)`) is not seen.
+# - a chain after a null-conditional access (`xs?.OrderBy(a).OrderBy(b)`) is not seen.
+rule:
+  kind: invocation_expression
+  has:
+    field: arguments
+    kind: argument_list
+    all:
+      - has:
+          kind: argument
+          nthChild: 1
+      - not:
+          has:
+            kind: argument
+            nthChild: 3
+  all:
+    - has:
+        field: function
+        kind: member_access_expression
+        all:
+          - has:
+              field: name
+              kind: identifier
+              regex: '^OrderBy(Descending)?$'
+          - has:
+              field: expression
+              kind: invocation_expression
+              all:
+                - has:
+                    field: function
+                    kind: member_access_expression
+                    has:
+                      field: name
+                      kind: identifier
+                      regex: '^OrderBy(Descending)?$'
+                - has:
+                    field: arguments
+                    kind: argument_list
+                    all:
+                      - has:
+                          kind: argument
+                          nthChild: 1
+                      - not:
+                          has:
+                            kind: argument
+                            nthChild: 3
+metadata:
+  title: OrderBy chained directly on OrderBy (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.thenby
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.orderby
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1200
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1200
+  since: 2026.12.0

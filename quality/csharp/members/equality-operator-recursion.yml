@@ -1,0 +1,110 @@
+id: csharp.equality-operator-recursion
+language: csharp
+severity: error
+message: >-
+  Inside this operator, a comparison applies the same operator to the operator's own parameters, so
+  the operator calls itself until the stack overflows. Compare with `a is null`,
+  `ReferenceEquals(a, b)` or `(object)a == null`, or compare the members.
+# The defect (learn.microsoft.com, the guidelines for overloading Equals and the equality operators): inside
+# `operator ==` (or `operator !=`) a comparison with the same operator applies the operator being
+# defined to its parameters, so it calls itself until StackOverflowException ends the process.
+# Reported: in `operator ==` a `==` whose two operands are parameters of the operator, or one is a
+# parameter and the other is `null` (the same for `!=` in `operator !=`). The operator is reported,
+# not the comparison. Not reported: `a is null`, `ReferenceEquals(a, b)`, `(object)a == null`,
+# members (`a.Id == b.Id`), a local variable, `a == null` in a struct (always false, the user operator is not called), and `!(a == b)` inside `operator !=` (the other operator).
+# Only operators whose two parameters have the same type are checked: with two types the operand
+# types decide which operator a comparison calls (`b == null` for an `object b` does not recurse).
+# Known limits (the first three are the todoInvalid cases of the test, the last is the todoValid case):
+# - An operator with two different parameter types is not checked.
+# - A recursion through the other operator (`a != null` in `operator ==` when `operator !=` is
+#   `!(a == b)`) is missed: only the same operator is checked.
+# - An operand that is a local variable holding a parameter (`var c = a; c == b`) is missed.
+# - A comparison in a lambda whose own parameter has the operator parameter's name is reported.
+rule:
+  kind: operator_declaration
+  all:
+    - any:
+        - all:
+            - has: { field: operator, regex: '^==$' }
+            - any:
+                - all:
+                    - has:
+                        stopBy: end
+                        kind: binary_expression
+                        all:
+                          - has: { field: operator, regex: '^==$' }
+                          - has: { field: left, kind: identifier, pattern: $L }
+                          - has: { field: right, kind: identifier, pattern: $R }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $L } } }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $R } } }
+                - all:
+                    - has:
+                        stopBy: end
+                        kind: binary_expression
+                        all:
+                          - has: { field: operator, regex: '^==$' }
+                          - has: { field: left, kind: identifier, pattern: $L }
+                          - has: { field: right, kind: null_literal }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $L } } }
+                    - not: { inside: { kind: declaration_list, inside: { kind: struct_declaration } } }
+                - all:
+                    - has:
+                        stopBy: end
+                        kind: binary_expression
+                        all:
+                          - has: { field: operator, regex: '^==$' }
+                          - has: { field: left, kind: null_literal }
+                          - has: { field: right, kind: identifier, pattern: $R }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $R } } }
+                    - not: { inside: { kind: declaration_list, inside: { kind: struct_declaration } } }
+        - all:
+            - has: { field: operator, regex: '^!=$' }
+            - any:
+                - all:
+                    - has:
+                        stopBy: end
+                        kind: binary_expression
+                        all:
+                          - has: { field: operator, regex: '^!=$' }
+                          - has: { field: left, kind: identifier, pattern: $L }
+                          - has: { field: right, kind: identifier, pattern: $R }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $L } } }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $R } } }
+                - all:
+                    - has:
+                        stopBy: end
+                        kind: binary_expression
+                        all:
+                          - has: { field: operator, regex: '^!=$' }
+                          - has: { field: left, kind: identifier, pattern: $L }
+                          - has: { field: right, kind: null_literal }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $L } } }
+                    - not: { inside: { kind: declaration_list, inside: { kind: struct_declaration } } }
+                - all:
+                    - has:
+                        stopBy: end
+                        kind: binary_expression
+                        all:
+                          - has: { field: operator, regex: '^!=$' }
+                          - has: { field: left, kind: null_literal }
+                          - has: { field: right, kind: identifier, pattern: $R }
+                    - has: { field: parameters, has: { kind: parameter, has: { field: name, pattern: $R } } }
+                    - not: { inside: { kind: declaration_list, inside: { kind: struct_declaration } } }
+    # Both parameters have one type: then every comparison of parameters (or one with null) binds here.
+    # Checked last: it only runs for an operator that already has a matching comparison.
+    - has:
+        field: parameters
+        all:
+          - has: { kind: parameter, nthChild: 1, has: { field: type, pattern: $T } }
+          - has: { kind: parameter, nthChild: 2, has: { field: type, pattern: $T } }
+metadata:
+  title: Equality operator that calls itself (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/previous-versions/ms173147(v=vs.90)
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/equality-operators
+  since: 2026.12.0

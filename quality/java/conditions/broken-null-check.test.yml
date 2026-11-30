@@ -1,0 +1,27 @@
+id: java.broken-null-check
+invalid:
+  - 'class A { boolean f(String s) { return (s == null) && s.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return (s != null) || s.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return s == null && s.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return s != null || s.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return null == s && s.length() > 0; } }'
+  - 'class A { boolean f(String s) { return null != s || s.trim().isEmpty(); } }'
+  - 'class A { String name; boolean f() { return this.name == null && this.name.isEmpty(); } }'
+  - 'class A { boolean f(int[] cells) { return cells == null && cells.length > 0; } }'
+  - 'class A { boolean f(int[] cells) { return cells == null && cells[0] == 1; } }'
+  - 'class A { boolean f(A node) { return node.next == null && node.next.ready(); } A next; boolean ready() { return true; } }'
+  - 'class A { void f(String s) { if (s == null && s.isEmpty()) { run(); } } void run() { } }'
+  - 'class A { boolean f(String s, boolean extra) { return s != null || extra && s.isEmpty(); } }'
+valid:
+  - 'class A { boolean f(String s) { return s == null || s.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return s != null && s.isEmpty(); } }'
+  - 'class A { boolean f(String s, String t) { return s == null && t.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return s == null && same(s); } boolean same(String v) { return true; } }'
+  - 'class A { String load() { return "x"; } boolean f(String s) { return s != null || (s = load()) != null && s.isEmpty(); } }'
+  - 'class A { boolean f(String s) { return s == null && check(() -> s.isEmpty()); } boolean check(java.util.function.BooleanSupplier b) { return b.getAsBoolean(); } }'
+  - 'class A { boolean f(String s) { return s.isEmpty() || s == null; } }'
+  - 'class A { String get() { return null; } boolean f() { return get() == null && get().isEmpty(); } }'
+  - 'class A { boolean f(String s, java.util.List<String> all) { return s == null && all.contains(s); } }'
+  - 'class A { boolean f(String s) { return s != null && !s.isEmpty() || s == null; } }'
+todoInvalid:
+  - 'class A { boolean f(String s, boolean ok) { return s == null && ok && s.isEmpty(); } }'

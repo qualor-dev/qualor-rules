@@ -24,6 +24,229 @@ Entry format:
   branches left behind.
 ```
 
+## 2026-11-29: code-quality rules, C#, Java, Python, Go and JS/TS (`/write-rules 94 csharp quality`, `/write-rules 91 java quality`, then 34 python, 25 go and 34 js)
+
+- **Request:** Qualor 0.18, part 2 (design 2026-11-27-quality-rules-design.md §10 step 4): the code-quality rules for C# and Java, every `todo` row of the `## Quality rules` table of those two languages, for pack 2026.12.0 (the maintainer: "Делай дальше", 2026-11-29, after the editor's plans 0.18-2 to 0.18-11).
+- **Plan:** BASE = this commit. Batches of 4 rows in table order, one implementer and one worktree each (`E:/Personal/qualor/worktrees/qualor-rules-<lang>-20261129-<k>`, branch `rules/<lang>-20261129-<k>`):
+  - `csharp-1` (invalid-format-string, collection-modified-in-foreach, recursive-property, equality-operator-recursion)
+  - `csharp-2` (stackalloc-in-loop, throw-in-finalizer, return-null-task, task-returned-from-using)
+  - `csharp-3` (async-void-method, async-lambda-to-action, blocking-call-in-async, task-factory-startnew-async)
+  - `csharp-4` (task-delay-not-awaited, member-access-on-nullable-result, broken-null-check, exception-not-thrown)
+  - `csharp-5` (rethrow-caught-exception, lost-inner-exception, throw-in-finally, lock-on-public-object)
+  - `csharp-6` (monitor-enter-without-finally, threadstatic-initializer, threadstatic-instance-field, event-raise-race)
+  - `csharp-7` (static-field-forward-reference, virtual-call-in-constructor, finalizer-disposes-managed, throw-in-object-override)
+  - `csharp-8` (tostring-returns-null, equals-unchecked-cast, iterator-argument-validation, orderby-twice)
+  - `csharp-9` (linq-result-ignored, string-result-ignored, datetime-result-ignored, post-increment-self-assignment)
+  - `csharp-10` (property-self-assignment, debug-assert-side-effect, identical-operands, identical-branches)
+  - `csharp-11` (duplicate-else-if-condition, for-loop-wrong-direction, for-loop-wrong-counter, equals-null-argument)
+  - `csharp-12` (compare-result-to-one, count-sign-check, indexof-positive-check, integer-division-to-floating)
+  - `csharp-13` (abs-of-hashcode, hashcode-remainder-index, shift-count-out-of-range, xor-as-power)
+  - `csharp-14` (epsilon-as-tolerance, minutes-in-date-format, format-arguments-unused, unformatted-placeholder)
+  - `csharp-15` (invalid-regex-literal, stringbuilder-char-capacity, new-guid-empty, gettype-on-type)
+  - `csharp-16` (argument-name-as-message, case-conversion-comparison, logging-placeholder-count, httpclient-per-use)
+  - `csharp-17` (floating-point-equality, culture-sensitive-string-search, null-collection-return, empty-catch-all)
+  - `csharp-18` (redundant-catch, reserved-exception-thrown, applicationexception-base, argument-literal-name)
+  - `csharp-19` (logging-interpolated-template, public-mutable-static-field, readonly-array-field, public-instance-field)
+  - `csharp-20` (abstract-type-public-constructor, marker-interface, empty-finalizer, empty-finally)
+  - `csharp-21` (string-concat-in-loop, stringbuilder-append-concat, contains-key-then-index, where-then-terminal)
+  - `csharp-22` (count-instead-of-any, gc-collect-call, unnecessary-interpolated-string, redundant-boolean-conditional)
+  - `csharp-23` (if-return-boolean, async-suffix, interface-name-prefix, type-parameter-name-prefix)
+  - `csharp-24` (member-name-pascal-case, type-name-suffix)
+  - `java-1` (format-argument-count, modify-collection-in-foreach, unmodifiable-collection-mutation, infinite-recursion)
+  - `java-2` (dead-exception, ignored-string-result, ignored-date-time-result, stream-without-terminal)
+  - `java-3` (wait-not-in-loop, wait-notify-without-lock, interrupt-swallowed, lock-on-shared-literal)
+  - `java-4` (thread-local-instance-field, non-atomic-volatile-update, synchronize-on-non-final-field, stringbuilder-char-capacity)
+  - `java-5` (week-year-in-date-pattern, random-cast-to-int, abs-of-random-or-hash, hashcode-remainder-index)
+  - `java-6` (shift-out-of-range, xor-as-power, integer-division-to-floating, size-sign-check)
+  - `java-7` (indexof-positive-check, compare-result-to-one, split-on-regex-metachar, invalid-regex-literal)
+  - `java-8` (unformatted-placeholder, log-placeholder-count, equals-unchecked-cast, tostring-returns-null)
+  - `java-9` (super-equals-on-object, serial-version-uid-modifiers, serialization-method-signature, throw-in-finally)
+  - `java-10` (identical-operands, identical-branches, duplicate-else-if-condition, for-loop-wrong-direction)
+  - `java-11` (post-increment-self-assignment, optional-null-return, url-in-hash-collection, three-letter-time-zone-id)
+  - `java-12` (duration-get-unsupported-unit, null-ternary-unboxing, default-charset, constructor-calls-overridable)
+  - `java-13` (string-reference-equality, equals-hashcode-pair, equals-overload, misnamed-object-method)
+  - `java-14` (return-in-finally, lost-exception-cause, broken-null-check, misplaced-null-check)
+  - `java-15` (toarray-cast, self-assignment, jumbled-incrementer, empty-statement-body)
+  - `java-16` (boolean-assignment-in-condition, octal-literal, thread-run-call, bigdecimal-double-constructor)
+  - `java-17` (static-formatter-field, equals-null-argument, double-checked-locking, switch-fall-through)
+  - `java-18` (static-assignment-in-constructor, string-case-without-locale, clone-without-cloneable, print-stack-trace)
+  - `java-19` (system-exit, throw-raw-exception, throw-null-pointer-exception, rethrow-only-catch)
+  - `java-20` (public-static-array-constant, public-mutable-static-field, collapsible-if, legacy-synchronized-collection)
+  - `java-21` (string-copy-constructor, case-change-equals, reassigned-loop-variable, optional-field-or-parameter)
+  - `java-22` (lowercase-long-suffix, try-finally-close, empty-catch, unconditional-if)
+  - `java-23` (null-collection-return, system-gc-call, simplify-boolean-return)
+  - Extended the same day with the Python and Go rows (§10 step 5), from a candidate list written for this run (`.tmp/runs/20261129/candidates-*.md`, every cited page fetched; rejected candidates and their reasons in `candidates-notes.md`):
+  - `python-1` (dunder-self-recursion, recursive-property, attribute-hook-recursion, frozen-instance-assignment)
+  - `python-2` (asyncio-run-in-coroutine, bytes-api-given-str, subprocess-args-shell-mismatch, file-used-after-with)
+  - `python-3` (coroutine-not-awaited, local-coroutine-not-awaited, unreachable-except-handler, shared-inner-list)
+  - `python-4` (lazy-iterator-statement, none-returning-method-result, property-setter-name-mismatch, case-conversion-comparison)
+  - `python-5` (bytes-to-str-repr, method-not-called-in-condition, duplicate-elif-condition, timedelta-seconds-component)
+  - `python-6` (strftime-minute-month-swap, pytz-tzinfo-argument, class-body-call-default, path-join-absolute-segment)
+  - `python-7` (raise-with-format-args, find-position-check, range-missing-negative-step, unreachable-after-jump)
+  - `python-8` (single-element-tuple-missing-comma, csv-file-without-newline, listdir-name-without-directory, len-minus-one-index)
+  - `python-9` (count-instead-of-in-or-any, useless-super-delegation)
+  - `go-1` (duration-bare-literal, http-error-without-return, rwmutex-unlock-mismatch, done-inside-waitgroup-go)
+  - `go-2` (file-opened-read-only-written, broken-nil-check, index-at-length, goroutine-assigns-outer-err)
+  - `go-3` (typed-nil-as-error, http-header-after-write, query-rows-discarded, make-length-capacity-mix-up)
+  - `go-4` (time-parse-reversed-arguments, time-layout-foreign-tokens, omitempty-on-struct-field, case-conversion-comparison)
+  - `go-5` (index-positive-check, integer-division-to-float, for-loop-wrong-direction, time-date-out-of-range)
+  - `go-6` (xor-as-power, bufio-writer-not-flushed, defer-in-loop, else-after-return)
+  - `go-7` (strings-compare-call)
+  - Extended again with the JS/TS rows (`candidates-js.md`), after the JS plumbing (quality/js in the tsx grammar) merged:
+  - `js-1` (regex-argument-to-string-method, fetch-get-with-body, number-method-argument-out-of-range, accessor-recursion)
+  - `js-2` (unsafe-optional-chaining, date-without-new, async-foreach-callback, remove-listener-fresh-function)
+  - `js-3` (fill-with-shared-object, map-parseint, uninvoked-array-callback, comparison-chain)
+  - `js-4` (unsafe-negation, constant-binary-expression, case-conversion-comparison, char-at-multichar-comparison)
+  - `js-5` (index-result-as-boolean, in-operator-on-array-literal, index-at-length, date-component-out-of-range)
+  - `js-6` (math-minmax-single-argument, math-random-round, xor-as-power, parseint-on-number)
+  - `js-7` (boolean-sort-comparator, misrefactored-compound-assignment, global-regex-test, handler-called-instead-of-passed)
+  - `js-8` (jsx-number-and-render, await-in-promise-all, async-promise-executor, encodeuri-for-component)
+  - `js-9` (filter-instead-of-find-or-some, accumulating-spread)
+- **Progress:**
+  - csharp-3: APPROVED in round 1 (8 Minor in the review, none blocking); rebased onto 6b8c2ec, test:docker green on the rebased tree; merged 6b8c2ec..ab8bb43
+  - csharp-4: APPROVED in round 1 (15 Minor and one commit-order Minor, none blocking); rebased onto b8322ce with the canonical NOTICE blocks and reworded Source: lines; merge gate (check, tools, quality, examples) green; merged b8322ce..c3d99a0
+  - csharp-5: APPROVED in round 1 (7 Minor, none blocking); rebased onto 78a52f7 with the canonical NOTICE blocks; merge gate (check, tools, quality, examples) green; merged 78a52f7..cfa5514
+  - java-2: APPROVED in round 3 (round 1: switch-expression arms and method-name binding; round 2: a copied identifier, Critical, fixed; 1 Minor left); rebased with the canonical NOTICE block and reworded Source: lines; merge gate green; merged 5d1597e..f6091c7
+  - csharp-2: APPROVED in round 2 (round 1: return-null-task, Important, fixed; 1 Minor left; the follow-up fix commit of return-null-task kept, not squashed); merge gate green; merged 5dd7427..df21d97
+  - python-1: APPROVED in round 2 (round 1: dunder-self-recursion, Important, fixed; 2 Minor left); merge gate green; merged 35785ef..5904a98
+  - csharp-1: APPROVED in round 2 (round 1: recursive-property, Important, and three regexes that had lost their backslashes, fixed; 6 Minor left; equality-operator-recursion timing accepted, see Notes); merge gate green; merged fa6d991..7527d60
+  - go-1: APPROVED in round 2 (round 1: http-error-without-return, Important, fixed; 2 Minor left; revive's new URL accepted in 78a52f7); merge gate green; merged cb01f37..e5e3b47
+  - java-4: APPROVED in round 2 (round 1: thread-local-instance-field, Important, fixed by porting Error Prone's two exemptions; 5 Minor left); merge gate green; merged da29e58..596f458
+  - java-3: APPROVED in round 3 (round 1: lock-on-shared-literal, two Important; round 2: interrupt-swallowed's lambda exemption too wide, fixed; no Minor left); merge gate green; merged 4cbe20b..28453fc
+  - java-6: APPROVED in round 1 (11 Minor, none blocking); merge gate green; the full test:docker on main 4cbe20b (after nine merges) was green too; merged 8968c08..d52f022
+  - go-3: APPROVED in round 1 (15 Minor, none blocking); merge gate green; merged d32ff99..e60092e
+  - java-5: APPROVED in round 2 (round 1: week-year-in-date-pattern, Important, fixed; 2 Minor left; Docs: body lines reworded); merge gate green (re-run after the 20:05 restart); merged 2a63142..32047b9
+  - python-3: APPROVED in round 2 (round 1: local-coroutine-not-awaited, Important, fixed; 1 Minor left); merge gate green; merged bb559e9..8f63ed9
+  - java-1: APPROVED in round 4 (round 1: modify-collection-in-foreach 8 of 8 FP, narrowed; round 2: its timing; round 3: format-argument-count timing back under 10 ms; 2 Minor left); merge gate green; merged 7c7f089..4e65e41
+  - go-2: APPROVED in round 2 (round 1: two Important, fixed; 4 Minor left, 2 of them not from this round); merge gate green; merged 235be0f..936914c
+  - python-2: APPROVED in round 2 (round 1: three Important, fixed; 4 Minor left, file-used-after-with's generated worst case documented as a cost); merge gate green; merged 4ccbbc8..5b97bc6
+  - js-plumbing (quality-js-tsx): APPROVED in round 3 (round 1: the probe counted qualor-cc test code, fixed; round 2: Qualor default test globs for every language, no finding count changed); merged 5ebbe39..1e17f74
+  - go-4: APPROVED in round 1 (6 Minor, none blocking); merge gate green; merged 5e85098..3d9066a
+  - csharp-6: APPROVED in round 2 (round 1: threadstatic-initializer and event-raise-race, Important, fixed; 2 Minor left; README rows in one commit, kept by ruling); merge gate green; merged 5368c13..69b6b38
+  - java-7: APPROVED in round 2 (round 1: indexof-positive-check reused probe-finding literals, Critical, fixed; no Minor left); merge gate green; merged a358098..4d8b22c
+  - java-8: APPROVED in round 2 (round 1: log-placeholder-count cases rebuilt from probe findings, Critical, fixed; 1 Minor left, see Notes); merge gate green; merged 9523611..570033c
+  - python-4: APPROVED in round 2 (round 1: four Important, fixed; 3 Minor left; Docs: body lines reworded); merge gate green; merged 7bd914b..d50d5c9
+  - csharp-8: APPROVED in round 2 (round 1: equals-unchecked-cast, two Important, fixed; 2 Minor left; Docs: body lines reworded); merge gate green; full test:docker on main 7bd914b green; merged bc3ed51..c8c58fc
+  - java-9: APPROVED in round 2 (round 1: super-equals-on-object mirrored a probe finding, Critical, fixed; 3 Minor left); merge gate green; merged 754ef1f..805954f
+  - java-10: APPROVED in round 1 (6 Minor, none blocking); merge gate green; merged 613b1db..57405a3
+  - java-11: APPROVED in round 1 (8 Minor, none blocking; url-in-hash-collection keeps no origin by ruling); merge gate green; merged 7f6b3fd..1b78063
+  - go-5: APPROVED in round 3 (round 1: index-positive-check, Important; round 2: a mirrored finding and two merged test cases, Critical, fixed; no Minor left); merge gate green; merged 225b27c..6093620
+  - csharp-10: APPROVED in round 3 (round 1: property-self-assignment reused a probe-finding name, Critical, and debug-assert-side-effect, Important; round 2: debug-assert-side-effect again; no Minor left); merge gate green; merged f832616..8f28fac
+  - csharp-9: APPROVED in round 2 (round 1: string-result-ignored, two Important, fixed; 3 Minor left; linq-result-ignored's generated worst case documented as a cost); merge gate green; merged 02f7348..e3d549a
+  - python-5: APPROVED in round 2 (round 1: duplicate-elif-condition and timedelta-seconds-component, Important, fixed; 4 Minor left); merge gate green; merged e406c03..cb480a9
+  - csharp-11: APPROVED in round 2 (round 1: for-loop-wrong-counter and equals-null-argument, Important, fixed; no Minor left); merge gate green; merged dfe0fd4..6c46a08
+  - csharp-12: APPROVED in round 1 (12 Minor, none blocking; Docs: body lines reworded); merge gate green; merged 61e4f75..e92ba3d
+  - csharp-7: APPROVED in round 2 (round 1: static-field-forward-reference and virtual-call-in-constructor, two Important each, fixed; 4 Minor left; the forward-reference rule's quadratic cost on many-field classes is documented); merge gate green; merged 4ee31e5..81ab050
+  - java-13: APPROVED in round 1 (9 Minor, none blocking; equals-hashcode-pair keeps no origin by ruling); merge gate green; merged e6fcb41..0196cf7
+  - go-7: APPROVED in round 1 (2 Minor); merge gate green; merged 85010e2..95bf852
+  - js-2: APPROVED in round 2 re-review (3 rounds of review); merge gate green after the docs-test fix c5ea8dd; merged c5ea8dd..49cf936
+  - js-3: APPROVED in round 1 re-review (1 Minor left: map-parseint filter case); merge gate green; merged b86b4d9..9a03e3c
+  - js-1: APPROVED for 3 of 4 rules after round 3; js.fetch-get-with-body withdrawn at the cap (68e31d8), redo as js-10; merge gate green; merged 30f1e26..5ee9b4a
+  - csharp-13: APPROVED in round 1 re-review (3 Minor left); merge gate green; merged e454651..7c9e832
+  - python-6: APPROVED in round 1 (10 Minor); merge gate green; merged 1ca4140..4af1063
+  - js-4: APPROVED in round 1 re-review (0 left); merge gate green; merged e830415..d3b3da4
+  - java-12: APPROVED in round 1 re-review (2 Minor left); merge gate green; merged 7273e87..fbe4fda
+  - js-6: APPROVED in round 0 (26 Minor left); merge gate green; merged 918df6e..6a76041
+  - java-15: APPROVED in round 1 re-review (3 Minor left); merge gate green; merged 5c9d508..08910eb
+  - java-14: APPROVED in round 2 re-review (lost-exception-cause narrowed, 5 of 29 probe findings false; 3 Minor left); merge gate green; merged 5136ddb..7a3ccb9
+  - csharp-14: APPROVED in round 1 re-review (2 Minor left); merge gate green; merged a3a041c..2830be0
+  - go-6: APPROVED in round 2 re-review (0 left); merge gate green; merged c12446f..5d2b6ea
+  - java-16: APPROVED in round 1 re-review (2 Minor left); merge gate green; merged 27f6f6b..ca23005
+  - csharp-15: APPROVED in round 2 re-review (2 Minor left); merge gate green; merged efae768..eac97a1
+  - python-7: APPROVED in round 1 re-review (1 Minor left); merge gate green; merged 2fb490e..24b844b
+  - js-5: APPROVED in round 2 re-review (0 left); merge gate green; merged 3ed8bf5..e38bdc1
+  - csharp-16: APPROVED in round 1 re-review (1 Minor left); merge gate green; full test:docker green on b119eff before it; merged b119eff..16316c8
+  - csharp-17: APPROVED in round 3 re-review (2 Minor left); merge gate green; merged 7c14f07..82d0db0
+  - js-10: APPROVED in round 1 re-review (js.fetch-get-with-body redo, bounded non-recursive read; 2 Minor left); merge gate green; merged 610aa7de..dbaad2b0
+  - csharp-18: APPROVED in round 0 (8 Minor left); merge gate green; merged 128cce31..5739f3ea
+  - python-9: APPROVED in round 1 re-review (5 Minor left); merge gate green; merged 3d8af757..4ea34526
+  - java-17: APPROVED in round 1 re-review (6 Minor left); merge gate green; merged 9091b8e2..388c5a79
+  - csharp-20: APPROVED in round 1 re-review for 3 of 4 rules; csharp.marker-interface withdrawn (e57fd526, constraint markers 45 percent false); merge gate green; merged 4940a5da..925e9ee0
+  - java-18: APPROVED in round 3 re-review (print-stack-trace intent limit in words only); merge gate green; merged a6d00172..98130402
+  - js-9: APPROVED in round 2 re-review (1 Minor left); merge gate green; merged 7218662d..2eeb4d60
+  - java-19: APPROVED in round 2 re-review (0 left); merge gate green; merged 22df3f0c..c0533872
+  - js-7: APPROVED in round 2 re-review (1 Minor left); merge gate green; merged d968ff44..8709621c
+  - python-8: APPROVED in round 2 re-review (0 left); merge gate green; merged 86879bb2..c13688d5
+  - java-21: APPROVED in round 1 re-review (5 Minor left); merge gate green; merged 9f87d75b..6c0b2dc3
+  - java-20: APPROVED in round 1 re-review (2 Minor left); merge gate green; merged ed7b0874..7b0f1e3c
+  - js-8: APPROVED in round 1 re-review (1 Minor left); merge gate green; merged 87be5295..59780552
+  - csharp-21: APPROVED in round 1 re-review (3 Minor left); merge gate green; merged 85d95b77..1b6457d6
+  - csharp-19: APPROVED in round 2 re-review (1 Minor left); merge gate green; merged 077f1a33..70e0c092
+  - csharp-22: APPROVED in round 2 re-review (2 Minor left); merge gate green; merged 4fd636e6..1c91384c
+  - java-22: APPROVED in round 2 re-review (1 Minor left); merge gate green; merged 30ec0e04..98de880d
+  - csharp-24: APPROVED in round 1 re-review (1 Minor left); merge gate green; merged c57f2847..bb0774be
+  - csharp-23: APPROVED in round 1 re-review for 3 of 4 rules; csharp.async-suffix withdrawn (304fdbaa, 29 percent false); merge gate green; merged 2c03de87..a2fc3eee
+  - java-23: APPROVED in round 3 re-review (0 left); merge gate green; merged cdd6db2c..32d11a21
+- **Done:** 276 rules on `main` (3aa5102e..17c74aa0, 651 commits): C# 92, Java 91, Python 34, Go 25, JS/TS 34. Ids: see Plan and Progress (all planned rows but the two below; `js.fetch-get-with-body` landed in js-10).
+- **Blocked:**
+  - `csharp.marker-interface` (withdrawn in e57fd526; 10 of 22 probe findings were empty interfaces used as generic constraints, 45 percent false): needs a cross-file check of generic constraints. Keep the row blocked until the engine reads other files, or drop it?
+  - `csharp.async-suffix` (withdrawn in 304fdbaa; 23 of 80 orchardcore findings false or unsure, 29 percent): needs type information (interface, override and framework contracts). Keep the row blocked until types are available, or drop it?
+  - The maintainer, 2026-11-30: keep both rows blocked until the engine can read the other files or the types.
+- **Backlog:** the 185 C# and Java quality rows set `in-progress`; Python, JS/TS and Go had no quality rows; 59 Python and Go rows were added and set `in-progress` the same day, the 34 JS/TS rows were added and set `in-progress` once the JS plumbing merged.
+  - Finish: 276 rows `done`, 2 `blocked` (above). Row notes now say what each rule does where it differs from the row (scope as written, overlaps, one JLS anchor, frameworks): 51 rows.
+  - 123 maintenance rows `<id>#<topic>` added at the end of the quality table (no `todo` rule row is left there), one per rule, from the reviews' open Minors, the reports' limits and proposals and the run's notes: C# 39, Java 43, Python 20, Go 11, JS/TS 10.
+  - `todo` left: quality table 123 maintenance rows (C# 39, Java 43, Python 20, Go 11, JS/TS 10); security table 67 (C# 26, Java 10, Python 9, Go 11, JS 11), unchanged.
+- **Measurement:** a quality run: no recall score and no `MEASUREMENTS.md` entry. `npm run probe -- quality/<lang>` on `main` 17c74aa0, 2026-11-30 (ast-grep 0.51.3; test code left out by Qualor's default `tests.include`). False counts are from the batch reviews.
+
+  | language | rules with findings | lines probed | densest or most notable (findings; false) |
+  |---|---|---|---|
+  | C# | 37 of 92 | 928 540 (5 projects) | reserved-exception-thrown 234 (3.73 per 1 000 on eshop-on-web, severity info; 0 false), public-instance-field 123 (1 false of 71 read), unnecessary-interpolated-string 84 (0), if-return-boolean 74 (0), public-mutable-static-field 34 (1.32 on eshop, severity info; 0), async-void-method 14 (1 false), where-then-terminal 15 (1 false) |
+  | Java | 38 of 91 | 1 026 290 (6 projects) | throw-raw-exception 1 274 (1.55 per 1 000 on keycloak, severity info; 0 false in 36 sampled), string-case-without-locale 389 (1.86 on jhipster, severity low; 0 in 30 read), public-mutable-static-field 297 (3 unsure in 30 read), collapsible-if 203 (0 in 60 read), null-collection-return 180 (0), constructor-calls-overridable 161 (0 in 77 read), default-charset 96 (7 false), interrupt-swallowed 49 (6 false), lost-exception-cause 29 (5 false), legacy-synchronized-collection 36 (4 false) |
+  | Python | 6 of 34 | 579 368 (5 projects) | shared-inner-list 3 (zulip, all in one Django `tests.py` module, see Notes), five rules with 1 each (raise-with-format-args, csv-file-without-newline, len-minus-one-index, timedelta-seconds-component, useless-super-delegation); 0 false |
+  | Go | 3 of 25 | 344 370 (3 projects) | else-after-return 2, defer-in-loop 1, strings-compare-call 1 (all gitea); 0 false |
+  | JS/TS | 6 of 34 | 820 489 (5 projects) | accumulating-spread 20, filter-instead-of-find-or-some 13 (1 of them in qualor-cc), unsafe-negation 5 (one bug copied into five ghost plugins), encodeuri-for-component 3, remove-listener-fresh-function 2, index-result-as-boolean 2; 0 false |
+
+  - 90 of 276 rules have findings; the other 186 have none on these projects, so their precision on real code rests on the tests and the reviewers' probe files.
+  - qualor-cc: 1 finding (JS/TS, a true positive, see Notes); it has no C# or Java code, 185 lines of Python and 1 408 of Go.
+  - Densities above 1 per 1 000 lines occur only for `low`/`info` rules, which the bar allows (REFERENCE.md "Code-quality rules").
+- **Notes:**
+  - **Copied lines in history: squashed (the maintainer, 2026-11-30).** When a review found probe shapes copied into a rule, test or page and a later fix commit replaced them, the feature commit still held the copied lines. So the run's commits, from the start commit to the finish and the decisions after it, are one commit on `main`; the other session's two JS prefilter commits stay separate. Commit SHAs in Plan, Progress and these Notes name the history before the squash, which is not kept on any branch that is pushed.
+  - qualor-cc true positive, fixed: `js.filter-instead-of-find-or-some` reported `tools/azure/items/common.ts:176` in qualor-cc (a `filter(...)[0]` where `find` is meant, js-9 probe); qualor-cc f2b7e383 (local main 437c64af) uses `find`.
+  - Also in the tree: two fixture lines of `python.class-body-call-default` (a model and field written as the Django docs write them) match lines of djangoproject-com; the review did not count them as copies, the `#fixture-names` row renames them.
+  - Decisions taken without the maintainer, each with what it costs if wrong:
+    - `since: 2026.12.0` for every new rule, not the patch after `package.json` (2026.10.7): the design fixes the release as pack 2026.12.0 and the two sample rules already say 2026.12.0. Cost: `/release-pack` renumbers if the version changes.
+    - Up to two batches of one language run at the same time (four implementers in all), not one after another: the per-language order protects shared source blocks of taint rules, and quality rules have none. Cost: a NOTICE or index conflict at a rebase, resolved by keeping both blocks and regenerating the index.
+    - `npm run test:engine` is not a gate of this run: the Roslyn engine runs OpenGrep security rules only, and no quality row touches `engine/` or `models/`. Cost: none unless a batch edits those trees, which the review refuses.
+    - Implementers on a mid-tier model, reviewers on the most capable one; switch implementers up if reviews keep finding Important defects. Cost: more fix rounds.
+  - REFERENCE.md: two large Java applications added as noise projects, jenkins (MIT) and keycloak (Apache-2.0), outside the list's "new framework" rule: the four Java noise projects hold only 26 271 lines of main code, so a quality rule there has almost nothing to be reviewed on (java-2 found 0 everywhere). Java numbers of this run before and after the addition are not comparable; batches rebase onto it before their review. Cost: longer Java probes, in security runs too.
+  - Rulings on the candidate list (cost if wrong in brackets):
+    - Python "where Ruff has no rule" means no Ruff rule for the same defect: a row whose call a Ruff rule flags for another reason (S602, PTH118, PTH208, PLW1514, RUF009, EM101) stays, with that rule under `Overlap:` (two issues on one line, each for its own defect).
+    - A library's own documentation (Django, pytz, React) passes the candidate gate for a row about that library, as framework docs do for security rules; such a rule names the library in `frameworks` (COVERAGE.md updated). (A library page that changes; the rule's sources pin the URL.)
+    - No TypeScript-only rows in this run: the JS/TS rows are about JavaScript semantics. (TS-only defects wait for a later run.)
+    - go vet (golang/tools, BSD-3-Clause) joins the permissive list: the candidate list read its analyzers to find overlaps (CLEAN-ROOM.md, `ORIGIN_PROJECTS`).
+    - Python and JS noise sets were small (Python 41 564 lines of main code, JS 11 610), so REFERENCE.md gains zulip and saleor (Python) and ghost and excalidraw (JS/TS), for the same reason as jenkins and keycloak. (Longer probes.)
+    - Up to two batches per language at a time; with four languages that is up to eight implementers, kept to six on this host (C# 2, Java 2, Python 1, Go 1) while the Docker gates share it.
+  - Host: ast-grep 0.51.3 (`.tmp/ast-grep/0.51.3/win32-x64`) runs under Smart App Control here; implementers point `AST_GREP` at it. The Docker gate uses `QUALOR_SCANNER_IMAGE=qualor/scanner:0.17.0` (baseline green at BASE: test-quality 2 rules, test-examples 71 pages, prefilter 69 rules).
+  - Rulings on the merges (cost if wrong in brackets):
+    - Merge gate: a rebased batch passes check, test:tools, test:quality and test:examples in qualor/scanner:0.17.0 (`gate-quality.sh --tools`); the full `npm run test:docker` ran on `main` after every few merges (4cbe20b, 7bd914b, b119eff) and at the end (17c74aa0: tools 131 pass, test-rules ok, test-quality 278 rules, test-examples 347 pages, prefilter 69 rules). Up to 16 parallel full gates had taken 30 to 45 minutes each and left orphaned containers. Implementers ran the same quick gate, without test:tools, from the batches started after 2026-11-29 18:30. (A quality batch that breaks a security fixture is caught a few merges late.)
+    - NOTICE: one block per origin project, holding the project's licence file as published (Error Prone: the full Apache-2.0 text; Roslynator: its short LICENSE.txt notice; MIT projects: the MIT text with their copyright line). Batches that wrote another form (java-2's Apache header) took the canonical block at the merge.
+    - Commit bodies whose last paragraph began with `Source:`, `Docs:` or `Probe:` were read by git as trailers; they were reworded (`Sources read:` and the like) at the merge, by filter-branch on the batch's own commits only.
+    - Commit order kept where a fix needs an interactive rebase: csharp-4 (the check.test.mjs fixture fix after the rule that needed it), csharp-2 (c166451, the return-null-task follow-up, not squashed), csharp-13 (the README index commit), csharp-15 (a712a2b's README rows ahead of 5d35f44) and README rows or counts in a neighbouring commit in other batches. Every merged tip is green.
+    - A rebase can auto-merge docs/rules/README.md into a stale index without a conflict (csharp-17): the run's rebase-for-review.sh and prep-merge.sh regenerate it into the last commit.
+    - js-2: tools/docs.test.mjs expected the demo JS quality rule as the first row of the JS table, and real JS rules sort before it; fixed on `main` (c5ea8dd, test only).
+  - Rulings on rules (cost if wrong in brackets):
+    - JS/TS: an angle-bracket assertion `<T>value` in a `.ts` file makes the tsx grammar read JSX to the end of its block (at the top level, to the end of the file), so a quality rule misses matches there; generic arrows recover. Accepted for 0.18 as a documented limit (rules.mjs, COVERAGE.md, quality-procedure.md, the guide): modern TypeScript and typescript-eslint's default use `as`. (Silent misses in legacy TS code; the follow-up is a second, typescript-grammar copy of each js rule under the same key, a CLI and release-tool change.)
+    - js.fetch-get-with-body was withdrawn from js-1 at the three-round cap (68e31d8): its round-3 recursion overflowed ast-grep's stack on concatenations of 350 and more terms, which aborts every quality rule. js-10 redid it from the reviewer's candidate with a bounded, non-recursive read; longer concatenations are a documented todoInvalid limit. (Such calls go unreported.)
+    - csharp.equality-operator-recursion timing accepted at 3.8 ms per 1 000 lines (synthetic) and 12.8 to 19.9 on an OrchardCore file of 228 lines with 8 operators (about 35 per 1 000 lines) while 17 containers ran. Re-timed 2026-11-30 on a quieter host: 1.7 synthetic, 8.6 on that file. (A few milliseconds per operator-heavy file.)
+    - Other re-timings at the finish (2026-11-30, `npm run time:quality`, ms per 1 000 lines, bar 10): java.constructor-calls-overridable 3.8 synthetic and 3.7 on the largest keycloak main file (the run measured 7.8 on another large keycloak file); csharp.logging-placeholder-count 2.1 synthetic and 0.9 on jellyfin's most log-dense file (the run's 9.7 was on a synthetic log-dense file that was not kept); js.fetch-get-with-body 2.1 synthetic (5.9 to 7.6 on the loaded host).
+    - csharp.gettype-on-type set to medium/warning by the controller (41a1521): a wrong value, not a crash (COVERAGE.md severity).
+    - java.url-in-hash-collection: the row's source is `docs` while its notes name Error Prone; the rule keeps no `origin` (check refuses one on a docs row) and cites the Error Prone page in `sources`, which NOTICE covers. Other docs rows whose sources name an Error Prone page stay the same way: equals-hashcode-pair, equals-unchecked-cast, ignored-string-result, stringbuilder-char-capacity, bigdecimal-double-constructor, string-case-without-locale, lowercase-long-suffix. (The attribution is in `sources` only.)
+    - java.print-stack-trace keeps its intent limit (a deliberate print in a command-line main) in words only, with no todoValid snippet: every snippet of it matched a probe finding twice.
+    - java.null-collection-return keeps its @Nullable/@CheckForNull and Map/JPA-contract exemptions and keeps reporting arrays: documented or contractual nulls are not the defect, and PMD names arrays.
+    - No `cwe` on quality rules unless the row names one: CWE-1335 (csharp.shift-count-out-of-range) and CWE-597 (java.string-reference-equality), offered by reviews, were not added.
+    - java.optional-null-return stays in `contracts` (decided 2026-11-30): an Optional method that returns null breaks its return contract; `design` keeps Optional fields and parameters (java-11 review).
+    - Test lines that reuse text of a reviewer's own probe files (not reference code) were left as Minor (csharp-1 and later batches).
+    - js-6 was approved in round 0 with 26 Minors; its rule-level ones are four maintenance rows, its commit and README ones fall under the commit-order ruling.
+    - The JS plumbing review's Minors: COVERAGE.md and tools/scanner.mjs (lines 13 and 105) called Qualor's default test list "narrower" than the rules' test globs, though it is wider in a few corners; COVERAGE.md is reworded at the finish, scanner.mjs is a tooling follow-up. REFERENCE.md:114, edited by the plumbing branch, is kept (accurate).
+  - Backlog proposals and "at the finish" items: the finish changes only BACKLOG.md, LOG.md and COVERAGE.md, so every fix to a rule, test or page became a maintenance row. Among them: python.dunder-self-recursion#format-self (python-1: `f"{self}"` and its forms in `__str__`), go.http-error-without-return#sibling-calls (go-1: http.NotFound, http.Redirect, http.ServeFile), csharp.member-access-on-nullable-result#guards-and-bare-call (csharp-4: a separate info rule for a bare `FirstOrDefault().Member`, a decision for the maintainer), csharp.unformatted-placeholder#quantifier-guard (csharp-14 page sentence), csharp.invalid-regex-literal#verbatim-escapes (csharp-15), csharp.culture-sensitive-string-search#asmemory-text (csharp-17), csharp.async-lambda-to-action#page-example (csharp-23), java.unformatted-placeholder#tostring-exclusion (java-8), java.public-static-array-constant#rewrap and java.public-mutable-static-field#class-suppression (java-20), java.try-finally-close#if-exclusion-edges (java-22), js.map-parseint#filter-parseint (js-3), js.fetch-get-with-body#page-terms-and-levels (js-10). The row-note fixes of python-1, python-5, js-3, js-5, js-7, go-1, go-6, java-17 and java-23 are applied.
+  - Minors not carried into rows: commit-message trailers (reworded at the merges); README rows and counts in a neighbouring commit (commit-order ruling); test names taken from the reviewers' own probe files where nothing else is open (csharp.datetime-result-ignored, string-concat-in-loop, gc-collect-call, unnecessary-interpolated-string; java.string-copy-constructor); one-word fixes (if-return-boolean's "case", interface-name-prefix's two example names, handler-called-instead-of-passed's variable name); a probe count in a report (virtual-call-in-constructor); return-null-task's optional using-alias case.
+  - Costs documented in the rules, for the release measurement: a quadratic matching cost of csharp.string-concat-in-loop on one huge loop (csharp-21) and of csharp.static-field-forward-reference on classes with many fields (csharp-7); generated worst cases of python.file-used-after-with and csharp.linq-result-ignored.
+  - Probe test paths (csharp-22's question), resolved 2026-11-30: Qualor's default `tests.include` left C# test projects under a `test/` root and Django's `tests.py` modules in main code, so csharp.gc-collect-call reported orchardcore test helpers and python.shared-inner-list a zulip test module. qualor-cc 437c64af adds `**/test/**/*.cs`, `**/tests/**/*.cs`, `**/tests.py` and `**/tests/**/*.py` to the default; the probe's `TEST_GLOBS` follows.
+  - Tooling follow-ups (the ast-grep pitfalls for quality-procedure.md, the docs.mjs framework name, test:quality's silent drop, generators, the scanner.mjs wording): COVERAGE.md "Growing the map".
+  - 2026-11-29 20:05: the host was restarted (by the user from the Start menu) while about 16 agents and up to 20 containers ran; every agent and gate stopped. The run resumed from the branches' state (agents resumed by message, gates re-run), with at most about 10 agents at a time afterwards. (The interrupted gates and probes ran again.)
+  - 2026-11-30: the run resumed on the maintainer's "Продолжай" after the pause. `main` had two commits from another session (39da9306, 610aa7de, the JS taint prefilter), and the last 11 batches started from 610aa7de. js-10 was the fetch-get-with-body redo, one row.
+  - Left behind: no `rules/*` branch and no worktree of this run. The worktree `qualor-rules-js-prefilter` (branch `perf-js-prefilter`) belongs to the other session.
+
 ## 2026-11-27: code-quality plumbing (setup)
 
 - **Request:** code-quality rules on ast-grep for Qualor 0.19 (plan 2026-11-27-0.19-1, rules-pack plumbing): the tree, its checks, pages and release format, proven end to end by two sample rules. Branch `quality-plumbing` from `main` ca1cc1f.

@@ -1,0 +1,87 @@
+id: js.date-without-new
+invalid:
+  - |-
+    function stamp() {
+      return Date();
+    }
+  - |-
+    function fromMillis(ts) {
+      return Date(ts);
+    }
+  - |-
+    function epoch(text) {
+      return Date(text).getTime();
+    }
+  - |-
+    function parts(y, m, d) {
+      const when = Date(y, m, d);
+      return when;
+    }
+  - |-
+    const logged = (msg) => console.log(`${Date()} ${msg}`);
+  - |-
+    function ageInDays(created: number): number {
+      return (Date.now() - Date(created).valueOf()) / 86400000;
+    }
+  - |-
+    function Clock() {
+      return <time>{Date()}</time>;
+    }
+  - |-
+    class Entry {
+      constructor(readonly at: number) {}
+      when() {
+        return Date(this.at);
+      }
+    }
+valid:
+  - |-
+    function stamp() {
+      return new Date();
+    }
+  - |-
+    function fromMillis(ts) {
+      return new Date(ts);
+    }
+  - |-
+    function now() {
+      return Date.now();
+    }
+  - |-
+    function parse(text) {
+      return Date.parse(text) + Date.UTC(1970, 0, 1);
+    }
+  - |-
+    function asText() {
+      return String(new Date());
+    }
+  - |-
+    function Date2(ts) {
+      return new Date(ts).toISOString();
+    }
+  - |-
+    function helper(clock) {
+      return clock.Date() + clock.today().Date(1);
+    }
+  - |-
+    function Clock() {
+      return <time>{new Date().toString()}</time>;
+    }
+  - |-
+    function typed(ts: number): Date {
+      return new Date(ts);
+    }
+todoInvalid:
+  - |-
+    function viaGlobal() {
+      return globalThis.Date();
+    }
+  - |-
+    function viaWindow() {
+      return window.Date(5);
+    }
+todoValid:
+  - |-
+    function local(Date) {
+      return Date(5);
+    }

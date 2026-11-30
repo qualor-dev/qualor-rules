@@ -1,0 +1,23 @@
+id: java.self-assignment
+invalid:
+  - 'class A { void f() { int n = 3; n = n; } }'
+  - 'class A { String label; void f() { this.label = this.label; } }'
+  - 'class A { String label; A(String lbl) { label = label; } }'
+  - 'class A { int[] cells; void f(int k) { cells[k] = cells[k]; } }'
+  - 'class A { static int total; static void f() { A.total = A.total; } }'
+  - 'class A { int w; void f(A other) { other.w = other.w; } }'
+  - 'class A { int f(int p) { int r = 0; for (int i = 0; i < p; i++) { r = r; } return r; } }'
+valid:
+  - 'class A { String label; A(String label) { this.label = label; } }'
+  - 'class A { void f() { int a = 1; int b = a; b = a; } }'
+  - 'class A { void f() { int n = 3; n = n + 1; } }'
+  - 'class A { void f() { int n = 3; n += n; } }'
+  - 'class A { int[] cells; void f(int k, int j) { cells[k] = cells[j]; } }'
+  - 'class A { int w; void f(A p, A q) { p.w = q.w; } }'
+  - 'class A { int[] cells; int next() { return 0; } void f() { cells[next()] = cells[next()]; } }'
+  - 'class A { int[] cells; void f() { int i = 0; cells[i++] = cells[i++]; } }'
+  - 'class A { int n; void f() { int m = n; n = m; } }'
+todoInvalid:
+  - 'class A { int hits; void f() { hits = this.hits; } }'
+  - 'class A { String label; A(String lbl) { this.label = label; } }'
+  - 'class A { void f() { int n = 3; n = (n); } }'

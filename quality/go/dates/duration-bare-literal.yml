@@ -1,0 +1,122 @@
+id: go.duration-bare-literal
+language: go
+severity: warning
+message: >-
+  A bare integer is used as a time.Duration here, and a Duration counts nanoseconds: 5 is 5 ns, so
+  the timeout or delay is over before it starts. Multiply by a unit: 5 * time.Second.
+# The defect (pkg.go.dev/time#Duration: "A Duration represents the elapsed time between two
+# instants as an int64 nanosecond count"): an untyped constant converts to a Duration without
+# complaint, so `context.WithTimeout(ctx, 5)` compiles and gives a 5 ns deadline. The rule reports
+# a non-zero (or negative) integer literal as the Duration argument of the time and context functions that take
+# one (time.Sleep is left to staticcheck SA1004), as the right-hand side of a comparison with
+# time.Since or time.Until, and as the value of the timeout fields of the net/http and net structs
+# whose fields of that name are Durations.
+# Known limits (each is a todoInvalid case of the test):
+# - A struct of the project's own with a Duration field (`Options{Timeout: 30}`) is missed: the
+#   rule cannot tell its field from an int field of the same name without types.
+# - A literal in a constant or variable (`const d = 5; time.After(d)`) and a literal compared with a
+#   Duration variable (`d > 5`) are missed.
+# - Method calls that take a Duration on a variable (`timer.Reset(5)`) are missed: the receiver's
+#   type is unknown.
+rule:
+  any:
+    - pattern:
+        context: 'func _() { context.WithTimeout($C, $N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { context.WithTimeoutCause($C, $N, $E) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.After($N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.NewTimer($N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.NewTicker($N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.Tick($N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.AfterFunc($N, $F) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.Now().Add($N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { net.DialTimeout($NET, $ADDR, $N) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { http.TimeoutHandler($H, $N, $MSG) }'
+        selector: call_expression
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: ^(<|<=|>|>=|==|!=)$
+        - any:
+            - all:
+                - has: { field: left, matches: elapsed-call }
+                - has: { field: right, matches: nonzero-int }
+            - all:
+                - has: { field: left, matches: nonzero-int }
+                - has: { field: right, matches: elapsed-call }
+    - kind: keyed_element
+      all:
+        - has:
+            field: key
+            has:
+              kind: identifier
+              regex: ^(Timeout|ReadTimeout|WriteTimeout|IdleTimeout|ReadHeaderTimeout|KeepAlive|IdleConnTimeout|TLSHandshakeTimeout|ResponseHeaderTimeout|ExpectContinueTimeout|FallbackDelay)$
+        - has:
+            field: value
+            has: { matches: nonzero-int }
+        - inside:
+            kind: literal_value
+            inside:
+              kind: composite_literal
+              has:
+                field: type
+                kind: qualified_type
+                all:
+                  - has: { field: package, regex: ^(http|net)$ }
+                  - has: { field: name, regex: ^(Client|Server|Dialer|Transport|ListenConfig)$ }
+constraints:
+  N: { matches: duration-literal }
+utils:
+  # A non-zero integer literal, or one with a minus sign.
+  duration-literal:
+    any:
+      - matches: nonzero-int
+      - kind: unary_expression
+        has: { field: operator, regex: ^-$ }
+        all:
+          - has: { field: operand, matches: nonzero-int }
+  # A non-zero integer literal (decimal, hex, octal or binary, with `_` separators).
+  nonzero-int:
+    kind: int_literal
+    regex: ^(0[xXbBoO])?_?0*[1-9a-fA-F]
+  # time.Since(...) or time.Until(...): a Duration.
+  elapsed-call:
+    kind: call_expression
+    has:
+      field: function
+      kind: selector_expression
+      all:
+        - has: { field: operand, regex: ^time$ }
+        - has: { field: field, regex: ^(Since|Until)$ }
+metadata:
+  title: Bare integer literal used as a time.Duration (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/time#Duration
+    - https://pkg.go.dev/context#WithTimeout
+    - https://pkg.go.dev/net/http#Client
+    - https://pkg.go.dev/net/http#Server
+    - https://pkg.go.dev/net#Dialer
+  since: 2026.12.0

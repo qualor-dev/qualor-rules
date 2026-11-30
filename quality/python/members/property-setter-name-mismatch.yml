@@ -1,0 +1,52 @@
+id: python.property-setter-name-mismatch
+language: python
+severity: error
+message: >-
+  The method under `@<name>.setter` or `@<name>.deleter` has another name, so the property
+  stays without it and assigning or deleting the attribute raises AttributeError. Give the
+  method the same name as the property.
+# The defect (the `property` documentation): "Be sure to give the additional functions the same
+# name as the original property". `@x.setter` returns a copy of the property `x` with a setter,
+# and the `def` name binds that copy: under another name, `x` keeps no setter.
+# The decorator `@$N.setter` or `@$N.deleter` of a decorated definition whose function is named
+# something other than `$N`. The decorator reports, so a stack of decorators is one finding.
+# The name before `.setter` must be a plain identifier: a decorator on an attribute chain
+# (`@Base.size.setter`, `@size.inplace.setter`) is not a property of this class and is left out.
+# Known limits (the todoInvalid cases of the test):
+# - A property built by a call (`other = size.setter(put)`) is not reported.
+# - A mismatch under a decorator on an attribute chain (`@Base.size.setter def other`) is not
+#   reported.
+rule:
+  kind: decorator
+  any:
+    - pattern:
+        context: |
+          @$N.setter
+          def f(): pass
+        selector: decorator
+    - pattern:
+        context: |
+          @$N.deleter
+          def f(): pass
+        selector: decorator
+  inside:
+    kind: decorated_definition
+    has:
+      field: definition
+      kind: function_definition
+      has:
+        field: name
+        not:
+          pattern: $N
+constraints:
+  N: { kind: identifier }
+metadata:
+  title: Property setter or deleter named differently from its property (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/functions.html#property
+  since: 2026.12.0

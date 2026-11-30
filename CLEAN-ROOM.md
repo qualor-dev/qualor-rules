@@ -41,7 +41,8 @@ process above unchanged.
   cases of projects under MIT, Apache-2.0, BSD-2-Clause or BSD-3-Clause, or PMD's BSD-style
   licence. Starting list: PMD, Error Prone, staticcheck, revive, Roslynator, Meziantou.Analyzer,
   StyleCop.Analyzers, the .NET SDK analyzers (dotnet/roslyn-analyzers and the learn.microsoft.com
-  code-analysis rule pages, MIT), Ruff, ESLint, typescript-eslint, eslint-plugin-unicorn, Biome, oxlint. A
+  code-analysis rule pages, MIT), Ruff, ESLint, typescript-eslint, eslint-plugin-unicorn, Biome, oxlint, go vet (the analyzers of
+  golang/tools, BSD-3-Clause). A
   project not on the list needs its licence checked and added in the same pull request (here and
   in `ORIGIN_PROJECTS`, `tools/rules.mjs`).
 - **Still never opened:** SonarSource rule texts and code under any licence (including LGPL-era

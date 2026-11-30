@@ -1,0 +1,19 @@
+id: csharp.type-parameter-name-prefix
+invalid:
+  - 'class Box<Item> { }'
+  - 'class Crate<Gadget, TLabel> { }'
+  - 'class A { U Map<U>(U x) { return x; } }'
+  - 'interface IRepo<entity> { }'
+  - 'delegate Out Transform<in Src, out Out>(Src input);'
+  - 'struct Cell<Tuple> { }'
+  - 'class A { void Run<TInput, result>() { } }'
+valid:
+  - 'class Box<T> { }'
+  - 'class Crate<TGadget, TLabel> { }'
+  - 'class A { TResult Map<TResult>(TResult x) { return x; } }'
+  - 'interface IRepo<TEntity> { }'
+  - 'delegate TOut Convert<in TIn, out TOut>(TIn input);'
+  - 'class Triple<T1, T2, T3> { }'
+  - 'class Plain { }'
+  - 'class A { void Run(int tick) { } }'
+  - 'class A<T> where T : class { class Inner<TItem> { } }'

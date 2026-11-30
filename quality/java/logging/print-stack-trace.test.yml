@@ -1,0 +1,16 @@
+id: java.print-stack-trace
+invalid:
+  - 'class Probe { interface Job { void go() throws InterruptedException; } void check(Job j) { try { j.go(); } catch (InterruptedException ie) { ie.printStackTrace(); } } }'
+  - 'class Probe { void report(Throwable failure) { failure.printStackTrace(); } }'
+  - 'class Probe { void f() { new RuntimeException("x").printStackTrace(); } }'
+  - 'class Probe { void f(java.util.List<Exception> errs) { for (Exception x : errs) { x.printStackTrace(); } } }'
+  - 'class Probe { void f(java.util.concurrent.Callable<String> c) { try { c.call(); } catch (java.io.IOException | IllegalStateException err) { err.getCause().printStackTrace(); } catch (Exception other) { throw new RuntimeException(other); } } }'
+valid:
+  - 'class A { void f(Throwable t, java.io.PrintWriter w) { t.printStackTrace(w); } }'
+  - 'class A { void f(Throwable t, java.io.PrintStream s) { t.printStackTrace(s); } }'
+  - 'class A { void f(Throwable t, org.slf4j.Logger log) { log.error("failed", t); } }'
+  - 'class A { void f(Throwable t) { String s = t.toString(); System.out.println(s); } }'
+  - 'class A { void printStackTrace() { } void f() { printStackTrace(); } }'
+todoInvalid:
+  - 'class Oops extends RuntimeException { void dump() { printStackTrace(); } }'
+  - 'class A { void f(java.util.List<Throwable> all) { all.forEach(Throwable::printStackTrace); } }'

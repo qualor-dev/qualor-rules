@@ -1,0 +1,53 @@
+id: csharp.lock-on-public-object
+language: csharp
+severity: warning
+message: >-
+  This lock takes an object that other code can reach (`this`, a Type instance, a string literal)
+  or one that is new on every call (`new ...`), so it either shares the lock with unrelated code
+  and can deadlock, or locks nothing. Lock on a dedicated private readonly object.
+# The defect (learn.microsoft.com, the lock statement and the Monitor class): the lock is taken on
+# an object's identity. `this`, a `Type` (`typeof(T)`, `x.GetType()`) and a string literal (strings
+# are interned, so equal literals are one object across the process) can be locked on by any code
+# that holds a reference, so unrelated code can take the same lock. `new object()` is a different
+# object on every call: no two threads exclude each other.
+# The rule reports a lock statement whose expression is exactly `this`, a typeof expression, a
+# string literal (plain, verbatim or raw), an object creation expression, or a call of `GetType()`
+# without arguments.
+# Known limits (the todoInvalid cases of the test):
+# - a constant string reached through a name (`const string Key = "sync"; lock (Key)`), an
+#   interpolated string, and a parenthesised `lock ((this))` are not reported.
+# - Monitor.Enter(this) and other Monitor calls are not looked at: only the lock statement is.
+rule:
+  kind: lock_statement
+  any:
+    - has: { regex: ^this$ }
+    - has: { kind: typeof_expression }
+    - has:
+        any:
+          - kind: string_literal
+          - kind: verbatim_string_literal
+          - kind: raw_string_literal
+    - has: { kind: object_creation_expression }
+    - has:
+        kind: invocation_expression
+        all:
+          - has:
+              field: function
+              kind: member_access_expression
+              has: { field: name, regex: ^GetType$ }
+          - has:
+              field: arguments
+              kind: argument_list
+              not: { has: { kind: argument } }
+metadata:
+  title: Lock on a publicly reachable or throwaway object (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.monitor
+    - https://learn.microsoft.com/en-us/dotnet/api/system.string.intern
+  since: 2026.12.0

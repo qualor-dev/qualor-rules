@@ -1,0 +1,152 @@
+id: js.global-regex-test
+invalid:
+  - |
+    const NUMERALS = /\d+/g;
+    function hasNumerals(s) {
+      return NUMERALS.test(s);
+    }
+  - |
+    const WORD = /\w+/y;
+    export const isWord = (s) => WORD.test(s);
+  - |
+    let pattern = /ab/gi;
+    function check(list) {
+      return list.filter((s) => pattern.test(s));
+    }
+  - |
+    const SPACES = /\s/g;
+    class Box {
+      empty(text) {
+        if (SPACES.test(text)) {
+          return true;
+        }
+        return false;
+      }
+    }
+  - |
+    export const NAME_RE: RegExp = /^[a-z]+$/g;
+    export function valid(name: string): boolean {
+      return NAME_RE.test(name);
+    }
+  - |
+    const BOLD_MARK = /<b>/g;
+    function Label({ text }) {
+      return <span className={BOLD_MARK.test(text) ? "bold" : "plain"}>{text}</span>;
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    const OTHER = /;/g;
+    function check(s) {
+      OTHER.lastIndex = 0;
+      return NUMERALS.test(s);
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    function reset() {
+      NUMERALS.lastIndex = 0;
+    }
+    function check(s) {
+      return NUMERALS.test(s);
+    }
+  - |
+    export var SEPARATOR = /,/g;
+    export function hasSeparator(s) {
+      return SEPARATOR.test(s);
+    }
+valid:
+  - |
+    function hasNumerals(s) {
+      return /\d+/.test(s);
+    }
+  - |
+    function hasNumerals(s) {
+      return /\d+/g.test(s);
+    }
+  - |
+    const NUMERALS = /\d+/;
+    function hasNumerals(s) {
+      return NUMERALS.test(s);
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    function hasNumerals(s) {
+      NUMERALS.lastIndex = 0;
+      return NUMERALS.test(s);
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    function countNumerals(s) {
+      return s.match(NUMERALS);
+    }
+    function blank(s) {
+      return s.replace(NUMERALS, "");
+    }
+  - |
+    function hasNumerals(s) {
+      const local = /\d+/g;
+      return local.test(s);
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    function eachNumeral(s) {
+      while (NUMERALS.test(s)) {
+        step();
+      }
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    function eachNumeral(s) {
+      do {
+        step();
+      } while (NUMERALS.test(s));
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    const first = NUMERALS.test("a1");
+  - |
+    const PLAIN = /\d+/;
+    const SPLITTER = /,/g;
+    function check(s) {
+      return PLAIN.test(s) && s.split(SPLITTER).length > 1;
+    }
+  - |
+    const PLAIN: RegExp = /^[a-z]+$/;
+    const ANY_LETTER: RegExp = /[a-z]/g;
+    export function valid(name: string): boolean {
+      return PLAIN.test(name) && name.replace(ANY_LETTER, "").length === 0;
+    }
+  - |
+    const PLAIN = /<i>/;
+    const ITALIC_ALL = /<i>/g;
+    function Label({ text }) {
+      return <em title={text.replace(ITALIC_ALL, "")}>{PLAIN.test(text) ? "i" : "-"}</em>;
+    }
+todoInvalid:
+  - |
+    const WORD = new RegExp("[a-z]+", "g");
+    function isWord(s) {
+      return WORD.test(s);
+    }
+  - |
+    function outer(list) {
+      const SEEN = /a/g;
+      return list.filter((s) => SEEN.test(s));
+    }
+  - |
+    const LETTERS = /[a-z]/g as RegExp;
+    function hasLetters(s: string) {
+      return LETTERS.test(s);
+    }
+todoValid:
+  - |
+    const NUMERALS = /\d+/g;
+    function eachNumeral(s) {
+      for (; NUMERALS.test(s); ) {
+        step();
+      }
+    }
+  - |
+    const NUMERALS = /\d+/g;
+    function check(NUMERALS, s) {
+      return NUMERALS.test(s);
+    }

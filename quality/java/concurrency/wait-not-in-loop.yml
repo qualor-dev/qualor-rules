@@ -1,0 +1,61 @@
+id: java.wait-not-in-loop
+language: java
+severity: warning
+message: >-
+  This `wait` is not inside a loop in its method. A spurious wakeup, or a notification meant for
+  another condition, resumes it with the condition still false. Re-check the condition in a
+  `while` loop around the call: `while (!ready) { lock.wait(); }`.
+# The defect (the Object.wait javadoc): a thread can wake without a notification, and a
+# notification can be meant for another condition on the same monitor, so the condition must be
+# tested again after every wakeup, in a loop around wait. Only the same method is looked at; a
+# lambda body is its own scope.
+# Known limits:
+# - A helper named exactly `await`, `wait`, `timedWait` or `awaitUninterruptibly` (a leading
+#   underscore is allowed) is taken for a wrapper that its callers loop around, and is not
+#   reported; a helper of another name is reported (todoValid).
+# - Any method named wait with zero to two arguments is taken for Object.wait; a user method of
+#   that name is reported too (todoValid).
+# - A loop that does not test the awaited condition (`for (Object l : locks) { if (!ready)
+#   l.wait(); }`) counts as a loop, so the call is missed (todoInvalid).
+rule:
+  kind: method_invocation
+  any:
+    - pattern: wait()
+    - pattern: wait($A)
+    - pattern: wait($A, $B)
+    - pattern: $O.wait()
+    - pattern: $O.wait($A)
+    - pattern: $O.wait($A, $B)
+  not:
+    any:
+      - inside:
+          kind: method_declaration
+          has: { field: name, regex: ^_*(await|wait|timedWait|awaitUninterruptibly)$ }
+          stopBy: end
+      - inside:
+          any:
+            - kind: while_statement
+            - kind: for_statement
+            - kind: enhanced_for_statement
+            - kind: do_statement
+          stopBy:
+            any:
+              - kind: method_declaration
+              - kind: constructor_declaration
+              - kind: lambda_expression
+              - kind: class_body
+metadata:
+  title: Object.wait outside a loop (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://errorprone.info/bugpattern/WaitNotInLoop
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/WaitNotInLoop
+  since: 2026.12.0

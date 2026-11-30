@@ -1,0 +1,62 @@
+id: go.else-after-return
+language: go
+severity: info
+message: >-
+  This `if` block ends in `return`, so the `else` is not needed: when the condition holds the
+  function has left already. Drop the `else` and put its body after the `if` at the outer
+  indentation, which keeps the main path of the function unindented.
+# The defect (https://go.dev/doc/effective_go#if: when the body of an `if` "ends in break, continue,
+# goto, or return, the unnecessary else is omitted"; https://go.dev/wiki/CodeReviewComments
+# #indent-error-flow): an `else` after a returning block adds a level of indentation and hides the
+# main path. The rule reports an `if` whose block ends in a `return` statement and which has an
+# `else` block. It leaves out:
+# - an `if` with an initializer (`if v := f(); v > 0 { return v } else { use(v) }`): v is scoped to
+#   the if, and dropping the else would move its body out of v's scope;
+# - an `else if` link: the `if` that is itself the `else` branch of another `if`, and the outer `if`
+#   whose else holds a further `if`, which are a chain and not an indented rest.
+# A comment after the final return does not hide it.
+# Known limits: none found. A block that ends in another way out (`panic`, `os.Exit`, `continue`,
+# `break`, `goto`) is not reported: only `return` is the shape of this rule.
+rule:
+  kind: if_statement
+  all:
+    - has:
+        field: alternative
+        kind: block
+    - has:
+        field: consequence
+        kind: block
+        has:
+          kind: statement_list
+          has:
+            nthChild:
+              position: 1
+              reverse: true
+              ofRule:
+                not:
+                  kind: comment
+            kind: return_statement
+    - not:
+        has:
+          field: initializer
+          regex: .
+    - not:
+        inside:
+          kind: if_statement
+          field: alternative
+metadata:
+  title: else after a block that ends in return (Go)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/doc/effective_go#if
+    - https://go.dev/wiki/CodeReviewComments#indent-error-flow
+    - https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#indent-error-flow
+  origin:
+    project: revive
+    licence: MIT
+    url: https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#indent-error-flow
+  since: 2026.12.0

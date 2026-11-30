@@ -1,0 +1,62 @@
+id: java.clone-without-cloneable
+language: java
+severity: warning
+message: >-
+  This class declares `clone()` and calls `super.clone()`, but does not implement `Cloneable`
+  and has no superclass that might: `Object.clone()` throws `CloneNotSupportedException` for an
+  object of this class, so the method fails. Implement `Cloneable`, or copy the object through a
+  constructor.
+# The defect (the java.lang.Object javadoc): "If the class of this object does not implement the
+# interface Cloneable, then a CloneNotSupportedException is thrown."
+# Reported: a `clone()` method with no parameters that calls `super.clone()`, declared in a class
+# that has no `extends` clause and no `Cloneable` (or `java.lang.Cloneable`) in its `implements`
+# list. An abstract class is not reported (a subclass may implement Cloneable). A clone() that
+# copies through a constructor, or a final clone() that only throws, has no
+# `super.clone()` call and is not reported.
+# Known limits:
+# - An interface that extends Cloneable and is implemented by the class is not looked into, so
+#   the class is reported (todoValid).
+# - A class with an `extends` clause is never reported, even when no superclass is Cloneable.
+# - A record that calls `super.clone()` is not looked at (todoInvalid).
+rule:
+  kind: method_declaration
+  all:
+    - has: { field: name, regex: ^clone$ }
+    - has:
+        field: parameters
+        not:
+          has:
+            any:
+              - kind: formal_parameter
+              - kind: spread_parameter
+    - has:
+        field: body
+        has:
+          kind: method_invocation
+          pattern: super.clone()
+          stopBy:
+            kind: class_body
+  inside:
+    kind: class_body
+    inside:
+      kind: class_declaration
+      not:
+        any:
+          - has: { kind: superclass }
+          - has: { kind: modifiers, has: { regex: ^abstract$ } }
+          - has: { kind: super_interfaces, regex: \bCloneable\b }
+metadata:
+  title: clone() in a class that is not Cloneable (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#clonemethodmustimplementcloneable
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#clonemethodmustimplementcloneable
+  since: 2026.12.0

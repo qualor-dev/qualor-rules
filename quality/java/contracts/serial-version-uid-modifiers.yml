@@ -1,0 +1,56 @@
+id: java.serial-version-uid-modifiers
+language: java
+severity: warning
+message: >-
+  The Serializable documentation requires `serialVersionUID` to be declared `static final long`.
+  Without `static` or `final` serialization ignores the field and computes its own value, so a
+  compatible change to the class makes old data fail to deserialise.
+# The defect (the Serializable class documentation): a serializable class declares its stream
+# version with a field named serialVersionUID that "must be static, final, and of type long". A
+# field that lacks static or final is an ordinary instance field that the runtime does not read,
+# so the default computed value is used, and it changes with almost any edit of the class.
+# The field is matched by name in a class or enum body (an interface's constant is implicitly
+# static final, and is a different node). A type other than `long` (`Long`, `int`, `String`) is
+# reported too, as the documentation requires `long`.
+# Known limits:
+# - The class is not required to be Serializable: the same field in a class that is not (a field
+#   that is merely named like this) is reported as well (todoValid).
+# - A local variable of that name is not a field and is not looked at.
+# - A narrower integral type (`int`, `short`, `byte`, `char`) is reported only because the
+#   documentation requires `long`: the runtime checks `static final` and reads the value as a
+#   long, so such a field still works.
+# - Enums are left out: an enum's serialVersionUID is fixed at 0L and the field has no effect.
+rule:
+  kind: field_declaration
+  inside:
+    kind: class_body
+  has:
+    kind: variable_declarator
+    has:
+      field: name
+      regex: ^serialVersionUID$
+  any:
+    - not:
+        has:
+          kind: modifiers
+          has:
+            regex: ^static$
+    - not:
+        has:
+          kind: modifiers
+          has:
+            regex: ^final$
+    - not:
+        has:
+          field: type
+          regex: ^long$
+metadata:
+  title: serialVersionUID not declared static final long (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Serializable.html
+  since: 2026.12.0

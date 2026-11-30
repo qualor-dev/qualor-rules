@@ -1,0 +1,21 @@
+id: csharp.task-delay-not-awaited
+invalid:
+  - 'class A { void F() { Task.Delay(100); } }'
+  - 'class A { async Task F() { Task.Delay(1000); await Work(); } }'
+  - 'class A { void F() { System.Threading.Tasks.Task.Delay(50); } }'
+  - 'class A { void F(CancellationToken ct) { Task.Delay(TimeSpan.FromSeconds(1), ct); } }'
+  - 'class A { void F() { Threading.Tasks.Task.Delay(5); Run(); } }'
+  - 'class A { void F() { if (ok) Task.Delay(10); } }'
+valid:
+  - 'class A { async Task F() { await Task.Delay(100); } }'
+  - 'class A { Task F() { return Task.Delay(100); } }'
+  - 'class A { Task F() => Task.Delay(100); }'
+  - 'class A { void F() { var t = Task.Delay(100); Run(t); } }'
+  - 'class A { void F() { Task.Delay(100).Wait(); } }'
+  - 'class A { void F() { _ = Task.Delay(100); } }'
+  - 'class A { void F() { Task.Delay(100).ContinueWith(_ => Run()); } }'
+  - 'class A { void F() { Thread.Sleep(100); } }'
+  - 'class A { void F() { Timer.Delay(100); } }'
+  - 'class A { void F() { Task.Run(() => Work()); } }'
+todoInvalid:
+  - 'class A { void F() { Task.Delay(100).ConfigureAwait(false); } }'

@@ -1,0 +1,89 @@
+id: csharp.broken-null-check
+language: csharp
+severity: error
+message: >-
+  The right side of this `&&` or `||` reads a member of a value that the left side has just found to
+  be null, so the check itself throws NullReferenceException. `x == null && x.M` and
+  `x != null || x.M` have `&&` and `||` swapped: use `x != null && x.M` or `x == null || x.M`.
+# The defect (learn.microsoft.com, the boolean logical operators; PMD BrokenNullCheck is the same
+# logic for Java): `a && b` evaluates b only when a is true, `a || b` only when a is false. After
+# `x == null && ...` and after `x != null || ...` the right operand runs exactly when x is null.
+# Reported: a member access (field, property or method call) on that same operand `x` anywhere in
+# the right operand, where the left operand is `x == null` or `null == x` (for &&), `x != null` or
+# `null != x` (for ||), alone or as the last term of a longer && or || chain. x is a name or a
+# member access chain (`n.Next`).
+# Known limits (the first two are todoInvalid cases of the test, the third todoValid):
+# - `x is null && x.M` is missed: the parser reads `null && x.M` as one constant pattern.
+# - An index read on x (`a == null && a[0] > 0`) is missed: only member accesses are matched.
+# - On a Nullable<T> variable, `n == null && n.HasValue` does not throw; it is reported too.
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has: { field: operator, regex: ^&&$ }
+        - has: { field: left, matches: null-test-eq }
+        - has: { field: right, matches: reads-member }
+    - all:
+        - has: { field: operator, regex: ^\|\|$ }
+        - has: { field: left, matches: null-test-ne }
+        - has: { field: right, matches: reads-member }
+constraints:
+  X:
+    any:
+      - kind: identifier
+      - kind: member_access_expression
+utils:
+  # `$X == null`, `null == $X`, or a && chain ending in one.
+  null-test-eq:
+    kind: binary_expression
+    any:
+      - all:
+          - has: { field: operator, regex: ^==$ }
+          - any:
+              - all:
+                  - has: { field: left, pattern: $X }
+                  - has: { field: right, kind: null_literal }
+              - all:
+                  - has: { field: left, kind: null_literal }
+                  - has: { field: right, pattern: $X }
+      - all:
+          - has: { field: operator, regex: ^&&$ }
+          - has: { field: right, matches: null-test-eq }
+  null-test-ne:
+    kind: binary_expression
+    any:
+      - all:
+          - has: { field: operator, regex: ^!=$ }
+          - any:
+              - all:
+                  - has: { field: left, pattern: $X }
+                  - has: { field: right, kind: null_literal }
+              - all:
+                  - has: { field: left, kind: null_literal }
+                  - has: { field: right, pattern: $X }
+      - all:
+          - has: { field: operator, regex: ^\|\|$ }
+          - has: { field: right, matches: null-test-ne }
+  # a member access on $X, the operand itself or anywhere inside it.
+  reads-member:
+    any:
+      - matches: member-of-x
+      - has: { stopBy: end, matches: member-of-x }
+  member-of-x:
+    kind: member_access_expression
+    has: { field: expression, pattern: $X }
+metadata:
+  title: Null check that reads the member when the value is null (C#)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#brokennullcheck
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/boolean-logical-operators
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#brokennullcheck
+  since: 2026.12.0

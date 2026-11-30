@@ -1,0 +1,64 @@
+id: java.equals-unchecked-cast
+language: java
+severity: warning
+message: >-
+  This `equals(Object)` casts its argument without checking its type first, so an object of another
+  class throws ClassCastException instead of making `equals` return false. Test with `instanceof`
+  or `getClass()` before the cast.
+# The defect (the java.lang.Object.equals contract): equals must return false for an argument that
+# cannot be equal, and "for any non-null reference value x, x.equals(y) should return false when y
+# is of another class", never throw. A cast `(T) o` of the parameter with no type test before it
+# throws ClassCastException for an object of another type.
+# Matched: a cast whose operand is the parameter of the nearest enclosing method `equals(Object p)`,
+# when that method has none of: an `instanceof` (the old form and the pattern form), a `getClass()`
+# call, an `isInstance` or `isAssignableFrom` call, or a catch of ClassCastException, RuntimeException,
+# Exception or Throwable. A cast to Object cannot fail and is skipped. The guard
+# is looked for anywhere in the method, not only before the cast.
+# Known limits:
+# - A cast before the guard (`A a = (A) o; if (!(o instanceof A)) ...`) is missed (todoInvalid), as
+#   is any method that has some guard anywhere.
+# - A type test made in another method (`if (!canEqual(o)) return false;`) is not seen: the cast is
+#   reported (todoValid).
+rule:
+  kind: cast_expression
+  has:
+    field: value
+    pattern: $P
+  not:
+    has:
+      field: type
+      regex: '^(java\.lang\.)?Object$'
+  inside:
+    stopBy:
+      kind: method_declaration
+    kind: method_declaration
+    all:
+      - has: { field: name, regex: ^equals$ }
+      - has:
+          field: parameters
+          has:
+            kind: formal_parameter
+            all:
+              - has: { field: type, regex: '^(java\.lang\.)?Object$' }
+              - has: { field: name, pattern: $P }
+      - not:
+          has:
+            stopBy: end
+            any:
+              - kind: instanceof_expression
+              - kind: method_invocation
+                has: { field: name, regex: ^(getClass|isInstance|isAssignableFrom)$ }
+              - kind: catch_type
+                regex: (^|[^A-Za-z])(ClassCastException|RuntimeException|Exception|Throwable)($|[^A-Za-z])
+metadata:
+  title: equals(Object) casts its argument without a type check (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#equals(java.lang.Object)
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.5
+    - https://errorprone.info/bugpattern/EqualsUnsafeCast
+  since: 2026.12.0

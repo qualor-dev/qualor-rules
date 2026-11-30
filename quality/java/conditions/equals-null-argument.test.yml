@@ -1,0 +1,25 @@
+id: java.equals-null-argument
+invalid:
+  - 'class A { boolean f(String s) { return s.equals(null); } }'
+  - 'class A { boolean f(Object o) { if (o.equals(null)) { return true; } return false; } }'
+  - 'class A { boolean f() { return this.equals(null); } }'
+  - 'class A { boolean f() { return equals(null); } }'
+  - 'class A { boolean f(java.util.List<String> xs) { return xs.get(0).equals(null); } }'
+  - 'class A { boolean f(Object o) { return !o.equals(null); } }'
+  - 'class A { boolean f(Object a, Object b) { return a.equals(b) || b.equals(null); } }'
+  - 'class A { boolean f(Object o) { return switch (o.hashCode()) { case 1 -> o.equals(null); default -> false; }; } }'
+valid:
+  - 'class A { boolean f(Object o) { return o == null; } }'
+  - 'class A { boolean f(Object a, Object b) { return java.util.Objects.equals(a, null); } }'
+  - 'class A { boolean f(Object o) { return java.util.Objects.isNull(o); } }'
+  - 'class A { boolean f(Object a, Object b) { return a.equals(b); } }'
+  - 'class A { boolean f(String s) { return "x".equals(s); } }'
+  - 'class A { boolean f(String s, String t) { return s.equalsIgnoreCase(t); } }'
+  - 'class A { static class P { boolean equals(Object a, int b) { return false; } } boolean f(P p) { return p.equals(null, 1); } }'
+  - 'class A { static class P { boolean equals() { return false; } } boolean f(P p) { return p.equals(); } }'
+  - 'class A { boolean f(Object o) { return o.equals(nullValue); } Object nullValue; }'
+  - 'class A { boolean f(java.util.List<Object> xs) { return xs.contains(null); } }'
+todoInvalid:
+  - 'class A { boolean f(String s) { return s.equalsIgnoreCase(null); } }'
+  - 'class A { boolean f(Object o) { return o.equals((null)); } }'
+  - 'class A { boolean f(Object o) { return o.equals((Object) null); } }'

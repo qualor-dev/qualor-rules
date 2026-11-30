@@ -1,0 +1,31 @@
+id: java.thread-local-instance-field
+invalid:
+  - 'class A { private ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+  - 'class A { private final ThreadLocal<java.util.Map<String, Object>> cache = ThreadLocal.withInitial(() -> null); }'
+  - 'class A { private final java.lang.ThreadLocal<byte[]> bytes = new ThreadLocal<>(); }'
+  - 'class A { private final InheritableThreadLocal<Object> user = new InheritableThreadLocal<>(); }'
+  - 'class A { ThreadLocal raw = new ThreadLocal(); }'
+  - 'class A { void f() { Runnable r = new Runnable() { private final ThreadLocal<StringBuilder> t = new ThreadLocal<>(); public void run() { } }; } }'
+  - 'class A { private final ThreadLocal<java.util.List<String>> names = new ThreadLocal<>(); }'
+  - '@Deprecated class A { private final ThreadLocal<Object> any = new ThreadLocal<>(); }'
+valid:
+  - 'class A { private static final ThreadLocal<StringBuilder> BUFFER = new ThreadLocal<>(); }'
+  - 'class A { static final ThreadLocal<String> NAME = ThreadLocal.withInitial(() -> ""); }'
+  - 'class A { private final static java.lang.ThreadLocal<Long> ID = new ThreadLocal<>(); }'
+  - 'class A { void f() { ThreadLocal<Integer> local = new ThreadLocal<>(); local.set(1); } }'
+  - 'class A { private final java.util.List<ThreadLocal<Integer>> all = null; }'
+  - 'class A { private final Local<Integer> counter = null; private final MyThreadLocal<Integer> mine = null; }'
+  - 'interface A { ThreadLocal<Integer> COUNTER = new ThreadLocal<>(); }'
+  - 'class A { private final ThreadLocal<Boolean> guard = new ThreadLocal<>(); }'
+  - 'class A { private final ThreadLocal<String> label = new ThreadLocal<>(); }'
+  - 'class A { private final ThreadLocal<java.lang.Integer> n = new ThreadLocal<>(); }'
+  - 'class A { private final ThreadLocal<java.text.DateFormat> format = new ThreadLocal<>(); }'
+  - '@Singleton class A { private final ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+  - '@javax.inject.Singleton class A { private final ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+  - '@Service class A { private final ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+  - '@Component("a") class A { private final ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+  - '@ApplicationScoped class A { private final ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+todoValid:
+  - 'enum A { INSTANCE; private final ThreadLocal<StringBuilder> buffer = new ThreadLocal<>(); }'
+todoInvalid:
+  - 'class Holder extends ThreadLocal<StringBuilder> { } class A { private final Holder holder = new Holder(); }'

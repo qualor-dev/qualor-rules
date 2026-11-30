@@ -1,0 +1,28 @@
+id: csharp.blocking-call-in-async
+invalid:
+  - 'class A { async Task M() { Thread.Sleep(1000); await Task.Delay(1); } }'
+  - 'class A { async Task M(Task t) { t.Wait(); await Task.Delay(1); } }'
+  - 'class A { async Task M(Task t) { t.Wait(1000); await Task.Delay(1); } }'
+  - 'class A { async Task M() { Client.GetAsync("u").GetAwaiter().GetResult(); await Task.Delay(1); } }'
+  - 'class A { async Task M(Task a, Task b) { Task.WaitAll(a, b); await Task.Delay(1); } }'
+  - 'class A { async Task M(Task a, Task b) { Task.WaitAny(a, b); await Task.Delay(1); } }'
+  - 'class A { async Task<string> M() { var r = Client.GetAsync("u").Result; await Task.Delay(1); return r; } }'
+  - 'class A { async void M() { System.Threading.Thread.Sleep(10); await Task.Delay(1); } }'
+  - 'class A { void M() { var f = async () => { Thread.Sleep(10); await Task.Delay(1); }; } }'
+  - 'class A { async Task M() { await Task.Delay(1); void Inner() { } var g = Fetch().Result; } }'
+valid:
+  - 'class A { public static void M() { Thread.Sleep(1000); } }'
+  - 'class A { void M() { Thread.Sleep(1000); } }'
+  - 'class A { void M(Task t) { t.Wait(); } }'
+  - 'class A { string M() { return Client.GetAsync("u").Result; } }'
+  - 'class A { async Task M() { await Task.Delay(1000); } }'
+  - 'class A { async Task M() { await Task.WhenAll(Work(), Work()); } }'
+  - 'class A { async Task M(Response response) { var r = response.Result; await Task.Delay(1); } }'
+  - 'class A { async Task M() { await Task.Run(() => Thread.Sleep(10)); } }'
+  - 'class A { async Task M() { await Task.Delay(1); void Inner() { Thread.Sleep(10); } Inner(); } }'
+  - 'class A { async Task M() { var v = await Client.GetAsync("u"); var r = await Client.GetAsync("v"); } }'
+  - 'class A { async Task M() { await Task.Delay(1); Func<int> f = () => Fetch().Result; } }'
+  - 'class A { async Task<int> M(Task<int> done) { await done; return done.GetAwaiter().GetResult(); } }'
+  - 'class A { async Task M(Task t) { await t.WaitAsync(TimeSpan.FromSeconds(1)); } }'
+todoInvalid:
+  - 'class A { async Task M() { var t = Fetch(); var r = t.Result; await Task.Delay(1); } }'

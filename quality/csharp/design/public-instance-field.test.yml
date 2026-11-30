@@ -1,0 +1,59 @@
+id: csharp.public-instance-field
+invalid:
+  - 'public class Outer { protected internal class Inner { public int Hits; } }'
+  - 'public class Person { public int Age; }'
+  - 'public class Person { protected Uri endpoint; }'
+  - 'public class Person { internal int count; }'
+  - 'public class Person { protected internal int count; }'
+  - 'public class Person { public readonly int Age = 3; }'
+  - 'public class Person { public int Low, High; }'
+  - 'public class Person { public List<string> Tags = new(); }'
+  - 'public abstract class Person { protected int size; }'
+  - 'public record Person { public int Age; }'
+  - '[Serializable] public class Person { public int Age; }'
+  - 'public class Person { [Obsolete] public int Age; }'
+  - 'public class Person { public volatile bool Ready; }'
+  - 'public class Outer { public struct Inner { public int X; } public int Y; }'
+  - 'public struct Wrapper { public class Inner { public int X; } }'
+  - |-
+    public class Person
+    {
+        // stored directly
+        public
+            string Caption;
+    }
+valid:
+  - 'public class Person { protected readonly ILogger log; }'
+  - 'public class Person { internal readonly ILogger log; }'
+  - 'public class Person { protected internal readonly ILogger log; }'
+  - 'public class Person { private int age; }'
+  - 'public class Person { int age; }'
+  - 'public class Person { private protected int age; }'
+  - 'public class Person { public const int Limit = 3; }'
+  - 'public class Person { public static int Limit; }'
+  - 'public class Person { internal static readonly int Limit = 3; }'
+  - 'public class Person { public int Age { get; set; } }'
+  - 'public class Person { public event EventHandler Changed; }'
+  - 'public struct Point { public int X; public int Y; }'
+  - 'public readonly struct Point { public readonly int X; }'
+  - 'public record struct Point { public int X; }'
+  - '[StructLayout(LayoutKind.Sequential)] public class Header { public int Size; public int Flags; }'
+  - 'public class Header { [FieldOffset(4)] public int Size; }'
+  - 'public class Header { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 8)] public string Name; }'
+  - 'public class Person { public int Age() { int local = 1; return local; } }'
+  - 'public class Dto { [DataMember] public int Id; }'
+  - 'public class Envelope { [MessageBodyMember] public byte[] Payload; }'
+  - 'public class Dto { [System.ServiceModel.MessageHeaderAttribute] public string Route; }'
+  - 'public class Outer { private class Inner { public int Hits; } }'
+  - 'internal sealed class Crate { public readonly Guid Tag; public int Slots; }'
+  - 'internal record Parcel { public int Weight; }'
+todoValid:
+  - |-
+    internal class Crate
+    {
+    #if DEBUG
+        public int Slots;
+    #endif
+    }
+  - 'public class Panel { [SerializeField] public float Speed; }'
+  - 'internal class Outer { public class Inner { public int Hits; } }'

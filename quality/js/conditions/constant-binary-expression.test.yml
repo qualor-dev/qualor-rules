@@ -1,0 +1,124 @@
+id: js.constant-binary-expression
+invalid:
+  - |
+    function isEmptyObject(value) {
+      return value === {};
+    }
+  - |
+    function nonEmpty(list) {
+      if (list !== []) {
+        return list.length;
+      }
+      return 0;
+    }
+  - |
+    function same(value) {
+      return value == new Set();
+    }
+  - |
+    function handlerIs(value) {
+      return value === (() => {});
+    }
+  - |
+    function total(a, b, fallback) {
+      return a + b ?? fallback;
+    }
+  - |
+    function label(name, other) {
+      return `${name}` ?? other;
+    }
+  - |
+    function missing(flag) {
+      return !flag == null;
+    }
+  - |
+    function missingStrict(flag) {
+      return !flag !== undefined;
+    }
+  - |
+    function reversed(value) {
+      return {} == value || [] === value;
+    }
+  - |
+    function pick(opts, name) {
+      return "default" ?? opts[name];
+    }
+  - |
+    export function isNone(items: number[]): boolean {
+      return items === [];
+    }
+  - |
+    export const size = (a: number, b: number, extra?: number): number => (a * b) ?? extra ?? 0;
+  - |
+    const List = ({ items }) => (
+      <ul>{items === [] ? <li>none</li> : items.map((item) => <li key={item}>{item}</li>)}</ul>
+    );
+  - |
+    function checkRegex(text) {
+      return text === /abc/;
+    }
+valid:
+  - |
+    function isEmptyObject(value) {
+      return Object.keys(value).length === 0;
+    }
+  - |
+    function isEmptyList(value) {
+      return Array.isArray(value) && value.length === 0;
+    }
+  - |
+    function total(a, b, fallback) {
+      return a + (b ?? fallback);
+    }
+  - |
+    function same(a, b) {
+      return a === b || a !== b;
+    }
+  - |
+    function orEmpty(value) {
+      return value ?? {};
+    }
+  - |
+    function orText(value, other) {
+      return value ?? (other + "!") ?? "none";
+    }
+  - |
+    function coerced(list) {
+      return list == 0 || list != "";
+    }
+  - |
+    function fieldOf(value) {
+      return new Date().getTime() === value || new Map().size === value;
+    }
+  - |
+    function converted(count) {
+      return [] == 0 || [count] != "1,2" || new String("a") == "a";
+    }
+  - |
+    function present(flag) {
+      return !(flag == null) && flag !== null;
+    }
+  - |
+    function lookup(map, key, fallback) {
+      return map.get(key) ?? fallback ?? "";
+    }
+  - |
+    export function sameSize(a: string[], b: string[]): boolean {
+      return a.length === b.length && typeof a === "object";
+    }
+  - |
+    const Row = ({ item, fallback }) => <li>{item.label ?? fallback}</li>;
+todoInvalid:
+  - |
+    function mixed(a, b, c) {
+      return (a, b + 1) ?? c;
+    }
+  - |
+    function viaName(value) {
+      const empty = [];
+      return value === empty;
+    }
+  - |
+    export function typed(value: unknown): boolean {
+      return value === ({} as Record<string, number>);
+    }

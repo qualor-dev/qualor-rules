@@ -1,0 +1,215 @@
+id: python.file-used-after-with
+language: python
+severity: error
+message: >-
+  This file object was opened by a `with` statement that has already ended, so it is closed and the
+  use raises ValueError (I/O operation on closed file). Do the work inside the `with` block, or keep
+  the result (`data = f.read()`) instead of the file object.
+# The defect (docs.python.org, tutorial, "Reading and Writing Files"): "After a file object is
+# closed, either by a with statement or by calling f.close(), attempts to use the file object will
+# automatically fail." Three uses are reported, each of the name bound by `with open(...) as f` (or
+# io.open):
+# 1. a call f.read, readline, readlines, write, writelines, seek, tell, truncate, flush, fileno,
+#    readable, writable, seekable or isatty written after the block, in the same function (a later statement of the same block, or inside one);
+# 2. `for ... in f` written after the block;
+# 3. `return f` written inside the block (the caller receives a closed file).
+# The use is not reported when a later statement of the same block binds the name again before it
+# (an assignment, also a tuple target or a chained one, a walrus in an if or while condition, a for
+# loop or another with), when it sits inside a with, a for or a comprehension that binds the name, or
+# in a nested def, lambda or class (their own scope). `yield f` is not reported: a generator keeps
+# the block open.
+# Known limits (the test file's todo lists):
+# - the file passed to a function (`json.load(f)`) after the block is missed, and so is a file opened
+#   other than by open() or io.open() (`path.open()`): the rule has no way to tell what the with
+#   statement opens.
+# - a rebinding inside a nested statement (`if flag: f = open(b); return f.read()`) is not seen: the
+#   later use is reported (todoValid).
+# - a with statement nested in a try or if, with the use after that statement, is missed: the use
+#   is not a later sibling of the with statement.
+# - other uses of the closed file (`print(x, file=f)`, `next(f)`) are missed, like `json.load(f)`.
+# Cost: each call of a method of the list on a plain name walks the statements before it, so a
+# block of several hundred such calls on one handle (generated code) costs more than the budget of
+# 10 ms per 1 000 lines; ordinary files stay below it (see the report).
+rule:
+  any:
+    # Cheap checks first: a method call on a plain name is tested before the statements that
+    # precede it are walked, so a long block without a with statement costs little.
+    - all:
+        - kind: call
+        - pattern: $F.$M($$$)
+        - has:
+            field: function
+            all:
+              - has: { field: object, kind: identifier }
+              - has: { field: attribute, regex: ^(read|readline|readlines|write|writelines|seek|tell|truncate|flush|fileno|readable|writable|seekable|isatty)$ }
+        - matches: used-after-with
+    # The `all` lists fix the order: $F must be bound by the first item before the utils use it.
+    - all:
+        - pattern: |
+            for $X in $F:
+                $$$
+        - matches: used-after-with
+    - all:
+        - pattern: return $F
+        - inside:
+            matches: opens-file
+            stopBy:
+              any:
+                - kind: function_definition
+                - kind: lambda
+                - kind: class_definition
+        # a rebinding inside the with block before the return
+        - not:
+            follows:
+              stopBy: end
+              all:
+                - matches: rebinds-name
+                - not: { matches: opens-file }
+        - not:
+            inside:
+              all:
+                - matches: rebinds-name
+                - not: { matches: opens-file }
+              stopBy:
+                any:
+                  - kind: function_definition
+                  - kind: lambda
+                  - kind: class_definition
+constraints:
+  M:
+    regex: ^(read|readline|readlines|write|writelines|seek|tell|truncate|flush|fileno|readable|writable|seekable|isatty)$
+utils:
+  # A with statement with an item `open(...) as $F` or `io.open(...) as $F`.
+  opens-file:
+    kind: with_statement
+    has:
+      kind: with_clause
+      has:
+        kind: with_item
+        has:
+          kind: as_pattern
+          all:
+            - has:
+                kind: call
+                any:
+                  - pattern: open($$$)
+                  - pattern: io.open($$$)
+            - has:
+                field: alias
+                has:
+                  kind: identifier
+                  pattern: $F
+  # A statement that binds $F: a with item, an assignment, a for loop.
+  rebinds-name:
+    any:
+      - kind: with_statement
+        has:
+          kind: with_clause
+          has:
+            kind: as_pattern_target
+            stopBy: end
+            has:
+              kind: identifier
+              pattern: $F
+      - kind: expression_statement
+        has:
+          kind: assignment
+          has:
+            field: left
+            pattern: $F
+      # tuple targets, chained assignments, walrus in a condition
+      - kind: expression_statement
+        has:
+          kind: assignment
+          has:
+            field: left
+            kind: pattern_list
+            has: { kind: identifier, pattern: $F }
+      - kind: expression_statement
+        has:
+          kind: assignment
+          has:
+            field: right
+            kind: assignment
+            has: { field: left, pattern: $F }
+      - any:
+          - kind: if_statement
+          - kind: while_statement
+        has:
+          field: condition
+          stopBy: end
+          kind: named_expression
+          has: { field: name, pattern: $F }
+      - kind: for_statement
+        has:
+          field: left
+          pattern: $F
+  # A statement of the same block that follows an `open(...) as $F` block, with no other binding of
+  # $F between the two; not a scope of its own.
+  after-with:
+    all:
+      - not:
+          any:
+            - kind: function_definition
+            - kind: lambda
+            - kind: class_definition
+      - follows:
+          matches: opens-file
+          stopBy: end
+      # No other statement binds $F between that with statement and this one. (A stopBy rule does
+      # not see $F, so the check is a `not` over the statements that follow an open-file with.)
+      - not:
+          follows:
+            stopBy: end
+            all:
+              - matches: rebinds-name
+              - not:
+                  matches: opens-file
+              - follows:
+                  matches: opens-file
+                  stopBy: end
+  used-after-with:
+    all:
+      - not:
+          inside:
+            matches: rebinds-name
+            stopBy:
+              any:
+                - kind: function_definition
+                - kind: lambda
+                - kind: class_definition
+      # a comprehension or generator expression that binds the name (its own scope)
+      - not:
+          inside:
+            any:
+              - kind: list_comprehension
+              - kind: set_comprehension
+              - kind: dictionary_comprehension
+              - kind: generator_expression
+            has:
+              kind: for_in_clause
+              has: { field: left, pattern: $F }
+            stopBy:
+              any:
+                - kind: function_definition
+                - kind: lambda
+                - kind: class_definition
+      - any:
+          - matches: after-with
+          - inside:
+              matches: after-with
+              stopBy:
+                any:
+                  - kind: function_definition
+                  - kind: lambda
+                  - kind: class_definition
+metadata:
+  title: File used after its with block has closed it (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files
+  since: 2026.12.0

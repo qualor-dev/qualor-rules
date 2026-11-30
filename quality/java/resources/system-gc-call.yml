@@ -1,0 +1,32 @@
+id: java.system-gc-call
+language: java
+severity: info
+message: >-
+  Explicit garbage collection. `gc()` only suggests that the JVM recycle unused objects: it may
+  ignore the hint, or answer it with a full collection that pauses every thread. Remove the call
+  and let the collector decide; tune it with the JVM's heap and collector options instead.
+# The defect (java.lang.System.gc javadoc): "Calling the gc method suggests that the Java Virtual
+# Machine expend effort toward recycling unused objects", with no guarantee about when or whether
+# it happens. `System.gc()` is "effectively equivalent to" `Runtime.getRuntime().gc()`.
+# Matched: `System.gc()`, `Runtime.getRuntime().gc()` and their `java.lang.`-qualified forms.
+# Benchmarks and tests that call it live in test code, which Qualor does not scan.
+# Known limits (the todoInvalid cases of the test):
+# - `gc()` on a Runtime held in a variable (`rt.gc()`) is missed: the receiver's type is unknown.
+# - The method references `System::gc` and `Runtime.getRuntime()::gc` are missed.
+rule:
+  kind: method_invocation
+  any:
+    - pattern: System.gc()
+    - pattern: java.lang.System.gc()
+    - pattern: Runtime.getRuntime().gc()
+    - pattern: java.lang.Runtime.getRuntime().gc()
+metadata:
+  title: Explicit garbage collection call (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/System.html
+  since: 2026.12.0

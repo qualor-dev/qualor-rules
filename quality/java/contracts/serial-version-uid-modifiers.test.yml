@@ -1,0 +1,25 @@
+id: java.serial-version-uid-modifiers
+invalid:
+  - 'class Order implements java.io.Serializable { private final long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { private long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { private static long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { private String name; protected final long serialVersionUID = 2L; }'
+  - 'class Order implements java.io.Serializable { private static final Long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { private static final String serialVersionUID = "1"; }'
+  - 'class Order implements java.io.Serializable { public static final int serialVersionUID = 1; }'
+  - 'class Order implements java.io.Serializable { long serialVersionUID; }'
+  - 'class Order implements java.io.Serializable { private int count, serialVersionUID = 7; }'
+valid:
+  - 'enum Kind implements java.io.Serializable { A; private int serialVersionUID = 1; }'
+  - 'class Order implements java.io.Serializable { private static final long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { static final long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { public final static long serialVersionUID = -4725836204987651182L; }'
+  - 'class Order implements java.io.Serializable { private static final long serialVersionUID = 1L; private long version; private int serial; }'
+  - 'class Order implements java.io.Serializable { private long serialVersion; private final int uid = 1; }'
+  - 'class Order implements java.io.Serializable { private static final long SERIALVERSIONUID = 1L; long serialversionuid; }'
+  - 'interface Schema { long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { @SuppressWarnings("serial") private static final long serialVersionUID = 1L; }'
+  - 'class Order implements java.io.Serializable { private static final long a = 1L, serialVersionUID = 2L; }'
+  - 'class Order { void f() { long serialVersionUID = 5L; } }'
+todoValid:
+  - 'class Order { private final long serialVersionUID = 1L; }'

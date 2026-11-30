@@ -1,0 +1,33 @@
+id: csharp.property-self-assignment
+invalid:
+  - 'class Crate { public string Caption { get; set; } public Crate(string caption) { Caption = Caption; } }'
+  - 'class Crate { public string Caption { get; set; } public Crate(string caption) { this.Caption = this.Caption; } }'
+  - 'class Crate { public int Extent { get; set; } public Crate(int extent) { this.Extent = Extent; } }'
+  - 'class Crate { public int Extent { get; set; } public Crate(int extent) { Extent = this.Extent; } }'
+  - 'class Crate { public int Extent { get; private set; } public void Reset(int extent) { Extent = Extent; } }'
+  - 'class Crate { public static int Quota { get; set; } public static void Init(int quota) { Quota = Quota; } }'
+  - 'class Crate { string title; public string Title { get { return title; } set { title = value; } } public Crate(string t) { Title = Title; } }'
+  - 'struct Pair { public int Left { get; set; } public Pair(int left) { Left = Left; } }'
+  - 'record Stamp { public int Serial { get; init; } public Stamp(int serial) { Serial = Serial; } }'
+  - 'class Outer { class Inner { public int Depth { get; set; } public Inner(int depth) { Depth = Depth; } } }'
+  - 'interface IPart { int Sides { get; set; } void Fix(int sides) { Sides = Sides; } }'
+valid:
+  - 'class Crate { public string Caption { get; set; } public Crate(string caption) { Caption = caption; } }'
+  - 'class Crate { public string Caption { get; set; } public Crate(string caption) { this.Caption = caption; } }'
+  - 'class Crate { public string Caption { get; set; } public void Copy(Crate other) { Caption = other.Caption; } }'
+  - 'class Crate { public string Caption { get; set; } public void Copy(Crate other) { this.Caption = other.Caption; } }'
+  - 'class Crate { public string Caption { get; set; } public void Copy(Crate other) { other.Caption = Caption; } }'
+  - 'class Crate { public string Caption { get; set; } public void Copy(Crate other) { other.Caption = other.Caption; } }'
+  - 'class Crate { string caption; public Crate(string caption) { this.caption = caption; } }'
+  - 'class Crate { int extent; public void Reset() { extent = extent; } }'
+  - 'class Crate { public int Extent { get; set; } public void Grow() { Extent = Extent + 1; } }'
+  - 'class Crate { public int Extent { get; set; } public int Other { get; set; } public void Swap() { Extent = Other; } }'
+  - 'class Crate { int Count; public int Extent { get; set; } public void F() { Count = Count; } }'
+  - 'class Crate { public int Extent { get; set; } public void Grow() { Extent += Extent; } }'
+  - 'class Crate { public string Caption { get; set; } public Crate Clone() { return new Crate { Caption = Caption }; } }'
+  - 'class Crate { public int Extent { get; set; } public int Rank { get; set; } public Crate Make() { return new Crate { Extent = Extent, Rank = Rank }; } }'
+todoInvalid:
+  - 'class Crate { public int Extent { get; set; } public void Reset(int extent) { Extent = (Extent); } }'
+  - 'class Base { public int Extent { get; set; } } class Crate : Base { public void Reset(int extent) { Extent = Extent; } }'
+todoValid:
+  - 'class Crate { public int Extent { get; set; } public void Fix(int Extent) { Extent = Extent; } }'

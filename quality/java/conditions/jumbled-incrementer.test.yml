@@ -1,0 +1,29 @@
+id: java.jumbled-incrementer
+invalid:
+  - 'class A { void f(int n, int m) { for (int i = 0; i < n; i++) { for (int j = 0; j < m; i++) { g(); } } } void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; j--) { g(); } } int j; void g() {} }'
+  - 'class A { int f(int n) { int steps = 0; for (int i = 0; i < n; steps++) { g(i); } return steps; } void g(int v) {} }'
+  - 'class A { void f(int n) { for (int k = 10; k >= n; ++z) { g(); } } int z; void g() {} }'
+  - 'class A { void f(int n) { for (int k = 0; k <= n; total += 2) { g(); } } int total; void g() {} }'
+  - 'class A { void f(int n, int m) { for (int a = 0, b = 0; a != n; c++, d--) { g(); } } int c, d; void g() {} }'
+  - 'class A { void f(int n, int m) { for (int a = 0; n > a; --b) { g(); } } int b; void g() {} }'
+valid:
+  - 'class A { void f(int n) { for (int i = 0; i < n; i++) { g(); } } void g() {} }'
+  - 'class A { void f(int n, int m) { for (int i = 0; i < n; i++) { for (int j = 0; j < m; j++) { g(); } } } void g() {} }'
+  - 'class A { void f(int n) { for (int lo = 0, hi = n; lo < hi; lo++, hi--) { g(); } } void g() {} }'
+  - 'class A { void f(int n) { for (int lo = 0, hi = n; lo < hi; hi--) { g(); } } void g() {} }'
+  - 'class A { void f(int n) { for (int lo = 0, hi = n; lo < hi; steps++, lo++) { g(); } } int steps; void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; ) { i++; } } }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i = i + 1, steps++) { g(); } } int steps; void g() {} }'
+  - 'class A { void f(java.util.Iterator<String> it) { for (int i = 0; it.hasNext(); i++) { g(); } } void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i--) { g(); } } void g() {} }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i += 3, hits += 1) { g(); } } int hits; void g() {} }'
+  - 'class A { void f(int n, int step) { for (int i = 0; i < n; hits += 2, i += step) { g(); } } int hits; void g() {} }'
+  - 'class A { int f(int v) { int bits = 0; for (; v != 0; bits++, v >>>= 1) { } return bits; } }'
+  - 'class A { int f(Item first) { int size = 0; for (Item p = first; p != null; size++, p = p.next) { } return size; } class Item { Item next; } }'
+todoInvalid:
+  - 'class A { void f(int n) { for (int i = 0; 0 < i && i < n; steps++) { g(); } } int steps; void g() {} }'
+  - 'class A { void f(java.util.List<String> xs) { for (int i = 0; xs.size() > i; steps++) { g(); } } int steps; void g() {} }'
+  - 'class A { void f(int cols) { for (int c = 0; (c < cols); r++) { g(); } } int r; void g() {} }'
+todoValid:
+  - 'class A { void f(int n) { for (int i = 0; i < n; steps++) { i += 2; } } int steps; }'

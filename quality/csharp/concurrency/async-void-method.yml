@@ -1,0 +1,45 @@
+id: csharp.async-void-method
+language: csharp
+severity: warning
+message: >-
+  This method is `async void`: the caller cannot await it, cannot tell when it finishes, and cannot
+  catch an exception it throws, which is raised on the synchronization context or ends the process.
+  Return Task (or ValueTask) instead; keep `async void` only for event handlers.
+# The defect (learn.microsoft.com, async return types): `void` is for event handlers; a caller
+# cannot await an async void method or catch its exceptions. The rule reports an `async void`
+# method or local function unless it is an event handler by shape (an `object` first parameter and
+# a second parameter whose type ends in `EventArgs`, generic or not) or an `override`, whose
+# signature a base class fixes.
+# Known limits (the first is the todoValid case of the test):
+# - A method that implements an interface member or a delegate whose shape is not (object,
+#   ...EventArgs), for example a handler of `EventHandler<MyEvent>` or a lifecycle method a
+#   framework calls by name, is reported: the rule cannot see the declaration it satisfies.
+# - An async void lambda is not this rule (csharp.async-lambda-to-action reports the common calls).
+rule:
+  any:
+    - kind: method_declaration
+    - kind: local_function_statement
+  all:
+    - has: { kind: modifier, regex: ^async$ }
+    - any:
+        - has: { field: returns, regex: ^void$ }
+        - has: { field: type, regex: ^void$ }
+    - not: { has: { kind: modifier, regex: ^override$ } }
+    - not:
+        has:
+          field: parameters
+          all:
+            - has: { kind: parameter, nthChild: 1, has: { field: type, regex: '^(System\.)?(object|Object)\??$' } }
+            - has: { kind: parameter, nthChild: 2, has: { field: type, regex: 'EventArgs(<.*>)?\??$' } }
+metadata:
+  title: async void method that is not an event handler (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types
+    - https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-scenarios
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/async
+  since: 2026.12.0

@@ -1,0 +1,27 @@
+id: csharp.lost-inner-exception
+invalid:
+  - 'class A { void F() { try { Run(); } catch (IOException ex) { throw new InvalidOperationException("failed"); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new InvalidOperationException(ex.Message); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Log(ex); throw new ApplicationException(); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) when (Retry()) { throw new TimeoutException { HelpLink = "x" }; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new($"failed: {ex.Message}"); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { try { Undo(); } finally { Unlock(); } throw new InvalidOperationException("x"); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { try { Undo(); } finally { throw new InvalidOperationException("x"); } } } }'
+valid:
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new InvalidOperationException("failed", ex); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new InvalidOperationException("failed", ex.InnerException); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new InvalidOperationException(Describe(ex)); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Action a = () => { throw new InvalidOperationException("later"); }; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { void Fail() { throw new InvalidOperationException("later"); } Fail(); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Action a = delegate { throw new InvalidOperationException("later"); }; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { try { Undo(); } catch (IOException io) { throw new InvalidOperationException("x", io); } } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { try { throw new InvalidOperationException("x"); } catch (InvalidOperationException) { } } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new InvalidOperationException($"failed: {ex}"); } } }'
+  - 'class A { void F() { try { Run(); } finally { Close(); } throw new InvalidOperationException("x"); } }'
+  - 'class A { void F() { throw new InvalidOperationException("x"); } }'
+todoInvalid:
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw new InvalidOperationException("failed"); } } }'
+  - 'class A { void F() { try { Run(); } catch { throw new InvalidOperationException("failed"); } } }'
+todoValid:
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { var inner = ex; throw new InvalidOperationException("failed", inner); } } }'

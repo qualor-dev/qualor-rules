@@ -1,0 +1,36 @@
+id: csharp.argument-name-as-message
+invalid:
+  - 'class A { void F(string s) { if (s == null) throw new ArgumentNullException("The value must be given"); } }'
+  - 'class A { void F(int n) { if (n < 0) throw new ArgumentOutOfRangeException("Count may not be negative"); } }'
+  - 'class A { void F(string s) { throw new System.ArgumentNullException("The text is required"); } }'
+  - 'class A { void F(int n) { throw new System.ArgumentOutOfRangeException("Size is too large"); } }'
+  - 'class A { Exception F() { return new ArgumentNullException(@"No value
+      was given"); } }'
+  - 'class A { void F(string s) { var e = new ArgumentNullException("s must not be null"); throw e; } }'
+  - 'class A { void F(string s) { throw new ArgumentNullException("Parameter is missing: see docs"); } }'
+  - 'class A { void F(string s) { throw new global::System.ArgumentNullException("The key is missing"); } }'
+  - 'class A { void F(string s) { throw new ArgumentOutOfRangeException("""The index is too far"""); } }'
+valid:
+  - 'class A { void F(string s) { throw new ArgumentNullException(nameof(s)); } }'
+  - 'class A { void F(string s) { throw new ArgumentNullException("s"); } }'
+  - 'class A { void F(string s) { throw new ArgumentNullException(nameof(s), "The value must be given"); } }'
+  - 'class A { void F(int n) { throw new ArgumentOutOfRangeException(nameof(n), n, "Count may not be negative"); } }'
+  - 'class A { void F(int n) { throw new ArgumentException("The count may not be negative"); } }'
+  - 'class A { void F(string s) { throw new InvalidOperationException("The value must be given"); } }'
+  - 'class A { void F(string s, Exception inner) { throw new ArgumentNullException("The value must be given", inner); } }'
+  - 'class A { void F(string s) { throw new ArgumentNullException(); } }'
+  - 'class A { void F(string s, string m) { throw new ArgumentNullException(m); } }'
+  - 'class A { void F(string s, Exception inner) { throw new ArgumentNullException("The lamp has no room", /* why */ inner); } }'
+  - |-
+    class A {
+      void F(string s) {
+        throw new ArgumentNullException(nameof(s), // reason follows
+          "The lamp has no room");
+      }
+    }
+todoInvalid:
+  - 'class A { void F(string s) { throw new ArgumentNullException($"The value {s} is missing"); } }'
+  - 'class A { void F(int n) { ArgumentOutOfRangeException e = new("The count may not be negative"); } }'
+  - 'class A { void F(string s) { throw new ArgumentNullException("The key " + "is missing"); } }'
+todoValid:
+  - 'class A { void F(string s) { throw new ArgumentNullException("first argument"); } }'

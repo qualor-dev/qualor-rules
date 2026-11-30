@@ -1,0 +1,43 @@
+id: csharp.xor-as-power
+language: csharp
+severity: warning
+message: >-
+  `^` is the exclusive OR in C#, not a power: `2 ^ 8` is 10, not 256. For a power of two shift
+  (`1 << 8`), and for another power use Math.Pow(10, 3) (a double) or a loop or table.
+# The defect (learn.microsoft.com, C# bitwise and shift operators): `^` computes the bitwise
+# exclusive OR of its integral operands. The rule reports the literal bases people most often write
+# a power with, 2 and 10, and a decimal literal exponent. The topic follows Error Prone's XorPower
+# (Java, the same operator); the bases and the literal exponent are our choice. A suffix on the base
+# (`2L ^ 32`) is allowed.
+# Known limits (todoInvalid cases of the test):
+# - A variable exponent (`2 ^ n`) is missed: with a variable the exclusive OR can be meant.
+# - Other literal bases (`3 ^ 4`) are missed.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^\^$
+    - has:
+        field: left
+        kind: integer_literal
+        regex: ^(2|10)([uU]|[lL]|[uU][lL]|[lL][uU])?$
+    - has:
+        field: right
+        kind: integer_literal
+        regex: ^[0-9]+$
+metadata:
+  title: Exclusive OR written as a power (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/bitwise-and-shift-operators
+    - https://errorprone.info/bugpattern/XorPower
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/XorPower
+  since: 2026.12.0

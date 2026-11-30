@@ -1,9 +1,10 @@
 // `npm run test:examples`: the example on every rule page (docs/rules/<lang>/<name>.md) does what
 // the page says. The noncompliant block, written to a file of its language, must get at least one
 // finding of the page's rule, and the compliant block no finding of any rule, when OpenGrep runs
-// every rule of rules/ on them, in the taint mode package.json names (tools/engine.mjs). Needs the
-// OpenGrep version package.json pins (OPENGREP names the binary, default `opengrep` on PATH), like
-// tools/test-rules.mjs.
+// every rule of rules/ on them, in the taint mode package.json names (tools/engine.mjs), and ast-grep
+// every rule of quality/ (a ```js, ```jsx, ```ts or ```tsx block of a JS/TS page parsed with tsx, as
+// Qualor parses it). Needs the OpenGrep version package.json pins (OPENGREP names the binary, default
+// `opengrep` on PATH), like tools/test-rules.mjs.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

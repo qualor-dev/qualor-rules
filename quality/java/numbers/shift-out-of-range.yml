@@ -1,0 +1,50 @@
+id: java.shift-out-of-range
+language: java
+severity: warning
+message: >-
+  This shift distance is as large as the width of the left operand, so only its low bits are used:
+  an int is shifted by the distance modulo 32 and a long by the distance modulo 64, and `1 << 32`
+  is 1, not 0. Use a distance below 32 (int) or 64 (long), or make the left operand a long (`1L`)
+  when more bits are needed.
+# The defect (JLS 15.19): for an int left operand only the five low-order bits of the right operand
+# are the shift distance, for a long left operand the six low-order bits, so a distance of 32 (64)
+# or more wraps around instead of shifting everything out.
+# Known limits (the todoInvalid case of the test):
+# - Only a literal left operand is checked: its type is the literal's. A variable (`x << 32`) can
+#   be an int or a long and the rule does not know which, so it is not reported.
+# - Only a decimal literal distance is checked; a constant distance (`SHIFT`) or a hexadecimal
+#   distance is not.
+# - The compound forms `x <<= 32`, `x >>= 32` and `x >>>= 32` are not checked.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^(<<|>>|>>>)$
+    - any:
+        # A long literal on the left: a distance of 64 or more.
+        - all:
+            - has:
+                field: left
+                regex: ^-?(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)[lL]$
+            - has:
+                field: right
+                regex: ^(6[4-9]|[7-9][0-9]|[0-9]{3,})$
+        # An int literal on the left: a distance of 32 or more.
+        - all:
+            - has:
+                field: left
+                regex: ^-?(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)$
+            - has:
+                field: right
+                regex: ^(3[2-9]|[4-9][0-9]|[0-9]{3,})$
+metadata:
+  title: Shift distance out of range for the operand (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.19
+  since: 2026.12.0

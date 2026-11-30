@@ -1,0 +1,25 @@
+id: java.ignored-date-time-result
+invalid:
+  - 'class A { void f(java.time.LocalDate d) { d.plusDays(1); } }'
+  - 'class A { void f(java.time.LocalDateTime d) { d.minusHours(2); } }'
+  - 'class A { void f(java.time.Instant i) { i.plusSeconds(30); } }'
+  - 'class A { void f(java.time.Duration d) { d.plus(java.time.Duration.ofMinutes(1)); } }'
+  - 'class A { void f(java.time.LocalDateTime d) { d.truncatedTo(java.time.temporal.ChronoUnit.DAYS); } }'
+  - 'class A { void f(java.time.LocalDate d) { d.plusMonths(1).minusDays(1); } }'
+  - 'class A { void f(java.time.LocalDate d) { d.plus(1, java.time.temporal.ChronoUnit.WEEKS); } }'
+  - 'class A { void f(int m, java.time.LocalDate d) { switch (m) { case 1 -> d.plusDays(1); default -> { } } } }'
+valid:
+  - 'class A { java.time.LocalDate f(java.time.LocalDate d) { d = d.plusDays(1); return d; } }'
+  - 'class A { java.time.LocalDate f(java.time.LocalDate d) { return d.plusDays(1); } }'
+  - 'class A { void f(java.time.LocalDate d) { g(d.minusDays(1)); } void g(java.time.LocalDate x) { } }'
+  - 'class A { void f(java.util.Calendar c) { c.add(java.util.Calendar.DAY_OF_MONTH, 1); } }'
+  - 'class A { void f(java.time.LocalDate d) { if (d.plusDays(1).isAfter(d)) { return; } } }'
+  - 'class A { void f(java.time.LocalDate d) { d.toString(); } }'
+  - 'class A { void f(java.time.LocalDate d) { d.isBefore(d); } }'
+  - 'class A { java.time.LocalDate f(int m, java.time.LocalDate d) { return switch (m) { case 1 -> d.plusDays(1); default -> d.minusDays(1); }; } }'
+  - 'class A { void plus(int a) { } void minus(int b) { } void f() { plus(1); this.minus(2); } }'
+todoInvalid:
+  - 'class A { void f(java.time.LocalDate d) { d.withDayOfMonth(1); } }'
+  - 'class A { void f(java.util.List<java.time.LocalDate> ds) { ds.forEach(x -> x.plusDays(1)); } }'
+todoValid:
+  - 'class A { void f(Counter c) { c.plus(1); } class Counter { void plus(int n) { } } }'

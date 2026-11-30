@@ -1,0 +1,612 @@
+id: python.useless-super-delegation
+invalid:
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step1(self):
+            return super().step1()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step2(self):
+            super().step2()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step3(self) -> int:
+            return super().step3()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step4(self) -> int:
+            super().step4()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step5(self, pen):
+            return super().step5(pen)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step6(self, pen):
+            super().step6(pen)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step7(self, pen) -> int:
+            return super().step7(pen)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step8(self, pen) -> int:
+            super().step8(pen)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step9(self, pen, ink):
+            return super().step9(pen, ink)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step10(self, pen, ink):
+            super().step10(pen, ink)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step11(self, pen, ink) -> int:
+            return super().step11(pen, ink)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step12(self, pen, ink) -> int:
+            super().step12(pen, ink)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step13(self, pen, ink, nib):
+            return super().step13(pen, ink, nib)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step14(self, pen, ink, nib):
+            super().step14(pen, ink, nib)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step15(self, pen, ink, nib) -> int:
+            return super().step15(pen, ink, nib)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step16(self, pen, ink, nib) -> int:
+            super().step16(pen, ink, nib)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step17(self, *items):
+            return super().step17(*items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step18(self, *items):
+            super().step18(*items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step19(self, *items) -> int:
+            return super().step19(*items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step20(self, *items) -> int:
+            super().step20(*items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step21(self, **opts):
+            return super().step21(**opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step22(self, **opts):
+            super().step22(**opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step23(self, **opts) -> int:
+            return super().step23(**opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step24(self, **opts) -> int:
+            super().step24(**opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step25(self, *items, **opts):
+            return super().step25(*items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step26(self, *items, **opts):
+            super().step26(*items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step27(self, *items, **opts) -> int:
+            return super().step27(*items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step28(self, *items, **opts) -> int:
+            super().step28(*items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step29(self, pen, *items):
+            return super().step29(pen, *items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step30(self, pen, *items):
+            super().step30(pen, *items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step31(self, pen, *items) -> int:
+            return super().step31(pen, *items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step32(self, pen, *items) -> int:
+            super().step32(pen, *items)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step33(self, pen, **opts):
+            return super().step33(pen, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step34(self, pen, **opts):
+            super().step34(pen, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step35(self, pen, **opts) -> int:
+            return super().step35(pen, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step36(self, pen, **opts) -> int:
+            super().step36(pen, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step37(self, pen, *items, **opts):
+            return super().step37(pen, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step38(self, pen, *items, **opts):
+            super().step38(pen, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step39(self, pen, *items, **opts) -> int:
+            return super().step39(pen, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step40(self, pen, *items, **opts) -> int:
+            super().step40(pen, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step41(self, pen, ink, *items, **opts):
+            return super().step41(pen, ink, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step42(self, pen, ink, *items, **opts):
+            super().step42(pen, ink, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step43(self, pen, ink, *items, **opts) -> int:
+            return super().step43(pen, ink, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def step44(self, pen, ink, *items, **opts) -> int:
+            super().step44(pen, ink, *items, **opts)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def render(self, canvas, colour, width):
+            """Draws the shape."""
+            return super().render(canvas, colour, width)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+valid:
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        @property
+        def area(self):
+            return super().area
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        @staticmethod
+        def make(size):
+            return super().make(size)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        @cached
+        def area(self):
+            return super().area()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            return super().move(dy, dx)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy=0):
+            return super().move(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            return super().move(dx, 0)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            log(dx, dy)
+            return super().move(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            result = super().move(dx, dy)
+            return result
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            return super().shift(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def __init__(self, name):
+            super().__init__(name)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def __init__(self):
+            super().__init__()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            return super().move(dx, dy) + 1
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        async def load(self, key):
+            return super().load(key)
+  - |
+    class Base:
+        pass
+
+
+    def move(self, dx, dy):
+        return super().move(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def reset(self, only=None):
+            return super().reset(only)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def __eq__(self, other):
+            return self.size == other.size
+
+        def __hash__(self):
+            return super().__hash__()
+  - |
+    class Base:
+        pass
+
+
+    from enum import Enum
+
+
+    class Suit(str, Enum):
+        HEARTS = "h"
+
+        def __str__(self):
+            return super().__str__()
+
+        def __format__(self, spec):
+            return super().__format__(spec)
+  - |
+    class Base:
+        pass
+
+
+    from dataclasses import dataclass
+
+
+    @dataclass
+    class Point(Base):
+        x: int = 0
+
+        def __repr__(self):
+            return super().__repr__()
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy) -> None:
+            return super().move(dy, dx)
+todoInvalid:
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def scale(self, factor: float):
+            return super().scale(factor)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy, dz, dw, dv):
+            return super().move(dx, dy, dz, dw, dv)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            return super(Shape, self).move(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy):
+            # nothing added here
+            return super().move(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx, dy, /):
+            return super().move(dx, dy)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, *, dx):
+            return super().move(dx=dx)
+  - |
+    class Base:
+        pass
+
+
+    class Shape(Base):
+        def move(self, dx):
+            return (super().move(dx))
+todoValid:
+  - |
+    class Base:
+        pass
+
+
+    class Square(Base):
+        def resize(self, side):
+            return super().resize(side)  # the parent also takes a height

@@ -1,0 +1,107 @@
+id: js.char-at-multichar-comparison
+invalid:
+  - |
+    function startsAb(text) {
+      return text.charAt(0) === "ab";
+    }
+  - |
+    function notAb(text, i) {
+      if (text.charAt(i) !== "ab") {
+        return 1;
+      }
+      return 0;
+    }
+  - |
+    function loose(text) {
+      return text.charAt(2) == "xyz" || text.charAt(2) != "xyz";
+    }
+  - |
+    function slashes(text, i) {
+      return text.charAt(i) === "/n";
+    }
+  - |
+    function reversed(text) {
+      return "ab" === text.charAt(1);
+    }
+  - |
+    function crlf(text, i) {
+      return text.charAt(i) === "\r\n";
+    }
+  - |
+    function unicodeEscape(text) {
+      return text.charAt(0) === "\u0041B";
+    }
+  - |
+    function noArgument(text) {
+      return text.charAt() === "ab";
+    }
+  - |
+    function astral(text) {
+      return text.charAt(0) === "😀";
+    }
+  - |
+    function quoted(text) {
+      return text.charAt(0) === "it's";
+    }
+  - |
+    function singleQuoted(text) {
+      return text.charAt(1) === 'say "hi"';
+    }
+  - |
+    export function comment(line: string, pos: number): boolean {
+      return (line as string).charAt(pos) === "//";
+    }
+  - |
+    const Cell = ({ text }) => <td>{text.charAt(0) === "No" ? "-" : text}</td>;
+valid:
+  - |
+    function startsA(text) {
+      return text.charAt(0) === "a";
+    }
+  - |
+    function newline(text, i) {
+      return text.charAt(i) === "\n" || text.charAt(i) === "\\" || text.charAt(i) === '\'';
+    }
+  - |
+    function escapes(text, i) {
+      return text.charAt(i) === "\u00e9" || text.charAt(i) === "\x41" || text.charAt(i) === "\u{e9}";
+    }
+  - |
+    function slice(text) {
+      return text.slice(0, 2) === "ab" && text.startsWith("ab");
+    }
+  - |
+    function array(list) {
+      return list.at(0) === "ab" || list[0] === "ab";
+    }
+  - |
+    function outOfRange(text, i) {
+      return text.charAt(i) === "";
+    }
+  - |
+    function variable(text, expected) {
+      return text.charAt(0) === expected;
+    }
+  - |
+    function ordering(text) {
+      return text.charAt(0) < "ab" || text.charAt(0).length === 2;
+    }
+  - |
+    function custom(reader) {
+      return reader.charAt(0, 1) === "ab";
+    }
+  - |
+    export function first(text: string): boolean {
+      return text.charAt(0) === "\u00E9" && text.charAt(1) === "\\";
+    }
+  - |
+    const Mark = ({ text }) => <i>{text.charAt(0) === "x" ? "x" : "ab"}</i>;
+todoInvalid:
+  - |
+    function astralEscape(text) {
+      return text.charAt(0) === "\u{1F600}";
+    }
+  - |
+    function templated(text) {
+      return text.charAt(0) === `ab`;
+    }

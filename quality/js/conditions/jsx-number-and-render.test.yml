@@ -1,0 +1,124 @@
+id: js.jsx-number-and-render
+invalid:
+  - |-
+    function Results({ hits }) {
+      return <div>{hits.length && <HitList hits={hits} />}</div>;
+    }
+  - |-
+    function Basket({ lines }) {
+      return (
+        <section>
+          {lines.size && (
+            <ul>
+              <Line />
+            </ul>
+          )}
+        </section>
+      );
+    }
+  - |-
+    function Badge({ folder }) {
+      return <span>{folder.entries.count && <b>{folder.entries.count}</b>}</span>;
+    }
+  - |-
+    function Wrapper({ rows }) {
+      return <>{rows?.length && <Table rows={rows} />}</>;
+    }
+  - |-
+    const Panel = ({ notes }: { notes: string[] }) => (
+      <aside>
+        <h2>Notes</h2>
+        {notes.length && <Notes list={notes} />}
+      </aside>
+    );
+  - |-
+    function Tags({ tags }) {
+      return <p>{tags.length && <></>}</p>;
+    }
+  - |-
+    function Label({ word }) {
+      return <i>{word.length && word}</i>;
+    }
+  - |-
+    function Listing({ rows }) {
+      return <ul>{rows.length && rows.map((r) => <li key={r}>{r}</li>)}</ul>;
+    }
+  - |-
+    function Caption({ photos }: { photos: string[] }): JSX.Element {
+      return <figure>{photos.length && "Photos"}</figure>;
+    }
+valid:
+  - |-
+    function Results({ hits }) {
+      return <div>{hits.length > 0 && <HitList hits={hits} />}</div>;
+    }
+  - |-
+    function Basket({ lines }) {
+      return <section>{!!lines.size && <Line />}</section>;
+    }
+  - |-
+    function Badge({ folder }) {
+      return <span>{folder.entries.count ? <b>x</b> : null}</span>;
+    }
+  - |-
+    function Menu({ isOpen }) {
+      return <nav>{isOpen && <Items />}</nav>;
+    }
+  - |-
+    function Pass({ list }) {
+      return <Table visible={list.length && true} />;
+    }
+  - |-
+    function plain(list) {
+      return list.length && render(list);
+    }
+  - |-
+    function Boxed({ list }) {
+      return <div>{Boolean(list.length) && <Items />}</div>;
+    }
+  - |-
+    const Shelf = ({ books }: { books: string[] }): JSX.Element => (
+      <div>{books.length > 0 && <BookList books={books} />}</div>
+    );
+  - |-
+    function Total({ order }) {
+      return <b>{order.total}</b>;
+    }
+todoInvalid:
+  - |-
+    function Cart({ order }) {
+      return <div>{order.total && <Total value={order.total} />}</div>;
+    }
+  - |-
+    function Both({ ready, items }) {
+      return <div>{ready && items.length && <Items />}</div>;
+    }
+  - |-
+    function Notice({ pendingCount }) {
+      return <p>{pendingCount && <span>New items</span>}</p>;
+    }
+  - |-
+    function Either({ busy, rows }) {
+      return <div>{busy ? null : rows.length && <Grid />}</div>;
+    }
+  - |-
+    function Wrapped({ rows }) {
+      return <div>{(rows.length && <Grid />)}</div>;
+    }
+  - |-
+    function Indexed({ rows }) {
+      return <div>{rows["length"] && <Grid />}</div>;
+    }
+  - |-
+    function Holder({ list }) {
+      return <Table extra={list.length && <Dot />} />;
+    }
+  - |-
+    function pick(list) {
+      return list.length && <Dot />;
+    }
+todoValid:
+  - |-
+    function Icon({ props }) {
+      return <div>{props.size && <Glyph />}</div>;
+    }

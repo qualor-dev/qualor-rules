@@ -1,0 +1,37 @@
+id: java.string-case-without-locale
+language: java
+severity: info
+message: >-
+  `toLowerCase()` and `toUpperCase()` without a Locale use the default locale: in a Turkish
+  locale `"TITLE".toLowerCase()` contains a dotless i, which breaks keys, protocol words and
+  comparisons. Pass `Locale.ROOT` for machine text, or `Locale.getDefault()` for text shown to
+  a person.
+# The defect (the java.lang.String javadoc): the no-argument forms convert "using the rules of
+# the default locale", so the result of the same call differs between machines.
+# Reported: a call of `toLowerCase()` or `toUpperCase()` with no arguments on a receiver.
+# Known limits:
+# - Any zero-argument method of those names on a receiver is reported, whatever its type; the
+#   standard library has no other.
+# - Text shown to a person, where the default locale is wanted, is reported as well; the fix is
+#   to say so with `Locale.getDefault()`.
+# - Text that cannot contain the letters i or I, such as a hexadecimal alphabet, gives the same
+#   result in every locale and is reported anyway (todoValid).
+# - The method references `String::toLowerCase` and `String::toUpperCase` are not looked at
+#   (todoInvalid x2).
+rule:
+  kind: method_invocation
+  has: { field: object, regex: '.' }
+  any:
+    - pattern: $S.toLowerCase()
+    - pattern: $S.toUpperCase()
+metadata:
+  title: String case conversion without a Locale (Java)
+  quality: reliability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://errorprone.info/bugpattern/StringCaseLocaleUsage
+  since: 2026.12.0

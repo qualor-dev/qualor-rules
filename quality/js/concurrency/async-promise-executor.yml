@@ -1,0 +1,105 @@
+id: js.async-promise-executor
+language: tsx
+severity: warning
+message: >-
+  The executor given to `new Promise` is `async`: an error it throws rejects the executor's own
+  hidden promise, not this one, so it is lost and the promise may never settle. Use a synchronous
+  executor and call `reject`, or drop the wrapper and return the awaited value from an async function.
+# The defect (MDN, Promise constructor: the executor's return value is ignored, so the promise an
+# async executor returns does not reach the new promise; ESLint no-async-promise-executor: errors
+# thrown in an async executor are lost, and an `await` inside usually means the `new Promise`
+# wrapper is not needed).
+# The rule reports `new Promise(<async arrow or async function expression>, ...)` as its first argument.
+# An executor is left alone when it has `await`s and every one of them sits in the body block of a `try`
+# that has a `catch` (the usual `try { ...await... } catch (e) { reject(e); }`): the rejections that can
+# occur there are caught and passed on, so none is lost (the wrapper is still avoidable). An `await`
+# in the `catch` or `finally` block is not guarded, and an `await` in a nested function is not counted.
+# The rule walks with `stopBy: end` and rules about the position of an await, never with a rule as
+# `stopBy` going down: that overflows ast-grep's stack on a very long `+` chain in the executor.
+# Known limits (the todo cases of the test):
+# - An async function passed by name (`new Promise(executor)`) is missed, its declaration being elsewhere.
+# - A guarded executor is not reported even when its `catch` forgets to call `reject`, or a statement
+#   outside the `try` throws.
+# - An executor in parentheses, and `new globalThis.Promise(...)`, are missed.
+# - Any class named `Promise` is matched by name, including one imported from a promise library.
+utils:
+  fn:
+    any:
+      - kind: arrow_function
+      - kind: function_expression
+      - kind: function_declaration
+      - kind: method_definition
+  executor:
+    any:
+      - kind: arrow_function
+      - kind: function_expression
+    nthChild:
+      position: 1
+      ofRule:
+        not:
+          kind: comment
+    inside:
+      kind: arguments
+      inside:
+        kind: new_expression
+        has:
+          field: constructor
+          regex: '^Promise$'
+  own-await:
+    kind: await_expression
+    not:
+      inside:
+        stopBy: end
+        matches: fn
+        inside:
+          stopBy: end
+          matches: executor
+  guarded-await:
+    kind: await_expression
+    inside:
+      stopBy:
+        matches: fn
+      kind: statement_block
+      inside:
+        kind: try_statement
+        has:
+          field: handler
+          kind: catch_clause
+rule:
+  kind: new_expression
+  all:
+    - has:
+        field: constructor
+        regex: '^Promise$'
+    - has:
+        field: arguments
+        has:
+          matches: executor
+          regex: '^async\s*(\(|function\b|[A-Za-z_$][A-Za-z0-9_$]*\s*=>)'
+          not:
+            all:
+              - has:
+                  stopBy: end
+                  matches: own-await
+              - not:
+                  has:
+                    stopBy: end
+                    all:
+                      - matches: own-await
+                      - not:
+                          matches: guarded-await
+metadata:
+  title: Async function as a Promise executor
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise
+    - https://eslint.org/docs/latest/rules/no-async-promise-executor
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-async-promise-executor
+  since: 2026.12.0

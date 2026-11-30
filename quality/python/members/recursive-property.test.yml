@@ -1,0 +1,164 @@
+id: python.recursive-property
+invalid:
+  - |
+    class A:
+        @property
+        def name(self):
+            return self.name
+  - |
+    class A:
+        @property
+        def name(self):
+            return self._name
+
+        @name.setter
+        def name(self, value):
+            self.name = value
+  - |
+    class A:
+        @property
+        def total(self):
+            return self.total + 1
+  - |
+    class A:
+        @property
+        def size(self):
+            if self.size > 10:
+                return 10
+            return 0
+  - |
+    import builtins
+
+    class A:
+        @builtins.property
+        def name(self):
+            return self.name
+  - |
+    from abc import abstractmethod
+
+    class A:
+        @property
+        @abstractmethod
+        def name(self):
+            return self.name
+  - |
+    class A:
+        @property
+        def name(self):
+            return self._name
+
+        @name.setter
+        def name(self, value):
+            if value:
+                self.name = value.strip()
+  - |
+    class A:
+        @property
+        def count(self):
+            return self._count
+
+        @count.setter
+        def count(self, value):
+            self.count += value
+  - |
+    import functools
+
+    class A:
+        @functools.cached_property
+        def name(self):
+            return self.name
+  - |
+    import abc
+
+    class A:
+        @abc.abstractproperty
+        def name(self):
+            return self.name
+valid:
+  - |
+    class A:
+        @property
+        def name(self):
+            return self._name
+  - |
+    class A:
+        @property
+        def name(self):
+            return self.__dict__["name"]
+  - |
+    class A(B):
+        @property
+        def name(self):
+            return super().name
+  - |
+    class A:
+        @property
+        def name(self):
+            return self.other.name
+  - |
+    class A:
+        @property
+        def name(self):
+            return type(self).name
+  - |
+    class A:
+        @property
+        def name(self):
+            return self._name
+
+        @name.setter
+        def name(self, value):
+            self._name = value
+  - |
+    class A:
+        def name(self):
+            return self.name
+  - |
+    class A:
+        @property
+        def name(self):
+            return self.label
+
+        @property
+        def label(self):
+            return self.name_
+  - |
+    class A:
+        @property
+        def name(self):
+            return lambda: self.name
+  - |
+    class A:
+        @property
+        def name(self):
+            self.name = 1
+            return self._name
+todoInvalid:
+  - |
+    class A:
+        @property
+        def name(self):
+            return getattr(self, "name")
+  - |
+    class A:
+        @property
+        def value(self):
+            return self._value
+
+        @value.setter
+        def value(self, new):
+            setattr(self, "value", new)
+  - |
+    class A:
+        @property
+        def value(self):
+            return self._value
+
+        @value.deleter
+        def value(self):
+            del self.value
+  - |
+    class A:
+        @property
+        def name(this):
+            return this.name

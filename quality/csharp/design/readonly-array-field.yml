@@ -1,0 +1,59 @@
+id: csharp.readonly-array-field
+language: csharp
+severity: info
+message: >-
+  This public or protected `readonly` field holds an array. `readonly` fixes the reference, but any
+  code can still change the elements. Expose a `ReadOnlyCollection<T>`, an `ImmutableArray<T>`, an
+  `IReadOnlyList<T>` property, or a copy, or make the field private.
+# The defect (learn.microsoft.com, framework design guidelines, "Arrays": do not use read-only array
+# fields; the field is read-only and cannot be changed, but the elements in the array can): the
+# reference cannot be replaced, the contents can.
+# The rule reports a field declaration with the modifiers `readonly` and `public` or `protected`
+# (so `protected internal` too, not `private protected`) whose type is an array (one-dimensional,
+# multi-dimensional or jagged, also nullable). Static or instance does not matter. An array that is
+# initialised empty (`new T[0]`, `new T[] { }`, `{ }`, `[]`, `Array.Empty<T>()`) has no elements to
+# change and is not reported; with several declarators, one that is not empty is enough. A `readonly`
+# field without an access modifier directly in an interface (public by default) is reported too.
+# Known limits (the todo cases of the test):
+# - A field typed as an interface or a base type over an array (`IEnumerable<T>`, `Array`) holds the
+#   same mutable array and is missed: only the declared type is read.
+# - A public field in an internal or private type (written or by default) cannot be reached from
+#   outside the assembly and is still reported.
+rule:
+  kind: field_declaration
+  all:
+    - has: { kind: modifier, regex: '^readonly$' }
+    - not: { has: { kind: modifier, regex: '^private$' } }
+    - any:
+        - has: { kind: modifier, regex: '^(public|protected)$' }
+        # a field of an interface without an access modifier is public
+        - all:
+            - not: { has: { kind: modifier, regex: '^internal$' } }
+            - inside:
+                kind: declaration_list
+                inside: { kind: interface_declaration }
+    - has:
+        kind: variable_declaration
+        all:
+          - has:
+              field: type
+              any:
+                - kind: array_type
+                - kind: nullable_type
+                  has: { kind: array_type }
+          # a declarator that is not initialised empty
+          - has:
+              kind: variable_declarator
+              not:
+                regex: '=\s*(new\s+[\w.<>?]+\s*\[\s*0\s*\]|new\s+[\w.<>?]*\s*\[\s*\]\s*\{\s*\}|\{\s*\}|\[\s*\]|(global::)?(System\.)?Array\.Empty\s*<[^>]*>\s*\(\s*\))\s*$'
+metadata:
+  title: Public or protected readonly field of an array type (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/arrays
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/field
+  since: 2026.12.0

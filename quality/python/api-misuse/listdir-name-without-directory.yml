@@ -1,0 +1,57 @@
+id: python.listdir-name-without-directory
+language: python
+severity: warning
+message: >-
+  `os.listdir` returns bare entry names, not paths, so passing the loop name alone to a file function looks
+  in the current working directory. Join it with the directory first: `os.path.join(folder, name)`.
+# The defect (docs.python.org, os.listdir: "Return a list containing the names of the entries in the
+# directory given by path"): the names have no directory part. Reported, a `for name in os.listdir(d):`
+# or `for name in sorted(os.listdir(d)):` statement, with `d` not the literal ".", `os.curdir` or
+# `os.getcwd()` and a directory argument given, whose body calls open,
+# os.remove, os.unlink, os.rmdir, os.stat, os.rename, os.chmod, os.path.isfile, isdir, exists, getsize,
+# getmtime, or shutil.copy, copy2, copyfile, move, rmtree with the bare loop name as its first argument.
+# The loop is left out when the body assigns to the loop name (`name = os.path.join(d, name)`).
+# Known limits (the cases in todoInvalid / todoValid):
+# - A comprehension over os.listdir and `from os import listdir` are not reported.
+# - A directory argument that is a variable holding the current directory is reported.
+rule:
+  kind: for_statement
+  any:
+    - pattern: |
+        for $N in os.listdir($D):
+            $$$BODY
+    - pattern: |
+        for $N in sorted(os.listdir($D)):
+            $$$BODY
+  all:
+    - has:
+        field: body
+        stopBy: end
+        kind: call
+        all:
+          - has:
+              field: function
+              regex: '^(open|os\.(remove|unlink|rmdir|stat|rename|chmod)|os\.path\.(isfile|isdir|exists|getsize|getmtime)|shutil\.(copy|copy2|copyfile|move|rmtree))$'
+          - has:
+              field: arguments
+              has:
+                nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                pattern: $N
+    - not:
+        has:
+          field: body
+          stopBy: end
+          kind: assignment
+          has: { field: left, pattern: $N }
+constraints:
+  D: { not: { regex: '^(["'']\.["'']|os\.curdir|os\.getcwd\(\))$' } }
+metadata:
+  title: Loop name from os.listdir passed to a file function without its directory (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/os.html#os.listdir
+  since: 2026.12.0

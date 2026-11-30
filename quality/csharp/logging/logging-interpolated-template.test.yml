@@ -1,0 +1,48 @@
+id: csharp.logging-interpolated-template
+invalid:
+  - 'class A { void F(ILogger log, int orderId) { log.LogInformation($"Order {orderId} shipped"); } }'
+  - 'class A { void F(ILogger log, string name) { log.LogDebug($"Valve {name} opened"); } }'
+  - 'class A { void F(ILogger log, int n) { log.LogWarning($"Queue holds {n} items"); } }'
+  - 'class A { void F(ILogger log, Exception ex, int id) { log.LogError(ex, $"Job {id} failed"); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogCritical(new EventId(7), $"Disk {id} full"); } }'
+  - 'class A { void F(ILogger log, Exception ex, int id) { log.LogError(new EventId(7), ex, $"Disk {id} full"); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogTrace($"Step {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { log.Log(LogLevel.Information, $"Step {id}"); } }'
+  - 'class A { void F(ILogger log, int id, Exception ex) { log.Log(LogLevel.Error, new EventId(2), ex, $"Step {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { using (log.BeginScope($"Request {id}")) { } } }'
+  - 'class A { ILogger _audit; void F(int id) { _audit?.LogInformation($"Seen {id}"); } }'
+  - 'class A { ILogger _audit; void F(int id) { LoggerExtensions.LogInformation(_audit, $"Seen {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation($"Seen {id,5:D3}", id); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation(message: $"Seen {id}"); } }'
+  - |-
+    class A {
+      void F(ILogger log, int id) {
+        log.LogInformation(
+          // text
+          $"Seen {id}");
+      }
+    }
+valid:
+  - 'class A { void F(ILogger log, int orderId) { log.LogInformation("Order {OrderId} shipped", orderId); } }'
+  - 'class A { void F(ILogger log, Exception ex, int id) { log.LogError(ex, "Job {Id} failed", id); } }'
+  - 'class A { void F(ILogger log) { log.LogInformation($"Started"); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation("Seen {Text}", $"item {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogError(new EventId(1), "Seen {Text}", $"item {id}"); } }'
+  - 'class A { void F(Ledger ledger, int id) { ledger.Log($"Entry {id}"); } }'
+  - 'class A { void F(Ledger ledger, int id) { ledger.Log(Level.Low, $"Entry {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { var text = $"Seen {id}"; log.LogInformation("Message {Text}", text); } }'
+  - 'class A { void F(Reporter r, int id) { r.Show($"Seen {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { log.BeginScope("Request {Id}", id); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation(Texts.Seen(id)); } }'
+  - 'class A { void F(int id) { Debug.LogError($"Seen {id}"); } }'
+  - 'class A { partial class B { [LoggerMessage(Level = LogLevel.Information, Message = "Seen {Id}")] static partial void Seen(ILogger log, int id); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation("Seen {Id}", id); var s = $"Done {id}"; Console.WriteLine(s); } }'
+todoInvalid:
+  - 'class A { void F(ILogger log, LogLevel severity, int id) { log.Log(severity, $"Step {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { LoggerExtensions.Log(log, LogLevel.Error, $"Step {id}"); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation(($"Seen {id}")); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation(string.Format("Seen {0}", id)); } }'
+  - 'class A { void F(ILogger log, int id) { log.LogInformation("Seen " + id); } }'
+todoValid:
+  - 'class A { const string Fired = "Batch {Id} fired at {Heat}"; void F(ILogger log, int id, int heat) { log.LogInformation(Fired, $"{id}", heat); } }'
+  - 'class A { void F(Tracker t, int id) { t.LogInformation($"Seen {id}"); } }'

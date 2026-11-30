@@ -1,0 +1,78 @@
+id: csharp.for-loop-wrong-counter
+language: csharp
+severity: warning
+message: >-
+  The condition of this for loop tests one variable, but its update changes another one, and the
+  body never changes the tested one, so the loop does not end (or ends only by a break). This is
+  usually an inner loop that increments the outer counter: update the variable the condition tests.
+# The defect (learn.microsoft.com, the for statement; PMD JumbledIncrementer is the same defect for
+# Java): the counter `j` that the initializer declares and the condition compares is not the
+# variable the update changes.
+# Reported: a for loop whose initializer declares `j`, whose condition is one comparison (<, <=, >,
+# >=, !=) with `j` on either side, whose update has an increment, decrement or assignment and none
+# of them on `j`, and whose body does not assign, increment or decrement `j`.
+# Known limits (the todoInvalid cases of the test):
+# - A condition of several terms (`j < n && ok`) is missed: only a single comparison is read.
+# - The tested variable as the second declarator (`for (int p = 0, m = 0; m < n; p++)`), an
+#   initializer that assigns (`for (j = 0; ...)`) and a condition in parentheses are missed (the
+#   last three todoInvalid cases of the test).
+# - A body that changes `j` through `ref` or `out` (`Bump(ref j)`) is reported although the loop
+#   may end.
+rule:
+  kind: for_statement
+  all:
+    - has:
+        field: initializer
+        kind: variable_declaration
+        has:
+          kind: variable_declarator
+          has: { field: name, pattern: $J }
+    - has:
+        field: condition
+        kind: binary_expression
+        all:
+          - has: { field: operator, regex: ^(<|<=|>|>=|!=)$ }
+          - any:
+              - has: { field: left, pattern: $J }
+              - has: { field: right, pattern: $J }
+    - has:
+        stopBy: neighbor
+        any:
+          - kind: postfix_unary_expression
+          - kind: prefix_unary_expression
+          - kind: assignment_expression
+    - not:
+        has:
+          stopBy: neighbor
+          any:
+            - kind: postfix_unary_expression
+            - kind: prefix_unary_expression
+            - kind: assignment_expression
+            - kind: invocation_expression
+          has: { pattern: $J, stopBy: end }
+    - not:
+        has:
+          field: body
+          has:
+            stopBy: end
+            any:
+              - kind: assignment_expression
+                has: { field: left, pattern: $J }
+              - kind: postfix_unary_expression
+                has: { pattern: $J }
+              - kind: prefix_unary_expression
+                has: { pattern: $J }
+metadata:
+  title: For loop that tests one variable and updates another (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/iteration-statements
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#jumbledincrementer
+  since: 2026.12.0

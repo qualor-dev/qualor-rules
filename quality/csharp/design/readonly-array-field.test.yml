@@ -1,0 +1,48 @@
+id: csharp.readonly-array-field
+invalid:
+  - 'public class Palette { public static readonly int[] Pumps = { 1 }, Spares = new int[0]; }'
+  - 'public interface IDock { static readonly int[] Berths = { 1, 2 }; }'
+  - 'public class Palette { public static readonly string[] Shades = { "red", "blue" }; }'
+  - 'public class Palette { public readonly int[] Weights = new int[4]; }'
+  - 'public class Palette { protected static readonly byte[] Header = new byte[] { 1, 2, 3 }; }'
+  - 'public class Palette { protected internal readonly double[] Steps = new double[] { 0.5 }; }'
+  - 'public class Palette { public static readonly string[]? Shades = null; }'
+  - 'public class Palette { public static readonly int[,] Grid = new int[2, 2]; }'
+  - 'public class Palette { public static readonly int[][] Rows = new int[3][]; }'
+  - 'public class Palette { readonly public char[] Letters = new char[3]; }'
+  - 'public class Palette { public static readonly Color[] Favorites = { Color.Red }; }'
+  - 'public struct Palette { public static readonly int[] Shades = { 1, 2 }; }'
+  - 'public class Palette { public static readonly string[] Left = { "a" }, Right = { "b" }; }'
+  - |-
+    public class Palette
+    {
+        // fixed list
+        public static readonly
+            string[] Shades = new[] { "a", "b" };
+    }
+valid:
+  - 'public class Palette { public static readonly string[] Nothing = { };  }'
+  - 'public class Palette { public static readonly string[] Nothing = global::System.Array.Empty<string>(); }'
+  - 'public interface IDock { private static readonly int[] Berths = { 1, 2 }; }'
+  - 'public class Palette { public static readonly int[] Left = new int[0], Right = []; }'
+  - 'public class Palette { private static readonly string[] Shades = { "red", "blue" }; }'
+  - 'public class Palette { internal static readonly string[] Shades = { "red", "blue" }; }'
+  - 'public class Palette { static readonly string[] Shades = { "red", "blue" }; }'
+  - 'public class Palette { private protected static readonly string[] Shades = { "red" }; }'
+  - 'public class Palette { public static readonly ImmutableArray<string> Shades = ImmutableArray.Create("red"); }'
+  - 'public class Palette { public static readonly ReadOnlyCollection<string> Shades = new(new[] { "red" }); }'
+  - 'public class Palette { public static readonly IReadOnlyList<string> Shades = new[] { "red" }; }'
+  - 'public class Palette { public static string[] Shades = { "red" }; }'
+  - 'public class Palette { public readonly List<string> Shades = new(); }'
+  - 'public class Palette { public IReadOnlyList<string> Shades { get; } = new[] { "red" }; }'
+  - 'public class Palette { public static readonly byte[] Nothing = new byte[0]; }'
+  - 'public class Palette { public static readonly string[] Nothing = Array.Empty<string>(); }'
+  - 'public class Palette { public static readonly int[] Nothing = new int[] { }; }'
+  - 'public class Palette { public static readonly int[] Nothing = []; }'
+  - 'public class Palette { public static readonly string Name = "red"; }'
+  - 'public class Palette { public static string[] Pick() { string[] local = { "red" }; return local; } }'
+todoInvalid:
+  - 'public class Palette { public static readonly IEnumerable<string> Shades = new[] { "red" }; }'
+  - 'public class Palette { public static readonly Array Shades = new[] { "red" }; }'
+todoValid:
+  - 'internal class Palette { public static readonly string[] Shades = { "red" }; }'

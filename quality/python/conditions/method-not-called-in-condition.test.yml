@@ -1,0 +1,165 @@
+id: python.method-not-called-in-condition
+invalid:
+  - |
+    def check(code):
+        if code.isdigit:
+            return int(code)
+        return 0
+  - |
+    def check(code):
+        if not code.isspace:
+            return code
+        return ""
+  - |
+    import os
+
+    def load(path):
+        if os.path.exists:
+            return open(path).read()
+        return ""
+  - |
+    import os
+
+    def load(path):
+        if os.path.isfile and os.path.isdir:
+            return path
+        return ""
+  - |
+    def check(code, fallback):
+        if fallback is None:
+            return 0
+        elif code.isalpha:
+            return 1
+        return 2
+  - |
+    def drain(text):
+        while text.isprintable:
+            text = text[1:]
+        return text
+  - |
+    def check(code, limit):
+        if limit > 3 and code.isalnum:
+            return True
+        return False
+  - |
+    def check(code, limit):
+        if limit > 3 or (code.isupper):
+            return True
+        return False
+  - |
+    def same(name):
+        return name.lower == "admin"
+  - |
+    def same(name):
+        if "admin" != name.upper:
+            return False
+        return True
+  - |
+    def keep(words):
+        return [w for w in words if w.islower]
+  - |
+    def pick(word):
+        return 1 if word.startswith else 2
+  - |
+    def must(word):
+        assert word.isascii
+        return word
+  - |
+    def check(code):
+        if not (code.isdigit):
+            return False
+        return True
+valid:
+  - |
+    def check(code):
+        if code.isdigit():
+            return int(code)
+        return 0
+  - |
+    def digits(words):
+        return list(filter(str.isdigit, words))
+  - |
+    def ordered(words):
+        return sorted(words, key=str.lower)
+  - |
+    class Form:
+        def check(self):
+            if self.is_valid:
+                return 1
+            if self.isdigit:
+                return 2
+            return 0
+  - |
+    def pick(alias, user):
+        name = alias or user.lower
+        return name
+  - |
+    def same(name):
+        return name.lower() == "admin"
+  - |
+    def same(name, other):
+        return name.lower == other
+  - |
+    import os
+
+    def load(path):
+        if os.path.exists(path):
+            return open(path).read()
+        return ""
+  - |
+    def tools(text):
+        handlers = [text.isdigit, text.lower]
+        if callable(text.upper):
+            return handlers
+        return []
+  - |
+    def check(code):
+        if code.isdigit() and code.strip():
+            return 1
+        return 0
+  - |
+    def check(code, flag):
+        value = flag and code.strip
+        return value
+  - |
+    def check(code):
+        if code.isdigit == code.isalpha:
+            return 1
+        return 0
+  - |
+    def bounds(node, args):
+        if node.lower and node.upper:
+            return 1
+        if args.strip or args.upper:
+            return 2
+        return 0
+todoInvalid:
+  - |
+    def drain(text):
+        while text.strip:
+            text = text[1:]
+        return text
+  - |
+    def check(code):
+        if getattr(code, "isdigit"):
+            return 1
+        return 0
+  - |
+    def check(code, flag):
+        value = code.isdigit and flag
+        return value
+  - |
+    class Token(str):
+        def number(self):
+            if self.isdigit:
+                return int(self)
+            return 0
+todoValid:
+  - |
+    class Options:
+        isascii = False
+
+    def render(opts, text):
+        if opts.isascii:
+            return text.lower()
+        return text

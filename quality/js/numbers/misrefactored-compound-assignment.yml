@@ -1,0 +1,49 @@
+id: js.misrefactored-compound-assignment
+language: tsx
+severity: warning
+message: >-
+  The target of this compound assignment is repeated on the right side with the same operator
+  (a += a + b), so the target is applied twice: a += a + b adds a twice, and a *= a * b multiplies by a
+  twice. It is almost always a slip from a refactoring of a = a + b: write a += b.
+# The defect: `a op= a op b` and `a op= b op a` with the same operator, a slip left by a refactoring
+# of `a = a op b` (Biome noMisrefactoredShorthandAssign, oxlint misrefactored-assign-op).
+# Reported: `a op= a op b` for the operators + * % ** << >> >>>, and `a op= b op a` for + and *.
+# The target is a name or a dotted chain of names (`total`, `this.count`, `this.#count`), which is
+# evaluated twice without a side effect; an index or a call (`rows[i++] += rows[i++] + 1`) is left out.
+# Not reported: another operator on the right (`a += 2 * a`), a longer chain (`a += a + b + c`),
+# `a = a + b`, and the forms that mean a plain assignment or change nothing: `a -= a - b` (it is
+# `a = b`, often written on purpose), `/=`, `^=`, and the idempotent `&= |= &&= ||= ??=`.
+# Known limits:
+# - `a += a + b + c`, where the repeated target is nested deeper, and `a += (a + b)` are missed.
+# - An index target without side effects (`cells[k] += cells[k] + 1`) is missed.
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+rule:
+  any:
+    - pattern: '$A += $A + $B'
+    - pattern: '$A += $B + $A'
+    - pattern: '$A *= $A * $B'
+    - pattern: '$A *= $B * $A'
+    - pattern: '$A %= $A % $B'
+    - pattern: '$A **= $A ** $B'
+    - pattern: '$A <<= $A << $B'
+    - pattern: '$A >>= $A >> $B'
+    - pattern: '$A >>>= $A >>> $B'
+constraints:
+  A:
+    regex: '^[A-Za-z_$][A-Za-z0-9_$]*(\.#?[A-Za-z_$][A-Za-z0-9_$]*)*$'
+metadata:
+  title: Compound assignment that repeats its target (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://biomejs.dev/linter/rules/no-misrefactored-shorthand-assign/
+    - https://oxc.rs/docs/guide/usage/linter/rules/oxc/misrefactored-assign-op.html
+  origin:
+    project: Biome
+    licence: Apache-2.0
+    url: https://biomejs.dev/linter/rules/no-misrefactored-shorthand-assign/
+  since: 2026.12.0

@@ -1,0 +1,42 @@
+id: java.duplicate-else-if-condition
+language: java
+severity: warning
+message: >-
+  This `else if` repeats a condition from earlier in the same chain. That condition was already
+  false when control got here, so this branch never runs. Most likely the condition should differ.
+# The defect (JLS 14.9.2): in `if (a) ... else if (b) ... else if (a)` the third test is reached
+# only when the first was false, so it is false again and its branch is dead. Walking up from an
+# else-if to the ifs that contain it, the rule asks whether one of them tests the same expression
+# (the same text, compared by the metavariable $C).
+# Known limits (the todo cases of the test):
+# - A repeat inside an else block (`else { if (a) ... }`) is not seen as part of the chain.
+# - Conditions that are the same set of operands in another order or form (`p || q` and
+#   `q || p`) are not equal as text, so they are missed.
+# - A condition whose value can change between the tests (`it.next() == 1` twice) is reported
+#   although its two evaluations differ.
+rule:
+  all:
+    - kind: if_statement
+    - has: { field: condition, pattern: $C }
+    # An else-if: this if is the alternative of the one above it.
+    - inside: { field: alternative, kind: if_statement }
+    # Some if above, through else-ifs only, tests the same condition.
+    - inside:
+        stopBy: { not: { kind: if_statement } }
+        kind: if_statement
+        has: { field: condition, pattern: $C }
+metadata:
+  title: Else-if branch repeats an earlier condition of its chain (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.9.2
+    - https://eslint.org/docs/latest/rules/no-dupe-else-if
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-dupe-else-if
+  since: 2026.12.0

@@ -1,0 +1,77 @@
+id: csharp.member-name-pascal-case
+invalid:
+  - 'class invoiceLine { }'
+  - 'struct pointPair { public int X; }'
+  - 'interface ISized { int measure(); }'
+  - 'enum phase { Open, Closed }'
+  - 'public delegate void doneHandler(int code);'
+  - 'class Basket { public int totalCost() { return 0; } }'
+  - 'class Basket { public event EventHandler changed; }'
+  - |-
+    class Basket
+    {
+        public event EventHandler emptied
+        {
+            add { }
+            remove { }
+        }
+    }
+  - 'namespace Shop { record orderLine(int Count); }'
+  - |-
+    partial class Ledger
+    {
+        private partial string render();
+    }
+  - |-
+    class Base
+    {
+        public virtual event EventHandler pulsed;
+    }
+valid:
+  - 'class InvoiceLine { public int Total() { return 0; } public string Label { get; set; } }'
+  - 'enum Phase { Open, Closed }'
+  - 'class Basket { private int count; public string title; int Weigh(int itemCount) { int local = itemCount; return local; } }'
+  - 'class Basket { void Run() { int sumOf(int a) => a; sumOf(1); } }'
+  - 'class Basket { private int _total; private string _Label; }'
+  - 'class Basket : Base { public override string toString() => "x"; }'
+  - 'class Basket : IFlushable { void IFlushable.flush() { } }'
+  - 'class Basket { public event EventHandler Changed; public delegate void DoneHandler(int code); }'
+  - 'class Basket { void Run() { var query = items.Select(item => item.size); } }'
+  - |-
+    class Basket
+    {
+        [DllImport("native")]
+        static extern int getCount();
+    }
+  - |-
+    partial class Gate
+    {
+        [LibraryImport("libgate")]
+        public static partial bool poke(IntPtr handle);
+    }
+  - |-
+    [GeneratedCode("gen", "2.0")]
+    public struct vec2
+    {
+        public event EventHandler moved;
+        public double length() { return 0; }
+    }
+  - 'class Child : Base { public override event EventHandler pulsed; }'
+  - |-
+    class Child : Base
+    {
+        public override event EventHandler pulsed { add { } remove { } }
+    }
+  - 'class Basket : IOldSignal { event EventHandler IOldSignal.raised { add { } remove { } } }'
+  - |-
+    static class NativeMethods
+    {
+        public struct termBox { public short rows; }
+        public delegate void sigFn(int number);
+    }
+todoInvalid:
+  - 'namespace acme.tools { class Util { } }'
+  - 'class Basket { public int[] sizes => new int[0]; }'
+  - 'enum Phase { open, closed }'
+todoValid:
+  - 'class Basket : IExternalSized { public int measure() { return 0; } }'

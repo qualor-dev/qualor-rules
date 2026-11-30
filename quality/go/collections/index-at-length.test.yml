@@ -1,0 +1,151 @@
+id: go.index-at-length
+invalid:
+  - |
+    package p
+
+    func total(vals []int) int {
+    	sum := 0
+    	for k := len(vals); k != 0; k-- {
+    		sum += vals[k]
+    	}
+    	return sum
+    }
+  - |
+    package p
+
+    func last(s []int) int {
+    	return s[len(s)]
+    }
+  - |
+    package p
+
+    func last(names []string) string {
+    	name := names[len(names)]
+    	return name
+    }
+  - |
+    package p
+
+    func dump(s []int) {
+    	for i := len(s); i >= 0; i-- {
+    		println(s[i])
+    	}
+    }
+  - |
+    package p
+
+    func sum(s []int) int {
+    	total := 0
+    	for i := len(s); i > 0; i-- {
+    		total += s[i]
+    	}
+    	return total
+    }
+  - |
+    package p
+
+    type box struct{ items []string }
+
+    func (b *box) last() string {
+    	return b.items[len(b.items)]
+    }
+  - |
+    package p
+
+    func contains(s []int, v int) bool {
+    	for i := len(s); i >= 0; i-- {
+    		if s[i] == v {
+    			return true
+    		}
+    	}
+    	return false
+    }
+valid:
+  - |
+    package p
+
+    func last(s []int) int {
+    	return s[len(s)-1]
+    }
+  - |
+    package p
+
+    func tail(s []int) []int {
+    	return s[len(s):]
+    }
+  - |
+    package p
+
+    func dump(s []int) {
+    	for i := len(s) - 1; i >= 0; i-- {
+    		println(s[i])
+    	}
+    }
+  - |
+    package p
+
+    func pick(s, t []int) int {
+    	return s[len(t)]
+    }
+  - |
+    package p
+
+    func sum(s []int) int {
+    	total := 0
+    	for i := len(s); i > 0; i-- {
+    		total += s[i-1]
+    	}
+    	return total
+    }
+  - |
+    package p
+
+    func add(seen map[int]string, v string) {
+    	seen[len(seen)] = v
+    }
+  - |
+    package p
+
+    func bump(tally map[int]int) {
+    	tally[len(tally)]++
+    	tally[len(tally)] += 2
+    }
+todoInvalid:
+  - |
+    package p
+
+    func dump(s []int) {
+    	n := len(s)
+    	for i := n; i >= 0; i-- {
+    		println(s[i])
+    	}
+    }
+todoValid:
+  - |
+    package p
+
+    func next(m map[int]string) string {
+    	return m[len(m)]
+    }
+  - |
+    package p
+
+    func dump(s []int) {
+    	for i := len(s); i >= 0; i-- {
+    		if i == len(s) {
+    			continue
+    		}
+    		println(s[i])
+    	}
+    }
+  - |
+    package p
+
+    func count(s []int) int {
+    	for i := len(s); i >= 0; i-- {
+    		if i < len(s) {
+    			return s[i]
+    		}
+    	}
+    	return 0
+    }

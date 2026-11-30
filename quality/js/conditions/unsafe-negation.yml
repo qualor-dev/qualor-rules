@@ -1,0 +1,71 @@
+id: js.unsafe-negation
+language: tsx
+severity: warning
+message: >-
+  The ! applies to the left operand only: !a in b tests the key "true" or "false", !a instanceof C is
+  always false, and !a === b compares a boolean with b. If you meant to negate the whole test, write
+  !(a in b), !(a instanceof C) or a !== b; if you meant the boolean, write (!a) to say so.
+# The defect (MDN, Operator precedence: the logical NOT is a prefix operator that binds tighter than `in`,
+# `instanceof` and the equality operators, so `!a in b` is `(!a) in b`; ESLint's no-unsafe-negation page
+# describes the same mistake). A binary_expression whose left operand is an unparenthesised `!x` and whose
+# operator is
+# - `in` or `instanceof`: reported;
+# - `==`, `!=`, `===`, `!==` (the eslint-plugin-unicorn page no-negation-in-equality-check reports these):
+#   reported unless the code looks deliberate: a left `!!x` or `!0` / `!1` (minified true / false), or a right operand that is a boolean
+#   (`!a === !b`, `!a === true`, a comparison, a parenthesised group). `!a == null` is left to
+#   js.constant-binary-expression.
+# Known limits (the test file's todo lists):
+# - `!a < b`, `!a >= b` (ESLint's optional ordering check) are not reported.
+# - `!x! === y` (a TypeScript non-null assertion after the negated operand) is not reported.
+# - `!a === b` with a boolean value in b that is not one of the shapes above is reported.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: left
+        kind: unary_expression
+        regex: ^!
+    - any:
+        - has:
+            field: operator
+            regex: ^(in|instanceof)$
+        - all:
+            - has:
+                field: operator
+                regex: ^(===|!==|==|!=)$
+            - not:
+                has:
+                  field: left
+                  has:
+                    field: argument
+                    any:
+                      - kind: unary_expression
+                        regex: ^!
+                      - kind: number
+            - not:
+                has:
+                  field: right
+                  any:
+                    - kind: unary_expression
+                      regex: ^!
+                    - kind: parenthesized_expression
+                    - regex: ^(true|false|null|undefined)$
+                    - kind: binary_expression
+                      has:
+                        field: operator
+                        regex: ^(<|>|<=|>=|in|instanceof|==|!=|===|!==)$
+metadata:
+  title: Negation applied to the left operand of in, instanceof or an equality check (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Operator_precedence
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-negation-in-equality-check.md
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-unsafe-negation
+  since: 2026.12.0

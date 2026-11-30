@@ -1,0 +1,68 @@
+id: csharp.unnecessary-interpolated-string
+language: csharp
+severity: info
+message: >-
+  This interpolated string has no interpolation hole, so the `$` does nothing. Use a plain string
+  literal.
+# The defect (learn.microsoft.com, "String interpolation"): `$` only has an effect on the
+# `{expression}` holes inside the string. Without one, the string is an ordinary literal with a
+# misleading prefix (and, in a method call, can pick the interpolated-handler overload for nothing).
+# A string with any brace is left out: a hole contains one, and an escaped brace (`{{` or `}}`)
+# would change its text if the dollar sign were dropped.
+# A string passed to FromSql, ExecuteSql, SqlQuery, FormattableString.Invariant or string.Create, or
+# assigned to a FormattableString or IFormattable variable, is left out: those need the dollar sign.
+# The called method is matched by its name (the member's name field), so a chain that spans lines
+# is handled.
+# Known limits (todoInvalid and todoValid cases of the test):
+# - `$"{Constant}"` with one constant string hole is not reported.
+# - The empty `$""` is not reported: the C# grammar parses it as an error.
+# - Any other target typed FormattableString or IFormattable is reported although the dollar sign
+#   is needed: a return, an assignment, a property initializer, a user method's argument (todoValid).
+rule:
+  kind: interpolated_string_expression
+  not:
+    any:
+      - regex: '[{}]'
+      # an argument of a method that takes a FormattableString (EF Core raw SQL, Invariant, Create)
+      - inside:
+          kind: argument
+          inside:
+            kind: argument_list
+            inside:
+              kind: invocation_expression
+              has:
+                field: function
+                any:
+                  - kind: identifier
+                    regex: '^(FromSql|FromSqlInterpolated|ExecuteSql|ExecuteSqlAsync|ExecuteSqlInterpolated|ExecuteSqlInterpolatedAsync)$'
+                  - kind: member_access_expression
+                    has: { field: name, regex: '^(FromSql|FromSqlInterpolated|ExecuteSql|ExecuteSqlAsync|ExecuteSqlInterpolated|ExecuteSqlInterpolatedAsync|SqlQuery(<[^>]*>)?)$' }
+                  - kind: member_access_expression
+                    all:
+                      - has: { field: expression, regex: '^(System\.)?FormattableString$' }
+                      - has: { field: name, regex: '^(Invariant|CurrentCulture)$' }
+                  - kind: member_access_expression
+                    all:
+                      - has: { field: expression, regex: '^(System\.)?[sS]tring$' }
+                      - has: { field: name, regex: '^Create$' }
+      # the initializer of a local or field declared FormattableString or IFormattable
+      - inside:
+          kind: variable_declarator
+          inside:
+            kind: variable_declaration
+            has: { field: type, regex: '^(System\.)?(FormattableString|IFormattable)$' }
+metadata:
+  title: Interpolated string without an interpolation (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/interpolated
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1214
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1214
+  since: 2026.12.0

@@ -1,0 +1,73 @@
+id: python.find-position-check
+invalid:
+  - |
+    def holds_term(body, term):
+        return body.find(term) > 0
+  - |
+    def has_marker(line):
+        if line.rfind("#") > 0:
+            return True
+        return False
+  - |
+    def has_marker(line, marker):
+        return 0 < line.find(marker)
+  - |
+    def found(text, word):
+        return text.lower().find(word) >= 1
+  - |
+    def found(text, word):
+        return 1 <= text.rfind(word)
+  - |
+    def check(self):
+        while self.buffer.find(b"\n") > 0:
+            self.consume()
+  - |
+    def last_marker(line):
+        return 0 < line.rfind("#")
+  - |
+    def first_marker(line):
+        return 1 <= line.find("#")
+  - |
+    def last_marker(line):
+        return line.rfind("#") >= 1
+  - |
+    def last_marker(line):
+        return line.rfind("#") > 0
+valid:
+  - |
+    def has_extension(name):
+        return name.find(".") >= 0
+  - |
+    def has_extension(name):
+        return name.find(".") != -1
+  - |
+    def has_extension(name):
+        return "." in name
+  - |
+    def after_start(name, start):
+        return name.find(".") > start
+  - |
+    def deliberate(name):
+        return name.find(".") > 1
+  - |
+    def from_offset(name):
+        return name.find(".", 5) > 0
+  - |
+    def not_found(name):
+        return name.find(".") < 0
+  - |
+    def position(items):
+        return items.count(0) > 0
+  - |
+    def lookup(table):
+        return table.get("a") > 0
+todoInvalid:
+  - |
+    def has_extension(name):
+        index = name.find(".")
+        return index > 0
+todoValid:
+  - |
+    def has_inner_dot(name):
+        # a leading dot (a hidden file) does not count as an extension
+        return name.find(".") > 0

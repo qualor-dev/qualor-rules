@@ -1,0 +1,132 @@
+id: js.remove-listener-fresh-function
+invalid:
+  - |-
+    function detach(button) {
+      button.removeEventListener("click", () => {
+        console.log("clicked");
+      });
+    }
+  - |-
+    function detachOld(button) {
+      button.removeEventListener("click", function () {
+        console.log("clicked");
+      });
+    }
+  - |-
+    function detachBound(win, handler) {
+      win.removeEventListener("resize", handler.bind(win));
+    }
+  - |-
+    class Panel {
+      close() {
+        this.node.removeEventListener("keydown", this.onKey.bind(this));
+      }
+    }
+  - |-
+    function stop() {
+      window.removeEventListener("scroll", () => update(), { passive: true });
+    }
+  - |-
+    function stopGlobal() {
+      removeEventListener("message", (e) => handle(e));
+    }
+  - |-
+    function stopNamedFn(target) {
+      target.removeEventListener("input", function check(e) {
+        validate(e);
+      });
+    }
+  - |-
+    function detachTyped(el: HTMLElement, ctx: Ctx): void {
+      el.removeEventListener("focus", (e: FocusEvent): void => ctx.focus(e));
+    }
+  - |-
+    function Overlay({ target }) {
+      const stop = () => target.removeEventListener("click", () => {});
+      return <button onClick={stop}>x</button>;
+    }
+  - |-
+    function detachCast(node: HTMLElement, pick: Pick) {
+      node.removeEventListener("input", pick.bind(undefined) as EventListener);
+    }
+  - |-
+    function detachParen(node, pick) {
+      node.removeEventListener("input", (pick.bind(null)));
+    }
+  - |-
+    function detachObject(node) {
+      node.removeEventListener("drop", {
+        handleEvent(ev) {
+          note(ev);
+        },
+      });
+    }
+  - |-
+    function detachSatisfies(node: HTMLElement, pick: Pick) {
+      node.removeEventListener("input", pick.bind(null) satisfies EventListener);
+    }
+  - |-
+    function detachNonNull(node: HTMLElement, pick: Pick) {
+      node.removeEventListener("keyup", pick.bind(null)!);
+    }
+valid:
+  - |-
+    function attach(button) {
+      const onClick = () => console.log("clicked");
+      button.addEventListener("click", onClick);
+      return () => button.removeEventListener("click", onClick);
+    }
+  - |-
+    class Panel {
+      constructor(node) {
+        this.onKey = this.onKey.bind(this);
+        this.node = node;
+        node.addEventListener("keydown", this.onKey);
+      }
+      close() {
+        this.node.removeEventListener("keydown", this.onKey);
+      }
+    }
+  - |-
+    function detach(target, pick) {
+      target.removeEventListener("click", getListener(pick));
+    }
+  - |-
+    function add(button) {
+      button.addEventListener("click", () => console.log("clicked"));
+    }
+  - |-
+    function viaSignal(button, run) {
+      const ctl = new AbortController();
+      button.addEventListener("click", () => run(), { signal: ctl.signal });
+      return () => ctl.abort();
+    }
+  - |-
+    function detachByName(el) {
+      el.removeEventListener("click", handleClick);
+      el.removeEventListener("keyup", ctx.handlers.keyup);
+    }
+  - |-
+    function other(emitter) {
+      emitter.on("data", () => 1);
+      emitter.removeAllListeners("data");
+      return list.remove(() => 2);
+    }
+  - |-
+    function detachTyped(el: HTMLElement, fn: (e: Event) => void): void {
+      el.removeEventListener("focus", fn);
+    }
+  - |-
+    function detachStoredCast(node: HTMLElement, fn: Function) {
+      node.removeEventListener("input", fn as EventListener);
+      node.removeEventListener("keyup", fn!);
+    }
+  - |-
+    function detachStoredObject(node, listenerObject) {
+      node.removeEventListener("drop", listenerObject);
+    }
+  - |-
+    function Overlay({ target, onTap }) {
+      const stop = () => target.removeEventListener("click", onTap);
+      return <button onClick={stop}>x</button>;
+    }

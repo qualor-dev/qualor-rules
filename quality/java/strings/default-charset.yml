@@ -1,0 +1,110 @@
+id: java.default-charset
+language: java
+severity: warning
+message: >-
+  This conversion uses the platform default charset: UTF-8 on JDK 18 and later, but the operating
+  system's charset on older JDKs or with `-Dfile.encoding=COMPAT`. The same text then becomes
+  different bytes, or the same bytes different text, on another machine. Name the charset:
+  `getBytes(StandardCharsets.UTF_8)`, `new InputStreamReader(in, StandardCharsets.UTF_8)`.
+# The defect (String and Charset javadoc: the overloads without a charset use the default charset,
+# which "is UTF-8, unless changed in an implementation specific manner"; on JDK 17 and older it
+# is the platform's). Reported, each in its charset-less form:
+# - `x.getBytes()` with a receiver and no arguments;
+# - `new InputStreamReader(in)`, `new OutputStreamWriter(out)`, `new FileReader(f)`,
+#   `new FileWriter(f)` and `new FileWriter(f, true|false)`;
+# - `new Scanner(System.in)`, `new Scanner(new File(...))`, `new Scanner(new FileInputStream(...))`,
+#   `new Scanner(Path.of(...))`, `new Scanner(Paths.get(...))` (a Scanner over a String reads no bytes);
+#   and `new Scanner(x.getInputStream())`;
+# - `new String(x)` and `new String(x, offset, length)` where x is a call of toByteArray,
+#   readAllBytes or readNBytes, or of `Base64.getDecoder().decode(...)` (the argument type is not
+#   known otherwise: `new String(chars)` takes no charset).
+# Known limits (each is a todoInvalid case of the test):
+# - `new String(bytes)` and `new String(bytes, 0, n)` with a variable are missed: the variable's
+#   type is not known.
+# - `buffer.toString()` of a ByteArrayOutputStream is missed.
+# - A Scanner over a variable (`new Scanner(in)`, `new Scanner(file)`) is missed: it could be a
+#   String, which reads no bytes.
+# - `new FileWriter(f, append)` with a boolean variable is missed: the second argument could be a
+#   Charset.
+# - A `getBytes()` of another class (a buffer or blob type that returns its bytes) is reported: the
+#   receiver's type is not known (a todoValid case).
+# - PrintStream and PrintWriter constructors (`new PrintWriter(out)`), Formatter and similar
+#   classes are not looked at.
+# - A comment inside the parentheses of `getBytes( /* */ )` hides the call.
+rule:
+  any:
+    - kind: method_invocation
+      all:
+        - has: { field: name, regex: '^getBytes$' }
+        - has: { field: object, regex: '.' }
+        - has: { field: arguments, regex: '^\(\s*\)$' }
+    - kind: object_creation_expression
+      any:
+        - all:
+            - has: { field: type, regex: '^(?:java\.io\.)?(?:InputStreamReader|OutputStreamWriter|FileReader|FileWriter)$' }
+            - has:
+                field: arguments
+                kind: argument_list
+                not:
+                  has: { nthChild: 2, regex: '.' }
+        - all:
+            - has: { field: type, regex: '^(?:java\.io\.)?FileWriter$' }
+            - has:
+                field: arguments
+                kind: argument_list
+                all:
+                  - has: { nthChild: 2, regex: '^(?:true|false)$' }
+                  - not:
+                      has: { nthChild: 3, regex: '.' }
+        - all:
+            - has: { field: type, regex: '^(?:java\.util\.)?Scanner$' }
+            - has:
+                field: arguments
+                kind: argument_list
+                all:
+                  - not:
+                      has: { nthChild: 2, regex: '.' }
+                  - has:
+                      any:
+                        - kind: field_access
+                          regex: '^System\.in$'
+                        - kind: object_creation_expression
+                          has: { field: type, regex: '^(?:java\.io\.)?(?:File|FileInputStream)$' }
+                        - kind: method_invocation
+                          all:
+                            - has: { field: object, regex: '^(?:java\.nio\.file\.)?(?:Path|Paths)$' }
+                            - has: { field: name, regex: '^(?:of|get)$' }
+                        - kind: method_invocation
+                          has: { field: name, regex: '^getInputStream$' }
+        - all:
+            - has: { field: type, regex: '^(?:java\.lang\.)?String$' }
+            - has:
+                field: arguments
+                kind: argument_list
+                all:
+                  - any:
+                      - not:
+                          has: { nthChild: 2, regex: '.' }
+                      - has: { nthChild: 3, regex: '.' }
+                  - not:
+                      has: { nthChild: 4, regex: '.' }
+                  - has:
+                      nthChild: 1
+                      kind: method_invocation
+                      any:
+                        - has: { field: name, regex: '^(?:toByteArray|readAllBytes|readNBytes)$' }
+                        - all:
+                            - has: { field: name, regex: '^decode$' }
+                            - has: { field: object, regex: '^(?:java\.util\.)?Base64\.get(?:Mime|Url)?Decoder\(\)$' }
+metadata:
+  title: Conversion that relies on the platform default charset (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/charset/Charset.html
+    - https://errorprone.info/bugpattern/DefaultCharset
+  since: 2026.12.0

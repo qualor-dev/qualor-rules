@@ -1,0 +1,40 @@
+id: csharp.reserved-exception-thrown
+language: csharp
+severity: info
+message: >-
+  This throws an exception type that is too general or reserved for the runtime. Callers cannot
+  catch it without catching unrelated failures. Throw a specific type (ArgumentException,
+  InvalidOperationException, NotSupportedException, or your own exception class).
+# The defect (learn.microsoft.com, .NET Framework Design Guidelines, "Using standard exception
+# types"): do not throw System.Exception, SystemException or ApplicationException (too general: a
+# caller can only tell them apart by message); NullReferenceException, IndexOutOfRangeException,
+# AccessViolationException, StackOverflowException, OutOfMemoryException and ExecutionEngineException
+# are reserved for the runtime, and throwing them by hand hides a missing argument check.
+# The rule reports `throw new T(...)` (a throw statement or a throw expression) where T is one of
+# those nine type names, written bare, as `System.T` or as `global::System.T`. A rethrow of a
+# caught variable, a specific type and a type of your own are not reported.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - An exception built first and thrown later (`var e = new Exception(); throw e;`) is missed.
+# - A target-typed `throw new();` is missed.
+# - A `using` alias or a type of your own named like one of the nine, with no namespace, is
+#   reported.
+rule:
+  kind: object_creation_expression
+  has:
+    field: type
+    regex: ^(global::)?(System\.)?(Exception|SystemException|ApplicationException|NullReferenceException|IndexOutOfRangeException|AccessViolationException|StackOverflowException|OutOfMemoryException|ExecutionEngineException)$
+  inside:
+    any:
+      - kind: throw_statement
+      - kind: throw_expression
+metadata:
+  title: Throwing a general or reserved exception type (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/using-standard-exception-types
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/exception-handling-statements
+  since: 2026.12.0

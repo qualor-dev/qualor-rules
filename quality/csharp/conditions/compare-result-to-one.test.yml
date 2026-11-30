@@ -1,0 +1,22 @@
+id: csharp.compare-result-to-one
+invalid:
+  - 'class A { bool F(string a, string b) => a.CompareTo(b) == 1; }'
+  - 'class A { bool F(int a, int b) => a.CompareTo(b) == -1; }'
+  - 'class A { bool F(string a, string b) => string.Compare(a, b) == -1; }'
+  - 'class A { bool F(string a, string b) => String.Compare(a, b, StringComparison.Ordinal) == 1; }'
+  - 'class A { bool F(IComparer<int> cmp, int a, int b) => cmp.Compare(a, b) == 1; }'
+  - 'class A { bool F(IComparer<int> cmp, int a, int b) => 1 == cmp.Compare(a, b); }'
+  - 'class A { bool F(long a, long b) => a.CompareTo(b) != -1; }'
+valid:
+  - 'class A { bool F(int a, int b) => a.CompareTo(b) < 0; }'
+  - 'class A { bool F(int a, int b) => a.CompareTo(b) > 0; }'
+  - 'class A { bool F(string a, string b) => string.Compare(a, b) == 0; }'
+  - 'class A { bool F(int a, int b) => Math.Sign(a.CompareTo(b)) == 1; }'
+  - 'class A { bool F(int a, int b) => a.CompareTo(b) == 2; }'
+  - 'class A { bool F(Size s) => s.Compare(1) == 1; }'
+  - 'class A { bool F(int[] xs) => xs.Count() == 1; }'
+  - 'class A { bool F(Money m, Money n) => m.Compare(n) == 1; }'
+  - 'class A { bool F(Ranker k, int a, int b, int c) => k.Compare(a, b, c) == 1; }'
+  - 'class A { bool F(int a, int b) => a.CompareTo(b) < 1; }'
+todoInvalid:
+  - 'class A { bool F(int a, int b) { var r = a.CompareTo(b); return r == 1; } }'

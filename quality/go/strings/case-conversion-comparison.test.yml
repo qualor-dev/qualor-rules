@@ -1,0 +1,214 @@
+id: go.case-conversion-comparison
+invalid:
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return strings.ToLower(role) == "Admin"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func notAdmin(role string) bool {
+        return strings.ToLower(role) != "Admin"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return "Admin" == strings.ToLower(role)
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return strings.ToUpper(role) == "admin"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func failed(line string) bool {
+        return strings.Contains(strings.ToLower(line), "Error")
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func secure(url string) bool {
+        return strings.HasPrefix(strings.ToLower(url), "Https://")
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func done(line string) bool {
+        return strings.HasSuffix(strings.ToUpper(line), "ok")
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return strings.ToLower(role) == `Admin`
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func allow(method string, ok bool) bool {
+        if strings.ToLower(method) == "GET" && ok {
+            return true
+        }
+        return false
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func check(text string) bool {
+        return strings.ToUpper(text) == `ok`
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func check(text string) bool {
+        return "ok" == strings.ToUpper(text)
+    }
+valid:
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return strings.ToLower(role) == "admin"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return strings.EqualFold(role, "Admin")
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func same(a, b string) bool {
+        return strings.ToLower(a) == strings.ToLower(b)
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func empty(role string) bool {
+        return strings.ToLower(role) == "" || strings.ToLower(role) == "404"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        return strings.ToUpper(role) == "ADMIN"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func newline(text string) bool {
+        return strings.ToUpper(text) == "A\n"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func failed(line string) bool {
+        return strings.Contains(strings.ToLower(line), "error")
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func failed(line string) bool {
+        return strings.Contains(line, "Error")
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func inside(word string) bool {
+        return strings.Contains("Error", strings.ToLower(word))
+    }
+  - |
+    package main
+
+    type text struct{}
+
+    func (text) ToLower(s string) string { return s }
+
+    func isAdmin(t text, role string) bool {
+        return t.ToLower(role) == "Admin"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func check(text string) bool {
+        return strings.Index(strings.ToLower(text), "Error") >= 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func check(text string) bool {
+        return strings.ToLower(text) == "\xAB"
+    }
+todoInvalid:
+  - |
+    package main
+
+    import "strings"
+
+    func isAdmin(role string) bool {
+        low := strings.ToLower(role)
+        return low == "Admin"
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func level(name string) int {
+        switch strings.ToLower(name) {
+        case "Debug":
+            return 1
+        }
+        return 0
+    }

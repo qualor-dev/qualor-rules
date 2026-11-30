@@ -1,0 +1,44 @@
+id: java.misnamed-object-method
+language: java
+severity: warning
+message: >-
+  This method looks like an attempt to override `hashCode()` or `toString()` but its name differs
+  in case, so it overrides nothing and the `Object` version still runs. Rename it to `hashCode`
+  or `toString` (and add `@Override` so the compiler checks it).
+# The defect (the java.lang.Object javadoc: the methods are hashCode() and toString(); method
+# names are case-sensitive in Java): `hashcode()` or `tostring()` is a new, unrelated method.
+# Matched: a non-static method with no parameters whose name equals `hashcode` or `tostring`
+# ignoring case but is not exactly `hashCode` or `toString`, and whose return type is `int`
+# (hashcode) or `String` / `java.lang.String` (tostring), as the Object methods return.
+# Known limits:
+# - A boxed return type (`Integer hashcode()`) is not reported (todoInvalid).
+rule:
+  kind: method_declaration
+  all:
+    - has: { field: parameters, regex: '^\(\s*\)$' }
+    - not:
+        has: { kind: modifiers, regex: '\bstatic\b' }
+    - any:
+        - all:
+            - has: { field: name, regex: '(?i)^hashcode$' }
+            - has: { field: type, kind: integral_type, regex: '^int$' }
+            - not: { has: { field: name, regex: '^hashCode$' } }
+        - all:
+            - has: { field: name, regex: '(?i)^tostring$' }
+            - has: { field: type, regex: '^(java\.lang\.)?String$' }
+            - not: { has: { field: name, regex: '^toString$' } }
+metadata:
+  title: Method named like hashCode or toString but in other case (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#suspicioushashcodemethodname
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#suspicioushashcodemethodname
+  since: 2026.12.0

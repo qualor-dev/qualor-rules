@@ -1,0 +1,119 @@
+id: csharp.hashcode-remainder-index
+language: csharp
+severity: warning
+message: >-
+  A hash code can be negative, and the sign of `%` follows the left operand, so
+  `x.GetHashCode() % n` can be negative and fail as an index or bucket number. Clear the sign bit
+  first (`(h & int.MaxValue) % n`) or do the remainder on an unsigned value (`(uint)h % n`).
+# The defect (learn.microsoft.com, C# arithmetic operators): for integers the sign of a non-zero
+# remainder matches the sign of the left-hand operand, and GetHashCode() returns any int. The rule
+# reports `%` whose left operand is a call of a method named GetHashCode (with or without an
+# argument: a comparer's GetHashCode(x) is a hash code too) or of HashCode.Combine. It is not
+# reported when the remainder is compared (`h % 2 == 0`, `(h % 2) == 0`, `h % 2 is 0`: a parity
+# test, the sign does not matter), is the argument of Math.Abs, or is the floor-mod idiom
+# `((h % n) + n) % n` that makes the result non-negative.
+# Known limits (todoInvalid / todoValid cases of the test):
+# - A hash code held in a variable (`int h = x.GetHashCode(); h % n`) is missed.
+# - A left operand in extra parentheses is missed.
+# - A remainder inside a larger Math.Abs argument (`Math.Abs(1 + h % n)`) is reported.
+# - A remainder fixed in the next statement (`int slot = h % n; if (slot < 0) slot += n;`) is
+#   reported.
+# - A remainder passed to a comparing call (`Equals(h % 4, 0)`) is reported.
+# - A GetHashCode override that returns a remainder of another hash code is reported, the result
+#   is a hash there, not an index.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^%$
+    - has:
+        field: left
+        any:
+          - matches: hash-call
+          - matches: hash-combine
+    - not:
+        inside:
+          kind: binary_expression
+          has:
+            field: operator
+            regex: ^(==|!=|<|<=|>|>=)$
+    - not:
+        inside:
+          kind: parenthesized_expression
+          inside:
+            kind: binary_expression
+            has:
+              field: operator
+              regex: ^(==|!=|<|<=|>|>=)$
+    - not:
+        inside:
+          kind: is_pattern_expression
+    # The floor-mod idiom: (h % n + n) % n and ((h % n) + n) % n.
+    - not:
+        inside:
+          kind: binary_expression
+          has:
+            field: operator
+            regex: ^\+$
+          inside:
+            kind: parenthesized_expression
+            inside:
+              kind: binary_expression
+              has:
+                field: operator
+                regex: ^%$
+    - not:
+        inside:
+          kind: parenthesized_expression
+          inside:
+            kind: binary_expression
+            has:
+              field: operator
+              regex: ^\+$
+            inside:
+              kind: parenthesized_expression
+              inside:
+                kind: binary_expression
+                has:
+                  field: operator
+                  regex: ^%$
+    - not:
+        inside:
+          kind: argument
+          inside:
+            kind: argument_list
+            inside:
+              kind: invocation_expression
+              has:
+                field: function
+                regex: ^(System\.)?Math\.Abs$
+utils:
+  hash-call:
+    kind: invocation_expression
+    has:
+      field: function
+      any:
+        - kind: identifier
+          regex: ^GetHashCode$
+        - kind: member_access_expression
+          has:
+            field: name
+            regex: ^GetHashCode$
+  hash-combine:
+    kind: invocation_expression
+    has:
+      field: function
+      kind: member_access_expression
+      regex: ^(System\.)?HashCode\.Combine$
+metadata:
+  title: Remainder of a hash code used as an index (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/arithmetic-operators
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/bitwise-and-shift-operators
+  since: 2026.12.0

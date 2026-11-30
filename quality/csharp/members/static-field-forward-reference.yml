@@ -1,0 +1,95 @@
+id: csharp.static-field-forward-reference
+language: csharp
+severity: warning
+message: >-
+  This static field initializer reads a static field that is declared further down in the same
+  class. Static field initializers run in textual order, so the later field still holds its default
+  value (0, null, false) at this point. Move the later field above this one, or compute the value
+  in a static constructor.
+# The defect (C# language specification, classes, static field initialization): the initializers
+# of the static fields of a class run in the textual order of their declarations, so an initializer
+# that names a field declared after it reads the default value.
+# Reported: the identifier that names the later field, in the initializer of a `static` (not
+# `const`) field, where a later declaration of the same class declares a `static` field of that
+# name. Not reported: reads inside a lambda or anonymous method (they run later), `nameof(X)`,
+# a member of another expression (`Other.X`), type positions (declared, created, `typeof`, type
+# arguments), the member names of object initializers, anonymous objects and `with`, named
+# arguments, constants, and instance fields.
+# Known limits (todoInvalid cases of the test):
+# - A qualified read of the same class's field (`Dot.Low`) is missed.
+# - A static property initializer (`static int P { get; } = Base;`) is missed.
+# - A later declarator of the same declaration (`static int Low = High - 1, High = 10;`) is missed.
+# - An earlier static field without an initializer, assigned in the static constructor and read
+#   by a later initializer, is missed (the read sees the default value as well).
+# - Fields of a partial class split over several declarations are not compared across the parts.
+# Order matters for speed: the structural test of the enclosing field runs before the exclusions
+# (the exclusions first cost 10 to 20 ms per 1 000 lines on a large real file, this order 4 to 5).
+# The cost is quadratic in the static fields of one class: every identifier in a static initializer
+# is compared with every later field, so a class with 400 static fields that each read an earlier
+# one takes about 0.6 s. Real classes have a few dozen at most.
+rule:
+  all:
+    - kind: identifier
+    - pattern: $N
+    - inside:
+        stopBy:
+          any:
+            - { kind: block }
+            - { kind: arrow_expression_clause }
+            - { kind: lambda_expression }
+            - { kind: anonymous_method_expression }
+            - { kind: declaration_list }
+        kind: field_declaration
+        has: { kind: modifier, regex: ^static$ }
+        precedes:
+          stopBy: end
+          kind: field_declaration
+          all:
+            - has: { kind: modifier, regex: ^static$ }
+            - has:
+                kind: variable_declaration
+                has:
+                  kind: variable_declarator
+                  has: { field: name, pattern: $N }
+    - not: { inside: { kind: variable_declarator, field: name } }
+    - not: { inside: { kind: member_access_expression, field: name } }
+    - not: { inside: { kind: invocation_expression, field: function } }
+    - not: { inside: { kind: argument, field: name } }
+    - not: { inside: { kind: variable_declaration, field: type } }
+    - not: { inside: { kind: object_creation_expression, field: type } }
+    - not: { inside: { kind: typeof_expression, field: type } }
+    - not: { inside: { kind: type_argument_list } }
+    - not:
+        inside:
+          kind: assignment_expression
+          field: left
+          inside: { kind: initializer_expression }
+    - not:
+        inside:
+          any:
+            - kind: anonymous_object_creation_expression
+            - kind: with_initializer
+        precedes: { regex: '^=$' }
+    - not:
+        inside:
+          kind: argument
+          inside:
+            kind: argument_list
+            inside:
+              kind: invocation_expression
+              has: { field: function, regex: ^nameof$ }
+metadata:
+  title: Static field initializer reads a static field declared later (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0195.md
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0195.md
+  since: 2026.12.0

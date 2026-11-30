@@ -1,0 +1,61 @@
+id: js.math-random-round
+language: tsx
+severity: warning
+message: >-
+  Math.round of a scaled Math.random() gives the two end values half the probability of the
+  others. Use Math.floor(Math.random() * (max - min + 1)) + min for an integer in a range.
+# The defect (MDN, Math.random "Getting a random integer between two values"): rounding
+# `Math.random() * n` maps only the halves [0, 0.5) and (n - 0.5, n] to the end values 0 and n,
+# so they come up half as often as the values between them. The page warns that Math.round
+# gives a non-uniform distribution here and uses Math.floor.
+# Reported: `Math.round(arg)` where arg is `Math.random() * k` (either order), possibly in
+# parentheses, or such a product added to or subtracted from another operand, in either order
+# (`min + Math.random() * k`, `Math.random() * k + min`). Not reported when the round is the
+# left operand of a division (`Math.round(Math.random() * 100) / 100` rounds a float to two
+# decimals, which is not an integer draw).
+# Known limits (the todoInvalid cases of the test):
+# - The random product kept in a variable first (`const r = Math.random() * n; Math.round(r)`)
+#   is not followed.
+# - `Math.random()` in parentheses, or a product of more than two factors, is not seen.
+# - Inside a `.ts` generic arrow `<T>(…) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, the rule may miss a match (tsx reads JSX there).
+utils:
+  scaled:
+    kind: binary_expression
+    all:
+      - has: { field: operator, regex: '^\*$' }
+      - has:
+          any:
+            - { kind: call_expression, pattern: Math.random() }
+rule:
+  kind: call_expression
+  pattern: Math.round($A)
+  not:
+    inside:
+      kind: binary_expression
+      has: { field: operator, regex: '^/$' }
+constraints:
+  A:
+    any:
+      - matches: scaled
+      - kind: parenthesized_expression
+        has: { matches: scaled }
+      - kind: binary_expression
+        all:
+          - has: { field: operator, regex: '^[-+]$' }
+          - has:
+              any:
+                - matches: scaled
+                - kind: parenthesized_expression
+                  has: { matches: scaled }
+metadata:
+  title: Math.round of a scaled Math.random() skews the distribution (JS/TS)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/random
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round
+  since: 2026.12.0

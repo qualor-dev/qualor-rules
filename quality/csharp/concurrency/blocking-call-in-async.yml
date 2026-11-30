@@ -1,0 +1,80 @@
+id: csharp.blocking-call-in-async
+language: csharp
+severity: warning
+message: >-
+  This call blocks the thread inside an async method: Thread.Sleep, Wait, WaitAll, WaitAny,
+  GetAwaiter().GetResult() and .Result on a call wait synchronously for work that is not done, which
+  holds a thread and can deadlock when a synchronization context is present. Await instead:
+  `await Task.Delay(…)`, `await task`, `await Task.WhenAll(…)` or `await Task.WhenAny(…)`.
+# The defect (learn.microsoft.com, asynchronous programming scenarios): inside async code, use await,
+# Task.WhenAny, Task.WhenAll and Task.Delay instead of blocking the thread. The call must sit in
+# an async method, local function, lambda or anonymous method, and that async function must be the
+# nearest one around it: a non-async lambda or local function nested in it is not reported.
+# Known limits (the case in todoInvalid):
+# - `.Result` on a variable (`var t = Fetch(); t.Result`) is missed: only `.Result` read on a call
+#   is reported, because a bare `x.Result` is often a property of another type. For the same reason
+#   `task.GetAwaiter().GetResult()` on a variable is not reported: after an await or WhenAny the
+#   task is complete and the call does not block (probe: Jellyfin does this on purpose).
+# - The calls are matched by method name with the receiver types unknown: a Wait or GetResult
+#   method of a type that is not a task (a countdown, a process, a custom type) is reported too.
+rule:
+  any:
+    - kind: invocation_expression
+      has:
+        field: function
+        kind: member_access_expression
+        any:
+          # Thread.Sleep(…)
+          - all:
+              - has: { field: name, regex: ^Sleep$ }
+              - has: { field: expression, regex: '^(System\.Threading\.)?Thread$' }
+          # Task.WaitAll(…), Task.WaitAny(…)
+          - all:
+              - has: { field: name, regex: ^Wait(All|Any)$ }
+              - has: { field: expression, regex: '^(System\.Threading\.Tasks\.)?Task$' }
+          # task.Wait(…)
+          - has: { field: name, regex: ^Wait$ }
+          # Fetch().GetAwaiter().GetResult(): on a call only, not on a variable (see Known limits)
+          - all:
+              - has: { field: name, regex: ^GetResult$ }
+              - has:
+                  field: expression
+                  kind: invocation_expression
+                  has:
+                    field: function
+                    kind: member_access_expression
+                    all:
+                      - has: { field: name, regex: ^GetAwaiter$ }
+                      - has: { field: expression, kind: invocation_expression }
+    # Fetch().Result
+    - kind: member_access_expression
+      all:
+        - has: { field: name, regex: ^Result$ }
+        - has: { field: expression, kind: invocation_expression }
+  inside:
+    any:
+      - kind: method_declaration
+      - kind: local_function_statement
+      - kind: lambda_expression
+      - kind: anonymous_method_expression
+    has: { kind: modifier, regex: ^async$ }
+    stopBy:
+      any:
+        - kind: method_declaration
+        - kind: local_function_statement
+        - kind: lambda_expression
+        - kind: anonymous_method_expression
+metadata:
+  title: Blocking call inside an async method (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-scenarios
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.wait
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitall
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1.result
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.thread.sleep
+  since: 2026.12.0

@@ -1,0 +1,37 @@
+id: csharp.threadstatic-instance-field
+language: csharp
+severity: warning
+message: >-
+  `[ThreadStatic]` on a field that is not static does nothing: the attribute only applies to static
+  fields, so the field is shared by every thread that uses the object. Make the field static, or
+  use a `ThreadLocal<T>` instance field for a value per thread.
+# The defect (learn.microsoft.com, ThreadStaticAttribute: the attribute applies to static fields
+# only; Meziantou.Analyzer MA0033): a field declaration with a ThreadStatic (or System.ThreadStatic,
+# or ThreadStaticAttribute) attribute and no `static` modifier, in a class or struct.
+# Known limits: none known.
+rule:
+  kind: field_declaration
+  has:
+    kind: attribute_list
+    has:
+      kind: attribute
+      has:
+        field: name
+        regex: '^(global::)?(System\.)?ThreadStatic(Attribute)?$'
+  not:
+    has: { kind: modifier, regex: '^static$' }
+metadata:
+  title: ThreadStatic attribute on an instance field (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threadstaticattribute
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.threadlocal-1
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0033.md
+  since: 2026.12.0

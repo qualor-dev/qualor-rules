@@ -1,0 +1,82 @@
+id: csharp.public-instance-field
+language: csharp
+severity: info
+message: >-
+  This instance field is public, protected or internal. Callers bind to the storage itself, so its
+  type or its checks can no longer change without breaking them. Make the field private and expose a
+  property.
+# The defect (learn.microsoft.com, framework design guidelines, "Field design": do not provide
+# instance fields that are public or protected; StyleCop.Analyzers SA1401): a property keeps the
+# freedom to change how the value is stored or validated, a field does not.
+# The rule reports a field declaration whose own modifiers include `public`, `protected` or `internal`
+# (so `protected internal` too) and neither `static`, `const` nor `private` (which leaves out
+# `private protected` and a field with no modifier). A `public readonly` field is reported; a
+# `protected` or `internal` one is not: its reference cannot be replaced, and injected services in a
+# base class are the common form (the probe's reviewed findings were mostly these, and a reviewer would
+# not change them); SA1401 and the field-design guideline report them too.
+# Not reported: a field directly in a struct or record struct (small value types; SA1401 leaves them
+# out too). Qualor's own exemptions: interop layouts (a field with [FieldOffset] or [MarshalAs], a
+# field of a class with [StructLayout]), serializer contract members (a field with [DataMember],
+# [MessageBodyMember] or [MessageHeader], which a serializer reads by name), and a field of a class
+# or record that is written `private` or `internal` (and not `protected`) itself: nobody outside the assembly
+# can bind to it.
+# Known limits (the todoValid cases of the test):
+# - A field an engine reads by name without such an attribute (a Unity inspector field with
+#   [SerializeField]) is reported: only the attributes above are read.
+# - A field of a class nested in an internal or private class, and of a class that is internal by
+#   default (no modifier), is reported: only the class around the field is read.
+# - A field inside an `#if` block is not read as a member of its type, so the exemptions by the type
+#   around it (struct, private or internal class) do not apply to it and it is reported.
+# - A field of a test helper type is reported (the probe leaves out test files).
+rule:
+  kind: field_declaration
+  all:
+    - has: { kind: modifier, regex: '^(public|protected|internal)$' }
+    - not: { has: { kind: modifier, regex: '^(static|const|private)$' } }
+    - not:
+        all:
+          - has: { kind: modifier, regex: '^readonly$' }
+          - not: { has: { kind: modifier, regex: '^public$' } }
+    - not:
+        has:
+          kind: attribute_list
+          has:
+            kind: attribute
+            has: { field: name, regex: '^(.*\.)?(FieldOffset|MarshalAs|DataMember|MessageBodyMember|MessageHeader)(Attribute)?$' }
+    - not:
+        inside:
+          kind: declaration_list
+          inside:
+            any:
+              - kind: struct_declaration
+              - kind: record_declaration
+                regex: '^[^{(]*\sstruct\s'
+              - kind: record_declaration
+                all:
+                  - has: { kind: modifier, regex: '^(private|internal)$' }
+                  - not: { has: { kind: modifier, regex: '^protected$' } }
+              - kind: class_declaration
+                all:
+                  - has: { kind: modifier, regex: '^(private|internal)$' }
+                  - not: { has: { kind: modifier, regex: '^protected$' } }
+              - kind: class_declaration
+                has:
+                  kind: attribute_list
+                  has:
+                    kind: attribute
+                    has: { field: name, regex: '^(.*\.)?StructLayout(Attribute)?$' }
+metadata:
+  title: Instance field that is not private (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/field
+    - https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1401.md
+  origin:
+    project: StyleCop.Analyzers
+    licence: MIT
+    url: https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1401.md
+  since: 2026.12.0

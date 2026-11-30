@@ -1,0 +1,29 @@
+id: java.system-exit
+invalid:
+  - 'class Loader { void load(String path) { if (path == null) { System.exit(2); } } }'
+  - 'class Loader { void load() { Runtime.getRuntime().exit(1); } }'
+  - 'class Loader { void abort() { Runtime.getRuntime().halt(137); } }'
+  - 'class Loader { Loader(int code) { System.exit(code); } }'
+  - 'class Loader { static { System.exit(3); } }'
+  - 'class Loader { void run() { Runnable r = () -> System.exit(1); r.run(); } }'
+  - 'class Loader { public static void main(String[] args) { Runnable r = new Runnable() { public void run() { System.exit(1); } }; r.run(); } }'
+  - 'class Loader { void fail(Exception e) { try { work(); } catch (RuntimeException ex) { System.exit(-1); } } void work() { } }'
+  - 'class Loader { static void mainLoop() { System.exit(1); } }'
+  - 'class Loader { public static void main(String[] args) { enum Mode { A; void stop() { System.exit(4); } } Mode.A.stop(); } }'
+  - 'class Loader { public static void main(String[] args) { interface Hook { default void stop() { System.exit(5); } } } }'
+valid:
+  - 'class Loader { public static void main(String[] args) { if (args.length == 0) { System.exit(64); } } }'
+  - 'class Loader { public static void main(String... args) { Runtime.getRuntime().exit(0); } }'
+  - 'class Loader { public static void main(String[] args) { Runtime.getRuntime().halt(1); } }'
+  - 'class Loader { public static void main(String[] args) { Runnable r = () -> System.exit(1); r.run(); } }'
+  - 'class Loader { void load() { exit(1); } void exit(int code) { } }'
+  - 'class Loader { void load(Runtime rt) { rt.availableProcessors(); } }'
+  - 'class Loader { void load(Thread t) { Runtime.getRuntime().addShutdownHook(t); } }'
+  - 'class Loader { void load(Pool p) { p.exit(1); } interface Pool { void exit(int n); } }'
+todoInvalid:
+  - 'class Loader { void load(Runtime rt) { rt.exit(1); } }'
+  - 'class Loader { void load() { java.lang.System.exit(1); } }'
+  - 'import static java.lang.System.exit; class Loader { void load() { exit(19); } }'
+  - 'class Loader { void load() { java.util.function.IntConsumer c = System::exit; c.accept(1); } }'
+todoValid:
+  - 'class Loader { public static void main(String[] args) { stop(); } static void stop() { System.exit(0); } }'

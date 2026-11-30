@@ -1,0 +1,67 @@
+id: js.xor-as-power
+invalid:
+  - |-
+    function size() {
+      return 2 ^ 8;
+    }
+  - |-
+    const scale = 10 ^ 6;
+  - |-
+    function states(bits) {
+      return 2 ^ bits;
+    }
+  - |-
+    function digits(opts) {
+      return 10 ^ opts.precision;
+    }
+  - |-
+    function limit(bits: number): number {
+      return 2 ^ bits;
+    }
+  - |-
+    const Cap = ({ n }) => <i>{2 ^ n}</i>;
+  - |-
+    const max = (2 ^ 31) - 1;
+valid:
+  - |-
+    function size() {
+      return 2 ** 8;
+    }
+  - |-
+    function size() {
+      return Math.pow(2, 8);
+    }
+  - |-
+    function diff(a, b) {
+      return a ^ b;
+    }
+  - |-
+    function toggle(mask) {
+      return 0xff ^ mask;
+    }
+  - |-
+    function shift() {
+      return 1 << 8;
+    }
+  - |-
+    function flip(flags) {
+      return flags ^ 2;
+    }
+  - |-
+    function odd(v: number): number {
+      return 3 ^ v;
+    }
+  - |-
+    function bits(v) {
+      return 2.5 ^ v;
+    }
+  - |-
+    function mix(a) {
+      return 20 ^ a;
+    }
+todoInvalid:
+  - |-
+    function square(x) {
+      return x ^ 2;
+    }
+todoValid: []

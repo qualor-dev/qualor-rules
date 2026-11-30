@@ -1,0 +1,74 @@
+id: csharp.equals-unchecked-cast
+language: csharp
+severity: warning
+message: >-
+  The parameter of this Equals(object) override is cast without testing its type first, so a value
+  of another type throws InvalidCastException. Test with `is` (`obj is T other`), `as`, or compare
+  GetType() before the cast, and return false for another type.
+# The defect (learn.microsoft.com, Object.Equals): an Equals implementation must not throw, and it
+# returns false for an object of another type. The rule reports a cast `(T)p` of the parameter p
+# of an override of Equals(object), when the method contains no type test at all: an `is`
+# expression or pattern (but not a test against `null`: `is null`, `is not null`), a declaration
+# pattern (a `case T t:` label), an `as` expression, or a GetType() or IsInstanceOfType() name
+# (`obj?.GetType()` and a bare `GetType()` count). The cast is taken to be of the parameter when
+# its value is a plain identifier (the rule cannot tie the name to the parameter). The test is looked for anywhere in the method,
+# not only in front of the cast.
+# Known limits (the first is the todoInvalid case, the others todoValid cases of the test):
+# - a type test that guards only another branch is taken as a test for the whole method.
+# - the cast of another identifier (a field) in such a method is reported (the todoValid case).
+# - a cast inside a try statement that catches InvalidCastException is reported.
+rule:
+  kind: cast_expression
+  has:
+    field: value
+    kind: identifier
+  inside:
+    kind: method_declaration
+    stopBy: end
+    all:
+      - has:
+          field: name
+          kind: identifier
+          regex: '^Equals$'
+      - has:
+          kind: modifier
+          regex: '^override$'
+      - has:
+          field: parameters
+          kind: parameter_list
+          has:
+            kind: parameter
+            has:
+              field: type
+              regex: '^(global::)?(System\.)?(object|Object)\??$'
+      - not:
+          has:
+            stopBy: end
+            any:
+              - kind: is_pattern_expression
+                not:
+                  has:
+                    field: pattern
+                    any:
+                      - kind: constant_pattern
+                        has:
+                          kind: null_literal
+                      - kind: negated_pattern
+                        has:
+                          stopBy: end
+                          kind: null_literal
+              - kind: as_expression
+              - kind: declaration_pattern
+              - kind: identifier
+                regex: '^(GetType|IsInstanceOfType)$'
+metadata:
+  title: Equals(object) casts its argument without a type test (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.object.equals
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/type-testing-and-cast
+  since: 2026.12.0

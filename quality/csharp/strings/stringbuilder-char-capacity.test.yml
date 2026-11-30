@@ -1,0 +1,22 @@
+id: csharp.stringbuilder-char-capacity
+invalid:
+  - 'class A { StringBuilder B = new StringBuilder(''x''); }'
+  - 'class A { StringBuilder B = new StringBuilder(/* start */ ''w''); }'
+  - 'class A { StringBuilder B = new StringBuilder(''\n''); }'
+  - 'class A { void F() { var sb = new StringBuilder(''<''); sb.Append("tag"); } }'
+  - 'class A { StringBuilder B = new System.Text.StringBuilder(''-''); }'
+  - 'class A { StringBuilder B = new global::System.Text.StringBuilder(''z''); }'
+  - 'class A { StringBuilder F() { return new StringBuilder(''A''); } }'
+  - 'class A { void F() { using var w = new StringWriter(new StringBuilder(''a'')); } }'
+valid:
+  - 'class A { StringBuilder B = new StringBuilder("x"); }'
+  - 'class A { StringBuilder B = new StringBuilder(16); }'
+  - 'class A { StringBuilder B = new StringBuilder().Append(''x''); }'
+  - 'class A { StringBuilder B = new StringBuilder("x", 16); }'
+  - 'class A { StringBuilder B = new StringBuilder(); }'
+  - 'class A { void F(StringBuilder sb) { sb.Append(''x''); } }'
+  - 'class A { Token T = new Token(''x''); }'
+  - 'class A { StringBuilder B = new StringBuilder(capacity); }'
+todoInvalid:
+  - 'class A { void F(char c) { var sb = new StringBuilder(c); } }'
+  - 'class A { StringBuilder B = new(''x''); }'

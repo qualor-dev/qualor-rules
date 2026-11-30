@@ -1,0 +1,182 @@
+id: go.time-parse-reversed-arguments
+invalid:
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) (time.Time, error) {
+        return time.Parse(text, "Jan _2")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) (time.Time, error) {
+        return time.Parse(text, "Monday")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(value string) (time.Time, error) {
+        return time.Parse(value, "2006-01-02")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(input string) (time.Time, error) {
+        return time.Parse(input, time.RFC3339)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(input string, loc *time.Location) (time.Time, error) {
+        return time.ParseInLocation(input, "2006-01-02 15:04", loc)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(input string) (time.Time, error) {
+        return time.ParseInLocation(input, time.DateTime, time.UTC)
+    }
+  - |
+    package main
+
+    import (
+        "strings"
+        "time"
+    )
+
+    func read(raw string) (time.Time, error) {
+        return time.Parse(strings.TrimSpace(raw), `Mon, 02 Jan 2006 15:04:05 MST`)
+    }
+  - |
+    package main
+
+    import "time"
+
+    type form struct{ Day string }
+
+    func read(f form) time.Time {
+        t, _ := time.Parse(f.Day, time.RFC1123)
+        return t
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(text string) {
+        when, err := time.Parse(text, "15:04")
+        _, _ = when, err
+    }
+valid:
+  - |
+    package main
+
+    import "time"
+
+    func read(value string) (time.Time, error) {
+        return time.Parse("2006-01-02", value)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(value string) (time.Time, error) {
+        return time.Parse(time.RFC3339, value)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(layout, value string) (time.Time, error) {
+        return time.Parse(layout, value)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read() (time.Time, error) {
+        return time.Parse("Jan 2 2006", "Jan 5 2024")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(value string, loc *time.Location) (time.Time, error) {
+        return time.ParseInLocation("2006-01-02 15:04", value, loc)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(layout, value string, loc *time.Location) (time.Time, error) {
+        return time.ParseInLocation(layout, value, loc)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(value string) (time.Time, error) {
+        return time.Parse(value, "never a layout")
+    }
+  - |
+    package main
+
+    type reader struct{}
+
+    func (reader) Parse(a, b string) string { return a + b }
+
+    func read(r reader, value string) string {
+        return r.Parse(value, "2006-01-02")
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read(value string) (time.Time, error) {
+        return time.Parse(`Jan 2 2006`, `Jan 5 2024`)
+    }
+  - |
+    package main
+
+    import "time"
+
+    func read() (time.Time, error) {
+        return time.Parse(time.RFC3339, time.RFC1123)
+    }
+todoInvalid:
+  - |
+    package main
+
+    import clock "time"
+
+    func read(value string) (clock.Time, error) {
+        return clock.Parse(value, "2006-01-02")
+    }
+todoValid:
+  - |
+    package main
+
+    import "time"
+
+    func read(layout string) (time.Time, error) {
+        return time.Parse(layout, "Mon, 02 Jan 2024")
+    }

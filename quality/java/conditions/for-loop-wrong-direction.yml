@@ -1,0 +1,68 @@
+id: java.for-loop-wrong-direction
+language: java
+severity: warning
+message: >-
+  The update of this for loop moves the counter away from its bound (`i < n` with `i--`, `i > n`
+  with `i++`), so the loop runs until the counter overflows or never ends. Most likely the update
+  or the comparison is the wrong way round.
+# The defect (JLS 14.14.1): the condition `i < n` keeps the loop going while i is below n, so the
+# update must raise i; with `i--` the counter falls away from n. The same holds for `i <= n`, and
+# for `i > n` and `i >= n` with an update that raises i, also with the operands swapped (`n > i`).
+# An update counts when it is `i++`, `++i`, `i--`, `--i`, or `i += k` / `i -= k` with a plain
+# decimal literal k. The counter must be the same variable in the condition and in an update, so
+# `for (...; i < n; j--)` is left alone.
+# Known limits (the todoInvalid cases of the test):
+# - An update written `i = i - 1` is not seen.
+# - A step that is a variable (`i += step`) or a literal other than a decimal one is never
+#   reported: its sign is not known.
+rule:
+  kind: for_statement
+  any:
+    # The loop continues while the counter is below the bound: the update must not lower it.
+    - all:
+        - has:
+            field: condition
+            any:
+              - pattern: $V < $B
+              - pattern: $V <= $B
+              - pattern: $B > $V
+              - pattern: $B >= $V
+        - has:
+            field: update
+            any:
+              - pattern: $V--
+              - pattern: --$V
+              - pattern: $V -= $N
+    # The loop continues while the counter is above the bound: the update must not raise it.
+    - all:
+        - has:
+            field: condition
+            any:
+              - pattern: $V > $B
+              - pattern: $V >= $B
+              - pattern: $B < $V
+              - pattern: $B <= $V
+        - has:
+            field: update
+            any:
+              - pattern: $V++
+              - pattern: ++$V
+              - pattern: $V += $N
+constraints:
+  N:
+    kind: decimal_integer_literal
+metadata:
+  title: For loop whose update moves away from its bound (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.14.1
+    - https://eslint.org/docs/latest/rules/for-direction
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/for-direction
+  since: 2026.12.0

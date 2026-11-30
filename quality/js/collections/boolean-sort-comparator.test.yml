@@ -1,0 +1,65 @@
+id: js.boolean-sort-comparator
+invalid:
+  - |
+    const ordered = scores.sort((a, b) => a > b);
+  - |
+    const ordered = names.toSorted((x, y) => x < y);
+  - |
+    const ordered = nums.sort((a, b) => (a > b ? 1 : 0));
+  - |
+    const ordered = nums.sort(function (a, b) {
+      return a >= b;
+    });
+  - |
+    const ordered = nums.sort((a, b) => {
+      return a > b ? 0 : -1;
+    });
+  - |
+    const ordered = rows.sort((a, b) => a.rank !== b.rank);
+  - |
+    function order(list: number[]): number[] {
+      return list.sort((a: number, b: number): number => (a < b ? 0 : 1));
+    }
+  - |
+    const view = <ul>{items.sort((a, b) => a.n > b.n).map((i) => <li key={i.n}>{i.n}</li>)}</ul>;
+valid:
+  - |
+    const ordered = nums.sort((a, b) => a - b);
+  - |
+    const ordered = nums.sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
+  - |
+    const ordered = names.sort((a, b) => a.localeCompare(b));
+  - |
+    const ordered = nums.sort((a, b) => Number(a > b) - Number(a < b));
+  - |
+    const ordered = nums.sort((a, b) => (a > b ? 1 : -1));
+  - |
+    const ordered = nums.sort((a, b) => {
+      if (a > b) return 1;
+      if (a < b) return -1;
+      return a > b;
+    });
+  - |
+    const hits = nums.filter((a, i) => a > i);
+  - |
+    const ordered = nums.sort();
+  - |
+    const ordered = nums.sort(compare);
+  - |
+    const big = nums.some((a) => a > 3);
+  - |
+    interface Item {
+      w: number;
+    }
+    function byWeight(list: Item[]): Item[] {
+      return list.sort((p: Item, q: Item): number => p.w - q.w);
+    }
+  - |
+    const view = <ul>{rows.toSorted((p, q) => p.n - q.n).map((r) => <li key={r.n}>{r.n}</li>)}</ul>;
+todoInvalid:
+  - |
+    const ordered = nums.sort((a, b) => isAfter(a, b));
+  - |
+    const ordered = nums.sort(byRank);
+  - |
+    const ordered = nums.sort((a, b) => Number(a > b));

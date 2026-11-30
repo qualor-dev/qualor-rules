@@ -1,0 +1,28 @@
+id: csharp.identical-branches
+invalid:
+  - 'class Job { void Run(bool fast) { if (fast) { Log("go"); } else { Log("go"); } } void Log(string s) { } }'
+  - 'class Job { void Run(bool fast) { if (fast) Log("go"); else Log("go"); } void Log(string s) { } }'
+  - 'class Job { int Pick(bool big) { return big ? 10 : 10; } }'
+  - 'class Job { string Pick(bool big, string a) { return big ? a.Trim() : a.Trim(); } }'
+  - 'class Job { int Run(int n) { if (n > 3) { return n * 2; } else { return n * 2; } } }'
+  - 'class Job { void Run(int n) { if (n > 3) { Log(n); Log(n + 1); } else { Log(n); Log(n + 1); } } void Log(int s) { } }'
+  - 'class Job { void Run(bool a, bool b) { if (a) { Log("x"); } else if (b) { Log("y"); } else { Log("y"); } } void Log(string s) { } }'
+  - 'class Job { void Run(bool a) { if (a) { } else { } } }'
+  - 'class Job { int total; void Run(bool a) { if (a) total += 1; else total += 1; } }'
+  - 'class Job { void Run(bool a) { if (a) { throw new System.Exception("bad"); } else { throw new System.Exception("bad"); } } }'
+valid:
+  - 'class Job { void Run(bool fast) { if (fast) { Log("go"); } else { Log("stop"); } } void Log(string s) { } }'
+  - 'class Job { void Run(bool fast) { if (fast) { Log("go"); } } void Log(string s) { } }'
+  - 'class Job { int Pick(bool big) { return big ? 10 : 20; } }'
+  - 'class Job { void Run(int n) { if (n > 3) { Log(n); } else { Log(n + 1); } } void Log(int s) { } }'
+  - 'class Job { void Run(bool a, bool b) { if (a) { Log("x"); } else if (b) { Log("y"); } else { Log("z"); } } void Log(string s) { } }'
+  - 'class Job { void Run(bool a, bool b) { if (a) { Log("x"); } else if (b) { Log("x"); } } void Log(string s) { } }'
+  - 'class Job { void Run(bool a) { if (a) { Log("x"); Log("y"); } else { Log("y"); Log("x"); } } void Log(string s) { } }'
+  - 'class Job { void Run(bool a) { if (a) Log("x"); else Log("X"); } void Log(string s) { } }'
+  - 'class Job { string Pick(bool a, string x, string y) { return a ? x : y; } }'
+  - 'class Job { void Run(bool a) { if (a) { Log("x"); } else { Log("x"); Log("x"); } } void Log(string s) { } }'
+todoInvalid:
+  - 'class Job { void Run(bool a) { if (a) { Log("x"); /* first */ } else { Log("x"); /* second */ } } void Log(string s) { } }'
+  - 'class Job { string Pick(bool a, string x) { return a ? (x) : x; } }'
+  - 'class Job { void Run(bool a) { if (a) { Log("x"); } else Log("x"); } void Log(string s) { } }'
+todoValid: []

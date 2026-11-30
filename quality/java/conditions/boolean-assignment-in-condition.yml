@@ -1,0 +1,45 @@
+id: java.boolean-assignment-in-condition
+language: java
+severity: warning
+message: >-
+  This condition assigns a boolean literal instead of comparing: the assignment's value is the
+  assigned value, so the branch is always taken (`= true`) or never taken (`= false`) and the
+  variable is overwritten. Compare with `==`, or test the variable directly (`if (done)`).
+# The defect (JLS 15.26): the result of an assignment expression is the value of the variable
+# after the assignment, so `if (done = true)` is always true and `while (found = false)` never
+# loops; `done` is changed as a side effect. `==` was almost always meant.
+# Reported when the whole condition of an if, while or do statement, or of a conditional
+# expression (`c ? a : b`), is one parenthesised simple assignment of the literal true or false.
+# An assignment of a non-literal (`if (done = other)`) and a comparison of an assignment
+# (`(line = r.readLine()) != null`) are not reported.
+# Known limits (the todoInvalid cases of the test):
+# - An assignment that is an operand of `&&`, `||` or `!`, or in a doubly parenthesised
+#   condition, or the condition of a `for` statement, is not reported.
+rule:
+  kind: assignment_expression
+  all:
+    - has: { field: operator, regex: ^=$ }
+    - has:
+        field: right
+        any:
+          - kind: 'true'
+          - kind: 'false'
+    - inside:
+        kind: parenthesized_expression
+        inside:
+          any:
+            - kind: if_statement
+            - kind: while_statement
+            - kind: do_statement
+            - kind: ternary_expression
+          field: condition
+metadata:
+  title: Boolean literal assigned in a condition (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.26
+  since: 2026.12.0

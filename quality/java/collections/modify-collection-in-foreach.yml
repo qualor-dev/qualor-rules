@@ -1,0 +1,189 @@
+id: java.modify-collection-in-foreach
+language: java
+severity: warning
+message: >-
+  This loop changes the collection it iterates over: the next iteration throws
+  ConcurrentModificationException. Remove through an Iterator, use removeIf outside the loop, or
+  iterate over a copy.
+# The defect (java.util.ConcurrentModificationException and the ArrayList javadoc on fail-fast
+# iterators): a structural change to a collection other than through the iterator's own remove
+# makes the next call of the loop's iterator throw. The same holds for the key set, value
+# collection and entry set of a map when the map itself changes.
+# Reported: `for (T x : items)` whose body has `items.add`, `addAll`, `remove`, `removeAll`,
+# `removeIf`, `retainAll` or `clear` as a statement, and the same on `m` for `m.keySet()`,
+# `m.values()` and `m.entrySet()`. The collection is a plain name or `this.name`, the same in
+# both places, and is declared in the file (a parameter, a local variable or a field) with a
+# java.util type whose iterators are fail-fast (List, ArrayList, LinkedList, Set, HashSet,
+# LinkedHashSet, TreeSet, SortedSet, Map, HashMap, LinkedHashMap, TreeMap, SortedMap, ArrayDeque,
+# Deque, Queue, PriorityQueue), not initialised with a CopyOnWrite or Concurrent class. The
+# statement is not reported when a `break`, `return` or `throw` follows it later in the same
+# block (the loop ends, so the iterator is not used again).
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - The call as part of an expression (`boolean gone = items.remove(s);`) is not reported.
+# - The collection under another name (an alias) is not seen.
+# - A change made in a lambda or another method is not seen.
+# - A collection of another type (Collection, a class of the project, a field of another class,
+#   `var`) is not reported, since its iterator may not be fail-fast.
+# - A local declared after another in one statement (`List<String> a = null, items = ...;`) is
+#   not seen.
+# - The declaration is looked up in the enclosing method or constructor (parameters, locals) and
+#   in the fields of the enclosing class; a field is ignored when the method declares the same
+#   name. A local in an initializer block and a field of an enum are not seen (todoInvalid), and a
+#   field of an anonymous class does not hide the enclosing method's parameter of the same name
+#   (todoValid).
+# - Map methods that add a key (`put`, `putAll`, `computeIfAbsent`, `merge`) are not reported:
+#   `put` on an existing key is not a structural change.
+# - A `break`, `return` or `throw` after an enclosing `if` block is not seen as the end of the
+#   loop: a change followed by one in the same block is (the todoValid case).
+rule:
+  kind: enhanced_for_statement
+  any:
+    # items, or items.keySet(): the body is checked first, the declaration only when it changes the collection
+    - all:
+        - any:
+            - has: { field: value, kind: identifier, pattern: $C }
+            - has:
+                field: value
+                kind: method_invocation
+                all:
+                  - has: { field: object, kind: identifier, pattern: $C }
+                  - has: { field: name, regex: ^(keySet|values|entrySet)$ }
+        - has:
+            field: body
+            stopBy: end
+            kind: expression_statement
+            all:
+              - has:
+                  kind: method_invocation
+                  all:
+                    - has: { field: name, regex: ^(add|addAll|remove|removeAll|removeIf|retainAll|clear)$ }
+                    - has:
+                        field: object
+                        all:
+                          - kind: identifier
+                          - pattern: $C
+              - not:
+                  precedes:
+                    stopBy: end
+                    any:
+                      - kind: break_statement
+                      - kind: return_statement
+                      - kind: throw_statement
+        - any:
+            # a parameter or a local variable of the enclosing method
+            - inside:
+                stopBy: end
+                any:
+                  - kind: method_declaration
+                  - kind: constructor_declaration
+                has:
+                  stopBy: end
+                  any:
+                    - kind: formal_parameter
+                      all:
+                        - has: { field: type, regex: '^(java\.util\.)?(List|ArrayList|LinkedList|Set|HashSet|LinkedHashSet|TreeSet|SortedSet|Map|HashMap|LinkedHashMap|TreeMap|SortedMap|ArrayDeque|Deque|Queue|PriorityQueue)\b' }
+                        - has: { field: name, pattern: $C }
+                    - kind: local_variable_declaration
+                      all:
+                        - has: { field: type, regex: '^(java\.util\.)?(List|ArrayList|LinkedList|Set|HashSet|LinkedHashSet|TreeSet|SortedSet|Map|HashMap|LinkedHashMap|TreeMap|SortedMap|ArrayDeque|Deque|Queue|PriorityQueue)\b' }
+                        - has:
+                            field: declarator
+                            kind: variable_declarator
+                            all:
+                              - has: { field: name, pattern: $C }
+                              - not: { has: { field: value, regex: '(CopyOnWrite|Concurrent)' } }
+            # a field of the enclosing class that no parameter or local of the method hides
+            - all:
+                - inside:
+                    stopBy: end
+                    kind: class_body
+                    has:
+                      kind: field_declaration
+                      all:
+                        - has: { field: type, regex: '^(java\.util\.)?(List|ArrayList|LinkedList|Set|HashSet|LinkedHashSet|TreeSet|SortedSet|Map|HashMap|LinkedHashMap|TreeMap|SortedMap|ArrayDeque|Deque|Queue|PriorityQueue)\b' }
+                        - has:
+                            field: declarator
+                            kind: variable_declarator
+                            all:
+                              - has: { field: name, pattern: $C }
+                              - not: { has: { field: value, regex: '(CopyOnWrite|Concurrent)' } }
+                - not:
+                    inside:
+                      stopBy: end
+                      any:
+                        - kind: method_declaration
+                        - kind: constructor_declaration
+                      has:
+                        stopBy: end
+                        any:
+                          - kind: formal_parameter
+                            has: { field: name, pattern: $C }
+                          - kind: variable_declarator
+                            has: { field: name, pattern: $C }
+    # this.items, or this.items.keySet(): a field of the enclosing class
+    - all:
+        - any:
+            - has:
+                field: value
+                kind: field_access
+                all:
+                  - has: { field: object, kind: this }
+                  - has: { field: field, pattern: $C }
+            - has:
+                field: value
+                kind: method_invocation
+                all:
+                  - has: { field: name, regex: ^(keySet|values|entrySet)$ }
+                  - has:
+                      field: object
+                      kind: field_access
+                      all:
+                        - has: { field: object, kind: this }
+                        - has: { field: field, pattern: $C }
+        - has:
+            field: body
+            stopBy: end
+            kind: expression_statement
+            all:
+              - has:
+                  kind: method_invocation
+                  all:
+                    - has: { field: name, regex: ^(add|addAll|remove|removeAll|removeIf|retainAll|clear)$ }
+                    - has:
+                        field: object
+                        all:
+                          - kind: field_access
+                          - has: { field: object, kind: this }
+                          - has: { field: field, pattern: $C }
+              - not:
+                  precedes:
+                    stopBy: end
+                    any:
+                      - kind: break_statement
+                      - kind: return_statement
+                      - kind: throw_statement
+        - inside:
+            stopBy: end
+            kind: class_body
+            has:
+              kind: field_declaration
+              all:
+                - has: { field: type, regex: '^(java\.util\.)?(List|ArrayList|LinkedList|Set|HashSet|LinkedHashSet|TreeSet|SortedSet|Map|HashMap|LinkedHashMap|TreeMap|SortedMap|ArrayDeque|Deque|Queue|PriorityQueue)\b' }
+                - has:
+                    field: declarator
+                    kind: variable_declarator
+                    all:
+                      - has: { field: name, pattern: $C }
+                      - not: { has: { field: value, regex: '(CopyOnWrite|Concurrent)' } }
+metadata:
+  title: Collection changed inside the for-each loop over it (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ConcurrentModificationException.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collection.html#removeIf(java.util.function.Predicate)
+  since: 2026.12.0

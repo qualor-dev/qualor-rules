@@ -1,0 +1,96 @@
+id: java.lock-on-shared-literal
+language: java
+severity: warning
+message: >-
+  This lock is a string literal or a cached boxed value. The JVM shares those objects, so unrelated
+  code, even in another library, can lock the same object. Lock on a private `new Object()` instead.
+# The defect (JLS 3.10.5 and the Integer, Long and Boolean javadoc): string literals are interned,
+# so every `"lock"` in the JVM is one object; Boolean.TRUE and Boolean.FALSE are single objects, and
+# the valueOf methods of the box classes return cached instances for small values. Code in another
+# library that locks the same literal or value shares the monitor, which can deadlock or serialise
+# unrelated work.
+# A field of the class is looked up by name, written alone or as `this.name`; a field initialised
+# with a number, character or boolean literal is a box when it is locked, since `synchronized` does
+# not accept a primitive (the origin's own example is `Integer lock = 42;`).
+# Known limits:
+# - A local variable (`String lock = "x"; synchronized (lock) {...}`) is missed (todoInvalid).
+# - A field of a superclass or another class, and a field written with a class name
+#   (`Gate.GATE`), are missed (todoInvalid).
+# - A parameter, local or inner-class field with the name of a field of the outer class that holds a
+#   literal is reported (todoValid).
+# - A box class other than Integer, Long, Short, Byte, Character and Boolean in a valueOf lock
+#   is not reported.
+rule:
+  kind: synchronized_statement
+  any:
+    - has:
+        kind: parenthesized_expression
+        has: { matches: shared }
+    - all:
+        - has:
+            kind: parenthesized_expression
+            has: { kind: identifier, pattern: $N }
+        - inside:
+            kind: class_body
+            stopBy: end
+            has:
+              kind: field_declaration
+              has:
+                kind: variable_declarator
+                all:
+                  - has: { field: name, pattern: $N }
+                  - has: { field: value, matches: shared-value }
+    - all:
+        - has:
+            kind: parenthesized_expression
+            has: { kind: field_access, pattern: this.$N }
+        - inside:
+            kind: class_body
+            stopBy: end
+            has:
+              kind: field_declaration
+              has:
+                kind: variable_declarator
+                all:
+                  - has: { field: name, pattern: $N }
+                  - has: { field: value, matches: shared-value }
+utils:
+  shared:
+    any:
+      - kind: string_literal
+      - kind: field_access
+        all:
+          - has: { field: field, regex: ^(TRUE|FALSE)$ }
+          - has: { field: object, regex: ^(java\.lang\.)?Boolean$ }
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^valueOf$ }
+          - has: { field: object, regex: ^(java\.lang\.)?(Integer|Long|Short|Byte|Character|Boolean)$ }
+  shared-value:
+    any:
+      - matches: shared
+      - kind: decimal_integer_literal
+      - kind: hex_integer_literal
+      - kind: octal_integer_literal
+      - kind: binary_integer_literal
+      - kind: decimal_floating_point_literal
+      - kind: hex_floating_point_literal
+      - kind: character_literal
+      - kind: 'true'
+      - kind: 'false'
+metadata:
+  title: Synchronizing on a shared literal or boxed value (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.10.5
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html
+    - https://errorprone.info/bugpattern/LockOnBoxedPrimitive
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/LockOnBoxedPrimitive
+  since: 2026.12.0

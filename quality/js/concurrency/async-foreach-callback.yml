@@ -1,0 +1,51 @@
+id: js.async-foreach-callback
+language: tsx
+severity: warning
+message: >-
+  `forEach` ignores the promises its callback returns: the code after this call runs before the
+  callbacks finish, and their rejections go unhandled. Use `for (const x of items) await ...`, or
+  `await Promise.all(items.map(async (x) => ...))` to run them together.
+# The defect (MDN, Array.prototype.forEach: "forEach() expects a synchronous function — it does not
+# wait for promises").
+# The rule reports a `.forEach(...)` call whose first argument is an `async` arrow function or
+# function expression and whose result is not directly awaited: Node.js streams have a `forEach`
+# that awaits the callback's promises and returns a promise (nodejs.org/api/stream.html,
+# readable.forEach), so `await readable.forEach(async ...)` is correct.
+# Known limits (the todoInvalid cases of the test):
+# - An async function passed by name (`items.forEach(saveOne)`) is missed, its declaration being elsewhere.
+# - A stream `forEach` that is returned or chained (`return s.forEach(async ...)`,
+#   `s.forEach(async ...).then(...)`) is reported: the promise is used, but the call is not awaited
+#   in place (todoValid).
+# - `await items.forEach(...)` on an array (it waits for nothing), with a sync or an async callback,
+#   is missed: the receiver may be a stream.
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        has:
+          field: property
+          regex: '^forEach$'
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          any: [{ kind: arrow_function }, { kind: function_expression }]
+          regex: '^async\b'
+  not:
+    inside:
+      any:
+        - kind: await_expression
+        - kind: parenthesized_expression
+          inside: { kind: await_expression }
+metadata:
+  title: Async callback given to forEach
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/forEach#description
+  since: 2026.12.0

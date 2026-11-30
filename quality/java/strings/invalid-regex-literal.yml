@@ -1,0 +1,114 @@
+id: java.invalid-regex-literal
+language: java
+severity: error
+message: >-
+  This regular expression literal cannot compile (a leading `*`, `+` or `?`, a lone `(`, `)` or `[`, or a trailing backslash), so the call throws PatternSyntaxException at run time. Escape the character or use Pattern.quote(...).
+# The defect (java.util.regex.Pattern javadoc, PatternSyntaxException: "an unchecked exception that
+# indicates a syntax error in a regular-expression pattern"): a literal pattern that cannot
+# compile throws on every run of the call, usually the first time the code is exercised.
+# Only shapes a regular expression can check on the source text, without parsing the pattern:
+# - it starts with `*`, `+` or `?` (dangling meta character), or has `(*`, `(+` right after an
+#   opening parenthesis;
+# - it ends with an odd number of backslashes (a trailing backslash; in the Java source each
+#   backslash of the pattern is written twice, so the run of source backslashes before the closing
+#   quote has a length of 2 modulo 4);
+# - it holds one `(` and no `)`, no `[` and no `]`, no backslash (an unclosed group); or one `)`
+#   and no `(` with the same exclusions (an unmatched closing parenthesis); or one `[` and no `]`
+#   and no `(`, `)` and no backslash (an unclosed character class).
+# Matched on the first argument of Pattern.compile (one argument, or two when the flags are not
+# `Pattern.LITERAL` or a number), Pattern.matches, and on a receiver for matches (one argument),
+# split (one or two arguments), replaceAll and replaceFirst (two arguments). Only a plain string
+# literal is looked at, not a text block.
+# Known limits:
+# - Every other unbalanced or malformed pattern (`"(a(b)"`, `"a{"`, `"[a-"`, `"(?<"`, a bad
+#   quantifier range `"a{2,1}"`) is missed: finding them needs a parse of the pattern.
+# - A pattern that starts with `*` and is compiled with `Pattern.LITERAL` held in a variable
+#   (`Pattern.compile("*", literal)`) is reported, because the flags cannot be read.
+# - `Pattern.compile` and `matches` on a receiver of a class that is not java.lang.String or
+#   Pattern (a user `matches("*.txt")` taking a glob) are reported.
+rule:
+  kind: method_invocation
+  all:
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          kind: string_literal
+          matches: bad-pattern
+    - any:
+        - all:
+            - has: { field: object, regex: ^(java\.util\.regex\.)?Pattern$ }
+            - any:
+                - all:
+                    - has: { field: name, regex: ^matches$ }
+                    - has: { field: arguments, matches: args2 }
+                - all:
+                    - has: { field: name, regex: ^compile$ }
+                    - has:
+                        field: arguments
+                        any:
+                          - matches: args1
+                          - all:
+                              - matches: args2
+                              - has:
+                                  nthChild: 2
+                                  not:
+                                    regex: LITERAL|^[0-9]
+        - all:
+            - has: { field: object, regex: . }
+            - any:
+                - all:
+                    - has: { field: name, regex: ^matches$ }
+                    - has: { field: arguments, matches: args1 }
+                - all:
+                    - has: { field: name, regex: ^split$ }
+                    - has:
+                        field: arguments
+                        any:
+                          - matches: args1
+                          - matches: args2
+                - all:
+                    - has: { field: name, regex: ^(replaceAll|replaceFirst)$ }
+                    - has: { field: arguments, matches: args2 }
+utils:
+  args1:
+    kind: argument_list
+    all:
+      - has: { nthChild: 1 }
+      - not:
+          has: { nthChild: 2 }
+  args2:
+    kind: argument_list
+    all:
+      - has: { nthChild: 2 }
+      - not:
+          has: { nthChild: 3 }
+  bad-pattern:
+    kind: string_literal
+    any:
+      # A leading *, + or ?, or one right after an opening parenthesis.
+      - regex: ^"[*+?]
+      - regex: ^"[^\\()\[\]]*\([*+]
+      # A trailing backslash: a run of source backslashes of length 2 modulo 4 before the quote.
+      - regex: '[^\\](\\{4})*\\{2}"$'
+      # One unclosed ( or one unmatched ), without brackets or escapes.
+      - regex: ^"[^()\\\[\]]*\([^()\\\[\]]*"$
+      - regex: ^"[^()\\\[\]]*\)[^()\\\[\]]*"$
+      # One unclosed [, without parentheses or escapes.
+      - regex: ^"[^()\\\[\]]*\[[^()\\\[\]]*"$
+metadata:
+  title: Regular expression literal that throws PatternSyntaxException (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/Pattern.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/PatternSyntaxException.html
+    - https://errorprone.info/bugpattern/InvalidPatternSyntax
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/InvalidPatternSyntax
+  since: 2026.12.0

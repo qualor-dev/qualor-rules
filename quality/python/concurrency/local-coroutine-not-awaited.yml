@@ -1,0 +1,81 @@
+id: python.local-coroutine-not-awaited
+language: python
+severity: warning
+message: >-
+  This call statement calls a function declared `async def` in this file without `await`, so the
+  coroutine is created and dropped and its body never runs. Put `await` in front of the call, or wrap
+  it in `asyncio.create_task(...)` and keep the task.
+# The defect (docs.python.org, asyncio-dev "Detect never-awaited coroutines": an `async def test()`
+# called as `test()`; "The usual fix is to either await the coroutine or call the asyncio.create_task()
+# function"): an `async def` called as a statement creates a coroutine object and drops it.
+# Two shapes, both only when the `async def` is in the same file and has no decorator (a decorator can
+# change what the call returns):
+# - `name(...)` as a statement, where `name` is an `async def` at module level, and the call is not in a
+#   function that defines its own `name` (a nested def) or takes a parameter `name`.
+# - `self.name(...)` as a statement inside a class that has an `async def name` among its own methods.
+# Known limits (the cases in todoInvalid / todoValid):
+# - A method inherited from a base class in another place is not seen.
+# - A module-level name rebound later (`name = something`) after the `async def` is still reported.
+# - A name rebound inside the calling function (an assignment, a `for` target, a local import) is
+#   still reported; only a nested def and a parameter (plain, typed, with a default) are excluded.
+# - In a class nested in another class, `self.name()` is checked against any enclosing class, so a sync
+#   method of the inner class named like an `async def` of the outer class is reported.
+rule:
+  kind: call
+  inside:
+    kind: expression_statement
+  any:
+    - all:
+        - pattern: $F($$$A)
+        - has: { field: function, kind: identifier }
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              all:
+                - regex: '^async\s'
+                - has: { field: name, pattern: $F }
+        - not:
+            inside:
+              stopBy: end
+              kind: function_definition
+              any:
+                - has:
+                    field: body
+                    has:
+                      kind: function_definition
+                      has: { field: name, pattern: $F }
+                - has:
+                    field: parameters
+                    has:
+                      any:
+                        - pattern: $F
+                        - kind: default_parameter
+                          has: { field: name, pattern: $F }
+                        - kind: typed_default_parameter
+                          has: { field: name, pattern: $F }
+                        - kind: typed_parameter
+                          has: { kind: identifier, pattern: $F }
+    - all:
+        - pattern: self.$M($$$A)
+        - inside:
+            stopBy: end
+            kind: class_definition
+            has:
+              field: body
+              has:
+                kind: function_definition
+                all:
+                  - regex: '^async\s'
+                  - has: { field: name, pattern: $M }
+metadata:
+  title: Coroutine function defined in this file called without await (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/asyncio-dev.html#detect-never-awaited-coroutines
+    - https://docs.python.org/3/library/asyncio-task.html#coroutines
+  since: 2026.12.0

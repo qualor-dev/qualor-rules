@@ -1,0 +1,128 @@
+id: python.asyncio-run-in-coroutine
+invalid:
+  - |
+    import asyncio
+
+    async def handler():
+        asyncio.run(work())
+  - |
+    import asyncio
+
+    async def handler(items):
+        for item in items:
+            result = asyncio.run(fetch(item))
+            print(result)
+  - |
+    import asyncio
+
+    class Service:
+        async def run(self):
+            return asyncio.run(self.inner())
+  - |
+    import asyncio
+
+    async def outer():
+        async def inner():
+            asyncio.run(work())
+        await inner()
+  - |
+    import asyncio
+
+    async def handler():
+        try:
+            asyncio.run(work(), debug=True)
+        except RuntimeError:
+            pass
+  - |
+    import asyncio
+
+    async def handler():
+        if ready:
+            data = [asyncio.run(a()) for a in jobs]
+valid:
+  - |
+    import asyncio
+
+    asyncio.run(main())
+  - |
+    import asyncio
+
+    def main():
+        asyncio.run(work())
+  - |
+    import asyncio
+
+    async def handler():
+        await work()
+  - |
+    import asyncio
+
+    async def handler(loop):
+        asyncio.run_coroutine_threadsafe(work(), loop)
+  - |
+    import asyncio
+
+    async def handler(loop):
+        await loop.run_in_executor(None, blocking)
+  - |
+    import asyncio
+
+    async def handler():
+        def worker():
+            asyncio.run(work())
+        await asyncio.to_thread(worker)
+  - |
+    import asyncio
+
+    class Runner:
+        def start(self):
+            asyncio.run(self.work())
+
+    async def other():
+        await asyncio.sleep(1)
+  - |
+    import trio
+
+    async def handler():
+        trio.run(work)
+  - |
+    import asyncio
+
+    async def handler():
+        task = lambda: asyncio.run(work())
+        await asyncio.to_thread(task)
+  - |
+    import asyncio
+    import nest_asyncio
+
+    nest_asyncio.apply()
+
+    async def handler():
+        asyncio.run(work())
+  - |
+    import asyncio
+    from nest_asyncio import apply
+
+    apply()
+
+    async def handler():
+        asyncio.run(work())
+todoInvalid:
+  - |
+    import asyncio as aio
+
+    async def handler():
+        aio.run(work())
+  - |
+    from asyncio import run
+
+    async def handler():
+        run(work())
+todoValid:
+  - |
+    import asyncio
+
+    async def handler():
+        import nest_asyncio
+        nest_asyncio.apply()
+        asyncio.run(work())

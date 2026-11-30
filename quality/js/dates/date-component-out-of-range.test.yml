@@ -1,0 +1,105 @@
+id: js.date-component-out-of-range
+invalid:
+  - |
+    function newYear() {
+      return new Date(2024, 12, 1);
+    }
+  - |
+    function endOfYear(year, day) {
+      return new Date(year, 12, day, 23, 59);
+    }
+  - |
+    function utc(year) {
+      return Date.UTC(year, 12, 1);
+    }
+  - |
+    function isDecember(stamp) {
+      if (stamp.getMonth() === 12) {
+        return true;
+      }
+      return false;
+    }
+  - |
+    function late(stamp) {
+      return stamp.getMonth() > 11;
+    }
+  - |
+    function loose(stamp) {
+      return stamp.getUTCMonth() == 12 || stamp.getMonth() >= 12;
+    }
+  - |
+    function sunday(stamp) {
+      return stamp.getDay() === 7;
+    }
+  - |
+    function weekend(stamp) {
+      return stamp.getUTCDay() > 6 || stamp.getDay() >= 7;
+    }
+  - |
+    function reversed(stamp) {
+      return 12 === stamp.getMonth();
+    }
+  - |
+    function legacyYear(stamp) {
+      return "Year: " + stamp.getYear();
+    }
+  - |
+    export function typed(value: unknown): boolean {
+      return (value as Date).getMonth() !== 12;
+    }
+  - |
+    const Stamp = ({ y }) => <time>{new Date(y, 12, 1).toISOString()}</time>;
+valid:
+  - |
+    function lastDay(year) {
+      return new Date(year, 11, 31);
+    }
+  - |
+    function oneBased(stamp) {
+      return stamp.getMonth() + 1 === 12;
+    }
+  - |
+    function sunday(stamp) {
+      return stamp.getDay() === 0 || stamp.getDay() < 7;
+    }
+  - |
+    function fullYear(stamp) {
+      return stamp.getFullYear() > 2000;
+    }
+  - |
+    function lastDayOfMonth(year, month) {
+      return new Date(year, month + 1, 0);
+    }
+  - |
+    function lastDayOfDecember(year) {
+      return [new Date(year, 12, 0), Date.UTC(year, 12, 0)];
+    }
+  - |
+    function dayTwelve(year, month) {
+      return new Date(year, month, 12);
+    }
+  - |
+    function others() {
+      return [new Date(2024, 0), new Date(12), new Date("2024-12-01"), Date.UTC(2024, 11, 1)];
+    }
+  - |
+    function december(stamp) {
+      return stamp.getMonth() === 11 || stamp.getMonth() > 10;
+    }
+  - |
+    export function typed(value: Date): number {
+      return value.getFullYear() - 1900 + value.getMonth();
+    }
+  - |
+    const Stamp = ({ y }) => <time>{new Date(y, 11, 12).toISOString()}</time>;
+todoInvalid:
+  - |
+    function named(stamp) {
+      const december = 12;
+      return stamp.getMonth() === december;
+    }
+todoValid:
+  - |
+    function library(moment) {
+      return moment.getYear();
+    }

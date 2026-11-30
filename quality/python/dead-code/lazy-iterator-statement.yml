@@ -1,0 +1,36 @@
+id: python.lazy-iterator-statement
+language: python
+severity: warning
+message: >-
+  The result of this call is dropped. `map`, `filter` and `zip` return lazy iterators that do
+  nothing until consumed, and `sorted` and `reversed` return a new list or iterator. Use a `for`
+  loop for side effects, or keep the result.
+# The defect (the documentation of `map`, `filter`, `zip`, `sorted` and `reversed`): the first
+# three return iterators that run nothing until something consumes them, so a call used as a whole
+# statement never calls the function; `sorted` returns a new list and `reversed` an iterator, so
+# a statement of them has no effect at all.
+# A call that is a whole expression statement, by a bare name of one of the five builtins.
+# Known limits (the todoValid case of the test):
+# - A local function or import that shadows one of the names is reported.
+rule:
+  kind: call
+  inside:
+    kind: expression_statement
+  has:
+    field: function
+    kind: identifier
+    regex: '^(map|filter|zip|sorted|reversed)$'
+metadata:
+  title: Result of map, filter, zip, sorted or reversed is dropped (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/functions.html#map
+    - https://docs.python.org/3/library/functions.html#filter
+    - https://docs.python.org/3/library/functions.html#zip
+    - https://docs.python.org/3/library/functions.html#sorted
+    - https://docs.python.org/3/library/functions.html#reversed
+  since: 2026.12.0

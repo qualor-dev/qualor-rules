@@ -1,0 +1,38 @@
+id: csharp.type-name-suffix
+invalid:
+  - 'class Marker : Attribute { }'
+  - 'public sealed class Marker : System.Attribute { public string Label { get; set; } }'
+  - 'class OutOfStock : Exception { }'
+  - 'class OutOfStock : System.Exception { public OutOfStock(string m) : base(m) { } }'
+  - 'class StockChanged : EventArgs { public int Count { get; } }'
+  - 'class StockChanged : global::System.EventArgs { }'
+  - 'class OutOfStock : ArgumentException { }'
+  - 'class DiskFull : IOException { }'
+  - 'class Marker : ValidationAttribute { }'
+  - 'class StockChanged : ChangedEventArgs, IDisposable { public void Dispose() { } }'
+  - |-
+    namespace Shop
+    {
+        public class Refused : Exception
+        {
+            public Refused() { }
+            public Refused(string message, Exception inner) : base(message, inner) { }
+        }
+    }
+valid:
+  - 'class MarkerAttribute : Attribute { }'
+  - 'class OutOfStockException : Exception { }'
+  - 'class StockChangedEventArgs : EventArgs { }'
+  - 'class OutOfStockException : System.ArgumentException { }'
+  - 'class Marker { }'
+  - 'class Marker : IMarker { }'
+  - 'class Marker : Base, IWithException { }'
+  - 'class StockChanged : IEventArgs { }'
+  - 'class Registry : List<Exception> { }'
+  - 'class Outcome<T> : Result<T> { public Exception Error { get; } }'
+  - 'class Marker : Attributes { }'
+  - 'class Wrapper : XAttribute { }'
+  - 'class Wrapper : System.Xml.XmlAttribute { }'
+todoInvalid:
+  - 'class OutOfStock : Failure { }'
+  - 'class Marker : GenericAttribute<int> { }'

@@ -1,0 +1,64 @@
+id: csharp.logging-placeholder-count
+invalid:
+  - 'class A { void F(ILogger log, int a) { log.LogInformation("Moved {From} to {To}", a); } }'
+  - 'class A { void F(ILogger log, int a, int b) { log.LogInformation("Moved {From}", a, b); } }'
+  - 'class A { void F(ILogger log, int a) { log.LogDebug("Nothing to fill", a); } }'
+  - 'class A { void F(ILogger log, Exception ex, int a) { log.LogError(ex, "Failed {Id} for {Name}", a); } }'
+  - 'class A { void F(ILogger log, Exception ex) { log.LogWarning(new EventId(4), ex, "Slow {Op}"); } }'
+  - 'class A { void F(ILogger log, int a) { log.Log(LogLevel.Information, "Seen {Id} and {Name}", a); } }'
+  - 'class A { void F(ILogger log, Exception ex, int a, int b) { log.Log(LogLevel.Error, new EventId(2), ex, "Lost {Id}", a, b); } }'
+  - 'class A { void F(ILogger log) { log.LogTrace(@"Entering {Step}"); } }'
+  - 'class A { void F(ILogger log, int a, int b, int c) { log.LogCritical("{A} {B} {C} {D}", a, b, c); } }'
+  - 'class A { void F(ILogger<A> log) { log.LogInformation("Started {Service}"); } }'
+  - 'class A { void F(ILogger log) { _spare?.LogWarning("Mill {Speed} and {Load}", 3); } }'
+  - 'class A { void F(ILogger log, int a, int b, int c) { log.LogInformation("Pair {First} {Second}", a, b, c); } }'
+  - 'class A { void F(ILogger log, Exception ex, int a, int b) { log.LogWarning(new EventId(3), ex, "Slow {Op}", a, b); } }'
+  - 'class A { void F(ILogger log, int a, int b, int c, int d, int e) { log.LogDebug("Four {A} {B} {C} {D}", a, b, c, d, e); } }'
+  - 'class A { void F(ILogger log, int a, int b, int c, int d) { log.LogDebug("Trio {A} {B} {C}", a, b, c, d); } }'
+  - 'class A { void F(int a) { _logger.LogWarning(1001, "Retry {Count} of {Max}", a); } }'
+  - 'class A { void F(int a) { logger.LogError("Total {Sum:N2} and {{literal}}", a, a); } }'
+valid:
+  - 'class A { void F(ILogger log, int a, int b) { log.LogInformation("Moved {From} to {To}", a, b); } }'
+  - 'class A { void F(ILogger log, int a) { log.LogInformation("Braces {{kept}} and {Id}", a); } }'
+  - 'class A { void F(ILogger log, Exception ex, int a) { log.LogError(ex, "Failed {Id}", a); } }'
+  - 'class A { void F(ILogger log, Exception ex) { log.LogError(ex, "Failed"); } }'
+  - 'class A { void F(ILogger log, int a) { log.LogWarning(new EventId(1), "Slow {Op}", a); } }'
+  - 'class A { void F(ILogger log, Exception ex, int a) { log.Log(LogLevel.Error, ex, "Lost {Id}", a); } }'
+  - 'class A { void F(ILogger log) { log.LogInformation("Nothing to fill"); } }'
+  - 'class A { void F(ILogger log, object[] values) { log.LogInformation("Seen {A} and {B}", values); } }'
+  - 'class A { void F(ILogger log, int a) { log.LogInformation($"Seen {a}"); } }'
+  - 'class A { void F(Tracker t, int a) { t.Track("Seen {Id}"); } }'
+  - 'class A { void F(ILogger log, int a) { log.LogInformation("Value {Amount,8:N2} {Id:D3}", a, a); } }'
+  - 'class A { void F(ILogger log, int a) { log.LogDebug("{{{Id}}}", a); } }'
+  - 'class A { void F(ILogger log, int a, int b, int c) { log.LogDebug("Trio {A} {B} {C}", a, b, c); } }'
+  - 'class A { void F(ILogger log, int a, int b, int c, int d) { log.LogDebug("Four {A} {B} {C} {D}", a, b, c, d); } }'
+  - 'class A { void F(Ledger ledger, DateTime stamp) { ledger.Log("Entry closed", stamp); } }'
+  - 'class A { void F(Panel panel, Button b) { panel.Log("Pressed {Key}", b); } }'
+  - 'class A { void F(ILogger log) { log.LogWarning("Crate {Id} " + "was dropped at {Place}", "dock", "gate"); } }'
+  - 'class A { void F(ILogger log) { _spare?.LogWarning("Mill {Speed}", 3); } }'
+  - |-
+    class A {
+      void F(ILogger log, int a, int b) {
+        log.LogInformation("Pair {First} {Second}",
+          // values follow
+          a,
+          b /* last */);
+      }
+    }
+  - |-
+    class A {
+      void F(ILogger log, Exception ex, int a) {
+        log.LogError(ex, /* why */ "Failed {Id}", // note
+          a);
+      }
+    }
+  - 'class A { void F(ILogger log) { log.LogInformation("Seen {Id} as {Kind}", "a", "b"); } }'
+  - 'class A { void F(ILogger log, Exception ex, int a) { log.LogError(ex, "Failed {Id} {Kind}", a, "second"); } }'
+  - 'class A { partial class B { [LoggerMessage(Level = LogLevel.Information, Message = "Seen {Id} and {Name}")] static partial void Seen(ILogger log, int id); } }'
+todoInvalid:
+  - 'class A { void F(ILogger log, int a) { log.LogInformation("{A}{B}{C}{D}{E}", a); } }'
+  - 'class A { void F(ILogger log, int a) { const string t = "Seen {A} and {B}"; log.LogInformation(t, a); } }'
+todoValid:
+  - 'class A { void F(ILogger log, int level) { log.LogInformation(Msg.Raised, "up", level); } }'
+  - 'class A { void F(ILogger log, string tpl) { log.LogInformation(tpl, "{A}"); } }'
+  - 'class A { void F(Wrapper w) { w.LogError("Result {0} is bad"); } }'

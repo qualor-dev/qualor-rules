@@ -1,0 +1,22 @@
+id: java.url-in-hash-collection
+invalid:
+  - 'import java.net.URL; import java.util.Set; class A { Set<URL> seen; }'
+  - 'import java.net.URL; import java.util.HashSet; class A { void f() { HashSet<URL> seen = new HashSet<>(); } }'
+  - 'import java.net.URL; import java.util.Map; class A { Map<URL, Integer> hits; }'
+  - 'import java.net.URL; import java.util.HashMap; class A { Object f() { return new HashMap<URL, String>(); } }'
+  - 'import java.net.URL; import java.util.LinkedHashSet; class A { Object f() { return new LinkedHashSet<URL>(); } }'
+  - 'class A { java.util.Set<java.net.URL> f() { return new java.util.HashSet<java.net.URL>(); } }'
+  - 'import java.net.URL; import java.util.Map; import java.util.Set; class A { Map<String, Set<URL>> byHost; }'
+  - 'import java.net.URL; import java.util.concurrent.ConcurrentHashMap; class A { ConcurrentHashMap<URL, Long> sizes = new ConcurrentHashMap<>(); }'
+valid:
+  - 'import java.net.URI; import java.util.Set; class A { Set<URI> seen; }'
+  - 'import java.net.URL; import java.util.Map; class A { Map<String, URL> byName; }'
+  - 'import java.net.URL; import java.util.List; class A { List<URL> all; }'
+  - 'import java.net.URL; import java.util.ArrayList; class A { Object f() { return new ArrayList<URL>(); } }'
+  - 'import java.net.URL; import java.util.Optional; class A { Optional<URL> first; }'
+  - 'import java.net.URL; import java.util.Map; class A { Map<String, Map<String, URL>> nested; }'
+  - 'import java.util.Set; class A { Set<String> urls; }'
+  - 'import java.net.URL; import java.util.Collection; class A { Collection<URL> all; }'
+todoValid:
+  - 'class URL { } class A { java.util.Set<URL> own; }'
+  - 'import java.net.URL; import java.util.Comparator; import java.util.Map; import java.util.TreeMap; class A { Map<URL, String> f(Comparator<URL> c) { return new TreeMap<URL, String>(c); } }'

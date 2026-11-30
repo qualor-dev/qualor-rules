@@ -1,0 +1,51 @@
+id: go.time-parse-reversed-arguments
+language: go
+severity: error
+message: >-
+  The arguments of this time.Parse or time.ParseInLocation are reversed: the layout comes first
+  and the text to parse second (`func Parse(layout, value string)`). Here the second argument is
+  the layout, so the call fails on every input. Swap them: `time.Parse("2006-01-02", text)`.
+# The defect (pkg.go.dev/time#Parse, #ParseInLocation): the signature is Parse(layout, value) and
+# ParseInLocation(layout, value, loc).
+# Reported: a call `time.Parse(A, B)` or `time.ParseInLocation(A, B, loc)` where B is a layout:
+# a string literal (interpreted or raw) holding `2006`, `15:04`, `Jan` or `Mon`, or one of the
+# layout constants of package time (`time.RFC3339`, `time.DateTime`, ...), and A is neither a
+# string literal nor a layout constant (a name, a field, a call).
+# Known limits (the todo cases of the test):
+# - `time` imported under another name is not matched (the package name is read as written).
+# - A layout held in a variable and a value literal that looks like a layout
+#   (`time.Parse(layout, "Mon, 02 Jan 2024")`) is reported.
+rule:
+  any:
+    - pattern:
+        context: 'func _() { time.Parse($A, $B) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.ParseInLocation($A, $B, $$$) }'
+        selector: call_expression
+constraints:
+  A:
+    not:
+      any:
+        - kind: interpreted_string_literal
+        - kind: raw_string_literal
+        - regex: ^time\.(ANSIC|UnixDate|RubyDate|RFC822Z?|RFC850|RFC1123Z?|RFC3339(Nano)?|Kitchen|Stamp(Milli|Micro|Nano)?|DateTime|DateOnly|TimeOnly|Layout)$
+  B:
+    any:
+      - all:
+          - any:
+              - kind: interpreted_string_literal
+              - kind: raw_string_literal
+          - regex: 2006|15:04|Jan|Mon
+      - regex: ^time\.(ANSIC|UnixDate|RubyDate|RFC822Z?|RFC850|RFC1123Z?|RFC3339(Nano)?|Kitchen|Stamp(Milli|Micro|Nano)?|DateTime|DateOnly|TimeOnly|Layout)$
+metadata:
+  title: Date and layout given to time.Parse in the wrong order (Go)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/time#Parse
+    - https://pkg.go.dev/time#ParseInLocation
+  since: 2026.12.0

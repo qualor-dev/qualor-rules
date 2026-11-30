@@ -1,0 +1,24 @@
+id: csharp.orderby-twice
+invalid:
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).OrderBy(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).OrderByDescending(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderByDescending(i => i.Group).OrderBy(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderByDescending(i => i.Group).OrderByDescending(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) => xs.OrderBy(i => i.Group, StringComparer.Ordinal).OrderBy(i => i.Name, StringComparer.Ordinal).ToList(); }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group)
+      .OrderBy(i => i.Name)
+      .Select(i => i.Id); } }'
+valid:
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).ThenBy(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).ThenByDescending(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).ToList(); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).Reverse(); } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).First(); } }'
+  - 'class A { object F(List<Item> xs) { var a = xs.OrderBy(i => i.Group); var b = xs.OrderBy(i => i.Name); return a; } }'
+  - 'class A { object F(List<Item> xs) { return xs.Select(i => i.Group).OrderBy(g => g).Distinct(); } }'
+  - 'class A { object F(Sorter s) { return s.OrderBy().OrderBy(); } }'
+todoInvalid:
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy(i => i.Group).Where(i => i.Open).OrderBy(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return from i in xs orderby i.Group orderby i.Name select i; } }'
+  - 'class A { object F(List<Item> xs) { return xs.OrderBy<Item, string>(i => i.Group).OrderBy<Item, string>(i => i.Name); } }'
+  - 'class A { object F(List<Item> xs) { return xs?.OrderBy(i => i.Group).OrderBy(i => i.Name); } }'

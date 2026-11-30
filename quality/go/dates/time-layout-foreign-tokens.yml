@@ -1,0 +1,53 @@
+id: go.time-layout-foreign-tokens
+language: go
+severity: error
+message: >-
+  This time layout is written with the date tokens of another language (`YYYY`, `dd`, `HH:mm`,
+  `%Y`, ...). A Go layout spells out the reference time, `2006-01-02 15:04:05`, and prints or reads
+  any other letters as they are, so the result is wrong text, or Parse fails on every input.
+  Write the layout with the reference time: `2006-01-02 15:04:05`.
+# The defect (pkg.go.dev/time#pkg-constants): "To define your own format, write down what the
+# reference time would look like formatted your way". Tokens such as `YYYY` or `%Y` are not part
+# of that language.
+# Reported: a string literal (interpreted or raw) that is the layout argument of `time.Parse`,
+# `time.ParseInLocation`, `<x>.Format(layout)` or `<x>.AppendFormat(buf, layout)` and holds a
+# token of another language: `YYYY`, `yyyy`, a standalone `DD`, `dd` or `HH`, `hh:mm`, `mm:ss`, a
+# `%Y`, `%H`, `%M` or `%S`, or `%m` together with `%d`.
+# Known limits (the todo cases of the test):
+# - A layout held in a constant or variable is not followed.
+# - `time` imported under another name is not matched.
+# - `.Format("%Y")` is matched on any receiver: a non-time type with its own Format method that
+#   takes such a string is reported.
+rule:
+  any:
+    - pattern:
+        context: 'func _() { time.Parse($L, $$$) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { time.ParseInLocation($L, $$$) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { $X.AppendFormat($Y, $L) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { $X.Format($L) }'
+        selector: call_expression
+constraints:
+  L:
+    all:
+      - any:
+          - kind: interpreted_string_literal
+          - kind: raw_string_literal
+      - regex: YYYY|yyyy|\bDD\b|\bdd\b|\bHH\b|hh:mm|mm:ss|%[YHMS]|%m.*%d|%d.*%m
+metadata:
+  title: Time layout written with date tokens of other languages (Go)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/time#pkg-constants
+    - https://pkg.go.dev/time#Time.Format
+    - https://pkg.go.dev/time#Parse
+  since: 2026.12.0

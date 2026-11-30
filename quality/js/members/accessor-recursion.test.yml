@@ -1,0 +1,225 @@
+id: js.accessor-recursion
+invalid:
+  - |
+    class Account {
+      constructor() {
+        this._cents = 0;
+      }
+      get balance() {
+        return this.balance;
+      }
+    }
+  - |
+    class Account {
+      set limit(value) {
+        this.limit = value;
+      }
+    }
+  - |
+    const config = {
+      get size() {
+        return this.size * 2;
+      },
+    };
+  - |
+    const store = {
+      set current(next) {
+        if (next) {
+          this.current = next;
+        }
+      },
+    };
+  - |
+    class Registry {
+      static get shared() {
+        return this.shared;
+      }
+    }
+  - |
+    class Counter {
+      #count = 0;
+      get #total() {
+        return this.#total + 1;
+      }
+    }
+  - |
+    class Tag {
+      get label() {
+        const text = this.label;
+        return text.trim();
+      }
+    }
+  - |
+    class View {
+      get items(): string[] {
+        return this.items.slice();
+      }
+      set items(value: string[]) {
+        this.items = value;
+      }
+    }
+  - |
+    const Panel = {
+      get node() {
+        return <div>{this.node}</div>;
+      },
+    };
+valid:
+  - |
+    class Account {
+      constructor() {
+        this._balance = 0;
+      }
+      get balance() {
+        return this._balance;
+      }
+      set balance(value) {
+        this._balance = value;
+      }
+    }
+  - |
+    class Account {
+      #balance = 0;
+      get balance() {
+        return this.#balance;
+      }
+      set balance(value) {
+        this.#balance = value;
+      }
+    }
+  - |
+    class Base {
+      get name() {
+        return "base";
+      }
+    }
+    class Child extends Base {
+      get name() {
+        return super.name + "!";
+      }
+    }
+  - |
+    class Pair {
+      get left() {
+        return this.right;
+      }
+      set left(value) {
+        this.right = value;
+      }
+    }
+  - |
+    class Wrapper {
+      get inner() {
+        return other.inner;
+      }
+    }
+  - |
+    class Lazy {
+      get value() {
+        const make = function () {
+          return this.value;
+        };
+        return make.call(cache);
+      }
+    }
+  - |
+    const lazy = {
+      get value() {
+        delete this.value;
+        this.value = compute();
+        return this.value;
+      },
+    };
+  - |
+    class Lazy {
+      get value() {
+        const result = compute();
+        Object.defineProperty(this, "value", { value: result });
+        return this.value;
+      }
+    }
+  - |
+    class Account {
+      set balance(value) {
+        console.log(this.balance);
+        this._balance = value;
+      }
+    }
+  - |
+    class Registry {
+      get sizeLater() {
+        return () => this.sizeLater;
+      }
+    }
+  - |
+    class Gauge {
+      get level() {
+        this.level = 0;
+        return 1;
+      }
+      set level(value) {
+        this._level = value;
+      }
+    }
+  - |
+    class Meter {
+      private _reading = 0;
+      get reading(): number {
+        return this._reading;
+      }
+      set reading(next: number) {
+        this._reading = next;
+      }
+    }
+  - |
+    const Badge = {
+      get icon() {
+        return <i>{this.glyph}</i>;
+      },
+    };
+todoInvalid:
+  - |
+    class Registry {
+      get size() {
+        return [1].map(() => this.size);
+      }
+    }
+  - |
+    class Account {
+      get balance() {
+        return this["balance"];
+      }
+    }
+  - |
+    class Meter {
+      get reading(): number {
+        return (this as Meter).reading;
+      }
+    }
+  - |
+    class Meter {
+      get reading(): number {
+        return this!.reading;
+      }
+    }
+  - |
+    class Meter {
+      get reading() {
+        return this?.reading;
+      }
+    }
+  - |
+    class Meter {
+      set reading(next) {
+        this.reading++;
+      }
+    }
+todoValid:
+  - |
+    class Lazy {
+      get value() {
+        const result = compute();
+        redefine(this, "value", result);
+        return this.value;
+      }
+    }

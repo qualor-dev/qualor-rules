@@ -1,0 +1,73 @@
+id: js.accumulating-spread
+language: tsx
+severity: info
+message: >-
+  This `reduce` callback spreads its accumulator into a new array or object on every step, which copies
+  everything gathered so far: the reduce takes quadratic time. Change the accumulator in place
+  (`acc.push(x)`, `acc[key] = value`) and return it, or build the result with `map` and
+  `Object.fromEntries`.
+# The defect (MDN, Array.prototype.reduce: the callback's first argument is the accumulated value, and
+# spread syntax copies its operand's elements or properties). A callback of a `.reduce(...)` or
+# `.reduceRight(...)` call whose first parameter is an identifier (with or without a type annotation) that
+# is spread, as the first or the last element, into the array literal or object literal it returns: an
+# arrow function whose body is that literal, or an arrow or function expression whose body ends in
+# `return <literal>;`.
+# Known limits (the test file's todo lists):
+# - a spread in a `return` that is not the last statement of the body (an early `if` branch), and a
+#   conditional body (`x.ok ? [...acc, x] : acc`), are not read.
+# - `Object.assign({}, acc, ...)`, which copies the same way, is not read.
+# - a spread in the middle of the literal (`[a, ...acc, b]`) is not read.
+# - a callback that is not written inline (`reduce(step, [])`, or a named function expression) is not read.
+rule:
+  any:
+    - pattern: '($A, $$$P) => [...$A, $$$R]'
+    - pattern: '($A, $$$P) => { $$$B return [...$A, $$$R]; }'
+    - pattern: 'function ($A, $$$P) { $$$B return [...$A, $$$R]; }'
+    - pattern: '($A, $$$P) => [$$$L, ...$A]'
+    - pattern: '($A, $$$P) => { $$$B return [$$$L, ...$A]; }'
+    - pattern: 'function ($A, $$$P) { $$$B return [$$$L, ...$A]; }'
+    - pattern: '($A, $$$P) => ({ ...$A, $$$R })'
+    - pattern: '($A, $$$P) => { $$$B return { ...$A, $$$R }; }'
+    - pattern: 'function ($A, $$$P) { $$$B return { ...$A, $$$R }; }'
+    - pattern: '($A, $$$P) => ({ $$$L, ...$A })'
+    - pattern: '($A, $$$P) => { $$$B return { $$$L, ...$A }; }'
+    - pattern: 'function ($A, $$$P) { $$$B return { $$$L, ...$A }; }'
+    - pattern: '($A: $T, $$$P) => [...$A, $$$R]'
+    - pattern: '($A: $T, $$$P) => { $$$B return [...$A, $$$R]; }'
+    - pattern: 'function ($A: $T, $$$P) { $$$B return [...$A, $$$R]; }'
+    - pattern: '($A: $T, $$$P) => [$$$L, ...$A]'
+    - pattern: '($A: $T, $$$P) => { $$$B return [$$$L, ...$A]; }'
+    - pattern: 'function ($A: $T, $$$P) { $$$B return [$$$L, ...$A]; }'
+    - pattern: '($A: $T, $$$P) => ({ ...$A, $$$R })'
+    - pattern: '($A: $T, $$$P) => { $$$B return { ...$A, $$$R }; }'
+    - pattern: 'function ($A: $T, $$$P) { $$$B return { ...$A, $$$R }; }'
+    - pattern: '($A: $T, $$$P) => ({ $$$L, ...$A })'
+    - pattern: '($A: $T, $$$P) => { $$$B return { $$$L, ...$A }; }'
+    - pattern: 'function ($A: $T, $$$P) { $$$B return { $$$L, ...$A }; }'
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        has:
+          field: property
+          regex: ^reduce(Right)?$
+metadata:
+  title: Accumulator spread in a reduce callback (JavaScript, TypeScript)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax
+    - https://biomejs.dev/linter/rules/no-accumulating-spread/
+    - https://oxc.rs/docs/guide/usage/linter/rules/oxc/no-accumulating-spread.html
+  origin:
+    project: Biome
+    licence: Apache-2.0
+    url: https://biomejs.dev/linter/rules/no-accumulating-spread/
+  since: 2026.12.0

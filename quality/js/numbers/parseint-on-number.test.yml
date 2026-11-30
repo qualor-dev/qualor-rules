@@ -1,0 +1,72 @@
+id: js.parseint-on-number
+invalid:
+  - |-
+    function half(x) {
+      return parseInt(x / 2);
+    }
+  - |-
+    function die() {
+      return parseInt(Math.random() * 6);
+    }
+  - |-
+    function scaled(n) {
+      return parseInt(n * 1.5);
+    }
+  - |-
+    function rest(n) {
+      return Number.parseInt(n % 7, 10);
+    }
+  - |-
+    function gap(a, b): number {
+      return parseInt((a - b) / 2);
+    }
+  - |-
+    function root(n: number): number {
+      return parseInt(Math.sqrt(n));
+    }
+  - |-
+    const Half = ({ w }) => <div style={{ width: parseInt(w / 2) }} />;
+valid:
+  - |-
+    function half(x) {
+      return Math.trunc(x / 2);
+    }
+  - |-
+    function floor(x) {
+      return Math.floor(x / 2);
+    }
+  - |-
+    function read(str) {
+      return parseInt(str, 10);
+    }
+  - |-
+    function read(input) {
+      return parseInt(input.value);
+    }
+  - |-
+    function join(a, b) {
+      return parseInt(a + b);
+    }
+  - |-
+    function rounded(x) {
+      return parseInt(Math.round(x));
+    }
+  - |-
+    function read(text: string): number {
+      return Number.parseInt(text.trim(), 16);
+    }
+  - |-
+    function other(parser, n) {
+      return parser.parseInt(n / 2);
+    }
+  - |-
+    function nothing() {
+      return parseInt();
+    }
+todoInvalid:
+  - |-
+    function half(x) {
+      const h = x / 2;
+      return parseInt(h);
+    }
+todoValid: []

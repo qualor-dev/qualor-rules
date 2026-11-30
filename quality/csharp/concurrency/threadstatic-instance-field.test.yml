@@ -1,0 +1,21 @@
+id: csharp.threadstatic-instance-field
+invalid:
+  - 'class A { [ThreadStatic] int counter; }'
+  - 'class A { [ThreadStatic] private List<string> trail; }'
+  - 'class A { [System.ThreadStatic] public object token; }'
+  - 'class A { [ThreadStaticAttribute] readonly Random rng = new Random(); }'
+  - 'class A { [ThreadStatic, Obsolete] internal int depth; }'
+  - 'class A { [Obsolete] [ThreadStatic] protected string label = "x"; }'
+  - 'struct S { [ThreadStatic] int slot; }'
+  - 'class A { [ThreadStatic] volatile bool seen; }'
+  - 'class A { [global::System.ThreadStatic] int counter; }'
+valid:
+  - 'class A { [ThreadStatic] static int counter; }'
+  - 'class A { [ThreadStatic] private static List<string> trail; }'
+  - 'class A { [ThreadStatic] public static readonly object Token = new object(); }'
+  - 'class A { readonly ThreadLocal<int> counter = new ThreadLocal<int>(); }'
+  - 'class A { int counter; }'
+  - 'class A { [Obsolete] int counter; }'
+  - 'class A { [ThreadStaticFoo] int counter; }'
+  - 'class A { static int counter; [ThreadStatic] static int other; }'
+  - 'class A { [ThreadStatic] internal static volatile bool seen; }'

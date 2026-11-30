@@ -1,0 +1,26 @@
+id: java.for-loop-wrong-direction
+invalid:
+  - 'class A { void f(int n) { for (int i = 0; i < n; i--) { use(i); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = 0; i <= n; --i) { use(i); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = n; i >= 0; i++) { use(i); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = n; i > 0; ++i) { use(i); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = 0; n > i; i--) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = n; 0 <= i; i += 1) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i -= 2) use(i); } void use(int k) { } }'
+  - 'class A { void f(int[] xs) { for (int k = 0; k < xs.length; k--) use(k); } void use(int k) { } }'
+  - 'class A { void f(long n) { for (long t = 0; t < n; t--) use(t); } void use(long k) { } }'
+  - 'class A { void f(int n) { int i = 0; for (; i < n; i--) use(i); } void use(int k) { } }'
+valid:
+  - 'class A { void f(int n) { for (int i = 0; i < n; i++) { use(i); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = n; i > 0; i--) { use(i); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = n; i >= 0; --i) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n, int step) { for (int i = 0; i < n; i += step) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n, int step) { for (int i = 0; i < n; i -= step) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n, int step) { for (int i = n; i > 0; i -= step) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n, int m) { for (int i = 0, j = m; i < n; j--) use(i + j); } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i += 2) use(i); } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = 0; i != n; i--) use(i); } void use(int k) { } }'
+  - 'class A { void f() { for (;;) { use(1); } } void use(int k) { } }'
+  - 'class A { void f(int n) { for (int i = 0; i < n; i++) { int j = n; j--; use(j); } } void use(int k) { } }'
+todoInvalid:
+  - 'class A { void f(int n) { for (int i = 0; i < n; i = i - 1) use(i); } void use(int k) { } }'

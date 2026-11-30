@@ -1,0 +1,118 @@
+id: python.shared-inner-list
+invalid:
+  - |
+    def make_rows(n):
+        return [[]] * n
+  - |
+    def make_grid(w, h):
+        return [[0] * w] * h
+  - |
+    def make_maps(n):
+        return [{}] * n
+  - |
+    def make_sets(n):
+        return [set()] * n
+  - |
+    def make_rows_left(n):
+        return n * [[]]
+  - |
+    def make_pairs(n):
+        board = [[0, 0]] * n
+        board[0][0] = 1
+        return board
+  - |
+    def make_lists(n):
+        return [list()] * n
+  - |
+    def make_dicts(n):
+        return [dict(), dict()] * n
+  - |
+    def make_buffers(n):
+        return [bytearray(8)] * n
+  - |
+    def make_comprehension_rows(n):
+        return [[i for i in range(3)]] * n
+  - |
+    def make(n):
+        return [{1, 2}] * n
+  - |
+    def make(n):
+        return [{i for i in range(3)}] * n
+  - |
+    def make(n):
+        return [{i: i for i in range(3)}] * n
+  - |
+    def make(n):
+        return [deque()] * n
+  - |
+    def make(n):
+        return [defaultdict(list)] * n
+valid:
+  - |
+    def flat(n):
+        return [0] * n
+  - |
+    def blanks(n):
+        return [None] * n
+  - |
+    def names(n):
+        return [""] * n
+  - |
+    def empties(n):
+        return [()] * n
+  - |
+    def make_grid(w, h):
+        return [[0] * w for _ in range(h)]
+  - |
+    def make_maps(n):
+        return [{} for _ in range(n)]
+  - |
+    def repeat_pair(n):
+        return [(1, 2)] * n
+  - |
+    def once():
+        return [[]] * 1
+  - |
+    def repeat_text(n):
+        return "ab" * n
+  - |
+    def scale(n, k):
+        return n * k
+  - |
+    def build(n):
+        return [make_row()] * n
+  - |
+    def widen(rows):
+        return [r + [0] for r in rows] + [[0]]
+  - |
+    def label(vals, n):
+        return ["%s" % [vals]] * n
+todoInvalid:
+  - |
+    def make_tuple_rows(n):
+        return ([],) * n
+  - |
+    import collections
+
+    def make(n):
+        return [collections.deque()] * n
+  - |
+    def grow(n):
+        rows = [[]]
+        rows *= n
+        return rows
+  - |
+    def make(n):
+        return ([[]]) * n
+todoValid:
+  - |
+    import numpy as np
+
+    def zeros(w, h):
+        return np.array([[0] * w] * h)
+  - |
+    def fill(n):
+        rows = [[]] * n
+        for i in range(n):
+            rows[i] = [i]
+        return rows

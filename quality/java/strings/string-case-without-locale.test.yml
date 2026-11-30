@@ -1,0 +1,20 @@
+id: java.string-case-without-locale
+invalid:
+  - 'class A { String f(String s) { return s.toLowerCase(); } }'
+  - 'class A { String f(String s) { return s.toUpperCase(); } }'
+  - 'class A { boolean f(String a) { return a.trim().toLowerCase().equals("yes"); } }'
+  - 'class A { String f(String a, String b) { return (a + b).toUpperCase(); } }'
+  - 'class A { String f(java.util.Map<String, String> m) { return m.get("k").toLowerCase(); } }'
+  - 'class A { String f() { return "Mixed".toLowerCase(); } }'
+valid:
+  - 'class A { String f(String s) { return s.toLowerCase(java.util.Locale.ROOT); } }'
+  - 'class A { String f(String s) { return s.toUpperCase(java.util.Locale.ENGLISH); } }'
+  - 'class A { boolean f(String a, String b) { return a.equalsIgnoreCase(b); } }'
+  - 'class A { char f(char c) { return Character.toLowerCase(c); } }'
+  - 'class A { int f(int cp) { return Character.toUpperCase(cp); } }'
+  - 'class A { String f(String s) { return s.toLowerCase(java.util.Locale.getDefault()); } }'
+todoInvalid:
+  - 'class A { java.util.List<String> f(java.util.List<String> xs) { return xs.stream().map(String::toLowerCase).toList(); } }'
+  - 'class A { java.util.List<String> f(java.util.List<String> xs) { return xs.stream().map(String::toUpperCase).toList(); } }'
+todoValid:
+  - 'class A { String f() { String alphabet = "0123456789abcdef"; return alphabet.toUpperCase(); } }'

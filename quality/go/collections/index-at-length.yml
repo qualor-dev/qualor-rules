@@ -1,0 +1,79 @@
+id: go.index-at-length
+language: go
+severity: error
+message: >-
+  The index is len(s), one past the last element, so this read panics with "index out of range".
+  Valid indexes run from 0 to len(s)-1: use s[len(s)-1] for the last element, and start a backward
+  loop at len(s)-1.
+# The defect (https://go.dev/ref/spec#Index_expressions: "the index x is in range if 0 <= x <
+# len(a), otherwise it is out of range", and an out-of-range index of a slice, array or string
+# causes "a run-time panic"). High severity, as on a slice, array or string the panic is certain
+# (a map read is the todoValid case below). Two shapes:
+# - `s[len(s)]` read, for the same expression s (a name or a field chain). Not reported when it is
+#   assigned to (`s[len(s)] = v`, `s[len(s)]++`): on a map that is how a key is added.
+# - a loop `for i := len(s); i >= 0; i-- { ... s[i] ... }` (or `i > 0`, `i != 0`) whose body reads
+#   s[i]: on the first pass i is len(s). `s[i-1]` is the correct form and is not reported.
+# Known limits:
+# - `m[len(m)]` on a map is a valid read (the key is just a number); types are unknown, so it is
+#   reported (a todoValid case).
+# - A guard in the loop body (`if i == len(s) { continue }`, `if i < len(s) { return s[i] }`) is not
+#   understood: the loop is reported (two todoValid cases).
+# - The loop start held in a variable (`n := len(s)`, then `for i := n; ...`) is missed (the
+#   todoInvalid case).
+rule:
+  any:
+    - pattern:
+        context: 'func _() { _ = $S[len($S)] }'
+        selector: index_expression
+      not:
+        any:
+          - inside:
+              kind: expression_list
+              inside:
+                kind: assignment_statement
+                field: left
+          - inside:
+              any:
+                - kind: inc_statement
+                - kind: dec_statement
+    - pattern:
+        context: 'func _() { for $I := len($S); $I >= 0; $I-- { $$$ } }'
+        selector: for_statement
+      has:
+        field: body
+        has:
+          stopBy: end
+          pattern:
+            context: 'func _() { _ = $S[$I] }'
+            selector: index_expression
+    - pattern:
+        context: 'func _() { for $I := len($S); $I > 0; $I-- { $$$ } }'
+        selector: for_statement
+      has:
+        field: body
+        has:
+          stopBy: end
+          pattern:
+            context: 'func _() { _ = $S[$I] }'
+            selector: index_expression
+    - pattern:
+        context: 'func _() { for $I := len($S); $I != 0; $I-- { $$$ } }'
+        selector: for_statement
+      has:
+        field: body
+        has:
+          stopBy: end
+          pattern:
+            context: 'func _() { _ = $S[$I] }'
+            selector: index_expression
+metadata:
+  title: Index at len(s), one past the last element (Go)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/ref/spec#Index_expressions
+    - https://go.dev/ref/spec#Length_and_capacity
+  since: 2026.12.0

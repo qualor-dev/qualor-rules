@@ -1,0 +1,74 @@
+id: java.unmodifiable-collection-mutation
+language: java
+severity: error
+message: >-
+  This call changes a collection that cannot change: it throws UnsupportedOperationException when
+  it runs. Copy the collection first (new ArrayList<>(...)) or build a mutable one.
+# The defect (the java.util.List, Set and Map javadoc "Unmodifiable" sections, Arrays.asList and
+# the Collections factory methods): the collections returned by List.of, Set.of, Map.of, copyOf,
+# Collections.unmodifiableX, Collections.emptyX and singletonX, and Stream.toList() reject every
+# structural change; the list of Arrays.asList has a fixed size, so add and remove throw while
+# set and sort are allowed.
+# Reported: only the chained form, a mutating call directly on the call that makes the
+# collection. Three groups of methods, by what the collection throws on:
+# - List.of, Set.of, Map.of, ofEntries, copyOf, Collections.unmodifiableX, a Stream's toList():
+#   add, addAll, remove, removeAll, removeIf, retainAll, clear, put, putAll, putIfAbsent, merge,
+#   compute, computeIfAbsent, computeIfPresent, set, sort, replace, replaceAll;
+# - Arrays.asList, Collections.nCopies and Collections.singletonX: add, addAll, remove, removeAll, retainAll, clear,
+#   put, putAll (remove of an element that is not there does not throw: a limit, todoValid);
+# - Collections.emptyX: add, addAll, put and putAll (addAll or putAll with an empty argument does
+#   not throw: a limit).
+# Known limits (the first two are todoInvalid cases of the test, the last the todoValid):
+# - A variable or field that holds the collection (`xs = List.of(1); xs.add(2);`) is not followed.
+# - toList() is recognised on a chain of stream calls (stream, filter, map, sorted, ... Stream.of),
+#   not on a stream held in a variable (`s.toList().add(x)`).
+# - Arrays.asList(...).remove(x) with an x that is not in the list returns false and is reported.
+# - emptyList().addAll(x) and emptyMap().putAll(x) with an empty x do not throw and are reported.
+rule:
+  kind: method_invocation
+  any:
+    - all:
+        - has: { field: name, regex: ^(add|addAll|remove|removeAll|removeIf|retainAll|clear|put|putAll|putIfAbsent|merge|compute|computeIfAbsent|computeIfPresent|set|sort|replace|replaceAll)$ }
+        - has:
+            field: object
+            kind: method_invocation
+            any:
+              - all:
+                  - has: { field: object, regex: ^(java\.util\.)?(List|Set|Map)$ }
+                  - has: { field: name, regex: ^(of|copyOf|ofEntries)$ }
+              - all:
+                  - has: { field: object, regex: ^(java\.util\.)?Collections$ }
+                  - has: { field: name, regex: ^unmodifiable(Collection|List|Set|Map|SortedSet|SortedMap|NavigableSet|NavigableMap|SequencedCollection|SequencedSet|SequencedMap)$ }
+              - all:
+                  - has: { field: name, regex: ^toList$ }
+                  - has: { field: object, kind: method_invocation, has: { field: name, regex: ^(stream|parallelStream|filter|map|mapToObj|boxed|sorted|distinct|limit|skip|flatMap|peek|takeWhile|dropWhile|of|concat)$ } }
+                  - has: { field: arguments, not: { has: { nthChild: 1 } } }
+    - all:
+        - has: { field: name, regex: ^(add|addAll|remove|removeAll|retainAll|clear|put|putAll)$ }
+        - has:
+            field: object
+            kind: method_invocation
+            all:
+              - has: { field: object, regex: ^(java\.util\.)?(Arrays|Collections)$ }
+              - has: { field: name, regex: ^(asList|nCopies|singletonList|singleton|singletonMap)$ }
+    - all:
+        - has: { field: name, regex: ^(add|addAll|put|putAll)$ }
+        - has:
+            field: object
+            kind: method_invocation
+            all:
+              - has: { field: object, regex: ^(java\.util\.)?Collections$ }
+              - has: { field: name, regex: ^empty(List|Set|Map|SortedSet|SortedMap|NavigableSet|NavigableMap)$ }
+metadata:
+  title: Mutating call on a collection that cannot change (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Arrays.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Stream.html#toList()
+  since: 2026.12.0

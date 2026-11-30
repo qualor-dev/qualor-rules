@@ -1,0 +1,163 @@
+id: csharp.virtual-call-in-constructor
+language: csharp
+severity: warning
+message: >-
+  This constructor uses a virtual or abstract member declared in the same class. A derived class
+  that overrides it runs the override before its own constructor has set up its fields. Do the work
+  in a private or non-virtual method, make the class sealed, or move the call out of the
+  constructor (an Initialize method, a factory).
+# The defect (.NET Framework design guidelines, constructor design): do not call virtual members
+# inside a constructor; the override of a derived class runs before the derived constructor.
+# Reported (the finding covers the constructor): a constructor that contains
+# - a call `Prepare()` or `this.Prepare()` of a `virtual` or `abstract` method of the same
+#   non-sealed class or record, or
+# - a read of a `virtual` or `abstract` property of it (`Title`, `this.Title`, `Title ??= x`), or
+# - an assignment `Title = x` to such a property that has a `set` or `init` accessor that is not
+#   private (a private accessor is not virtual, a get-only property is assigned without a call).
+# Not reported: sealed classes, members that are not `virtual`/`abstract`, calls on another
+# instance (`other.Prepare()`), `base.Prepare()`, a method named without a call (`Changed += OnX`),
+# code in a lambda, anonymous method or local function, `nameof(...)`, type positions (declared,
+# created, `typeof`, type arguments, patterns), the member names of object initializers, anonymous
+# objects and `with`, and names that a constructor parameter reuses.
+# Known limits (todoInvalid / todoValid cases of the test):
+# - A call to an `override` member, or to a virtual member of a base class, is missed.
+# - Overloads are told apart by name only: a call of a non-virtual overload with the name of a
+#   virtual member is reported.
+# - `Task.Run(Work)`-style method groups, that run the method at once, are not reported.
+# The rule starts at the constructor and looks for the identifier inside it: a rule that starts at
+# every identifier cost about 10 ms per 1 000 lines. So the finding covers the constructor.
+rule:
+  kind: constructor_declaration
+  has:
+    stopBy:
+      any:
+        - { kind: lambda_expression }
+        - { kind: anonymous_method_expression }
+        - { kind: local_function_statement }
+    kind: identifier
+    pattern: $M
+    all:
+      - not: { inside: { kind: variable_declarator, field: name } }
+      - not: { inside: { kind: parameter_list, stopBy: { kind: constructor_declaration } } }
+      - not: { inside: { kind: type_argument_list } }
+      - not: { inside: { kind: typeof_expression, field: type } }
+      - not: { inside: { kind: declaration_pattern, field: type } }
+      - not: { inside: { kind: constant_pattern } }
+      - not: { inside: { kind: object_creation_expression, field: type } }
+      - not: { inside: { kind: variable_declaration, field: type } }
+      - not: { inside: { kind: cast_expression, field: type } }
+      - not:
+          inside:
+            kind: assignment_expression
+            field: left
+            inside: { kind: initializer_expression }
+      - not:
+          inside:
+            any:
+              - kind: anonymous_object_creation_expression
+              - kind: with_initializer
+          precedes: { regex: '^=$' }
+      - not:
+          inside:
+            kind: member_access_expression
+            field: name
+            not: { has: { regex: ^this$ } }
+      - not:
+          inside:
+            kind: argument
+            inside:
+              kind: argument_list
+              inside:
+                kind: invocation_expression
+                has: { field: function, regex: ^nameof$ }
+      - any:
+          - all:
+              - any:
+                  - inside: { kind: invocation_expression, field: function }
+                  - inside:
+                      kind: member_access_expression
+                      field: name
+                      inside: { kind: invocation_expression, field: function }
+              - inside: { stopBy: { any: [{ kind: class_declaration }, { kind: record_declaration }] }, matches: has-virtual-method }
+          - all:
+              - not: { matches: plain-assigned }
+              - inside: { stopBy: { any: [{ kind: class_declaration }, { kind: record_declaration }] }, matches: has-virtual-property }
+          - all:
+              - matches: plain-assigned
+              - inside: { stopBy: { any: [{ kind: class_declaration }, { kind: record_declaration }] }, matches: has-settable-virtual-property }
+      - not:
+          inside:
+            kind: constructor_declaration
+            stopBy: { kind: constructor_declaration }
+            has:
+              field: parameters
+              has:
+                kind: parameter
+                has: { field: name, pattern: $M }
+utils:
+  # the target of a plain `=` assignment, bare or as `this.Name`
+  plain-assigned:
+    any:
+      - inside: { kind: assignment_expression, field: left, has: { regex: '^=$' } }
+      - inside:
+          kind: member_access_expression
+          field: name
+          inside: { kind: assignment_expression, field: left, has: { regex: '^=$' } }
+  # the nearest enclosing class or record: not sealed, with a virtual or abstract method $M
+  has-virtual-method:
+    any:
+      - kind: class_declaration
+      - kind: record_declaration
+    not: { has: { kind: modifier, regex: ^sealed$ } }
+    has:
+      field: body
+      has:
+        kind: method_declaration
+        all:
+          - has: { field: name, pattern: $M }
+          - has: { kind: modifier, regex: ^(virtual|abstract)$ }
+  # the same, with a virtual or abstract property $M
+  has-virtual-property:
+    any:
+      - kind: class_declaration
+      - kind: record_declaration
+    not: { has: { kind: modifier, regex: ^sealed$ } }
+    has:
+      field: body
+      has:
+        kind: property_declaration
+        all:
+          - has: { field: name, pattern: $M }
+          - has: { kind: modifier, regex: ^(virtual|abstract)$ }
+  # the same, a property with a set or init accessor that is not private (a private accessor is not
+  # virtual, and a get-only property is assigned without a virtual call)
+  has-settable-virtual-property:
+    any:
+      - kind: class_declaration
+      - kind: record_declaration
+    not: { has: { kind: modifier, regex: ^sealed$ } }
+    has:
+      field: body
+      has:
+        kind: property_declaration
+        all:
+          - has: { field: name, pattern: $M }
+          - has: { kind: modifier, regex: ^(virtual|abstract)$ }
+          - has:
+              field: accessors
+              has: { kind: accessor_declaration, regex: '^((protected|internal|public)\s+)*(set|init)\b' }
+metadata:
+  title: Constructor calls a virtual member of its own class (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0056.md
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/constructor
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0056.md
+  since: 2026.12.0

@@ -1,0 +1,67 @@
+id: js.math-minmax-single-argument
+invalid:
+  - |-
+    function top(values) {
+      return Math.max(values);
+    }
+  - |-
+    function low(values) {
+      return Math.min(values);
+    }
+  - |-
+    const widest = (list) => Math.max(list.map((item) => item.width));
+  - |-
+    function Badge({ scores }) {
+      return <span>{Math.max(scores)}</span>;
+    }
+  - |-
+    function top(values: number[]): number {
+      return Math.max(values);
+    }
+  - |-
+    const n = Math.min(count);
+  - |-
+    const n = Math.max(
+      items.length,
+    );
+valid:
+  - |-
+    function top(values) {
+      return Math.max(...values);
+    }
+  - |-
+    function pick(a, b) {
+      return Math.max(a, b);
+    }
+  - |-
+    function top(values) {
+      return Math.max.apply(null, values);
+    }
+  - |-
+    function top(values) {
+      return values.reduce((a, b) => Math.max(a, b), -Infinity);
+    }
+  - |-
+    function none() {
+      return Math.max();
+    }
+  - |-
+    function top(values: number[]): number {
+      return Math.min(...values);
+    }
+  - |-
+    function clamp(x, lo, hi) {
+      return Math.min(Math.max(x, lo), hi);
+    }
+  - |-
+    const other = { max(list) { return list.length; } };
+    const n = other.max(values);
+  - |-
+    function Badge({ scores }) {
+      return <span>{Math.max(...scores, 0)}</span>;
+    }
+todoInvalid:
+  - |-
+    const { max } = Math;
+    const n = max(values);
+todoValid: []

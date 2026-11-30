@@ -1,0 +1,73 @@
+id: java.toarray-cast
+language: java
+severity: error
+message: >-
+  `toArray()` without an argument returns an `Object[]`, so casting its result to another array
+  type throws `ClassCastException` at run time. Pass the target type: `toArray(new String[0])`
+  or `toArray(String[]::new)`.
+# The defect (Collection.toArray and Stream.toArray javadoc): the no-argument `toArray()` always
+# builds an array whose run-time component type is `Object`; a cast to `String[]` fails when the
+# line runs. The rule matches a cast whose operand is a call `x.toArray()` or `toArray()` with no
+# argument and whose target is an array of a reference type other than `Object`.
+# Left alone: the cast to `Object[]` (it succeeds), a one-dimensional primitive array
+# (`(int[]) intStream.toArray()` is a redundant cast, not this defect; `(int[][])` is reported), and an array of a single capital letter with an optional
+# digit (`(T[]) list.toArray()`, the unchecked type-variable idiom that erasure lets through).
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - An array of a type variable with a longer name (`(Item[])` for `class A<Item>`) is reported
+#   like a class name: the rule does not know the type parameters in scope. Only a bound makes the
+#   cast fail, an unbounded one passes through erasure.
+# - A bounded type variable with a one-letter name (`<T extends Number> ... (T[])`) is not reported
+#   although the cast fails; the bound is not known.
+# - A parenthesised operand (`(String[]) (names.toArray())`) is not reported.
+# - A receiver that is not a collection or stream (a class with its own typed `toArray()`) is
+#   reported; the receiver's type is not known.
+rule:
+  kind: cast_expression
+  all:
+    - has:
+        field: type
+        kind: array_type
+        not:
+          any:
+            - all:
+                - has:
+                    field: element
+                    any:
+                      - kind: integral_type
+                      - kind: floating_point_type
+                      - kind: boolean_type
+                - has:
+                    field: dimensions
+                    regex: '^\[\s*\]$'
+            - all:
+                - has:
+                    field: element
+                    regex: '^(java\.lang\.)?Object$'
+                - has:
+                    field: dimensions
+                    regex: '^\[\s*\]$'
+            - has:
+                field: element
+                regex: '^[A-Z][0-9]?$'
+    - has:
+        field: value
+        kind: method_invocation
+        any:
+          - pattern: $X.toArray()
+          - pattern: toArray()
+metadata:
+  title: Result of toArray() cast to a typed array (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collection.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Stream.html
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#classcastexceptionwithtoarray
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#classcastexceptionwithtoarray
+  since: 2026.12.0

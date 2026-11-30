@@ -1,0 +1,25 @@
+id: java.toarray-cast
+invalid:
+  - 'import java.util.List; class A { String[] f(List<String> names) { return (String[]) names.toArray(); } }'
+  - 'import java.util.Set; class A { void f(Set<Integer> ids) { Integer[] copy = (Integer[]) ids.toArray(); } }'
+  - 'import java.util.ArrayList; class A { Object f() { ArrayList<Long> xs = new ArrayList<>(); return (Long[]) xs.toArray(); } }'
+  - 'import java.util.stream.Stream; class A { String[] f(Stream<String> s) { return (String[]) s.toArray(); } }'
+  - 'import java.util.AbstractList; abstract class A<E> extends AbstractList<E> { String[] f() { return (String[]) toArray(); } }'
+  - 'import java.util.Map; class A { java.util.List<String>[] f(Map<String, String> m) { return (java.util.List<String>[]) m.values().toArray(); } }'
+  - 'import java.util.List; class A { Number[] f(List<Integer> l) { return (java.lang.Number[]) l.toArray(); } }'
+  - 'import java.util.List; class A { int[][] f(List<int[]> pairs) { return (int[][]) pairs.toArray(); } }'
+valid:
+  - 'import java.util.List; class A<T> { T[] f(List<T> xs) { return (T[]) xs.toArray(); } }'
+  - 'import java.util.List; class A { String[] f(List<String> names) { return (String[]) names.toArray(new String[0]); } }'
+  - 'import java.util.List; class A { String[] f(List<String> names) { return names.toArray(String[]::new); } }'
+  - 'import java.util.List; class A { Object[] f(List<String> names) { return (Object[]) names.toArray(); } }'
+  - 'import java.util.List; class A { Object[] f(List<String> names) { return (java.lang.Object[]) names.toArray(); } }'
+  - 'import java.util.List; class A { Object f(List<String> names) { return (Object) names.toArray(); } }'
+  - 'import java.util.List; class A { Object[] f(List<String> names) { return names.toArray(); } }'
+  - 'import java.util.stream.IntStream; class A { int[] f(IntStream s) { return (int[]) s.toArray(); } }'
+  - 'import java.util.List; class A { String[] f(List<String> names) { String[] out = new String[names.size()]; return (String[]) names.toArray(out); } }'
+todoInvalid:
+  - 'import java.util.List; class A<T extends Number> { T[] f(List<T> xs) { return (T[]) xs.toArray(); } }'
+  - 'import java.util.List; class A { String[] f(List<String> names) { return (String[]) (names.toArray()); } }'
+todoValid:
+  - 'import java.util.List; class A<Item> { Item[] f(List<Item> xs) { return (Item[]) xs.toArray(); } }'

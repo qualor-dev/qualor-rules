@@ -1,0 +1,27 @@
+id: java.thread-run-call
+invalid:
+  - 'class A { void f(Runnable task) { new Thread(task).run(); } }'
+  - 'class A { void f() { new Thread(() -> { }).run(); } }'
+  - 'class A { void f(Runnable task) { Thread worker = new Thread(task); worker.run(); } }'
+  - 'class A { void f(Runnable task) { java.lang.Thread t = new java.lang.Thread(task, "w"); t.run(); } }'
+  - 'class A { void f(Runnable task) { new java.lang.Thread(task).run(); } }'
+  - 'class A { void f(Thread given) { given.run(); } }'
+  - 'class A { void f() { Thread t = new Thread() { public void run() { } }; t.run(); } }'
+  - 'class A { void f(Runnable task) { var worker = new Thread(task); worker.run(); } }'
+valid:
+  - 'class A { void f(Runnable task) { new Thread(task).start(); } }'
+  - 'class A { void f(Runnable task) { Thread t = new Thread(task); t.start(); } }'
+  - 'class A { void f(Runnable job) { job.run(); } }'
+  - 'class A extends Thread { public void run() { super.run(); } }'
+  - 'class A extends Thread { void f() { run(); this.run(); } }'
+  - 'class A { void f(Runnable task) { Thread t = new Thread(task); Runnable r = t; Runnable job = task; job.run(); } }'
+  - 'class A { void f(Runnable task) { new Worker(task).run(); } class Worker { Worker(Runnable r) { } void run() { } } }'
+  - 'class A { void f(java.util.concurrent.ExecutorService ex, Runnable task) { ex.execute(task); new Thread(task) { void run(int n) { } }.run(1); } }'
+todoInvalid:
+  - 'class A { void f(Runnable task) { (new Thread(task)).run(); } }'
+  - 'class A { void f(Runnable task) { Thread.ofVirtual().unstarted(task).run(); } }'
+  - 'class A { Thread worker; void f() { worker.run(); } }'
+  - 'class A { void f(java.util.List<Thread> ts) { for (Thread t : ts) { t.run(); } } }'
+todoValid:
+  - 'class A { void f(Runnable task) { Thread t = new Thread(task); t.start(); new Object() { void g(Runnable t) { t.run(); } }; } }'
+  - 'class A { void f(Runnable task) { { Thread t = new Thread(task); t.start(); } { Runnable t = task; t.run(); } } }'

@@ -1,0 +1,80 @@
+id: js.fill-with-shared-object
+language: tsx
+severity: warning
+message: >-
+  fill() stores the same object in every slot, so a write through one slot shows in all of them.
+  Build one object per slot instead: Array.from({ length: n }, () => []), or
+  Array(n).fill().map(() => []).
+# The defect (MDN, Array.prototype.fill, "value": "if value is an object, each slot in the array
+# will reference that object"): Array(n).fill([]) builds one array and stores that reference n
+# times, so a write to one row writes every row.
+# Reported: a fill call whose receiver is built in place by Array(...) or new Array(...) (with or
+# without type arguments) and whose first argument is one fresh object: an array literal or an empty object
+# literal `{}` (also with `as T`), new Array/Object/Map/Set/WeakMap/WeakSet, or Array(...), Array.from(...),
+# Array(...).fill(...). Further arguments (start, end) are fine.
+# Not reported: primitives, a function, `Object.freeze({})`, and receivers that are not an
+# Array(...) call, so `ctx.fill(new Path2D())` (canvas) and typed arrays stay clean.
+# Known limits:
+# - An object literal with properties (`fill({ on: false })`) is not reported: such a placeholder
+#   is usually only read (the probe found loading-state rows), and a flag object that is written
+#   to is the same defect.
+# - A receiver held in a variable (`const rows = new Array(n); rows.fill([])`) is missed.
+# - A shared object held in a variable (`Array(n).fill(empty)`) is missed.
+# - A fill whose rows are copied at once (`...fill(Array(w)).map((row) => row.slice())`) is
+#   reported although every slot ends up with its own array (todoValid).
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        all:
+          - has:
+              field: property
+              regex: '^fill$'
+          - has:
+              field: object
+              any:
+                - pattern: Array($$$A)
+                - pattern: new Array($$$A)
+                - pattern: Array<$T>($$$A)
+                - pattern: new Array<$T>($$$A)
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          any:
+            - kind: array
+            - kind: object
+              regex: '^\{\s*\}$'
+            - kind: new_expression
+              has:
+                field: constructor
+                regex: '^(Array|Object|Map|Set|WeakMap|WeakSet)$'
+            - pattern: Array($$$B)
+            - pattern: Array.from($$$B)
+            - pattern: Array($$$B).fill($$$C)
+            - pattern: new Array($$$B).fill($$$C)
+            - pattern: Array<$U>($$$B)
+            - pattern: new Array<$U>($$$B)
+            - pattern: Array<$U>($$$B).fill($$$C)
+            - pattern: new Array<$U>($$$B).fill($$$C)
+            - kind: as_expression
+              has:
+                nthChild: 1
+                any:
+                  - kind: array
+                  - kind: object
+                    regex: '^\{\s*\}$'
+metadata:
+  title: Array fill() with an object shared by every slot (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/fill
+  since: 2026.12.0

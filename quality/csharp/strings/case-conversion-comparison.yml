@@ -1,0 +1,94 @@
+id: csharp.case-conversion-comparison
+language: csharp
+severity: warning
+message: >-
+  Two strings are compared after both are converted to one case. Each conversion allocates a new
+  string, and ToLower and ToUpper also depend on the current culture (the Turkish i). Use
+  `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)`; in a database query (EF Core) keep the
+  conversion, as that overload is not translated.
+# The defect (learn.microsoft.com, best practices for comparing strings): ToUpper and ToLower depend
+# on the current culture, and a comparison that converts both sides builds two temporary strings;
+# the comparison options of string.Equals say what is meant. Roslynator RCS1155 reports the same
+# comparison.
+# Reported, when both sides are a call of ToLower, ToUpper, ToLowerInvariant or ToUpperInvariant
+# without arguments:
+# - `a.ToLower() == b.ToLower()` and `!=`;
+# - `a.ToLower().Equals(b.ToLower())` (one argument);
+# - `string.Equals(a.ToLower(), b.ToLower())` and `String.Equals` (two arguments).
+# Not reported: a conversion with a CultureInfo argument (a deliberate choice), a call of Equals with
+# a StringComparison, an ordering comparison, a converted string that is stored or used otherwise.
+# Known limits (the todo cases of the test):
+# - one converted side against a literal or another value (`a.ToLower() == "yes"`) is not reported.
+# - a null-conditional receiver (`a?.ToLower()`) is not reported.
+# - parenthesised operands, `a.ToLower().CompareTo(b.ToLower()) == 0`,
+#   `string.Compare(a.ToLower(), b.ToLower()) == 0` and an unqualified `Equals(a.ToLower(),
+#   b.ToLower())` are not reported.
+# - a user-defined ToLower method without arguments, on any type, is reported (no type information).
+# - a lambda in a database query (an IQueryable or DbSet in EF Core) is reported, although EF Core
+#   does not translate the StringComparison overloads of string.Equals and the conversion is right
+#   there (second todoValid case).
+rule:
+  any:
+    - kind: binary_expression
+      all:
+        - has: { field: operator, regex: '^(==|!=)$' }
+        - has: { field: left, matches: case-conversion }
+        - has: { field: right, matches: case-conversion }
+    - kind: invocation_expression
+      all:
+        - has:
+            field: function
+            kind: member_access_expression
+            all:
+              - has: { field: expression, matches: case-conversion }
+              - has: { field: name, regex: '^Equals$' }
+        - has:
+            field: arguments
+            kind: argument_list
+            all:
+              - has: { kind: argument, nthChild: 1, has: { matches: case-conversion } }
+              - not: { has: { kind: argument, nthChild: 2 } }
+    - kind: invocation_expression
+      all:
+        - has:
+            field: function
+            kind: member_access_expression
+            all:
+              - has: { field: expression, regex: '^(string|String|System\.String)$' }
+              - has: { field: name, regex: '^Equals$' }
+        - has:
+            field: arguments
+            kind: argument_list
+            all:
+              - has: { kind: argument, nthChild: 1, has: { matches: case-conversion } }
+              - has: { kind: argument, nthChild: 2, has: { matches: case-conversion } }
+              - not: { has: { kind: argument, nthChild: 3 } }
+utils:
+  # A call of the case conversions that takes no argument.
+  case-conversion:
+    kind: invocation_expression
+    all:
+      - has:
+          field: function
+          kind: member_access_expression
+          has: { field: name, regex: '^(ToLower|ToUpper|ToLowerInvariant|ToUpperInvariant)$' }
+      - has:
+          field: arguments
+          kind: argument_list
+          not: { has: { kind: argument } }
+metadata:
+  title: Case-insensitive comparison by converting both strings (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-strings
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1155
+    - https://learn.microsoft.com/en-us/ef/core/miscellaneous/collations-and-case-sensitivity
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1155
+  since: 2026.12.0

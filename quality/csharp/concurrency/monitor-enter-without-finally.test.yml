@@ -1,0 +1,30 @@
+id: csharp.monitor-enter-without-finally
+invalid:
+  - 'class A { object gate = new object(); int n; void M() { Monitor.Enter(gate); n++; Monitor.Exit(gate); } }'
+  - 'class A { object gate = new object(); int n; void M() { Monitor.Enter(gate); try { n++; } catch (Exception) { Log(); } } }'
+  - 'class A { object gate = new object(); int n; void M() { Monitor.Enter(gate); try { n++; } finally { Cleanup(); } } }'
+  - 'class A { object gate = new object(); int n; void M() { Monitor.Enter(gate); n++; try { n++; } finally { Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); object other = new object(); void M() { Monitor.Enter(gate); try { Work(); } finally { Monitor.Exit(other); } } }'
+  - 'class A { object gate = new object(); void M() { System.Threading.Monitor.Enter(gate); Work(); System.Threading.Monitor.Exit(gate); } }'
+  - 'class A { static readonly object Gate = new object(); void M(bool b) { if (b) Monitor.Enter(Gate); Work(); } }'
+  - 'class A { object gate = new object(); void M() { Monitor.Enter(this.gate); Work(); Monitor.Exit(this.gate); } }'
+valid:
+  - 'class A { object gate = new object(); void M() { Monitor.Enter(gate); try { Work(); } finally { Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { bool taken = false; try { Monitor.Enter(gate, ref taken); Work(); } finally { if (taken) Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { lock (gate) { Work(); } } }'
+  - 'class A { object gate = new object(); void M() { if (Monitor.TryEnter(gate)) { try { Work(); } finally { Monitor.Exit(gate); } } } }'
+  - 'class A { object gate = new object(); void M() { try { Monitor.Enter(gate); Work(); } finally { Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { Monitor.Enter(gate); try { Work(); } catch (Exception) { Log(); } finally { Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { System.Threading.Monitor.Enter(gate); try { Work(); } finally { System.Threading.Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { Gate.Enter(gate); Work(); } }'
+  - 'class A { object gate = new object(); void M() { Monitor.Pulse(gate); Monitor.Exit(gate); } }'
+  - |-
+    class A { object gate = new object(); void M() { Monitor.Enter(gate); // take the lock
+    try { Work(); } finally { Monitor.Exit(gate); } } }
+todoInvalid:
+  - 'class A { object gate = new object(); void M() { if (Monitor.TryEnter(gate)) { Work(); Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { if (Monitor.TryEnter(gate, 100)) { Work(); Monitor.Exit(gate); } } }'
+  - 'class A { object gate = new object(); void M() { bool taken = false; Monitor.Enter(gate, ref taken); Work(); Monitor.Exit(gate); } }'
+  - 'class A { object gate = new object(); void M() { try { Work(); } finally { Monitor.Enter(gate); Monitor.Exit(gate); } } }'
+todoValid:
+  - 'class A { object gate = new object(); void Lock() { Monitor.Enter(gate); } void Unlock() { Monitor.Exit(gate); } }'

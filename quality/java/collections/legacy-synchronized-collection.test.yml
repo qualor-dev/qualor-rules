@@ -1,0 +1,25 @@
+id: java.legacy-synchronized-collection
+invalid:
+  - 'import java.util.Vector; class A { Vector<String> names = new Vector<>(); }'
+  - 'import java.util.Hashtable; class A { Object f() { return new Hashtable<String, Integer>(); } }'
+  - 'import java.util.Stack; class A { void f() { Stack<Integer> undo = new Stack<>(); undo.push(7); } }'
+  - 'class A { java.util.List<String> items = new java.util.Vector<>(16); }'
+  - 'import java.util.*; class A { Map<String, String> table = new Hashtable<>(8, 0.5f); }'
+  - 'import java.util.Vector; class A { Vector<Integer> f() { return new Vector<Integer>() { }; } }'
+  - 'import java.util.Vector; class A { void f(java.util.Collection<String> incoming) { var mirror = new Vector<>(incoming); } }'
+valid:
+  - 'import java.util.ArrayList; class A { Object f() { return new ArrayList<String>(); } }'
+  - 'import java.util.HashMap; class A { Object f() { return new HashMap<String, Integer>(); } }'
+  - 'import java.util.concurrent.ConcurrentHashMap; class A { Object f() { return new ConcurrentHashMap<String, Integer>(); } }'
+  - 'import java.util.ArrayDeque; class A { Object f() { return new ArrayDeque<Integer>(); } }'
+  - 'import java.util.Vector; class A { void f(Vector<String> given) { given.add("x"); } }'
+  - 'import java.util.Stack; class A { Stack<String> keep; void set(Stack<String> s) { keep = s; } }'
+  - 'class A { static class Row extends java.util.Vector<String> { } Object f() { return new Row(); } }'
+  - 'import java.util.concurrent.CopyOnWriteArrayList; class A { Object f() { return new CopyOnWriteArrayList<String>(); } }'
+  - 'class VectorClock { } class A { Object f() { return new VectorClock(); } }'
+  - 'class StackFrame { } class A { Object f() { return new StackFrame(); } }'
+  - 'class MyHashtable<K, V> { } class A { Object f() { return new MyHashtable<String, String>(); } }'
+todoValid:
+  - 'class Stack { } class A { Object f() { return new Stack(); } }'
+  - 'import java.util.Hashtable; import javax.naming.InitialContext; class A { Object f() throws Exception { Hashtable<String, String> props = new Hashtable<>(); props.put("k", "v"); return new InitialContext(props); } }'
+  - 'import java.util.List; import java.util.Vector; class A { Object f(List<String> entries) { return new javax.swing.JList<>(new Vector<>(entries)); } }'

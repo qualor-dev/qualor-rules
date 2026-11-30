@@ -1,0 +1,16 @@
+id: java.shift-out-of-range
+invalid:
+  - 'class A { int f() { return 1 << 32; } }'
+  - 'class A { long f() { return 1L << 64; } }'
+  - 'class A { int f() { return 8 >> 40; } }'
+  - 'class A { int f() { return -1 >>> 33; } }'
+  - 'class A { long f() { return 0xFFL << 100; } }'
+  - 'class A { int f() { int mask = 0xFF << 32; return mask; } }'
+valid:
+  - 'class A { long f() { return 1L << 32; } }'
+  - 'class A { int f() { return 1 << 31; } }'
+  - 'class A { int f(int n) { return 1 << n; } }'
+  - 'class A { long f() { return 1L << 63; } }'
+  - 'class A { int f() { return 1 + 32; } }'
+todoInvalid:
+  - 'class A { int f(int x) { return x << 32; } }'

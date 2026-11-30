@@ -1,0 +1,91 @@
+id: csharp.task-returned-from-using
+language: csharp
+severity: warning
+message: >-
+  This method returns a task that was started inside a using block, but it is not async: the resource is
+  disposed when the method returns, before the task has finished with it. Make the method async and
+  await the call, or keep the resource alive until the task is done.
+# The defect (learn.microsoft.com, the using statement): the resource is disposed at the end of the
+# block, or of the method for a using declaration. A method that is not `async` returns the task at
+# once, so the resource is disposed while the task still runs. In an `async` method `return await`
+# keeps the block open and is fine.
+# What is reported: `return <call>;` in a Task, Task<T>, ValueTask or ValueTask<T> method that is not
+# async, where the return is inside a using statement, or comes after a using declaration of the same
+# or an outer block. A call of Task.FromResult, Task.FromException or Task.FromCanceled (and the
+# ValueTask forms) is not reported: the task is done.
+# Known limits (the todoInvalid cases of the test, then the todoValid case):
+# - a task held in a variable and returned (`var t = c.ReadAsync(); return t;`) is not seen: only a
+#   returned call is.
+# - a call inside a conditional or in parentheses (`return b ? r.ReadAsync() : x;`,
+#   `return (w.FlushAsync());`) is not seen: only a call that is the whole returned value is.
+# - a lambda, an anonymous method or a local function is not checked for the same defect: its own
+#   returns are skipped, and so are the returns of the method around it that sit inside them.
+# - the call is not checked for using the resource: a task that has nothing to do with it is reported
+#   (todoValid).
+rule:
+  kind: return_statement
+  has:
+    kind: invocation_expression
+    not:
+      has:
+        field: function
+        regex: ^(System\.Threading\.Tasks\.)?(Value)?Task\.(FromResult|FromException|FromCanceled)(<.+>)?$
+  all:
+    - inside:
+        matches: task-method
+        stopBy:
+          any:
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+            - kind: local_function_statement
+    - any:
+        - inside:
+            kind: using_statement
+            stopBy:
+              any:
+                - kind: method_declaration
+                - kind: lambda_expression
+                - kind: anonymous_method_expression
+                - kind: local_function_statement
+        - follows:
+            kind: local_declaration_statement
+            regex: ^using\s
+            stopBy: end
+        - inside:
+            follows:
+              kind: local_declaration_statement
+              regex: ^using\s
+              stopBy: end
+            stopBy:
+              any:
+                - kind: method_declaration
+                - kind: lambda_expression
+                - kind: anonymous_method_expression
+                - kind: local_function_statement
+utils:
+  task-method:
+    kind: method_declaration
+    all:
+      - has:
+          field: returns
+          regex: ^(System\.Threading\.Tasks\.)?(Value)?Task(<.+>)?$
+      - not:
+          has:
+            kind: modifier
+            regex: ^async$
+metadata:
+  title: Task returned from a using block without being awaited (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1229
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/using
+    - https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1229
+  since: 2026.12.0

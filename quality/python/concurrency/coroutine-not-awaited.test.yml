@@ -1,0 +1,108 @@
+id: python.coroutine-not-awaited
+invalid:
+  - |
+    import asyncio
+
+    async def pause():
+        asyncio.sleep(1)
+  - |
+    import asyncio
+
+    async def limited(job):
+        asyncio.wait_for(job, timeout=5)
+        return 1
+  - |
+    import asyncio
+
+    async def connect(host, port):
+        asyncio.open_connection(host, port)
+  - |
+    import asyncio
+
+    async def serve(handler):
+        asyncio.start_server(handler, "127.0.0.1", 8080)
+  - |
+    import asyncio
+
+    async def offload(work):
+        asyncio.to_thread(work, 3)
+  - |
+    import asyncio
+
+    async def spawn():
+        asyncio.create_subprocess_exec("ls", "-l")
+  - |
+    import asyncio
+
+    async def spawn_shell(cmd):
+        asyncio.create_subprocess_shell(cmd)
+  - |
+    import asyncio
+
+    async def many(jobs):
+        asyncio.wait(jobs)
+  - |
+    import asyncio
+
+    def sync_caller():
+        if True:
+            asyncio.sleep(0.5)
+valid:
+  - |
+    import asyncio
+
+    async def pause():
+        await asyncio.sleep(1)
+  - |
+    import asyncio
+
+    async def background():
+        task = asyncio.create_task(asyncio.sleep(1))
+        await task
+  - |
+    import asyncio
+
+    def delayed():
+        return asyncio.sleep(1)
+  - |
+    import asyncio
+
+    def main():
+        asyncio.run(asyncio.sleep(1))
+  - |
+    import asyncio
+
+    async def fan_out(a, b):
+        asyncio.gather(a, b)
+  - |
+    import asyncio
+
+    async def keep(job):
+        pending = asyncio.wait_for(job, 2)
+        return await pending
+  - |
+    import time
+
+    def blocking():
+        time.sleep(1)
+  - |
+    import asyncio
+
+    async def other(loop):
+        loop.sleep(1)
+todoInvalid:
+  - |
+    from asyncio import sleep
+
+    async def pause():
+        sleep(1)
+  - |
+    import asyncio as aio
+
+    async def pause():
+        aio.sleep(1)
+  - |
+    import asyncio
+
+    async def pause():
+        (asyncio.sleep(1))

@@ -1,0 +1,27 @@
+id: csharp.empty-finalizer
+language: csharp
+severity: info
+message: >-
+  This finalizer has an empty body. A class with a finalizer is put on the finalization queue and
+  its memory is kept for an extra garbage collection, so the empty finalizer only costs
+  performance. Delete it.
+# The defect (learn.microsoft.com, "Finalizers"): empty finalizers should not be used; a class with
+# a finalizer gets an entry in the finalize queue, which the garbage collector processes, so
+# unnecessary finalizers cause a needless loss of performance. The rule reports a finalizer
+# whose block holds nothing, not even a comment. A finalizer whose only content is under `#if`,
+# or that has any statement, is not reported.
+# Known limits (the todoInvalid case of the test):
+# - A finalizer holding only a comment is missed.
+rule:
+  kind: destructor_declaration
+  has: { field: body, kind: block, regex: '^\{\s*\}$' }
+metadata:
+  title: Empty finalizer (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/finalizers
+  since: 2026.12.0

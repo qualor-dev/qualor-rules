@@ -1,0 +1,33 @@
+id: csharp.equals-unchecked-cast
+invalid:
+  - 'class A { int x; public override bool Equals(object obj) { var o = (A)obj; return o.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) => ((A)obj).x == x; }'
+  - 'class A { int x; public override bool Equals(object? other) { if (other == null) return false; A a = (A)other; return a.x == x; } }'
+  - 'struct P { int x; public override bool Equals(object value) { return x == ((P)value).x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { return x == (int)obj; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (ReferenceEquals(this, obj)) return true; return Equals((A)obj); } public bool Equals(A o) { return o.x == x; } }'
+  - 'class A { int x; public sealed override bool Equals(System.Object obj) { var o = (A)obj; return o.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (obj is null) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (obj is not null) { return ((A)obj).x == x; } return false; } }'
+  - 'class A { int x; public override bool Equals(global::System.Object obj) { var o = (A)obj; return o.x == x; } }'
+valid:
+  - 'class A { int x; public override bool Equals(object obj) { if (obj?.GetType() != GetType()) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (GetType() != obj?.GetType()) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (!typeof(A).IsInstanceOfType(obj)) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { return obj is A o && o.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { var o = obj as A; return o != null && o.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if ((obj as A) == null) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (obj == null || obj.GetType() != GetType()) return false; var o = (A)obj; return o.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (!(obj is A)) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { if (obj is not A) return false; return ((A)obj).x == x; } }'
+  - 'class A { int x; public bool Equals(A other) { return other.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { return Equals(obj as A); } public bool Equals(A o) { return o != null && o.x == x; } }'
+  - 'class A { int x; public override bool Equals(object obj) { switch (obj) { case A a: return a.x == x; default: return false; } } }'
+  - 'class A { int x; public override bool Equals(object obj) { switch (obj) { case A a: return ((A)obj).x == x; default: return false; } } }'
+  - 'class A { int x; protected override bool EqualsCore(object obj) { return ((A)obj).x == x; } }'
+  - 'class A { int x; public bool Same(object obj) { return ((A)obj).x == x; } }'
+todoInvalid:
+  - 'class A { int x; public override bool Equals(object obj) { if (flag) { if (!(obj is A)) return false; } return ((A)obj).x == x; } bool flag; }'
+todoValid:
+  - 'class A { int x; public override bool Equals(object obj) { try { return ((A)obj).x == x; } catch (InvalidCastException) { return false; } } }'
+  - 'class A { int x; object inner; public override bool Equals(object obj) { return ((A)inner).x == x; } }'

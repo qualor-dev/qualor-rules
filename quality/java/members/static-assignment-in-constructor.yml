@@ -1,0 +1,78 @@
+id: java.static-assignment-in-constructor
+language: java
+severity: warning
+message: >-
+  This constructor assigns a static field of its class: every new instance overwrites state that
+  all instances share. If each instance should have its own value, make the field an instance
+  field; if the value is set once, initialise it in a static initializer or a static factory.
+# The defect (the Java Language Specification, 8.3.1.1): a static field is a single variable of
+# the class, shared by every instance; a constructor runs once per instance, so an assignment
+# there replaces the shared value each time an object is created.
+# Reported: an assignment `f = v` where the enclosing constructor's class body declares a static
+# field named f (a field of the nearest class that has the constructor), and `ClassName.f = v`
+# where ClassName is the constructor's own name. A constructor parameter named f is not reported
+# (it shadows the field). An assignment whose right side is the bare `this` is not reported (the
+# self-registering instance, as in `shared = this`). An assignment inside a lambda, an anonymous
+# class or a local class in the constructor is not reported either.
+# Known limits:
+# - A local variable, an enhanced-for variable or a catch parameter with the name of the static
+#   field is not looked at, so assigning it is reported (todoValid x3).
+# - A constructor of a nested class that assigns a static field of the enclosing class is not
+#   looked at (todoInvalid).
+# - The compact constructor of a record is not looked at (todoInvalid).
+# - `this.f = v` on a static field, a static field of another class, a static field of the
+#   superclass, and a compound or counter update (`count++`, `total += n`) are not reported.
+rule:
+  kind: assignment_expression
+  not:
+    has: { field: right, kind: this }
+  inside:
+    kind: constructor_declaration
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: class_body
+    inside:
+      kind: class_body
+      has:
+        kind: field_declaration
+        all:
+          - has:
+              kind: modifiers
+              has: { regex: ^static$ }
+          - has:
+              kind: variable_declarator
+              has: { field: name, pattern: $F }
+  any:
+    - all:
+        - pattern: $F = $V
+        - has: { field: left, kind: identifier }
+        - not:
+            inside:
+              kind: constructor_declaration
+              stopBy: end
+              has:
+                field: parameters
+                has:
+                  kind: formal_parameter
+                  has: { field: name, pattern: $F }
+    - pattern: $C.$F = $V
+      inside:
+        kind: constructor_declaration
+        stopBy: end
+        has: { field: name, pattern: $C }
+metadata:
+  title: Static field assigned in a constructor (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.3.1.1
+    - https://errorprone.info/bugpattern/StaticAssignmentInConstructor
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/StaticAssignmentInConstructor
+  since: 2026.12.0

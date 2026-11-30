@@ -1,0 +1,29 @@
+id: java.static-assignment-in-constructor
+invalid:
+  - 'class Registry { static String current; Registry(String name) { current = name; } }'
+  - 'class Registry { private static int limit = 3; Registry(int n) { Registry.limit = n; } }'
+  - 'class Tally { static long total; Tally(long seed) { total = seed * 2; } }'
+  - 'class Gate { static int[] cache; Gate(int size) { if (size > 8) { cache = new int[size]; } } }'
+  - 'class Registry { static String a, b; String c; Registry(String v) { c = v; b = v; } }'
+  - 'class Registry { static java.util.List<String> items; Registry(java.util.List<String> v) { items = v; } }'
+valid:
+  - 'class Registry { String current; Registry(String name) { current = name; } }'
+  - 'class Registry { String current; Registry(String name) { this.current = name; } }'
+  - 'class Registry { static String current; Registry(String current) { current = current + "x"; } }'
+  - 'class Registry { static String current; void reset(String v) { current = v; } }'
+  - 'class Registry { static String current; static { current = "a"; } Registry() { } }'
+  - 'class Registry { static int created; Registry() { created++; } }'
+  - 'class Registry { static String current; Registry() { String current = "local"; } }'
+  - 'class Registry { static int shared; int own; class Inner { int own; Inner(int v) { own = v; } } Registry(int v) { own = v; } }'
+  - 'class Dock { static Dock only; Dock() { only = this; } }'
+  - 'class Dock { static int seen; Dock() { Runnable r = () -> { seen = 1; }; r.run(); } }'
+  - 'class Dock { static int seen; Dock() { Runnable r = new Runnable() { public void run() { seen = 2; } }; r.run(); } }'
+  - 'class Dock { static int seen; Dock() { class Helper { int seen; void set() { seen = 3; } } new Helper().set(); } }'
+  - 'class Dock { @SuppressWarnings("static") int seen; Dock(int v) { seen = v; } }'
+todoInvalid:
+  - 'class Outer { static int mode; class Inner { Inner(int m) { mode = m; } } }'
+  - 'record Cell(int v) { static int last; Cell { last = v; } }'
+todoValid:
+  - 'class Registry { static String current; Registry() { String current; current = "local"; } }'
+  - 'class Registry { static int item; Registry(int[] all) { for (int item : all) { item = 0; } } }'
+  - 'class Registry { static int code; Registry() { try { init(); } catch (RuntimeException code) { code = null; } } void init() { } }'

@@ -1,0 +1,81 @@
+id: js.handler-called-instead-of-passed
+language: tsx
+severity: warning
+message: >-
+  This call runs the function now, once, and registers its result (usually undefined) as the handler
+  or timer callback. Pass the function itself (onClick={handle}, setTimeout(tick, 1000)), or wrap
+  the call in an arrow function (() => handle()) to call it later.
+# The defect (React docs, "Responding to events": "Functions passed to event handlers must be
+# passed, not called"; MDN setTimeout: func is "A Function to be executed after the timer expires";
+# MDN addEventListener: the listener is null, an object with handleEvent(), or a function).
+# Reported: a call without arguments to a name or a member (`handle()`, `form.update()`) used as
+# - the value of a JSX attribute named on + an upper-case letter (`onClick={handle()}`);
+# - the second argument of `addEventListener` (`el.addEventListener("click", handle())`);
+# - the first argument of `setTimeout` or `setInterval`, also on `window`, `self` or `globalThis`.
+# Not reported: a call with arguments (it may return a handler: `onClick={select(id)}`), a call of
+# `.bind()`, which returns a function, a `vi.fn()` or `jest.fn()` mock, an arrow function, and the
+# passed function itself.
+# Known limits:
+# - A zero-argument factory that really returns the handler (`onClick={makeHandler()}`) is reported;
+#   the rule cannot tell it from a handler called by mistake. Other mock factories are reported too.
+# - A call with arguments that runs now (`onClick={save(id)}`) is not reported.
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+rule:
+  pattern: $F()
+  all:
+    - any:
+        - inside:
+            kind: jsx_expression
+            inside:
+              kind: jsx_attribute
+              has:
+                kind: property_identifier
+                regex: '^on[A-Z]'
+        - all:
+            - inside:
+                kind: arguments
+                inside:
+                  kind: call_expression
+                  has:
+                    field: function
+                    regex: '(^|\.)addEventListener$'
+            - nthChild:
+                position: 2
+                ofRule:
+                  not:
+                    kind: comment
+        - all:
+            - inside:
+                kind: arguments
+                inside:
+                  kind: call_expression
+                  has:
+                    field: function
+                    regex: '^((window|self|globalThis)\.)?(setTimeout|setInterval)$'
+            - nthChild:
+                position: 1
+                ofRule:
+                  not:
+                    kind: comment
+    - not:
+        has:
+          field: function
+          regex: '(\.bind|^(vi|jest)\.fn)$'
+constraints:
+  F:
+    any:
+      - kind: identifier
+      - kind: member_expression
+metadata:
+  title: Function called where a handler or callback is expected (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [react, stdlib]
+  sources:
+    - https://react.dev/learn/responding-to-events#adding-event-handlers
+    - https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout
+    - https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener
+  since: 2026.12.0

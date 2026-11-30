@@ -1,0 +1,125 @@
+id: go.goroutine-assigns-outer-err
+language: go
+severity: warning
+message: >-
+  This goroutine assigns to err, a variable of the enclosing function, which that function uses
+  after starting the goroutine: a data race. Declare the variable in the goroutine with `:=`, or
+  return the error through a channel or an errgroup.
+# The defect (https://go.dev/doc/articles/race_detector, "Accidentally shared variable": "This err
+# is shared with the main goroutine, so the write races with the write below"; the fix declares
+# new variables with `:=`): inside `go func() { ... }()`, an assignment with `=` to a variable
+# named err, when the function literal declares no err of its own (a parameter, a `:=`, a `var`)
+# and the enclosing function uses err after the go statement. Without a later use there is no race:
+# the go statement happens before the goroutine starts, so the goroutine is the only one touching
+# err. A later use is a name err in a statement after the go statement or after a statement that
+# contains it (up to the function body), a for loop around the go statement (the next pass starts
+# another goroutine), or a function whose result is named err (every return writes it).
+# Not reported: a function literal that is not started by a go statement (an errgroup's g.Go, a
+# plain call), and `:=` or `var` declarations.
+# Not reported either: a goroutine that hands off to its caller (a statement `close(x)`, or
+# `x.Done()` as a statement or a defer, as in `defer wg.Done()` or `defer close(done)`): the caller
+# usually waits and reads err only afterwards, which is safe when the goroutine is the only writer.
+# `<-ctx.Done()` is not a hand-off. A go statement inside a for loop is reported even with a
+# hand-off: many goroutines write the same err.
+# Known limits:
+# - Two goroutines of a hand-off (not in a loop) writing the same err still race and are missed (a
+#   todoInvalid case).
+# - Only the name err is checked, and only a parameter, a `:=` or a `var` counts as declaring it: an
+#   err declared by a range clause or a type switch inside the literal is reported by mistake (a
+#   todoValid case), and an `err :=` in an `if` header hides a later `err =` that writes the outer
+#   variable (a todoInvalid case).
+# - A goroutine that writes err under a mutex and has no hand-off is reported by mistake (a
+#   todoValid case).
+# - A later use is any name err in a later statement, including a new `err :=` of another variable.
+rule:
+  kind: assignment_statement
+  all:
+    - has:
+        field: operator
+        regex: ^=$
+    - has:
+        field: left
+        has:
+          kind: identifier
+          regex: ^err$
+    - inside:
+        kind: func_literal
+        stopBy: end
+        inside:
+          kind: call_expression
+          field: function
+          inside:
+            kind: go_statement
+        not:
+          has:
+            stopBy: end
+            any:
+              - kind: parameter_declaration
+                has: { field: name, regex: ^err$ }
+              - kind: short_var_declaration
+                has:
+                  field: left
+                  has: { kind: identifier, regex: ^err$ }
+              - kind: var_spec
+                has: { field: name, regex: ^err$ }
+        any:
+          - not:
+              has:
+                stopBy: end
+                kind: call_expression
+                has:
+                  field: function
+                  regex: ^(close|[A-Za-z_][A-Za-z0-9_.]*\.Done)$
+                inside:
+                  any:
+                    - kind: expression_statement
+                    - kind: defer_statement
+          - inside:
+              kind: for_statement
+              stopBy:
+                any:
+                  - kind: function_declaration
+                  - kind: method_declaration
+                  - kind: func_literal
+    - inside:
+        kind: go_statement
+        stopBy: end
+        any:
+          - precedes:
+              stopBy: end
+              has: { stopBy: end, kind: identifier, regex: ^err$ }
+          - inside:
+              stopBy:
+                any:
+                  - kind: function_declaration
+                  - kind: method_declaration
+                  - kind: func_literal
+              all:
+                - inside: { kind: statement_list }
+                - any:
+                    - kind: for_statement
+                    - precedes:
+                        stopBy: end
+                        has: { stopBy: end, kind: identifier, regex: ^err$ }
+          - inside:
+              stopBy: end
+              any:
+                - kind: function_declaration
+                - kind: method_declaration
+                - kind: func_literal
+              has:
+                field: result
+                has:
+                  kind: parameter_declaration
+                  has: { field: name, regex: ^err$ }
+metadata:
+  title: Goroutine assigns the err variable of the enclosing function (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://go.dev/doc/articles/race_detector
+    - https://go.dev/ref/spec#Go_statements
+  since: 2026.12.0

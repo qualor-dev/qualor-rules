@@ -1,0 +1,120 @@
+id: java.switch-fall-through
+language: java
+severity: warning
+message: >-
+  This case group has statements but does not end in `break`, `return`, `throw`, `continue` or
+  `yield`, so execution continues into the next case. If that is not intended, add the missing
+  jump; if it is, say so in a `// fall through` comment or use an arrow-form switch.
+# The defect (JLS 14.11.3: when a label matches, the statements that follow it run, including those
+# after later labels): a group of a classic (colon-form) switch whose last statement is not a jump
+# runs on into the next group. The group must have at least one statement (several labels in a row,
+# `case 1: case 2:`, are one empty group each and are not reported), must not be the last group,
+# and must not be followed by a comment that says "fall through" (also "falls through",
+# "fallthrough", "fall-through", "fall thru", upper or lower case), which the parser keeps as a
+# sibling of the group, or hold one.
+# A last statement that is a block, or a synchronized statement, ending in a jump, or an if/else chain of up to four branches
+# whose every branch ends in a jump (a jump or a block ending in one), is not a fall through.
+# Arrow-form rules are a different node and are never reported.
+# Known limits (todoInvalid and todoValid cases of the test):
+# - Any comment with those words next to the group exempts it, even one that is about something
+#   else (todoInvalid).
+# - A last statement that is a call that never returns (`System.exit`), an endless loop, a nested
+#   switch that returns in every case, a try statement or an if/else chain longer than four
+#   branches is taken for a fall through (todoValid).
+rule:
+  kind: switch_block_statement_group
+  all:
+    - precedes:
+        stopBy: end
+        kind: switch_block_statement_group
+    - has:
+        nthChild:
+          position: 1
+          reverse: true
+          ofRule:
+            not: { any: [{ kind: line_comment }, { kind: block_comment }] }
+        not:
+          any:
+            - kind: switch_label
+            - matches: ends-in-jump
+            - matches: jumping-if-3
+    - not:
+        any:
+          - has:
+              any: [{ kind: line_comment }, { kind: block_comment }]
+              regex: (?i)\bfalls?[ -]?(through|thru)
+          - precedes:
+              any: [{ kind: line_comment }, { kind: block_comment }]
+              regex: (?i)\bfalls?[ -]?(through|thru)
+utils:
+  # A jump statement, or a block whose last statement is one.
+  ends-in-jump:
+    any:
+      - kind: break_statement
+      - kind: return_statement
+      - kind: throw_statement
+      - kind: continue_statement
+      - kind: yield_statement
+      - kind: synchronized_statement
+        has:
+          kind: block
+          has:
+            nthChild:
+              position: 1
+              reverse: true
+              ofRule:
+                not: { any: [{ kind: line_comment }, { kind: block_comment }] }
+            any:
+              - kind: break_statement
+              - kind: return_statement
+              - kind: throw_statement
+              - kind: continue_statement
+              - kind: yield_statement
+      - kind: block
+        has:
+          nthChild:
+            position: 1
+            reverse: true
+            ofRule:
+              not: { any: [{ kind: line_comment }, { kind: block_comment }] }
+          any:
+            - kind: break_statement
+            - kind: return_statement
+            - kind: throw_statement
+            - kind: continue_statement
+            - kind: yield_statement
+  # if/else whose two branches both end in a jump (no recursion: each level names the one below).
+  jumping-if-1:
+    kind: if_statement
+    all:
+      - has: { field: consequence, matches: ends-in-jump }
+      - has: { field: alternative, matches: ends-in-jump }
+  jumping-if-2:
+    kind: if_statement
+    all:
+      - has: { field: consequence, matches: ends-in-jump }
+      - has:
+          field: alternative
+          any:
+            - matches: ends-in-jump
+            - matches: jumping-if-1
+  jumping-if-3:
+    kind: if_statement
+    all:
+      - has: { field: consequence, matches: ends-in-jump }
+      - has:
+          field: alternative
+          any:
+            - matches: ends-in-jump
+            - matches: jumping-if-1
+            - matches: jumping-if-2
+metadata:
+  title: Switch case falls through to the next case (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.11.3
+  since: 2026.12.0

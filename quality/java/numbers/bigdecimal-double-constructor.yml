@@ -1,0 +1,59 @@
+id: java.bigdecimal-double-constructor
+language: java
+severity: warning
+message: >-
+  `new BigDecimal(<floating literal>)` takes the exact binary value of the double, not the
+  decimal digits written: `new BigDecimal(0.1)` is 0.1000000000000000055511151231257827021181583404541015625.
+  Use `new BigDecimal("0.1")` or `BigDecimal.valueOf(0.1)`.
+# The defect (the java.math.BigDecimal javadoc on the double constructor): most decimal fractions
+# have no exact binary representation, so the double constructor exposes the representation
+# error. The String constructor is exact, and valueOf(double) uses the double's canonical string.
+# Reported: a BigDecimal (or java.math.BigDecimal) construction whose first argument is a
+# floating-point literal, optionally negated, with that argument alone or followed by another
+# argument (the MathContext form, also unpredictable).
+# A comment before the argument does not hide it.
+# Known limits:
+# - A computed double (`0.5 * 3`), a cast (`(double) 7`) and a parenthesised literal
+#   (`new BigDecimal((0.07))`) are not reported (todoInvalid).
+# - A variable of type double (`new BigDecimal(d)`) is not reported by design: the rule does not
+#   know its type, and the exact conversion is sometimes wanted (a valid case).
+rule:
+  kind: object_creation_expression
+  all:
+    - has:
+        field: type
+        regex: ^(java.math.)?BigDecimal$
+    - has:
+        field: arguments
+        kind: argument_list
+        any:
+          - has:
+              nthChild:
+                position: 1
+                ofRule:
+                  not:
+                    any:
+                      - kind: block_comment
+                      - kind: line_comment
+              kind: decimal_floating_point_literal
+          - has:
+              nthChild:
+                position: 1
+                ofRule:
+                  not:
+                    any:
+                      - kind: block_comment
+                      - kind: line_comment
+              kind: unary_expression
+              has: { field: operand, kind: decimal_floating_point_literal }
+metadata:
+  title: BigDecimal built from a floating-point literal (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/BigDecimal.html
+    - https://errorprone.info/bugpattern/BigDecimalLiteralDouble
+  since: 2026.12.0

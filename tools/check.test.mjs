@@ -272,12 +272,27 @@ test('the quality/ tree: layout, ids across both trees, tests and metadata', () 
   assert.match(run((d) => edit(d, TEST_Q, (s) => s.replace(/invalid:[\s\S]*$/, 'invalid: []\n'))), /invalid/);
   assert.match(run((d) => rm(d, TEST_Q)), /no test file demo\.test\.yml/);
   assert.match(run((d) => write(d, 'quality/csharp/conditions/notes.md', 'x')), /only <name>\.yml rules/);
-  assert.match(run((d) => moveTo(d, 'quality/js/conditions')), /must be quality\/<csharp\|java\|python\|go>/);
+  assert.match(run((d) => moveTo(d, 'quality/kotlin/conditions')), /must be quality\/<csharp\|java\|python\|go\|js>/);
   assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('rule:', 'ignores: ["**/test/**"]\nrule:'))), /ignores/);
   assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('https://learn.microsoft.com/', 'https://rules.sonarsource.com/'))), /source not allowed/);
   assert.match(run((d) => rm(d, RULE_Q)), /demo\.test\.yml: no rule next to this test/);
   assert.match(run((d) => edit(d, TEST_Q, (s) => `${s}todoValid: x\nextra: 1\n`)), /todoValid must be a list[\s\S]*unknown key extra/);
   assert.match(run((d) => edit(d, RULE_Q, (s) => s.replace('message: Demo() is called; use Other() instead.', 'message: ""'))), /message must not be empty/);
+});
+
+test('quality/js takes tsx rules only: one rule for every JavaScript and TypeScript file', () => {
+  const js = (language) => (d) => {
+    rm(d, RULE_Q);
+    rm(d, TEST_Q);
+    write(d, 'quality/js/conditions/demo.yml', QUALITY_RULE.replace('id: csharp.demo', 'id: js.demo').replace('language: csharp', `language: ${language}`));
+    write(d, 'quality/js/conditions/demo.test.yml', QUALITY_TEST.replace('id: csharp.demo', 'id: js.demo'));
+  };
+  assert.deepEqual(withQuality(js('tsx')), []);
+  for (const other of ['typescript', 'javascript', 'TSX']) {
+    assert.match(withQuality(js(other)).join('\n'), /quality\/js\/conditions\/demo\.yml: language must be tsx \(one rule for every JavaScript and TypeScript file/, other);
+  }
+  // A tsx rule elsewhere is refused as any other language there is.
+  assert.match(withQuality((d) => edit(d, RULE_Q, (s) => s.replace('language: csharp', 'language: tsx'))).join('\n'), /language must be csharp$/m);
 });
 
 test('forbidden-source guard: org roots, raw files, package hosts, subdomains, SpotBugs and FindSecBugs', () => {
@@ -375,7 +390,11 @@ test('permissive origins: forbidden hosts, the allow-list, NOTICE blocks', () =>
   for (const name of Object.keys(ORIGIN_PROJECTS)) assert.ok(cleanRoom.includes(name), name);
 
   const origin = '  origin:\n    project: PMD\n    licence: LicenseRef-PMD\n    url: https://docs.pmd-code.org/latest/x.html\n';
-  const addOrigin = (d) => edit(d, RULE_Q, (s) => s.replace('  since:', `${origin}  since:`));
+  const addOrigin = (d) => {
+    // The tree's NOTICE gains a PMD block with the first PMD rule: the fixture starts without one.
+    edit(d, 'NOTICE', (s) => s.replace(/\n== PMD \(LicenseRef-PMD\) ==[\s\S]*?(?=\n== |$)/, ''));
+    edit(d, RULE_Q, (s) => s.replace('  since:', `${origin}  since:`));
+  };
   assert.match(withQuality(addOrigin).join('\n'), /NOTICE has no "== PMD \(LicenseRef-PMD\) ==" block/);
   assert.deepEqual(
     withQuality((d) => {

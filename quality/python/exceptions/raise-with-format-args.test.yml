@@ -1,0 +1,105 @@
+id: python.raise-with-format-args
+invalid:
+  - |
+    def check(amount):
+        if amount < 0:
+            raise ValueError("amount %s is negative", amount)
+  - |
+    def lookup(table, name):
+        if name not in table:
+            raise KeyError("no column {} in table", name)
+  - |
+    def convert(text, base):
+        raise TypeError("cannot read %r in base %d", text, base)
+  - |
+    def pick(items, index):
+        raise IndexError("index {0} is outside {1}", index, len(items))
+  - |
+    def load(path):
+        try:
+            return open(path)
+        except OSError as exc:
+            raise RuntimeError("cannot load %(path)s", path) from exc
+  - |
+    def run(step):
+        raise Exception("step {step} failed", step)
+  - |
+    import errno
+    def open_it(path):
+        raise FileNotFoundError("no file at %s", path)
+  - |
+    def check(width):
+        raise ValueError("width {!r} is too large", width)
+  - |
+    def check(width):
+        raise UnboundLocalError("width {width:>5} is unset", width)
+  - |
+    def check(width):
+        raise ValueError(
+            "width %s is too large",  # the limit is checked first
+            width,
+        )
+valid:
+  - |
+    def check(done, total):
+        raise RuntimeError("only 50% done after the step", done, total)
+  - |
+    def check(width):
+        raise ValueError("use {} for an empty mapping"  # the literal is complete
+        )
+  - |
+    def check(amount):
+        if amount < 0:
+            raise ValueError("amount %s is negative" % amount)
+  - |
+    def check(amount):
+        if amount < 0:
+            raise ValueError(f"amount {amount} is negative")
+  - |
+    def check(amount):
+        if amount < 0:
+            raise ValueError("amount is negative", amount)
+  - |
+    import errno
+    def load(path):
+        raise OSError(errno.ENOENT, "cannot load %s", path)
+  - |
+    import logging
+    logger = logging.getLogger(__name__)
+    def check(amount):
+        logger.error("amount %s is negative", amount)
+  - |
+    def check(amount):
+        raise ValueError("amount {} is negative".format(amount))
+  - |
+    def check(amount):
+        raise ValueError("amount %s is negative")
+  - |
+    def check(rate, other):
+        raise ValueError("rate is 100%% of the base", rate, other)
+  - |
+    def check(amount):
+        raise AttributeError("amount %s is negative", name=amount)
+  - |
+    def check(amount, unit):
+        raise ValueError(f"amount {amount} is negative", unit)
+todoInvalid:
+  - |
+    def check(width):
+        error = ValueError("width %s is too large", width)
+        raise error
+  - |
+    def check(width):
+        raise (ValueError("width %s is too large", width))
+  - |
+    class StoreError(Exception):
+        pass
+    def check(amount):
+        raise StoreError("amount %s is negative", amount)
+  - |
+    def check(amount):
+        raise ValueError("amount %s " "is negative", amount)
+todoValid:
+  - |
+    def check(shape, other):
+        raise ValueError("an empty mapping is written {}", shape, other)

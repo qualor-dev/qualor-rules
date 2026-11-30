@@ -1,0 +1,181 @@
+id: csharp.logging-placeholder-count
+language: csharp
+severity: warning
+message: >-
+  The message template of this log call has a different number of {Name} holes than it has
+  arguments. Values land in the wrong holes (the holes are filled in order, by position, not by
+  name) or are dropped. Pass one argument per hole; an exception or an EventId goes before the
+  template and does not count.
+# The defect (learn.microsoft.com, logging in .NET, "Log message template"): the placeholders of a
+# message template are ordinal, the first argument after the template fills the first hole; the names
+# are not used to match arguments. `{{` and `}}` are escaped braces. A hole is `{Name}`,
+# `{Name,alignment}` or `{Name:format}`.
+# The rule reports the template argument of a call `x.LogTrace|LogDebug|LogInformation|LogWarning|
+# LogError|LogCritical(...)` (also `x?.LogX(...)`) or `x.Log(level, ...)`. The template is the
+# first argument that is a plain or verbatim string literal, after an optional EventId, integer
+# event id or exception (in `Log`, after the level, so it is never the first argument). It is
+# reported when the template has 0 to 4 holes and the number of arguments after it differs.
+# The arguments are told apart by their kind, so comments between them do not count. Per hole count
+# h the rule checks "fewer than h arguments follow" or "more than h follow", with the chain of
+# `precedes` rules ge-1 to ge-5 ("at least k later arguments").
+# Not reported: an interpolated template; a call with an argument that is an array (probably the
+# whole params array); a [LoggerMessage] method (not a call); a template with 5 or more holes; a
+# string literal that follows a concatenation, an interpolated string or another string literal.
+# Known limits (the todo cases of the test):
+# - a template with 5 or more holes is not checked.
+# - a template held in a constant or a variable is not checked; when a string literal argument
+#   follows it, that literal is taken for the template and reported unless the counts agree.
+# - a template built by concatenation is skipped, but the one in the next entry is not.
+# - a method of another type called LogError or similar, with its own template rules, is reported
+#   (no type information).
+rule:
+  kind: argument
+  all:
+    - has: { matches: literal }
+    - any:
+        - inside: { kind: argument_list, inside: { matches: log-call-numbered } }
+        - all:
+            - follows: { kind: argument, stopBy: end }
+            - inside: { kind: argument_list, inside: { matches: log-call-level } }
+    - not:
+        follows:
+          kind: argument
+          stopBy: end
+          has: { any: [{ matches: string-like }, { kind: binary_expression }] }
+    - any:
+        - all:
+            - has: { matches: template-0 }
+            - matches: ge-1
+        - all:
+            - has: { matches: template-1 }
+            - any: [{ not: { matches: ge-1 } }, { matches: ge-2 }]
+        - all:
+            - has: { matches: template-2 }
+            - any: [{ not: { matches: ge-2 } }, { matches: ge-3 }]
+        - all:
+            - has: { matches: template-3 }
+            - any: [{ not: { matches: ge-3 } }, { matches: ge-4 }]
+        - all:
+            - has: { matches: template-4 }
+            - any: [{ not: { matches: ge-4 } }, { matches: ge-5 }]
+utils:
+  # The LogX extension methods: the template is the first string literal.
+  log-call-numbered:
+    kind: invocation_expression
+    all:
+      - has:
+          field: function
+          matches: callee-numbered
+      - not: { matches: with-array }
+  # Log(level, ...): the template is never the first argument.
+  log-call-level:
+    kind: invocation_expression
+    all:
+      - has:
+          field: function
+          matches: callee-level
+      - not: { matches: with-array }
+  callee-numbered:
+    any:
+      - kind: member_access_expression
+        has: { field: name, regex: '^(LogTrace|LogDebug|LogInformation|LogWarning|LogError|LogCritical)$' }
+      - kind: conditional_access_expression
+        has:
+          kind: member_binding_expression
+          has: { field: name, regex: '^(LogTrace|LogDebug|LogInformation|LogWarning|LogError|LogCritical)$' }
+  callee-level:
+    any:
+      - kind: member_access_expression
+        has: { field: name, regex: '^Log$' }
+      - kind: conditional_access_expression
+        has:
+          kind: member_binding_expression
+          has: { field: name, regex: '^Log$' }
+  # A call with an argument that is probably the whole params array: the count is unknown.
+  with-array:
+    has:
+      field: arguments
+      kind: argument_list
+      has: { kind: argument, has: { matches: array-like } }
+  string-like:
+    any:
+      - kind: string_literal
+      - kind: verbatim_string_literal
+      - kind: interpolated_string_expression
+  literal:
+    any:
+      - kind: string_literal
+      - kind: verbatim_string_literal
+  # At least k arguments after this one.
+  ge-1:
+    precedes: { kind: argument, stopBy: end }
+  ge-2:
+    precedes: { kind: argument, stopBy: end, precedes: { kind: argument, stopBy: end } }
+  ge-3:
+    precedes:
+      kind: argument
+      stopBy: end
+      precedes: { kind: argument, stopBy: end, precedes: { kind: argument, stopBy: end } }
+  ge-4:
+    precedes:
+      kind: argument
+      stopBy: end
+      precedes:
+        kind: argument
+        stopBy: end
+        precedes: { kind: argument, stopBy: end, precedes: { kind: argument, stopBy: end } }
+  ge-5:
+    precedes:
+      kind: argument
+      stopBy: end
+      precedes:
+        kind: argument
+        stopBy: end
+        precedes:
+          kind: argument
+          stopBy: end
+          precedes: { kind: argument, stopBy: end, precedes: { kind: argument, stopBy: end } }
+  template-0:
+    all:
+      - matches: literal
+      - regex: '^@?"(?:[^{}]|\{\{|\}\})*"$'
+  template-1:
+    all:
+      - matches: literal
+      - regex: '^@?"(?:[^{}]|\{\{|\}\})*(?:\{[^{}]+\}(?:[^{}]|\{\{|\}\})*){1}"$'
+  template-2:
+    all:
+      - matches: literal
+      - regex: '^@?"(?:[^{}]|\{\{|\}\})*(?:\{[^{}]+\}(?:[^{}]|\{\{|\}\})*){2}"$'
+  template-3:
+    all:
+      - matches: literal
+      - regex: '^@?"(?:[^{}]|\{\{|\}\})*(?:\{[^{}]+\}(?:[^{}]|\{\{|\}\})*){3}"$'
+  template-4:
+    all:
+      - matches: literal
+      - regex: '^@?"(?:[^{}]|\{\{|\}\})*(?:\{[^{}]+\}(?:[^{}]|\{\{|\}\})*){4}"$'
+  # An argument that is probably the whole params array.
+  array-like:
+    any:
+      - kind: array_creation_expression
+      - kind: implicit_array_creation_expression
+      - kind: collection_expression
+      - regex: '(?i)^_?(args|argv|arguments|params|parameters|values|objects|objs|array|arr|items)$'
+      - kind: invocation_expression
+        has: { field: function, regex: '\.(ToArray|ToObjectArray)$' }
+metadata:
+  title: Log message template with a different number of holes than arguments (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/core/extensions/logging/overview
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#invalidlogmessageformat
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#invalidlogmessageformat
+  since: 2026.12.0

@@ -1,0 +1,39 @@
+id: js.xor-as-power
+language: tsx
+severity: warning
+message: >-
+  `^` is bitwise XOR in JavaScript, not a power: 2 ^ 8 is 10. Write 2 ** 8 or Math.pow(2, 8).
+# The defect (MDN, Bitwise XOR and Exponentiation): `^` compares the 32-bit integers of its
+# operands bit by bit; the power operator is `**` (or Math.pow).
+# Reported: a `^` expression whose left operand is the decimal literal 2 or 10 and whose right
+# operand is a decimal integer literal, a plain name or a member access (`2 ^ 8`, `10 ^ bits`,
+# `2 ^ opts.depth`).
+# Known limits (the todoInvalid cases of the test):
+# - The squaring form with the literal on the right (`x ^ 2`) is not reported: XOR with a small
+#   constant is a normal way to flip a bit.
+# - Another base (`3 ^ n`, `0x10 ^ n`) and a right operand that is a call or an arithmetic
+#   expression are not reported.
+# - Inside a `.ts` generic arrow `<T>(…) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, the rule may miss a match (tsx reads JSX there).
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: '^\^$' }
+    - has: { field: left, kind: number, regex: '^(2|10)$' }
+    - has:
+        field: right
+        any:
+          - { kind: number, regex: '^[0-9]+$' }
+          - { kind: identifier }
+          - { kind: member_expression }
+metadata:
+  title: Bitwise XOR used as a power, 2 ^ n (JS/TS)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Bitwise_XOR
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation
+  since: 2026.12.0

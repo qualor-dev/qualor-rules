@@ -1,0 +1,89 @@
+id: java.identical-operands
+language: java
+severity: warning
+message: >-
+  Both operands are the same expression, so the result does not depend on the value (a typo, most
+  likely: one side should be another variable or field). `x - x` is 0, `x && x` is x, `x.equals(x)`
+  is true. To test a floating-point value for NaN use Double.isNaN(x).
+# The defect: an operator whose two operands are the same expression has a result that does not
+# depend on the value: `x - x` is 0, `x / x` is 1, `x && x` is x, `x < x` is false, and
+# `x.equals(x)` is true (Object.equals is reflexive, JLS 15.21 and the java.util.Objects javadoc).
+# The one idiom kept out is the NaN test of the JLS: `x != x` and `x == x` on a plain variable
+# or on `this.field`. Operands with a call, an increment, an assignment or an object creation are
+# left out (their value can change between the two evaluations). An equals call inside an
+# assert...(...) call is a test of reflexivity, not a typo.
+# Known limits (the todoInvalid cases of the test):
+# - Two operands that spell the same value differently (`lo` and `(lo)`, `v` and `this.v`) are
+#   not seen as identical: the comparison is on the text of the operands.
+rule:
+  all:
+    - any:
+        - all:
+            - kind: binary_expression
+            - any:
+                - pattern: $A && $A
+                - pattern: $A || $A
+                - pattern: $A & $A
+                - pattern: $A | $A
+                - pattern: $A ^ $A
+                - pattern: $A < $A
+                - pattern: $A <= $A
+                - pattern: $A > $A
+                - pattern: $A >= $A
+                - pattern: $A - $A
+                - pattern: $A / $A
+                - pattern: $A % $A
+                - pattern: $A == $A
+                - pattern: $A != $A
+            # x == x and x != x on a plain variable or this.field is the NaN test.
+            - not:
+                all:
+                    - has: { field: operator, regex: ^(==|!=)$ }
+                    - has:
+                        field: left
+                        any:
+                          - kind: identifier
+                          - { kind: field_access, has: { field: object, kind: this } }
+        - all:
+            - kind: method_invocation
+            - any:
+                - pattern: $A.equals($A)
+                - pattern: $A.compareTo($A)
+                - pattern: Objects.equals($A, $A)
+                - pattern: java.util.Objects.equals($A, $A)
+            # A reflexivity check inside assertTrue(...) is a test of equals, not a typo.
+            - not:
+                inside:
+                  kind: argument_list
+                  inside:
+                    kind: method_invocation
+                    has: { field: name, regex: ^assert }
+    # The two operands are equal, so one lookup covers both: no call, increment or assignment.
+    - not:
+        has:
+          stopBy: end
+          any:
+            - kind: method_invocation
+            - kind: update_expression
+            - kind: assignment_expression
+            - kind: object_creation_expression
+            - kind: lambda_expression
+metadata:
+  title: Both operands are the same expression (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.1
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#equals(java.lang.Object)
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Comparable.html
+    - https://errorprone.info/bugpattern/IdentityBinaryExpression
+    - https://errorprone.info/bugpattern/SelfEquals
+    - https://errorprone.info/bugpattern/SelfComparison
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/IdentityBinaryExpression
+  since: 2026.12.0

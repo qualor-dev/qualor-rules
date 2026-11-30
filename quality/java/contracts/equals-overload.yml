@@ -1,0 +1,48 @@
+id: java.equals-overload
+language: java
+severity: warning
+message: >-
+  This `equals` takes a parameter that is not `Object`, so it overloads `Object.equals(Object)`
+  instead of overriding it: collections, `Objects.equals` and calls through an `Object` reference
+  never use it. Declare `equals(Object)` (and a matching `hashCode()`), or give the method another
+  name.
+# The defect (the java.lang.Object javadoc): a method overrides
+# Object.equals only when its signature is equals(Object); `equals(Money m)` is a different method
+# chosen by the compile-time type of the argument. Collections and Objects.equals call
+# equals(Object).
+# Matched: a non-static method named `equals` that returns `boolean` and has exactly one ordinary
+# parameter whose type is not Object (or java.lang.Object). Methods with two parameters, a
+# varargs parameter, another return type or `static` are not reported.
+# Known limits: none found; a static method is left out on purpose (it cannot override).
+rule:
+  kind: method_declaration
+  all:
+    - has: { field: name, regex: ^equals$ }
+    - has: { field: type, kind: boolean_type }
+    - has:
+        field: parameters
+        all:
+          - has:
+              kind: formal_parameter
+              nthChild: 1
+              not:
+                has: { field: type, regex: '^(java\.lang\.)?Object$' }
+          - not:
+              has: { nthChild: 2 }
+    - not:
+        has: { kind: modifiers, regex: '\bstatic\b' }
+metadata:
+  title: equals overloads instead of overriding Object.equals (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://errorprone.info/bugpattern/NonOverridingEquals
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/NonOverridingEquals
+  since: 2026.12.0

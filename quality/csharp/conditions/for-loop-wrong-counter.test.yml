@@ -1,0 +1,32 @@
+id: csharp.for-loop-wrong-counter
+invalid:
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { for (int j = 0; j < n; i++) { } } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; k++) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = n; j > 0; k--) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; n > j; ++k) { } } }'
+  - 'class A { int total; void F(int n) { for (var idx = 0; idx <= n; total += 2) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j != n; --k) { Run(j); } } void Run(int v) { } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; this.k++) { } } }'
+  - 'class A { void F(int n) { for (int j = 0, m = 0; j < n; m++) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; Step(), k++) { } } void Step() { } }'
+valid:
+  - 'class A { void F(int n) { for (int j = 0; j < n; j++) { } } }'
+  - 'class A { void F(int n) { for (int i = 0, j = n; i < j; i++, j--) { } } }'
+  - 'class A { void F(int n) { for (int i = 0, j = n; i < j; j--, i++) { } } }'
+  - 'class A { void F(int[] data) { for (int a = 0, b = data.Length - 1; a < b; b--, a++) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; j++, k++) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; k++, j++) { } } }'
+  - 'class A { int k; void F(int n) { int j = 0; for (; j < n; k++) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; k++) { j++; } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; k++) { j = Next(j); } } int Next(int v) => v + 1; }'
+  - 'class A { int k; void F(int n) { for (int j = 0; Has(j); k++) { } } bool Has(int v) => v < 3; }'
+  - 'class A { void F(int n) { for (int j = 0; j < n; Step()) { } } void Step() { } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; ) { k++; j++; } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; k = j + 1) { } } }'
+todoInvalid:
+  - 'class A { int k; void F(int n, bool ok) { for (int j = 0; j < n && ok; k++) { } } }'
+  - 'class A { int k; void F(int n) { for (int p = 0, m = 0; m < n; p++) { } } }'
+  - 'class A { int k; void F(int n) { int j; for (j = 0; j < n; k++) { } } }'
+  - 'class A { int k; void F(int n) { for (int j = 0; (j < n); k++) { } } }'
+todoValid:
+  - 'class A { int k; void F(int n) { for (int j = 0; j < n; k++) { Bump(ref j); } } void Bump(ref int v) { } }'

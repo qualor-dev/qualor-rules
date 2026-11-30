@@ -1,0 +1,239 @@
+id: js.unsafe-optional-chaining
+invalid:
+  # a call or a member access on a parenthesized chain
+  - |-
+    function run(client) {
+      return (client?.send)("ping");
+    }
+  - |-
+    function readName(user) {
+      return (user?.profile).name;
+    }
+  - |-
+    function readDeep(user) {
+      return (user?.profile.address).city;
+    }
+  - |-
+    function make(registry) {
+      return new (registry?.Widget)();
+    }
+  - |-
+    function pick(table, i) {
+      return (table?.rows)[i];
+    }
+  - |-
+    function tag(fmt, v) {
+      return (fmt?.render)`value ${v}`;
+    }
+  # spread of a chain
+  - |-
+    function joinAll(a) {
+      return [...a?.items, 1];
+    }
+  - |-
+    function callWith(fn, a) {
+      return fn(...a?.args);
+    }
+  # destructuring a chain
+  - |-
+    function unpack(cfg) {
+      const { port } = cfg?.server;
+      return port;
+    }
+  - |-
+    function unpackList(cfg) {
+      const [first] = cfg?.list;
+      return first;
+    }
+  - |-
+    function unpackLater(cfg) {
+      let host;
+      ({ host } = cfg?.server);
+      return host;
+    }
+  # for...of, in, instanceof
+  - |-
+    function visit(tree) {
+      for (const node of tree?.nodes) {
+        node.run();
+      }
+    }
+  - |-
+    function has(key, bag) {
+      return key in bag?.map;
+    }
+  - |-
+    function is(x, mod) {
+      return x instanceof mod?.Base;
+    }
+  # TypeScript
+  - |-
+    function readTyped(user: { profile?: { name: string } } | undefined): string {
+      return (user?.profile).name;
+    }
+  - |-
+    function spreadTyped(a: { items?: number[] }): number[] {
+      return [...a?.items];
+    }
+  - |-
+    type Opts = { sub?: { n: number } };
+    function unpackTyped(o: Opts | undefined) {
+      const { n } = o?.sub as { n: number };
+      return n;
+    }
+  - |-
+    class Svc {
+      run(x: any) {
+        return (x?.handler as () => void)();
+      }
+    }
+  # JSX
+  - |-
+    function List({ data }) {
+      return <ul>{[...data?.rows].map((r) => <li key={r}>{r}</li>)}</ul>;
+    }
+  - |-
+    function Show({ ctx }) {
+      return <div>{(ctx?.user).name}</div>;
+    }
+  - |-
+    function guardedAnd(flag) {
+      const [h] = (flag && [])?.items;
+      return h;
+    }
+  - |-
+    function guardedOr(a, b) {
+      return [...(a || b)?.list];
+    }
+valid:
+  - |-
+    function run(client) {
+      return client?.send("ping");
+    }
+  - |-
+    function readDeep(user) {
+      return user?.profile.address.city;
+    }
+  - |-
+    function viaOptional(user) {
+      return (user?.profile)?.name;
+    }
+  - |-
+    function optCall(client) {
+      return (client?.send)?.("ping");
+    }
+  - |-
+    function spreadSafe(a) {
+      return [...(a?.items ?? [])];
+    }
+  - |-
+    function unpackSafe(cfg) {
+      const { port } = cfg?.server ?? {};
+      return port;
+    }
+  - |-
+    function unpackOr(cfg) {
+      const [first] = cfg?.list || [];
+      return first;
+    }
+  - |-
+    function objectSpread(a) {
+      return { ...a?.extra, id: 1 };
+    }
+  - |-
+    function forIn(bag) {
+      for (const key in bag?.map) {
+        console.log(key);
+      }
+    }
+  - |-
+    function indexInside(table, row) {
+      return table[row?.id];
+    }
+  - |-
+    function argChain(fn, a) {
+      return (fn(a?.x)).y;
+    }
+  - |-
+    function plain(a) {
+      const { x } = a.y;
+      return [...a.list, ...(a?.more ?? [])];
+    }
+  - |-
+    function loopSafe(tree) {
+      for (const node of tree?.nodes ?? []) {
+        node.run();
+      }
+    }
+  - |-
+    function readTyped(user: { profile?: { name: string } } | undefined) {
+      return user?.profile!.name;
+    }
+  - |-
+    function Show({ ctx }) {
+      return <div>{ctx?.user?.name}</div>;
+    }
+  - |-
+    function leftSide(holder) {
+      return holder?.items instanceof Set || (holder?.tag in TAGS);
+    }
+  - |-
+    function leftOf(tree) {
+      for (const k in tree?.nodes) {
+        use(k);
+      }
+      let a;
+      [a] = [tree?.first];
+      return a;
+    }
+  - |-
+    function firstOf(queue) {
+      const [head] = (queue ?? [])?.splice(0, 1);
+      return head;
+    }
+  - |-
+    function eachTag(cfg: { tags?: string[] } | undefined) {
+      for (const tag of (cfg?.tags || [])?.values()) {
+        use(tag);
+      }
+    }
+  - |-
+    function sizeOf(conf) {
+      const { w } = (conf || {})?.valueOf();
+      return w;
+    }
+todoInvalid:
+  - |-
+    function seq(x, a) {
+      return (x, a?.b).c;
+    }
+  - |-
+    function patternDefault(a) {
+      const [{ k } = a?.b] = [];
+      return k;
+    }
+  - |-
+    function makeClass(a) {
+      return class extends a?.Base {};
+    }
+  - |-
+    function* delegate(a) {
+      yield* a?.items;
+    }
+  - |-
+    function nested(a) {
+      return ((a?.b)).c;
+    }
+  - |-
+    function viaFallback(a, b) {
+      return (a ?? b?.run)();
+    }
+  - |-
+    function nonNull(user: { profile?: { name: string } } | undefined): string {
+      return (user?.profile)!.name;
+    }
+  - |-
+    async function waited(cfg) {
+      const { port } = await cfg?.server;
+      return port;
+    }

@@ -1,0 +1,63 @@
+id: go.http-error-without-return
+language: go
+severity: warning
+message: >-
+  http.Error does not end the request: the handler keeps running after the error response, and the
+  code after this `if` may write a second body to w. Add `return` after http.Error.
+# The defect (pkg.go.dev/net/http#Error: "It does not otherwise end the request; the caller should
+# ensure no further writes are done to w"): http.Error writes the status and the message and
+# returns; the handler goes on. The rule reports a call of http.Error that is the last statement of
+# the block of an `if` without `else` when another statement follows the `if` in its block, unless
+# that statement is a `return` (the handler ends there anyway). An
+# `if` with an `else` is left out: the rest of the handler is normally in that branch. A `return`,
+# `continue`, `break` or `panic` after http.Error makes it no longer the last statement.
+# Known limits (each is a todoInvalid case of the test):
+# - An http.Error followed by more statements in the `if` block (`http.Error(…); log.Println(…)`)
+#   is missed: it is not the last statement.
+# - An http.Error in the block of an `else if` (the inner `if` is the `alternative` of the outer
+#   one, not a statement of a block) is missed.
+# - An http.Error that is the last statement of a `case` clause or of a plain block is not looked
+#   at, and neither are the other helpers that answer without ending the request (http.NotFound,
+#   http.Redirect).
+rule:
+  kind: expression_statement
+  all:
+    - has:
+        pattern:
+          context: 'func _() { http.Error($W, $$$) }'
+          selector: call_expression
+    # The last statement of its block.
+    - not:
+        precedes:
+          stopBy: end
+          matches: statement-after
+    - inside:
+        kind: statement_list
+        inside:
+          kind: block
+          inside:
+            kind: if_statement
+            all:
+              - not:
+                  has: { field: alternative, regex: . }
+              # Another statement follows the if, and it is not a return.
+              - precedes:
+                  stopBy: end
+                  matches: statement-after
+              - not:
+                  precedes: { kind: return_statement }
+utils:
+  # Any node that is not a comment: a statement that follows.
+  statement-after:
+    regex: .
+    not: { kind: comment }
+metadata:
+  title: http.Error without return in an if block (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/net/http#Error
+  since: 2026.12.0

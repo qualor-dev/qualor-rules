@@ -1,0 +1,25 @@
+id: java.empty-catch
+invalid:
+  - 'class Job { void run() { try { work(); } catch (Exception e) { } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (RuntimeException e) {} } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (IllegalStateException | IllegalArgumentException e) { } } void work() { } }'
+  - "class Job { void run() { try { work(); } catch (IllegalStateException e) {\n  } finally { done(); } } void work() { } void done() { } }"
+  - 'class Menu { void pick(int mode) { switch (mode) { case 1: try { open(); } catch (IllegalStateException e) { } break; default: break; } } void open() { } }'
+  - 'class Job { Job() { try { work(); } catch (Exception e) { } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (IllegalStateException e) { log(e); } catch (RuntimeException e) { } } void work() { } void log(Exception e) { } }'
+  - 'class Job { Runnable r = () -> { try { work(); } catch (Exception e) { } }; void work() { } }'
+  - 'class Menu { void load(java.util.List<String> names) { for (String n : names) { try { add(n); } catch (IllegalArgumentException e) { } } } void add(String n) { } }'
+valid:
+  - 'class Job { void run() { try { work(); } catch (Exception e) { log(e); } } void work() { } void log(Exception e) { } }'
+  - 'class Job { void run() { try { work(); } catch (Exception ignored) { } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (IllegalStateException expected) { } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (Exception e) { throw new IllegalStateException(e); } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (Exception e) { /* the caller retries */ } } void work() { } }'
+  - "class Job { void run() { try { work(); } catch (Exception e) {\n    // best effort: the cache is rebuilt on the next call\n  } } void work() { } }"
+  - 'class Job { void run() { try { work(); } finally { } } void work() { } }'
+  - 'class Job { void run(boolean b) { if (b) { } else { work(); } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (Exception e) { work(); } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (java.io.IOException | RuntimeException ignore) { } } void work() { } }'
+  - 'class Job { void run() { try { work(); } catch (Exception _) { } } void work() { } }'
+todoInvalid:
+  - 'class Job { void run() { try { work(); } catch (Exception e) { ; } } void work() { } }'

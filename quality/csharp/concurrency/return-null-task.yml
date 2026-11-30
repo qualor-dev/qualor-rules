@@ -1,0 +1,84 @@
+id: csharp.return-null-task
+language: csharp
+severity: warning
+message: >-
+  This method returns a Task but can return null instead of a task: a caller that awaits the result, or
+  calls a member of it, gets a NullReferenceException. Return Task.CompletedTask (or
+  Task.FromResult(value) for Task<T>), or make the method async.
+# The defect (learn.microsoft.com, async return types): a Task-returning method has to return a
+# task, and `null` is none; `Task.CompletedTask` and `Task.FromResult` are the tasks that are
+# already done. In an `async` method `return null;` is the result of the task, so it is not reported.
+# The return type is read from the declaration: Task, Task<T>, with or without the namespace
+# System.Threading.Tasks. A nullable type (`Task<int>?`) is a declared choice and is not reported.
+# What is reported as the whole returned value (a `return` or a body of `=>`): `null`, `null!`,
+# `(null)`, `default` and `default(T)`, and a call through a null-conditional access
+# (`return _s?.FlushAsync();`), which is null when the receiver is null. `x?.F() ?? Task.CompletedTask`
+# is not a bare null-conditional and is not reported.
+# Known limits (the first four are the todoInvalid cases of the test):
+# - null inside a larger expression (`return c ? null : task;`) is not seen.
+# - a null-conditional call further down a chain (`return _s?.A.B();`) is not seen.
+# - a lambda or local function that returns a Task (`Func<Task> f = () => null;`) is not checked, and
+#   its returns do not count for the method around it.
+# - a property or an indexer of type Task (`Task P => null;`) is not checked: only methods are.
+# - a Task type behind a using alias is not read.
+rule:
+  any:
+    - kind: return_statement
+      has:
+        matches: null-task
+      inside:
+        matches: task-method
+        stopBy:
+          any:
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+            - kind: local_function_statement
+    - kind: arrow_expression_clause
+      has:
+        matches: null-task
+      inside:
+        matches: task-method
+        field: body
+utils:
+  null-task:
+    any:
+      - kind: null_literal
+      - kind: default_expression
+      - kind: postfix_unary_expression
+        has:
+          kind: null_literal
+      - kind: parenthesized_expression
+        has:
+          kind: null_literal
+      - kind: conditional_access_expression
+      - kind: invocation_expression
+        has:
+          field: function
+          kind: conditional_access_expression
+  task-method:
+    kind: method_declaration
+    all:
+      - has:
+          field: returns
+          regex: ^(System\.Threading\.Tasks\.)?Task(<.+>)?$
+      - not:
+          has:
+            kind: modifier
+            regex: ^async$
+metadata:
+  title: Task-returning method returns null (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1210
+    - https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.completedtask
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.fromresult
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1210
+  since: 2026.12.0

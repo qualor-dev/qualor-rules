@@ -1,0 +1,84 @@
+id: csharp.httpclient-per-use
+language: csharp
+severity: warning
+message: >-
+  This HttpClient is created and disposed for one use. Every instance has its own connection pool,
+  and the sockets of a disposed one stay in TIME-WAIT, so a busy method exhausts the ports. Reuse
+  one instance (a static or singleton client with PooledConnectionLifetime) or get it from
+  IHttpClientFactory.
+# The defect (learn.microsoft.com, HttpClient guidelines): each HttpClient instance has its own
+# connection pool; creating and disposing one per request leaves closed connections in TIME-WAIT
+# and, at a high request rate, exhausts the operating system's ports. The guidance is to reuse
+# instances or use IHttpClientFactory.
+# Reported: a `using var x = new HttpClient(...)` declaration or a `using (var x = new
+# HttpClient(...))` statement (also `System.Net.Http.HttpClient`, an initializer, and the declared
+# type with a target-typed `new()`), anywhere in a method, a lambda or a local function.
+# Not reported: a client in a field or a property, a client from a factory, other types, and a
+# client created with a handler it does not own (`new HttpClient(handler, false)` or
+# `disposeHandler: false`): the guidelines say that disposing such a client does not affect the
+# handler or its connections.
+# Not reported either: a client whose enclosing block contains a loop (a polling or retry helper
+# that uses one client for several requests does not leave a pool per request).
+# Known limits (the todo cases of the test):
+# - a method that has a loop for other work, besides the single request of the client, is not
+#   reported.
+# - a client that is created without `using` and disposed in a finally block, or in a `using`
+#   statement on an expression (`using (new HttpClient()) { }`), is not reported.
+# - a client in the Main method of a one-shot tool is reported although a single request is harmless.
+rule:
+  all:
+    - any:
+        - kind: local_declaration_statement
+          regex: '^using\s'
+          has: { matches: new-client-declaration }
+        - kind: using_statement
+          has: { matches: new-client-declaration }
+    - not:
+        inside:
+          kind: block
+          has:
+            stopBy: end
+            any:
+              - kind: for_statement
+              - kind: foreach_statement
+              - kind: while_statement
+              - kind: do_statement
+utils:
+  new-client-declaration:
+    kind: variable_declaration
+    all:
+      - any:
+          - has:
+              kind: variable_declarator
+              has:
+                kind: object_creation_expression
+                has: { field: type, regex: '^(System\.Net\.Http\.)?HttpClient$' }
+          - all:
+              - has: { field: type, regex: '^(System\.Net\.Http\.)?HttpClient$' }
+              - has:
+                  kind: variable_declarator
+                  has: { kind: implicit_object_creation_expression }
+      # `new HttpClient(handler, false)` and `disposeHandler: false`: the handler, which owns the
+      # connection pool, outlives the client.
+      - not:
+          has:
+            kind: variable_declarator
+            has:
+              any:
+                - kind: object_creation_expression
+                - kind: implicit_object_creation_expression
+              has:
+                kind: argument_list
+                has:
+                  kind: argument
+                  has: { kind: boolean_literal, regex: '^false$' }
+metadata:
+  title: HttpClient created and disposed for one use (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/fundamentals/networking/http/httpclient-guidelines
+  since: 2026.12.0

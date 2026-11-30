@@ -1,0 +1,171 @@
+id: python.file-used-after-with
+invalid:
+  - |
+    def load(path):
+        with open(path) as f:
+            pass
+        return f.read()
+  - |
+    def save(path, text):
+        with open(path, "w") as f:
+            f.write("header")
+        f.write(text)
+  - |
+    def count(path):
+        with open(path) as f:
+            first = f.readline()
+        total = 0
+        for line in f:
+            total += 1
+        return total
+  - |
+    def opened(path):
+        with open(path) as f:
+            return f
+  - |
+    def copy(a, b):
+        with open(a) as src, open(b, "w") as dst:
+            pass
+        dst.write(src.read())
+  - |
+    import io
+
+    def rewind(path, flag):
+        with io.open(path) as f:
+            head = f.read(4)
+        if flag:
+            f.seek(0)
+  - |
+    def tail(path):
+        with open(path, "rb") as f:
+            size = len(f.read())
+        try:
+            return f.readlines()
+        except ValueError:
+            return []
+  - |
+    def descriptor(path):
+        with open(path) as f:
+            pass
+        return f.fileno(), f.readable()
+valid:
+  - |
+    def load(path):
+        with open(path) as f:
+            return f.read()
+  - |
+    def info(path):
+        with open(path) as f:
+            f.read()
+        return f.name, f.closed
+  - |
+    def load(path):
+        with open(path) as f:
+            data = f.read()
+        return data.splitlines()
+  - |
+    def reopen(a, b):
+        with open(a) as f:
+            pass
+        f = open(b)
+        return f.read()
+  - |
+    def two(a, b):
+        with open(a) as f:
+            pass
+        with open(b) as f:
+            return f.read()
+  - |
+    def lines(path):
+        with open(path) as f:
+            yield f
+  - |
+    def other(path, f):
+        with open(path) as g:
+            pass
+        return f.read()
+  - |
+    def sock(addr):
+        with connect(addr) as s:
+            pass
+        s.write(b"x")
+  - |
+    def each(path, files):
+        with open(path) as f:
+            pass
+        for f in files:
+            f.read()
+  - |
+    def helper(path):
+        with open(path) as f:
+            pass
+        def reader(f):
+            return f.read()
+        return reader
+  - |
+    def sizes(path, streams):
+        with open(path) as f:
+            pass
+        return [len(f.read()) for f in streams]
+  - |
+    def position(path, streams):
+        with open(path) as f:
+            pass
+        return sum(f.tell() for f in streams)
+  - |
+    def wrapped(path):
+        with open(path) as f:
+            f = wrap(f.read())
+            return f
+  - |
+    def pair(a, b):
+        with open(a) as f:
+            pass
+        f, extra = open(b), None
+        return f.read()
+  - |
+    def chained(a, b):
+        with open(a) as f:
+            pass
+        first = f = open(b)
+        return f.read()
+  - |
+    def checked(a, b):
+        with open(a) as f:
+            pass
+        if (f := open(b)) is not None:
+            return f.read()
+todoInvalid:
+  - |
+    def printed(path):
+        with open(path) as f:
+            pass
+        print("x", file=f)
+  - |
+    def guarded(path):
+        try:
+            with open(path) as f:
+                pass
+        except OSError:
+            pass
+        return f.read()
+  - |
+    import json
+
+    def load(path):
+        with open(path) as f:
+            pass
+        return json.load(f)
+  - |
+    def load(path):
+        with path.open() as f:
+            pass
+        return f.read()
+todoValid:
+  - |
+    def reopen(a, b, flag):
+        with open(a) as f:
+            pass
+        if flag:
+            f = open(b)
+            return f.read()

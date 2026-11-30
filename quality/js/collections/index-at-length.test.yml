@@ -1,0 +1,115 @@
+id: js.index-at-length
+invalid:
+  - |
+    function addOne(items) {
+      items[items.length] += 1;
+      return items;
+    }
+  - |
+    function bump(counts) {
+      counts[counts.length]++;
+      return counts;
+    }
+  - |
+    function lastOf(items) {
+      return items[items.length];
+    }
+  - |
+    function check(names) {
+      if (names[names.length] === "x") {
+        return true;
+      }
+      return false;
+    }
+  - |
+    function member(order) {
+      const last = order.lines[order.lines.length];
+      return last;
+    }
+  - |
+    function chained(rows) {
+      return rows[rows.length].id;
+    }
+  - |
+    function viaThis() {
+      return this.stack[this.stack.length];
+    }
+  - |
+    function argument(values, use) {
+      use(values[values.length]);
+    }
+  - |
+    function text(word) {
+      return word[word.length];
+    }
+  - |
+    export function lastName(names: string[]): string | undefined {
+      const last: string | undefined = names[names.length];
+      return last;
+    }
+  - |
+    const Footer = ({ items }) => <p>{items[items.length]}</p>;
+valid:
+  - |
+    function lastOf(items) {
+      return items[items.length - 1];
+    }
+  - |
+    function lastOfNew(items) {
+      return items.at(-1);
+    }
+  - |
+    function append(items, value) {
+      items[items.length] = value;
+      return items;
+    }
+  - |
+    function other(left, right) {
+      return left[right.length];
+    }
+  - |
+    function compound(items, value) {
+      items[items.length] ||= value;
+      items[items.length] ??= value;
+      return items;
+    }
+  - |
+    function firstOf(items) {
+      return items[0] ?? items[items.length - items.length];
+    }
+  - |
+    function calls(read) {
+      return read()[read().length];
+    }
+  - |
+    function counted(items) {
+      const total = items.length;
+      return items[total - 1];
+    }
+  - |
+    export function append(items: string[], value: string): void {
+      items[items.length] = value;
+    }
+  - |
+    const Footer = ({ items }) => <p>{items[items.length - 1]}</p>;
+todoInvalid:
+  - |
+    function optional(items) {
+      return items?.[items.length];
+    }
+  - |
+    export function bang(rows: string[] | undefined): string {
+      return rows![rows.length];
+    }
+todoValid:
+  - |
+    function spread(items, rest) {
+      [items[items.length]] = rest;
+      return items;
+    }
+  - |
+    function each(items, rest) {
+      for (items[items.length] of rest) {
+        rest.pop();
+      }
+    }

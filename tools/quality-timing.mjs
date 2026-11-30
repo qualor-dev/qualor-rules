@@ -11,15 +11,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { astGrep, checkAstGrep, writeConfig } from './astgrep.mjs';
+import { QUALITY_LANGUAGE_GLOBS } from './rules.mjs';
 
-export const SPIKE_LANGUAGES = ['csharp', 'java', 'python', 'go', 'javascript', 'typescript'];
-export const EXTENSIONS = { csharp: '.cs', java: '.java', python: '.py', go: '.go', javascript: '.js', typescript: '.ts' };
+/** The spike's languages, and tsx: the grammar of every JS/TS quality rule (quality/js). */
+export const SPIKE_LANGUAGES = ['csharp', 'java', 'python', 'go', 'javascript', 'typescript', 'tsx'];
+export const EXTENSIONS = { csharp: '.cs', java: '.java', python: '.py', go: '.go', javascript: '.js', typescript: '.ts', tsx: '.tsx' };
 export const BUDGET_P95_MS = 300;
 export const RULE_BUDGET_MS = 10;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHAPES = ['call', 'comparison', 'if-has', 'call-inside-method', 'identifier-regex'];
-const METHOD_KIND = { csharp: 'method_declaration', java: 'method_declaration', python: 'function_definition', go: 'function_declaration', javascript: 'function_declaration', typescript: 'function_declaration' };
+const METHOD_KIND = { csharp: 'method_declaration', java: 'method_declaration', python: 'function_definition', go: 'function_declaration', javascript: 'function_declaration', typescript: 'function_declaration', tsx: 'function_declaration' };
 const IF_KIND = 'if_statement';
 /** A bare `$A == x` is not a statement, so its pattern needs a context and a selector. */
 const COMPARISON = {
@@ -29,6 +31,7 @@ const COMPARISON = {
   go: ['_ = $A == lit_K', 'binary_expression'],
   javascript: ['const b = $A == lit_K;', 'binary_expression'],
   typescript: ['const b = $A == lit_K;', 'binary_expression'],
+  tsx: ['const b = $A == lit_K;', 'binary_expression'],
 };
 
 /** `count` rules cycling the five shapes, each with its own identifiers (`name_k`, `lit_k`). */
@@ -67,6 +70,7 @@ const STATEMENTS = {
   go: (s, k) => [`o.name_${k}(1)`, `_ = o == lit_${k}`, `if name_${k} > 1 { o.Z() }`, `name_${k}(o)`, `name_${k} := 1`][s],
   javascript: (s, k) => [`o.name_${k}(1);`, `const b${k} = o == lit_${k};`, `if (name_${k} > 1) { o.z(); }`, `name_${k}(o);`, `const name_${k} = 1;`][s],
   typescript: (s, k) => [`o.name_${k}(1);`, `const b${k} = o == lit_${k};`, `if (name_${k} > 1) { o.z(); }`, `name_${k}(o);`, `const name_${k} = 1;`][s],
+  tsx: (s, k) => [`o.name_${k}(1);`, `const b${k} = o == lit_${k};`, `if (name_${k} > 1) { o.z(); }`, `name_${k}(o);`, `const name_${k} = 1;`][s],
 };
 
 const LAYOUT = {
@@ -76,6 +80,7 @@ const LAYOUT = {
   go: { pre: ['package demo', ''], post: [], open: (i) => [`func m${i}(o T) {`], close: ['}'], indent: '\t', comment: '//', ret: 'return' },
   javascript: { pre: [], post: [], open: (i) => [`function m${i}(o) {`], close: ['}'], indent: '  ', comment: '//', ret: 'return o;' },
   typescript: { pre: [], post: [], open: (i) => [`function m${i}(o: any) {`], close: ['}'], indent: '  ', comment: '//', ret: 'return o;' },
+  tsx: { pre: [], post: [], open: (i) => [`function m${i}(o: any) {`], close: ['}'], indent: '  ', comment: '//', ret: 'return o;' },
 };
 
 /** A source file of exactly `lines` lines (final newline included in the count) for `language`. */
@@ -130,16 +135,21 @@ export function timeScan({ bin, config, file, runs = 30, warmup = 3 }) {
 
 const NEVER = (language) => `id: never\nlanguage: ${language}\nseverity: hint\nmessage: never\nrule:\n  pattern: neverMatches_zz($$$)\n`;
 
-function stage(rules) {
+/**
+ * `rules` of `language` in a temporary config. A quality language's rules get its languageGlobs, as in
+ * Qualor (tsx: a `--file` of any JavaScript or TypeScript extension is parsed with tsx).
+ */
+export function stageTiming(rules, language) {
   const dir = mkdtempSync(path.join(tmpdir(), 'qr-timing-'));
-  return { dir, config: writeConfig(dir, { rules }) };
+  const globs = QUALITY_LANGUAGE_GLOBS[language];
+  return { dir, config: writeConfig(dir, { rules, ...(globs !== undefined && { languageGlobs: { [language]: globs } }) }) };
 }
 
 /** Median cost in ms of one rule per 1 000 lines: `copies` renamed copies against one trivial rule. */
 export function perRuleCost({ bin, ruleText, language, file, copies = 20, runs = 20 }) {
   const lines = lineCount(readFileSync(file, 'utf8'));
-  const base = stage([['never.yml', NEVER(language)]]);
-  const many = stage(Array.from({ length: copies }, (_, c) => [`c${c}.yml`, ruleText.replace(/^id:.*$/m, `id: copy-${c}`)]));
+  const base = stageTiming([['never.yml', NEVER(language)]], language);
+  const many = stageTiming(Array.from({ length: copies }, (_, c) => [`c${c}.yml`, ruleText.replace(/^id:.*$/m, `id: copy-${c}`)]), language);
   try {
     const b = timeScan({ bin, config: base.config, file, runs }).p50;
     const m = timeScan({ bin, config: many.config, file, runs }).p50;
@@ -161,8 +171,8 @@ function synthetic({ bin, count, lines, runs, langs }) {
     try {
       const file = path.join(work, `sample${EXTENSIONS[language]}`);
       writeFileSync(file, syntheticFile(language, lines));
-      const all = stage(syntheticRules(language, count));
-      const none = stage([['never.yml', NEVER(language)]]);
+      const all = stageTiming(syntheticRules(language, count), language);
+      const none = stageTiming([['never.yml', NEVER(language)]], language);
       try {
         const t = timeScan({ bin, config: all.config, file, runs });
         const base = timeScan({ bin, config: none.config, file, runs }).p50;

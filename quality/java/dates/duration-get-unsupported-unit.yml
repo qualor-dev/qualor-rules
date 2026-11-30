@@ -1,0 +1,50 @@
+id: java.duration-get-unsupported-unit
+language: java
+severity: error
+message: >-
+  This `get` call passes a ChronoUnit that Duration and Period do not support, so on one of them it
+  throws UnsupportedTemporalTypeException. Duration.get accepts only SECONDS and NANOS, Period.get only
+  YEARS, MONTHS and DAYS. Use `toMinutes()`, `toHours()`, `toMillis()`, `toDays()` or `getSeconds()`.
+# The defect (java.time javadoc): Duration.get(TemporalUnit) returns a value only for SECONDS and
+# NANOS, Period.get(TemporalUnit) only for YEARS, MONTHS and DAYS; every other unit throws
+# UnsupportedTemporalTypeException. Reported: get with one argument spelled `ChronoUnit.UNIT` (or
+# java.time.temporal.ChronoUnit.UNIT) where UNIT is supported by neither class: MICROS, MILLIS,
+# MINUTES, HOURS, HALF_DAYS, WEEKS, DECADES, CENTURIES, MILLENNIA, ERAS, FOREVER. The receiver
+# type is not known; the argument is read as the single `ChronoUnit.UNIT` node, so spaces
+# inside the parentheses do not matter.
+# Known limits (each is a todoInvalid / todoValid case of the test):
+# - A statically imported unit (`get(MINUTES)`), a unit held in a variable and a doubly
+#   parenthesized unit are missed, and so is a unit with a comment before it.
+# - A unit that the other class supports (DAYS, YEARS, MONTHS on a Duration; SECONDS, NANOS on a
+#   Period) is missed: those throw too, but the receiver type is not known.
+# - A map keyed by the unit (`EnumMap<ChronoUnit, V>.get(ChronoUnit.HOURS)`) and another
+#   library's TemporalAmount that supports the unit are reported (todoValid).
+rule:
+  kind: method_invocation
+  all:
+    - has: { field: name, regex: '^get$' }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has:
+              nthChild: 1
+              kind: field_access
+              regex: '^(?:java\.time\.temporal\.)?ChronoUnit\.(?:MICROS|MILLIS|MINUTES|HOURS|HALF_DAYS|WEEKS|DECADES|CENTURIES|MILLENNIA|ERAS|FOREVER)$'
+          - not:
+              has: { nthChild: 2, regex: '.' }
+metadata:
+  title: Duration or Period get with an unsupported unit (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/Duration.html
+    - https://errorprone.info/bugpattern/DurationGetTemporalUnit
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/DurationGetTemporalUnit
+  since: 2026.12.0

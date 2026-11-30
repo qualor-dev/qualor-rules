@@ -1,0 +1,63 @@
+id: csharp.if-return-boolean
+invalid:
+  - 'class A { bool F(int n) { if (n > 3) return true; else return false; } }'
+  - 'class A { bool F(int n) { if (n > 3) { return true; } else { return false; } } }'
+  - 'class A { bool F(int n) { if (n > 3) return false; else return true; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; return false; } }'
+  - 'class A { bool F(int n) { if (n > 3) { return false; } return true; } }'
+  - |-
+    class A
+    {
+        bool F(string s)
+        {
+            s = s.Trim();
+            if (s.Length == 0)
+            {
+                return true;
+            }
+            return false;
+        }
+    }
+  - 'class A { bool F(int n, bool m) { if (n > 3) return true; else if (m) return true; else return false; } }'
+  - 'class A { bool F(int n) { switch (n) { case 1: if (n > 3) return true; return false; default: return true; } } }'
+  - 'class A { bool F(int n) { if (n > 3) return  true; return  false; } }'
+valid:
+  - 'class A { bool F(int n) { return n > 3; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; else return true; } }'
+  - 'class A { bool F(int n) { if (n > 3) return false; return false; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; Log(n); return false; } }'
+  - 'class A { bool F(int n) { if (n > 3) { Log(n); return true; } return false; } }'
+  - 'class A { bool F(int n, bool m) { if (n > 3) return m; else return false; } }'
+  - 'class A { bool F(int n, bool m) { if (n > 3) return true; else return m; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; else if (n > 1) return false; return true; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; else { Log(n); return false; } } }'
+  - 'class A { void F(int n) { if (n > 3) { Log(n); } else { Log(0); } } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; else return false && n > 1; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; var r = false; return r; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; return true; } }'
+  - 'class A { bool F(int n) { if (n > 3) return true; else Log(n); return false; } }'
+todoInvalid:
+  - |-
+    class A
+    {
+        bool F(int n)
+        {
+            if (n > 3)
+                return true;
+            // not found
+            return false;
+        }
+    }
+  - |-
+    class A
+    {
+        bool F(int n)
+        {
+            if (n > 3)
+            {
+                // large
+                return true;
+            }
+            return false;
+        }
+    }

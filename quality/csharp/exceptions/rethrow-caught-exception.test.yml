@@ -1,0 +1,24 @@
+id: csharp.rethrow-caught-exception
+invalid:
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw ex; } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException e) { Log(e); throw e; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) when (ex is not OperationCanceledException) { throw ex; } } }'
+  - 'class A { void F(bool x) { try { Run(); } catch (Exception ex) { if (x) throw ex; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { try { Undo(); } catch (IOException io) { throw ex; } } } }'
+  - 'class A { void F() { try { Run(); } catch (ArgumentException a) { Log(a); } catch (Exception ex) { throw ex; } } }'
+  - 'class A { int F() { try { return Run(); } catch (Exception ex) { throw ex; } } }'
+valid:
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Log(ex); throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw new InvalidOperationException("failed", ex); } } }'
+  - 'class A { void F(Exception other) { try { Run(); } catch (Exception ex) { throw other; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { ExceptionDispatchInfo.Capture(ex).Throw(); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Action a = () => { throw ex; }; a(); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { void Fail() { throw ex; } Fail(); } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Action a = delegate { throw ex; }; a(); } } }'
+  - 'class A { void F(Exception ex) { throw ex; } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { Log(ex); } throw new Exception("x"); } }'
+  - 'class A { void F() { try { Run(); } catch { throw; } } }'
+todoInvalid:
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw (ex); } } }'
+todoValid:
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { ex = new Exception("other"); throw ex; } } }'

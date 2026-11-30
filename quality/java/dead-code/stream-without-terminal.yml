@@ -1,0 +1,157 @@
+id: java.stream-without-terminal
+language: java
+severity: warning
+message: >-
+  This stream pipeline ends in an intermediate operation, so it never runs: intermediate operations
+  are lazy and only a terminal operation (forEach, collect, count, ...) starts the work. Add the
+  terminal operation, or remove the statement.
+# The defect (java.util.stream package summary: intermediate operations are always lazy):
+# `list.stream().filter(...);` builds a pipeline, runs nothing and drops it.
+# The statement must end in an intermediate operation (filter, map, flatMap, flatMapTo..., mapTo...,
+# mapMulti..., boxed, asLongStream, asDoubleStream, peek, sorted, distinct, limit, skip, takeWhile,
+# dropWhile, parallel, sequential, unordered, onClose, gather), and every call down the chain (not
+# the arguments) must be an intermediate operation up to a source: `.stream()` or
+# `.parallelStream()` without arguments, `Arrays.stream`, `StreamSupport.stream`, or a Stream,
+# IntStream, LongStream or DoubleStream factory (of, range, rangeClosed, iterate, generate,
+# concat, empty). A chain with a terminal call in it (`l.stream().findFirst().map(f);`, an
+# Optional) is not matched; `builder.stream("topic")` with an argument (Kafka Streams) is not a
+# source. The chain may have up to 11 intermediate operations after the source (util c1..c10).
+# The arrow arm of a switch expression whose value is used parses as an expression statement: it
+# is skipped (util switch_arm).
+# Known limits (each is a todoInvalid case of the test):
+# - A stream held in a variable (`s.filter(...);` after `Stream<String> s = ...;`) is missed: the
+#   receiver type is unknown.
+# - A stream from another source (`Files.lines(p)`, `str.chars()`, `Pattern.splitAsStream`) is
+#   missed.
+# - A pipeline with more than 11 intermediate operations is missed.
+rule:
+  kind: expression_statement
+  not:
+    matches: switch_arm
+  has:
+    kind: method_invocation
+    all:
+      - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+      - has: { field: object, matches: c10 }
+utils:
+  args0:
+    kind: argument_list
+    not:
+      has: { nthChild: 1 }
+  src:
+    kind: method_invocation
+    any:
+      - all:
+          - has: { field: name, regex: ^(stream|parallelStream)$ }
+          - has: { field: arguments, matches: args0 }
+      - all:
+          - has: { field: object, regex: ^((java\.util\.stream\.)?(Int|Long|Double)?Stream)$ }
+          - has: { field: name, regex: ^(of|range|rangeClosed|iterate|generate|concat|empty)$ }
+      - all:
+          - has: { field: object, regex: ^(java\.util\.)?Arrays$ }
+          - has: { field: name, regex: ^stream$ }
+      - all:
+          - has: { field: object, regex: ^(java\.util\.stream\.)?StreamSupport$ }
+          - has: { field: name, regex: ^stream$ }
+  c1:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: src }
+  c2:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c1 }
+  c3:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c2 }
+  c4:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c3 }
+  c5:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c4 }
+  c6:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c5 }
+  c7:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c6 }
+  c8:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c7 }
+  c9:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c8 }
+  c10:
+    any:
+      - matches: src
+      - kind: method_invocation
+        all:
+          - has: { field: name, regex: ^(filter|map|flatMap|flatMapTo(Int|Long|Double|Obj)|mapTo(Int|Long|Double|Obj)|mapMulti|mapMultiTo(Int|Long|Double|Obj)|boxed|asLongStream|asDoubleStream|peek|sorted|distinct|limit|skip|takeWhile|dropWhile|parallel|sequential|unordered|onClose|gather)$ }
+          - has: { field: object, matches: c9 }
+  # An expression statement that is the arrow arm of a switch expression whose value is used (not
+  # a switch in statement position).
+  switch_arm:
+    kind: expression_statement
+    inside:
+      kind: switch_rule
+      inside:
+        kind: switch_block
+        inside:
+          kind: switch_expression
+          not:
+            inside:
+              any:
+                - kind: block
+                - kind: switch_block_statement_group
+                - kind: if_statement
+                - kind: for_statement
+                - kind: enhanced_for_statement
+                - kind: while_statement
+                - kind: do_statement
+                - kind: labeled_statement
+metadata:
+  title: Stream pipeline without a terminal operation (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/package-summary.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Stream.html
+  since: 2026.12.0

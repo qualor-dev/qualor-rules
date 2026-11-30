@@ -1,0 +1,122 @@
+id: csharp.iterator-argument-validation
+language: csharp
+severity: warning
+message: >-
+  This argument check sits in an iterator method (one with yield), so it does not run when the
+  method is called but only when the caller starts to enumerate the result. Do the check in a
+  method that is not an iterator and returns the result of a local or private iterator function.
+# The defect (learn.microsoft.com, yield statement): calling an iterator method does not run its
+# body, so an exception thrown before the first yield surfaces at the first MoveNext, far from the
+# call that passed the bad argument. The rule reports a check that is a statement of the method
+# body, or the throw of an if statement of the body, in a method that has a yield statement of its
+# own (a yield in a lambda or a local function does not count), when a yield statement or a
+# statement containing one follows it and none comes before it. A check is a throw of
+# ArgumentException, ArgumentNullException or ArgumentOutOfRangeException (`throw new`, or as the
+# right side of `??`, not inside a lambda or a local function), or a call of a static ThrowIf...
+# method of one of these types. A check that follows an await expression is not reported: in an
+# async iterator it cannot move to a method that is not async. An async iterator whose checks come
+# before any await is reported, as the check can move to a non-async method that returns it.
+# Known limits (todoInvalid cases of the test):
+# - a check nested deeper than one if statement (an if in an if) is not seen.
+# - a check in the else branch of an if statement is not seen.
+# - a check in a switch section is not seen.
+# - a check at the top of a local iterator function is not seen: only methods are.
+utils:
+  arg-exception-creation:
+    kind: object_creation_expression
+    has:
+      field: type
+      regex: '(^|\.)Argument(Null|OutOfRange)?Exception$'
+  arg-check:
+    any:
+      - kind: throw_statement
+        has:
+          matches: arg-exception-creation
+      - kind: expression_statement
+        has:
+          kind: invocation_expression
+          has:
+            field: function
+            kind: member_access_expression
+            all:
+              - has:
+                  field: expression
+                  regex: '(^|\.)Argument(Null|OutOfRange)?Exception$'
+              - has:
+                  field: name
+                  regex: '^ThrowIf'
+      - any:
+          - kind: expression_statement
+          - kind: local_declaration_statement
+        has:
+          stopBy:
+            any:
+              - kind: lambda_expression
+              - kind: anonymous_method_expression
+              - kind: local_function_statement
+          kind: throw_expression
+          has:
+            matches: arg-exception-creation
+rule:
+  all:
+    - any:
+        - matches: arg-check
+        - kind: if_statement
+          has:
+            field: consequence
+            any:
+              - matches: arg-check
+              - kind: block
+                has:
+                  matches: arg-check
+    - inside:
+        kind: block
+        inside:
+          kind: method_declaration
+          field: body
+          has:
+            kind: yield_statement
+            stopBy:
+              any:
+                - kind: lambda_expression
+                - kind: anonymous_method_expression
+                - kind: local_function_statement
+    - precedes:
+        stopBy: end
+        any:
+          - kind: yield_statement
+          - has:
+              stopBy: end
+              kind: yield_statement
+    - not:
+        follows:
+          stopBy: end
+          any:
+            - kind: await_expression
+            - has:
+                stopBy: end
+                kind: await_expression
+    - not:
+        follows:
+          stopBy: end
+          any:
+            - kind: yield_statement
+            - has:
+                stopBy: end
+                kind: yield_statement
+metadata:
+  title: Argument validation in an iterator method runs lazily (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/yield
+    - https://learn.microsoft.com/en-us/dotnet/csharp/iterators
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0050.md
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0050.md
+  since: 2026.12.0

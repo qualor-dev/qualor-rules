@@ -1,0 +1,51 @@
+id: python.strftime-minute-month-swap
+language: python
+severity: warning
+message: >-
+  This date format swaps the codes for month and minute: %m is the month and %M is the minute, so
+  a %M between date parts or a %m after an hour part gives a wrong date or time.
+# The defect (docs.python.org, datetime, "strftime() and strptime() Format Codes"): %m is the month as
+# a number, %M is the minute. A literal format given to strftime (first argument) or strptime (second
+# argument; the first one is the text to parse) in either of two shapes:
+# 1. %M (any flag, `%-M`) with a date code on each side, separated by at most one of - / . or a space
+#    (`%Y-%M-%d`, `%d/%M/%Y`, `%Y%M%d`): the minute sits where the month belongs.
+# 2. %m right after an hour code and a colon (`%H:%m`, `%I:%m:%S`): the month sits where the minute
+#    belongs. Without the colon (`%H %m/%d`, an hour then a date) the format is a plausible one.
+# Known limits (the test file's todo lists):
+# - a format held in a variable or a constant, and a format given to a library function other than
+#   strftime and strptime (`pandas.to_datetime(format=...)`), are missed.
+# - %M with a date code on one side only (`%Y-%M`) is missed: it is not told from a valid
+#   year-and-minute format.
+utils:
+  bad-format:
+    kind: string
+    regex: '%[-#]?[YyGmdejbBhaAUWVuC][-/. ]?%[-#]?M[-/. ]?%[-#]?[YyGmdejbBhaAUWVuC]|%[-#]?[HI]:%[-#]?m'
+rule:
+  kind: call
+  any:
+    - all:
+        - has:
+            field: function
+            kind: attribute
+            regex: '\.strftime$'
+        - has:
+            field: arguments
+            has: { nthChild: 1, matches: bad-format }
+    - all:
+        - has:
+            field: function
+            kind: attribute
+            regex: '\.strptime$'
+        - has:
+            field: arguments
+            has: { nthChild: 2, matches: bad-format }
+metadata:
+  title: Date format with minute and month codes swapped (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/datetime.html#format-codes
+  since: 2026.12.0

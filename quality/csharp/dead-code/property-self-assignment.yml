@@ -1,0 +1,62 @@
+id: csharp.property-self-assignment
+language: csharp
+severity: warning
+message: >-
+  This assigns a property to itself, so nothing changes and the value the code meant to store is
+  lost. It is usually a constructor or method parameter written with the wrong case (`Title = Title;`
+  instead of `Title = title;`). Assign the parameter, or remove the statement.
+# The defect (learn.microsoft.com, rule CA2245 and compiler warning CS1717): `P = P;` and
+# `this.P = this.P;` read the property and write the same value back. The compiler reports this only
+# for a field, local or parameter (CS1717); a property is not covered (CA2245 is the analyzer for it).
+# Reported: an assignment with `=` whose left and right sides are the same name, each written as `P`
+# or `this.P`, where an enclosing class, struct, record or interface declares a property `P`.
+# Not reported: an entry of an object initializer (`new Crate { Caption = Caption }` copies the enclosing
+# property into the new object), `P = p`, `this.p = p`, `P = other.P`, `other.P = P`, `P = P + 1`, compound
+# assignments (`P += P`), and a name that is a field or a local of the type.
+# Known limits:
+# - A parameter or local variable named like the property (`void Fix(int Extent) { Extent = Extent; }`) is
+#   reported too (the first todoValid case); the compiler reports that self-assignment itself.
+# - A property declared in a base class or another part of a partial class is missed: only the
+#   enclosing declaration is searched (todoInvalid case 1).
+# - A parenthesised side (`P = (P)`) is missed (todoInvalid case 0).
+rule:
+  kind: assignment_expression
+  all:
+    - has: { field: operator, regex: ^=$ }
+    - has:
+        field: left
+        any:
+          - pattern: this.$N
+          - pattern: $N
+    - has:
+        field: right
+        any:
+          - pattern: this.$N
+          - pattern: $N
+    - not: { inside: { kind: initializer_expression } }
+    - inside:
+        stopBy: end
+        any:
+          - kind: class_declaration
+          - kind: struct_declaration
+          - kind: record_declaration
+          - kind: interface_declaration
+        has:
+          kind: declaration_list
+          has:
+            kind: property_declaration
+            has: { field: name, pattern: $N }
+constraints:
+  N: { kind: identifier }
+metadata:
+  title: Property assigned to itself (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2245
+    - https://learn.microsoft.com/en-us/dotnet/csharp/misc/cs1717
+    - https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/properties
+  since: 2026.12.0

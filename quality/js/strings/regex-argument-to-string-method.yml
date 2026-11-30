@@ -1,0 +1,69 @@
+id: js.regex-argument-to-string-method
+language: tsx
+severity: error
+message: >-
+  A regular expression literal is passed to a string method that does not accept it. replaceAll
+  and matchAll throw a TypeError for a regex without the g flag; includes, startsWith and endsWith
+  throw a TypeError for any regex. Add the g flag, or use a string, or test() / match() / replace().
+# The defect (MDN, String.prototype.replaceAll / matchAll / includes / startsWith / endsWith,
+# "Exceptions"): replaceAll and matchAll throw TypeError when the pattern is a regex whose flags lack
+# "g"; includes, startsWith and endsWith throw TypeError when the search string is a regex. Two
+# alternatives of `any`, both on a regex literal as the first argument:
+# 1. `.replaceAll(/re/, ...)` or `.matchAll(/re/)` with no `g` among the literal's flags.
+# 2. `.includes(/re/)`, `.startsWith(/re/)` or `.endsWith(/re/)` with any regex literal. On an array
+#    `.includes(/re/)` does not throw but is always false (a literal is a new object): also a bug.
+# Known limits (the test file's todo lists):
+# - a regex held in a variable (`const re = /x/; s.replaceAll(re, ...)`) or built with `new RegExp(...)`
+#   is missed: the rule reads only a regex literal.
+rule:
+  kind: call_expression
+  any:
+    - all:
+        - has:
+            field: function
+            kind: member_expression
+            has:
+              field: property
+              kind: property_identifier
+              regex: ^(includes|startsWith|endsWith)$
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              kind: regex
+    - all:
+        - has:
+            field: function
+            kind: member_expression
+            has:
+              field: property
+              kind: property_identifier
+              regex: ^(replaceAll|matchAll)$
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              kind: regex
+              not:
+                has:
+                  field: flags
+                  kind: regex_flags
+                  regex: g
+metadata:
+  title: Regular expression passed to a string method that rejects it (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replaceAll#exceptions
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/matchAll#exceptions
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/includes#exceptions
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/startsWith#exceptions
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/endsWith#exceptions
+  origin:
+    project: oxlint
+    licence: MIT
+    url: https://oxc.rs/docs/guide/usage/linter/rules/oxc/bad-replace-all-arg.html
+  since: 2026.12.0

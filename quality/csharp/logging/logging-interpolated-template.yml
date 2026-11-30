@@ -1,0 +1,87 @@
+id: csharp.logging-interpolated-template
+language: csharp
+severity: info
+message: >-
+  The message of this logger call is an interpolated string. It is built on every call, even when
+  the log level is off, and the logger receives one finished string, so the values are lost as
+  structured properties and the template cannot be grouped or searched. Pass a message template
+  with named holes and the values as arguments (`logger.LogInformation("User {Id}", id)`), or use
+  a [LoggerMessage] method.
+# The defect (learn.microsoft.com, logging guidance for library authors, "Avoid string interpolation in
+# logging"): the string is built even when the log level is off, and a message template with named
+# holes keeps the values as structured properties. Source-generated [LoggerMessage] methods are the
+# recommended form.
+# The rule reports an interpolated string (with at least one hole) that is the message argument of
+# a call of LogTrace, LogDebug, LogInformation, LogWarning, LogError or LogCritical (also with `?.`),
+# of BeginScope, or of Log whose first argument is `LogLevel.Something` or a variable called level or
+# logLevel. The message is the first string argument, after an optional exception, EventId or logger
+# (a static call); an interpolated string that follows another string argument is a value, not the
+# message. A call on a receiver called Debug (Unity's Debug.LogError, which has no templates) is left
+# out.
+# Known limits (the todo cases of the test):
+# - A parenthesised interpolated string, string.Format and a concatenation are not reported.
+# - `Log(severity, $"...")` with a level held in a variable of another name than level or logLevel,
+#   and the static form `LoggerExtensions.Log(logger, LogLevel.Error, $"...")`, are not reported.
+# - A message template held in a constant, followed by an interpolated value, is reported: only a
+#   string literal before it marks the interpolated string as a value.
+# - A method of another type with the same name (a custom tracker with a LogInformation method) is
+#   reported: there is no type information.
+rule:
+  kind: interpolated_string_expression
+  all:
+    - has: { kind: interpolation }
+    - inside:
+        kind: argument
+        all:
+          - not: { follows: { kind: argument, stopBy: end, has: { matches: string-like } } }
+          - inside:
+              kind: argument_list
+              inside:
+                matches: logger-call
+utils:
+  string-like:
+    any:
+      - kind: string_literal
+      - kind: verbatim_string_literal
+      - kind: interpolated_string_expression
+  logger-call:
+    kind: invocation_expression
+    any:
+      - has:
+          field: function
+          any:
+            - kind: member_access_expression
+              all:
+                - has: { field: name, regex: '^(LogTrace|LogDebug|LogInformation|LogWarning|LogError|LogCritical|BeginScope)$' }
+                - not: { has: { field: expression, regex: '^(UnityEngine\.)?Debug$' } }
+            - kind: conditional_access_expression
+              has:
+                kind: member_binding_expression
+                has: { field: name, regex: '^(LogTrace|LogDebug|LogInformation|LogWarning|LogError|LogCritical|BeginScope)$' }
+      - all:
+          - has:
+              field: function
+              any:
+                - kind: member_access_expression
+                  has: { field: name, regex: '^Log$' }
+                - kind: conditional_access_expression
+                  has:
+                    kind: member_binding_expression
+                    has: { field: name, regex: '^Log$' }
+          - has:
+              field: arguments
+              has:
+                kind: argument
+                nthChild: { position: 1, ofRule: { kind: argument } }
+                regex: '^(_?(level|logLevel)|([A-Za-z_]+\.)*LogLevel\.[A-Za-z]+)$'
+metadata:
+  title: Interpolated string as the message of a logger call (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [microsoft.extensions.logging]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/core/extensions/logging/library-guidance
+    - https://learn.microsoft.com/en-us/dotnet/core/extensions/logging/high-performance-logging
+  since: 2026.12.0

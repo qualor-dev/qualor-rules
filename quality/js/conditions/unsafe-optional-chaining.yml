@@ -1,0 +1,128 @@
+id: js.unsafe-optional-chaining
+language: tsx
+severity: error
+message: >-
+  When this optional chain short-circuits it yields `undefined`, and the code around it then throws a
+  TypeError (a call, a member access, `new`, a spread, a destructuring, `for...of`, `in` or
+  `instanceof` on `undefined`). Give the chain a fallback (`?? []`, `?? {}`), continue it with `?.`, or
+  check it first.
+# The defect (MDN, Optional chaining: "the expression short-circuits with a return value of
+# undefined"; "this short-circuiting behavior only happens along one continuous chain": a chain closed
+# by parentheses is evaluated on, so `(a?.b).c` throws when `a` is nullish). The idea of the rule is
+# ESLint's no-unsafe-optional-chaining; the implementation is our own.
+# A chain is a member, subscript or call expression with a `?.` anywhere along its object/function
+# spine (`a?.b.c()`), also behind a `!`, `as` or `satisfies`. The rule reports such a chain, or one in
+# parentheses, where undefined throws:
+# - parenthesized, then called, accessed, indexed, tagged or given to `new` without a `?.` of its own;
+# - spread into an array or into call arguments (not an object spread, which accepts undefined);
+# - the value of a destructuring declaration or assignment;
+# - the right side of `for...of`, `in` and `instanceof`.
+# Known limits (the todoInvalid cases of the test):
+# - A chain that is one branch of a `??`, `||`, `&&` or `?:` inside the parentheses (`(a ?? b?.c)()`)
+#   is missed: the other branch may be defined.
+# - A chain in parentheses followed by `!` (`(a?.b)!.c`) and `await a?.b` in these positions are missed.
+# - Also missed (todoInvalid): a chain as the last operand of a sequence (`(x, a?.b).c`), the default
+#   of a pattern element (`[{ k } = a?.b] = []`), `class extends a?.B {}`, `yield* a?.b`, and a chain
+#   in nested parentheses (`((a?.b)).c`).
+# - A `?.` on a parenthesized `||`/`??` with an array or object literal on the right cannot
+#   short-circuit and is not reported; `(a && [])?.x` and `(a || b)?.x` still are.
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to the
+#   end of its block, a match may be missed (tsx reads JSX there).
+utils:
+  # a value that is never nullish: `(x || [])`, `(x ?? {})`
+  present:
+    kind: parenthesized_expression
+    has:
+      kind: binary_expression
+      all:
+        - has: { field: operator, regex: '^(\|\||\?\?)$' }
+        - has: { field: right, any: [{ kind: array }, { kind: object }] }
+  spine:
+    any:
+      # the `?.` token is an `optional_chain` node of a member or subscript, an unnamed token of a call
+      - any: [{ kind: member_expression }, { kind: subscript_expression }, { kind: call_expression }]
+        has: { regex: '^\?\.$' }
+        not:
+          any:
+            - has: { field: object, matches: present }
+            - has: { field: function, matches: present }
+      - kind: member_expression
+        has: { field: object, matches: spine }
+      - kind: subscript_expression
+        has: { field: object, matches: spine }
+      - kind: call_expression
+        has: { field: function, matches: spine }
+      - any:
+          - kind: non_null_expression
+          - kind: as_expression
+          - kind: satisfies_expression
+        has: { matches: spine }
+  chain:
+    any:
+      - matches: spine
+      - kind: parenthesized_expression
+        has: { matches: spine }
+rule:
+  any:
+    # (a?.b)(), (a?.b).c, (a?.b)[i], new (a?.B)(), (a?.b)`t`
+    - kind: parenthesized_expression
+      has: { matches: spine }
+      any:
+        - inside:
+            kind: call_expression
+            has: { field: function, kind: parenthesized_expression }
+            not: { has: { regex: '^\?\.$' } }
+        - inside:
+            kind: member_expression
+            has: { field: object, kind: parenthesized_expression }
+            not: { has: { regex: '^\?\.$' } }
+        - inside:
+            kind: subscript_expression
+            has: { field: object, kind: parenthesized_expression }
+            not: { has: { regex: '^\?\.$' } }
+        - inside:
+            kind: new_expression
+            has: { field: constructor, kind: parenthesized_expression }
+    # [...a?.b], f(...a?.b)
+    - matches: chain
+      inside:
+        kind: spread_element
+        inside: { any: [{ kind: array }, { kind: arguments }] }
+    # const { x } = a?.b;  [{ x }] = a?.b;
+    - matches: chain
+      inside:
+        kind: variable_declarator
+        field: value
+        has: { field: name, any: [{ kind: object_pattern }, { kind: array_pattern }] }
+    - matches: chain
+      inside:
+        kind: assignment_expression
+        field: right
+        has: { field: left, any: [{ kind: object_pattern }, { kind: array_pattern }] }
+    # for (x of a?.b)
+    - matches: chain
+      inside:
+        kind: for_in_statement
+        field: right
+        has: { field: operator, regex: "^of$" }
+    # k in a?.b,  x instanceof a?.B
+    - matches: chain
+      inside:
+        kind: binary_expression
+        field: right
+        has: { field: operator, regex: '^(in|instanceof)$' }
+metadata:
+  title: Optional chain whose undefined result is used where it throws
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining
+    - https://eslint.org/docs/latest/rules/no-unsafe-optional-chaining
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-unsafe-optional-chaining
+  since: 2026.12.0

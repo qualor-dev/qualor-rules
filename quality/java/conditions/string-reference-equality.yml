@@ -1,0 +1,38 @@
+id: java.string-reference-equality
+language: java
+severity: warning
+message: >-
+  `==` and `!=` with a string literal compare references, not text: a string built or read at run
+  time is another object than the literal, so the result is usually false. Compare with
+  `"literal".equals(value)` (which is also safe for null) or `Objects.equals(value, "literal")`.
+# The defect (JLS 15.21.3 and 3.10.5): `==` and `!=` on two references test whether they are the
+# same object; only literals and constant expressions are interned, so a String that is computed,
+# read or built is a different object even with the same characters.
+# Matched: a binary `==` or `!=` with a string literal (or text block) as the left or the right
+# operand. Two literals compared with each other are not reported (both are interned, the result
+# is fixed). `x == null` is not a string literal and is not reported.
+# Known limits:
+# - A constant expression such as `"a" + "b"` as the operand is not seen as a literal (todoInvalid),
+#   and neither is a constant variable (`static final String ON = "on"; s == ON`).
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: '^(==|!=)$' }
+    - any:
+        - has: { field: left, kind: string_literal }
+        - has: { field: right, kind: string_literal }
+    - not:
+        all:
+          - has: { field: left, kind: string_literal }
+          - has: { field: right, kind: string_literal }
+metadata:
+  title: String compared with a literal by reference (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.3
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.10.5
+  since: 2026.12.0

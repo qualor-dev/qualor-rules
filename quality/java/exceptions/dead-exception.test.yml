@@ -1,0 +1,29 @@
+id: java.dead-exception
+invalid:
+  - 'class A { void f(int x) { if (x < 0) { new IllegalStateException("negative"); } } }'
+  - 'class A { void f() { new IllegalArgumentException(); } }'
+  - 'class A { void f(String s) { new java.io.IOException("bad " + s); } }'
+  - 'class A { void f() { new AssertionError("unreachable"); } }'
+  - 'class A { void f(int x) { switch (x) { case 1: return; default: new UnsupportedOperationException("x=" + x); } } }'
+  - 'class A { void f(Exception e) { new RuntimeException("wrapped", e); } }'
+  - 'class A { void f() { new Throwable("trace"); } }'
+  - 'class A { void f() { new OutOfMemoryError(); } }'
+  - 'class A { void f(Throwable t) { new java.io.IOError(t); } }'
+  - 'class A { void f(Throwable t) { new IOError(t); } }'
+  - 'class A { void f(int x) { switch (x) { case 1 -> new IllegalStateException("one"); default -> { } } } }'
+valid:
+  - 'class A { void f() { throw new IllegalStateException("x"); } }'
+  - 'class A { Exception f() { return new IllegalStateException("x"); } }'
+  - 'class A { void f(java.util.concurrent.CompletableFuture<String> fu) { fu.completeExceptionally(new IllegalStateException("x")); } }'
+  - 'class A { void f() { Exception e = new IllegalStateException("x"); log(e); } void log(Exception e) { } }'
+  - 'class A { void f() { new Thread(() -> { }); } }'
+  - 'class A { void f() { new StringBuilder(); } }'
+  - 'class A { Exception e; void f() { e = new RuntimeException("x"); } }'
+  - 'class A { void f() { new IllegalStateException("x").printStackTrace(); } }'
+  - 'class A { Exception f(int m) { return switch (m) { case 1 -> new IllegalStateException("one"); default -> new IllegalArgumentException("other"); }; } }'
+  - 'class A { void f(int m) { throw switch (m) { case 1 -> new IllegalStateException("one"); default -> new IllegalArgumentException("other"); }; } }'
+  - 'class A { void f(Board b) { new NoticeError(b); } class Board { } class NoticeError { NoticeError(Board b) { } } }'
+todoInvalid:
+  - 'class A { void f() { new FatalError("x"); } class FatalError extends Error { FatalError(String m) { } } }'
+todoValid:
+  - 'class A { void f(Registry r) { new ReportedException(r); } class Registry { } class ReportedException { ReportedException(Registry r) { } } }'

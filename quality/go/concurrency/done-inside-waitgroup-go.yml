@@ -1,0 +1,46 @@
+id: go.done-inside-waitgroup-go
+language: go
+severity: error
+message: >-
+  WaitGroup.Go marks the task done itself when the function returns, so this Done is a second one:
+  the counter goes negative and the WaitGroup panics. Remove the Done call.
+# The defect (pkg.go.dev/sync#WaitGroup.Go: "When f returns, the task is removed from the
+# WaitGroup"; #WaitGroup.Add: "If the counter goes negative, Add panics"): code moved from
+# `wg.Add(1); go func() { defer wg.Done(); ... }()` to `wg.Go(func() { ... })` keeps its Done call.
+# The rule reports `wg.Done()` (also deferred) written directly in the function literal passed to
+# `wg.Go(...)` of the same WaitGroup; the receiver is compared by text (`wg`, `p.wg`). A function
+# literal nested inside it (a goroutine of its own) is not looked into. The idea of the rule is
+# revive's forbidden-call-in-wg-go (MIT, mgechev/revive); the implementation is our own.
+# Known limits (the first two are the todoInvalid cases of the test):
+# - A Done in a closure nested in the function (`defer func() { wg.Done() }()`) is missed.
+# - A named function or a variable passed to Go (`wg.Go(task)`) is missed: its body is elsewhere.
+rule:
+  pattern:
+    context: 'func _() { $WG.Done() }'
+    selector: call_expression
+  inside:
+    kind: func_literal
+    stopBy: { kind: func_literal }
+    inside:
+      kind: argument_list
+      inside:
+        kind: call_expression
+        pattern:
+          context: 'func _() { $WG.Go($$$) }'
+          selector: call_expression
+metadata:
+  title: WaitGroup.Done called inside the function given to WaitGroup.Go (Go)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/sync#WaitGroup.Go
+    - https://pkg.go.dev/sync#WaitGroup.Add
+    - https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#forbidden-call-in-wg-go
+  origin:
+    project: revive
+    licence: MIT
+    url: https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#forbidden-call-in-wg-go
+  since: 2026.12.0

@@ -1,0 +1,36 @@
+id: java.unconditional-if
+language: java
+severity: info
+message: >-
+  The condition of this `if` is the literal `true` or `false` (or its negation), so the branch is
+  always or never taken. This is usually a leftover from debugging. Remove the `if`, or use a named
+  constant for a deliberate compile-time switch.
+# The defect: an `if` whose condition is only boolean literals, possibly negated or in parentheses,
+# has one outcome. Matched: an if statement whose condition text is a literal true or false with
+# any number of `!` and parentheses around it. Left alone: a named constant (`if (DEBUG)`), a
+# comparison with a literal (`flag == true`), `while (true)` and `for (;;)`, which are loops with an
+# explicit exit.
+# Known limits (the todoInvalid cases of the test):
+# - A condition that is constant only because of a literal operand (`flag || true`, `flag && false`)
+#   is not reported.
+# - A local boolean initialised with a literal and used only in the condition is not reported.
+rule:
+  kind: if_statement
+  has:
+    field: condition
+    kind: parenthesized_expression
+    regex: '^\(\s*(?:[!(]\s*)*(?:true|false)(?:\s*\))+$'
+metadata:
+  title: if statement with a literal true or false condition (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#unconditionalifstatement
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#unconditionalifstatement
+  since: 2026.12.0

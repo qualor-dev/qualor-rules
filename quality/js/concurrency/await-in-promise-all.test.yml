@@ -1,0 +1,105 @@
+id: js.await-in-promise-all
+invalid:
+  - |-
+    async function loadBoth() {
+      return Promise.all([await fetchLeft(), fetchRight()]);
+    }
+  - |-
+    async function settleAll(ids) {
+      const out = await Promise.allSettled([fetchOne(ids[0]), await fetchOne(ids[1])]);
+      return out;
+    }
+  - |-
+    async function firstOf() {
+      return Promise.race([ping("a"), flag ? await ping("b") : ping("c")]);
+    }
+  - |-
+    async function nested() {
+      const rows = await Promise.any([(await openConn()).query("x"), backup()]);
+      return rows;
+    }
+  - |-
+    async function typed(): Promise<number[]> {
+      return await Promise.all<number>([await count("a"), count("b")]);
+    }
+  - |-
+    async function mixed(list) {
+      return Promise.all([...list.map(load), await extra()]);
+    }
+  - |-
+    const view = async () => {
+      const [x, y] = await Promise.all([
+        await first(),
+        second(),
+      ]);
+      return <p>{x}{y}</p>;
+    };
+  - |-
+    async function commented() {
+      return Promise.all(/* both */ [await fetchLeft(), fetchRight()]);
+    }
+valid:
+  - |-
+    async function loadBoth() {
+      return Promise.all([fetchLeft(), fetchRight()]);
+    }
+  - |-
+    async function loadBothAwaited() {
+      const pair = await Promise.all([fetchLeft(), fetchRight()]);
+      return pair;
+    }
+  - |-
+    async function withWrapper() {
+      return Promise.all([(async () => step(await fetchLeft()))(), fetchRight()]);
+    }
+  - |-
+    async function withCallback(ids) {
+      return Promise.all(ids.map(async (id) => (await fetchOne(id)).name));
+    }
+  - |-
+    async function precomputed() {
+      const token = await readToken();
+      return Promise.all([send(token, "a"), send(token, "b")]);
+    }
+  - |-
+    async function otherCall() {
+      return Combine.all([await fetchLeft(), fetchRight()]);
+    }
+  - |-
+    async function innerFunction() {
+      return Promise.all([run(async function () { await tick(); })]);
+    }
+  - |-
+    async function resolved() {
+      return Promise.resolve([await fetchLeft()]);
+    }
+  - |-
+    async function typedValid(): Promise<number[]> {
+      return Promise.all<number>([countA(), countB()]);
+    }
+  - |-
+    function Loader({ ids }) {
+      useEffect(() => {
+        const run = async () => setRows(await Promise.all([pull(ids[0]), pull(ids[1])]));
+        run();
+      }, [ids]);
+      return <p>wait</p>;
+    }
+todoInvalid:
+  - |-
+    async function viaVariable() {
+      const jobs = [await fetchLeft(), fetchRight()];
+      return Promise.all(jobs);
+    }
+  - |-
+    async function cast() {
+      return Promise.all([await fetchLeft(), fetchRight()] as const);
+    }
+  - |-
+    async function viaGlobal() {
+      return globalThis.Promise.all([await fetchLeft(), fetchRight()]);
+    }
+  - |-
+    async function viaSubscript() {
+      return Promise["all"]([await fetchLeft(), fetchRight()]);
+    }

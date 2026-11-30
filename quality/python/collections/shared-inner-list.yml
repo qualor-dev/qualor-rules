@@ -1,0 +1,56 @@
+id: python.shared-inner-list
+language: python
+severity: warning
+message: >-
+  Repeating a list with `*` copies references, not objects: every slot holds the same inner list, dict
+  or set, so changing one slot changes all of them. Build the slots in a comprehension instead, for
+  example `[[0] * w for _ in range(h)]`.
+# The defect (docs.python.org, "Common sequence operations": "items in the sequence s are not copied;
+# they are referenced multiple times", with the `[[]] * 3` example; the programming FAQ, "How do I
+# create a multidimensional list?"): `[[]] * n`, `[[0] * w] * h`, `[{}] * n`, `[set()] * n` and
+# `n * [[]]` give n references to one object. A list that has a mutable element is reported: a list, dict
+# or set display, a comprehension, a list repeated with `*`, or a call of list, dict, set, bytearray,
+# deque or defaultdict. A repeat count of the literal 0 or 1 is left out: it makes no second slot.
+# A list built with `+` or `*` counts as a list; other operators (`%` format) do not.
+# Known limits (the cases in todoInvalid / todoValid):
+# - A tuple repeated with a mutable element, `([],) * n`, a qualified `collections.deque()`, `rows *= n`
+#   and a parenthesised `([[]]) * n` are not reported.
+# - A repeated list that is copied at once (`np.array([[0] * w] * h)`) or whose slots are all reassigned
+#   before use (`rows = [[]] * n`, then `rows[i] = [i]`) is reported.
+rule:
+  kind: binary_operator
+  has: { field: operator, regex: '^\*$' }
+  any:
+    - all:
+        - has: { field: left, kind: list, has: { matches: mutable-element } }
+        - not: { has: { field: right, regex: '^[01]$' } }
+    - all:
+        - has: { field: right, kind: list, has: { matches: mutable-element } }
+        - not: { has: { field: left, regex: '^[01]$' } }
+utils:
+  mutable-element:
+    any:
+      - kind: list
+      - kind: dictionary
+      - kind: set
+      - kind: list_comprehension
+      - kind: set_comprehension
+      - kind: dictionary_comprehension
+      - kind: binary_operator
+        has: { field: operator, regex: '^[+*]$' }
+        any:
+          - has: { field: left, kind: list }
+          - has: { field: right, kind: list }
+      - kind: call
+        has: { field: function, kind: identifier, regex: '^(list|dict|set|bytearray|deque|defaultdict)$' }
+metadata:
+  title: List repeated with * whose element is a mutable container (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#common-sequence-operations
+    - https://docs.python.org/3/faq/programming.html#how-do-i-create-a-multidimensional-list
+  since: 2026.12.0

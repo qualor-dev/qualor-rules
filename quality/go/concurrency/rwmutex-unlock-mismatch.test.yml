@@ -1,0 +1,259 @@
+id: go.rwmutex-unlock-mismatch
+invalid:
+  - |-
+    package a
+
+    import "sync"
+
+    var a, b sync.RWMutex
+
+    func two() {
+    	a.RLock()
+    	b.Lock()
+    	b.Unlock()
+    	a.Unlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    type Cache struct {
+    	mu   sync.RWMutex
+    	data map[string]string
+    }
+
+    func (c *Cache) Get(k string) string {
+    	c.mu.RLock()
+    	defer c.mu.Unlock()
+    	return c.data[k]
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    type Cache struct {
+    	mu   sync.RWMutex
+    	data map[string]string
+    }
+
+    func (c *Cache) Set(k, v string) {
+    	c.mu.Lock()
+    	defer c.mu.RUnlock()
+    	c.data[k] = v
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+    var n int
+
+    func read() int {
+    	mu.RLock()
+    	v := n
+    	mu.Unlock()
+    	return v
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+    var n int
+
+    func write(v int) {
+    	mu.Lock()
+    	n = v
+    	mu.RUnlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    type Registry struct {
+    	sync.RWMutex
+    	items []string
+    }
+
+    func (r *Registry) Len() int {
+    	r.RLock()
+    	defer r.Unlock()
+    	return len(r.items)
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+    var n int
+
+    func later() {
+    	mu.Lock()
+    	n++
+    	mu.Unlock()
+    	mu.RLock()
+    	_ = n
+    	mu.Unlock()
+    }
+valid:
+  - |-
+    package a
+
+    import "sync"
+
+    type Cache struct {
+    	mu   sync.RWMutex
+    	data map[string]string
+    }
+
+    func (c *Cache) Get(k string) string {
+    	c.mu.RLock()
+    	defer c.mu.RUnlock()
+    	return c.data[k]
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    type Cache struct {
+    	mu   sync.RWMutex
+    	data map[string]string
+    }
+
+    func (c *Cache) Set(k, v string) {
+    	c.mu.Lock()
+    	defer c.mu.Unlock()
+    	c.data[k] = v
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+    var n int
+
+    func upgrade() {
+    	mu.RLock()
+    	cur := n
+    	mu.RUnlock()
+    	mu.Lock()
+    	defer mu.Unlock()
+    	n = cur + 1
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var a, b sync.RWMutex
+
+    func two() {
+    	a.RLock()
+    	b.Lock()
+    	defer b.Unlock()
+    	a.RUnlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+
+    func readThenWrite() {
+    	mu.RLock()
+    	mu.RUnlock()
+    	mu.Lock()
+    	mu.Unlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.Mutex
+
+    func plain() {
+    	mu.Lock()
+    	defer mu.Unlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func first(a *sync.RWMutex) {
+    	a.RLock()
+    	a.RUnlock()
+    }
+
+    func second(a *sync.RWMutex) {
+    	a.Unlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var a, b sync.RWMutex
+
+    func release() {
+    	a.RLock()
+    	defer b.Unlock()
+    	a.RUnlock()
+    }
+todoInvalid:
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+    var n int
+
+    func again() {
+    	mu.RLock()
+    	_ = n
+    	mu.RUnlock()
+    	mu.RLock()
+    	_ = n
+    	mu.Unlock()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    var mu sync.RWMutex
+    var n int
+
+    func read(ok bool) int {
+    	mu.RLock()
+    	if !ok {
+    		mu.Unlock()
+    		return 0
+    	}
+    	defer mu.RUnlock()
+    	return n
+    }
+todoValid:
+  - |-
+    package a
+
+    type FileLock struct{}
+
+    func (l *FileLock) RLock() error { return nil }
+    func (l *FileLock) Unlock() error { return nil }
+
+    func read(l *FileLock) {
+    	l.RLock()
+    	defer l.Unlock()
+    }

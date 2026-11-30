@@ -1,0 +1,104 @@
+id: java.synchronize-on-non-final-field
+language: java
+severity: warning
+message: >-
+  This synchronized block locks a field that is not final. When the field is assigned a new
+  object, threads that arrive later lock the new object while others still hold the old one, so
+  the block no longer excludes anyone. Declare the field `final`, or lock a separate final object.
+# The defect (the JLS 14.19 synchronized statement, which locks the object the expression has when
+# the statement starts; the Java tutorial's intrinsic lock page): the monitor belongs to the object,
+# not to the field. A field that can be reassigned can name different monitors over time.
+# The field's name is bound once (`$F`) and must be the one a non-final field of an enclosing class
+# declares, unless the field is annotated @LazyInit (Error Prone's exemption). `this`, class
+# literals, and names declared by a method, constructor, initializer or lambda as a parameter, a
+# local variable, a for-each variable, a catch parameter, a lambda parameter or a pattern variable
+# are not fields and are not reported; such a declaration hides the field in the whole body.
+# Reported on purpose: a field assigned only once, in a constructor or an initializer. It is
+# declared without final, so the fix is to add final, which the message says.
+# Known limits (todoValid and todoInvalid cases of the test):
+# - A same-named local anywhere in the method hides the field for the whole body, so a field of
+#   that name used outside the local's scope is not reported (todoInvalid).
+# - A field of another object (`other.lock`) is not looked at, only the plain name and
+#   `this.name` (todoInvalid).
+# - A field of an enum is not found: its body is not a class body (todoInvalid).
+# - A parenthesised lock (`synchronized ((lock))`) is not reported (todoInvalid).
+# - A final field of an inner class with the same name as a non-final field of the outer class is
+#   taken for the outer one (todoValid).
+rule:
+  kind: synchronized_statement
+  all:
+    - has:
+        kind: parenthesized_expression
+        has:
+          any:
+            - { kind: identifier, pattern: $F }
+            - { kind: field_access, pattern: this.$F }
+    - inside:
+        stopBy: end
+        kind: class_body
+        has:
+          kind: field_declaration
+          all:
+            - not:
+                has:
+                  kind: modifiers
+                  regex: \bfinal\b|@([A-Za-z_][A-Za-z0-9_]*\.)*LazyInit\b
+            - has:
+                kind: variable_declarator
+                has: { field: name, pattern: $F }
+    - not:
+        inside:
+          stopBy: { kind: class_body }
+          any:
+            - kind: method_declaration
+            - kind: constructor_declaration
+            - kind: static_initializer
+            - kind: block
+              inside: { kind: class_body }
+          has:
+            stopBy: end
+            any:
+              - kind: formal_parameter
+                has: { field: name, pattern: $F }
+              - kind: local_variable_declaration
+                has:
+                  kind: variable_declarator
+                  has: { field: name, pattern: $F }
+              - kind: enhanced_for_statement
+                has: { field: name, pattern: $F }
+              - kind: catch_formal_parameter
+                has: { field: name, pattern: $F }
+              - kind: type_pattern
+                has: { kind: identifier, pattern: $F }
+              - kind: instanceof_expression
+                has: { field: name, pattern: $F }
+    - not:
+        inside:
+          stopBy: { kind: class_body }
+          kind: lambda_expression
+          has:
+            field: parameters
+            any:
+              - { kind: identifier, pattern: $F }
+              - kind: inferred_parameters
+                has: { kind: identifier, pattern: $F }
+              - kind: formal_parameters
+                has:
+                  kind: formal_parameter
+                  has: { field: name, pattern: $F }
+metadata:
+  title: Synchronized block on a non-final field (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.19
+    - https://docs.oracle.com/javase/tutorial/essential/concurrency/locksync.html
+    - https://errorprone.info/bugpattern/SynchronizeOnNonFinalField
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/SynchronizeOnNonFinalField
+  since: 2026.12.0

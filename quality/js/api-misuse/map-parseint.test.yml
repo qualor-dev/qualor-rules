@@ -1,0 +1,68 @@
+id: js.map-parseint
+invalid:
+  - |
+    const nums = ["1", "2", "3"].map(parseInt);
+  - |
+    function parseList(text) {
+      return text.split(",").map(parseInt);
+    }
+  - |
+    const ids = idTexts.map(Number.parseInt);
+  - |
+    const first = maybeList?.map(parseInt);
+  - |
+    const values = lines.map(trim).map(parseInt).filter(Boolean);
+  - |
+    function toNumbers(raw: string[]): number[] {
+      return raw.map(parseInt);
+    }
+  - |
+    const sizes: number[] = props.sizes?.map(Number.parseInt) ?? [];
+  - |
+    function Readout({ cells }) {
+      return <p>{cells.map(parseInt).join(", ")}</p>;
+    }
+  - |
+    const flat = xs.flatMap(parseInt);
+valid:
+  - |
+    const nums = ["1", "2", "3"].map(Number);
+  - |
+    const nums = xs.map((s) => parseInt(s, 10));
+  - |
+    const nums = xs.map(parseFloat);
+  - |
+    const nums = xs.map(toInt);
+  - |
+    const one = parseInt("12", 10);
+    const two = xs.forEach(parseInt);
+  - |
+    const nums = xs.map(parser.parseInt);
+  - |
+    const nums = xs.map(String);
+  - |
+    const nums = xs.map((s, i) => parseInt(s));
+  - |
+    const nums = xs.map(Number.parseFloat);
+  - |
+    const nums = xs.filter(parseInt);
+  - |
+    function Cells({ cells }) {
+      return <p>{cells.map((c: string) => Number.parseInt(c, 10)).join(", ")}</p>;
+    }
+todoInvalid:
+  - |
+    const toInt = parseInt;
+    const nums = xs.map(toInt);
+  - |
+    const nums = xs.map(globalThis.parseInt);
+  - |
+    const nums = Array.from(xs, parseInt);
+  - |
+    const nums = xs.map(parseInt.bind(null));
+todoValid:
+  - |
+    function parseInt(text) {
+      return text.length;
+    }
+    const lengths = xs.map(parseInt);

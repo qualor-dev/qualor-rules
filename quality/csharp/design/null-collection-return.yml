@@ -1,0 +1,91 @@
+id: csharp.null-collection-return
+language: csharp
+severity: info
+message: >-
+  This method or property is declared to return a collection but returns null. Callers loop over
+  the result and read its Count without a null check, and fail with a NullReferenceException.
+  Return an empty collection (`Array.Empty<T>()`, `Enumerable.Empty<T>()`, `[]`), or declare the
+  type nullable when null is part of the contract.
+# The defect (learn.microsoft.com, "Guidelines for collections"): do not return null from a
+# collection property or method, return an empty collection, so that callers need no null check.
+# The rule reports `return null;` (also `null!`) and the expression body `=> null` of a method, a local
+# function, a property, an indexer or a `get` accessor whose declared type is an array or a
+# well-known collection type (IEnumerable,
+# ICollection, IList, List, Dictionary, HashSet and the like, with or without type arguments and a
+# namespace). A nullable type (`List<T>?`, `T[]?`) is not reported: the signature says null is
+# possible. A `return null` inside a lambda or an anonymous method belongs to that function and is
+# not reported. Inside a local function it is judged by the local function's own declared type. An `async` method declared `Task<collection>` or
+# `ValueTask<collection>` is covered too: its null is the collection. A non-async method that
+# returns a null `Task` is another defect (await throws) and is not reported.
+# Known limits (the todoInvalid cases of the test):
+# - A conditional (`return b ? null : list;`) or any other value that may be null is missed: only a
+#   literal null is read.
+# - A collection type the rule does not know (a class derived from List<T>, an ImmutableList,
+#   ConcurrentDictionary, ObservableCollection) is missed.
+# - An async local function declared `Task<List<T>>` is missed: only async methods are read.
+# - A null that is cast (`(List<T>)null`), parenthesised (`(null)`) or returned by a conversion
+#   operator, and a `global::`-qualified type, are missed.
+rule:
+  any:
+    # return null;
+    - kind: return_statement
+      has: { matches: null-value }
+      inside:
+        stopBy:
+          any:
+            - kind: lambda_expression
+            - kind: anonymous_method_expression
+            - kind: local_function_statement
+        matches: collection-owner
+    # => null
+    - kind: arrow_expression_clause
+      has: { matches: null-value }
+      inside: { matches: collection-owner }
+utils:
+  # null, null!
+  null-value:
+    any:
+      - kind: null_literal
+      - kind: postfix_unary_expression
+        has: { kind: null_literal }
+  collection-owner:
+    any:
+      - kind: method_declaration
+        all:
+          - has: { kind: modifier, regex: ^async$ }
+          - has: { field: returns, matches: task-collection-type }
+      - kind: method_declaration
+        has: { field: returns, matches: collection-type }
+      - kind: local_function_statement
+        has: { field: type, matches: collection-type }
+      - kind: property_declaration
+        has: { field: type, matches: collection-type }
+      - kind: indexer_declaration
+        has: { field: type, matches: collection-type }
+      - kind: accessor_declaration
+        has: { field: name, regex: ^get$ }
+        inside:
+          kind: accessor_list
+          inside:
+            any:
+              - kind: property_declaration
+                has: { field: type, matches: collection-type }
+              - kind: indexer_declaration
+                has: { field: type, matches: collection-type }
+  collection-type:
+    regex: ^((System\.)?(Collections\.)?(Generic\.)?(IEnumerable|ICollection|IList|List|IDictionary|Dictionary|ISet|HashSet|SortedSet|SortedDictionary|SortedList|IReadOnlyCollection|IReadOnlyList|IReadOnlyDictionary|IReadOnlySet|Collection|ReadOnlyCollection|Queue|Stack|LinkedList|ArrayList)(<.*>)?|.+\[[, ]*\])$
+  # Task<List<T>> and ValueTask<T[]>, for an async method
+  task-collection-type:
+    regex: ^((System.Threading.Tasks.)?(Task|ValueTask))<(((System\.)?(Collections\.)?(Generic\.)?(IEnumerable|ICollection|IList|List|IDictionary|Dictionary|ISet|HashSet|SortedSet|SortedDictionary|SortedList|IReadOnlyCollection|IReadOnlyList|IReadOnlyDictionary|IReadOnlySet|Collection|ReadOnlyCollection|Queue|Stack|LinkedList|ArrayList)(<.*>)?|.+\[[, ]*\]))>$
+metadata:
+  title: Collection-typed method or property returns null (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/guidelines-for-collections
+    - https://learn.microsoft.com/en-us/dotnet/api/system.array.empty
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.empty
+  since: 2026.12.0

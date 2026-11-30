@@ -1,0 +1,61 @@
+id: csharp.stackalloc-in-loop
+language: csharp
+severity: warning
+message: >-
+  This stackalloc runs on every pass of a loop, and the memory it takes is freed only when the method
+  returns, so a long loop overflows the stack and ends the process. Allocate the buffer once before the
+  loop and reuse it, or rent an array from ArrayPool.
+# The defect (learn.microsoft.com, stackalloc): memory from stackalloc is released only when the
+# method that allocated it returns, so each pass of a loop takes more stack. Calls into a lambda, an
+# anonymous method or a local function declared in the loop run in their own frame and are not reported.
+# What counts as a pass: the body, the condition of a for, while or do, and the iterator of a for.
+# The initializer of a for and the collection of a foreach run once and are not reported.
+# Known limits (the first is the todoInvalid case of the test):
+# - a loop written with goto is not seen.
+rule:
+  all:
+    - any:
+        - kind: stackalloc_expression
+        - kind: implicit_stackalloc_expression
+    - any:
+        - inside:
+            field: body
+            any:
+              - kind: for_statement
+              - kind: foreach_statement
+              - kind: while_statement
+              - kind: do_statement
+            stopBy:
+              any:
+                - kind: lambda_expression
+                - kind: anonymous_method_expression
+                - kind: local_function_statement
+        - inside:
+            field: condition
+            any:
+              - kind: for_statement
+              - kind: while_statement
+              - kind: do_statement
+            stopBy:
+              any:
+                - kind: lambda_expression
+                - kind: anonymous_method_expression
+                - kind: local_function_statement
+        - inside:
+            field: update
+            kind: for_statement
+            stopBy:
+              any:
+                - kind: lambda_expression
+                - kind: anonymous_method_expression
+                - kind: local_function_statement
+metadata:
+  title: stackalloc inside a loop (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/stackalloc
+  since: 2026.12.0

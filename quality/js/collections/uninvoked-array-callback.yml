@@ -1,0 +1,62 @@
+id: js.uninvoked-array-callback
+language: tsx
+severity: warning
+message: >-
+  Array(n) and new Array(n) create n empty slots, and map, forEach, filter, some, every, reduce, reduceRight and
+  flatMap skip empty slots, so this callback never runs. Fill the array first
+  (Array(n).fill().map(...)) or use Array.from({ length: n }, ...).
+# The defect (MDN: Array(n) "implies an array of arrayLength empty slots, not slots with actual
+# undefined values", and map "is not invoked for empty slots in sparse arrays"; forEach, filter,
+# some, every, reduce, reduceRight and flatMap skip them too, while find and findIndex visit them as undefined).
+# Reported: map, forEach, filter, some, every, reduce, reduceRight or flatMap called directly on Array(x) or
+# new Array(x) (with or without type arguments) with ONE argument. Not reported: two or more
+# arguments (they are the elements), a spread, a string, an array, an object, a boolean or null
+# (one element, not a length), and a chain such as Array(n).fill().map(...).
+# Known limits:
+# - An array held in a variable (`const slots = new Array(n); slots.map(...)`) is missed.
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    all:
+      - has:
+          field: property
+          regex: '^(map|forEach|filter|some|every|reduce|reduceRight|flatMap)$'
+      - has:
+          field: object
+          any:
+            - pattern: Array($N)
+            - pattern: new Array($N)
+            - pattern: Array<$T>($N)
+            - pattern: new Array<$T>($N)
+constraints:
+  N:
+    not:
+      any:
+        - kind: string
+        - kind: template_string
+        - kind: array
+        - kind: object
+        - kind: spread_element
+        - kind: 'true'
+        - kind: 'false'
+        - kind: 'null'
+metadata:
+  title: Array callback on an array of empty slots (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map#description
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/Array
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/findIndex#description
+  origin:
+    project: oxlint
+    licence: MIT
+    url: https://oxc.rs/docs/guide/usage/linter/rules/oxc/uninvoked-array-callback.html
+  since: 2026.12.0

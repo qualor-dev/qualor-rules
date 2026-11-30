@@ -1,0 +1,26 @@
+id: csharp.interface-name-prefix
+invalid:
+  - 'interface Service { void Run(); }'
+  - 'public interface Orders { int Count { get; } }'
+  - 'interface iShape { double Area(); }'
+  - 'namespace Shop { internal interface Inventory<T> { T Find(int id); } }'
+  - 'class Outer { interface Handler { } }'
+  - 'interface Item { }'
+  - 'interface I { }'
+  - 'public partial interface Widget : IDisposable { }'
+valid:
+  - 'interface IService { void Run(); }'
+  - 'public interface IOrders { int Count { get; } }'
+  - 'interface IShape { double Area(); }'
+  - 'namespace Shop { internal interface IInventory<T> { T Find(int id); } }'
+  - 'class Outer { interface IHandler { } }'
+  - 'interface IOException2 : IDisposable { }'
+  - 'class Service { }'
+  - 'struct Item { }'
+  - 'enum Color { Red }'
+  - 'class NativeMethods { interface Unknown { } }'
+  - 'using System.CodeDom.Compiler; [GeneratedCode("emitter", "2")] interface sprocket { }'
+todoValid:
+  - 'interface IÜbung { }'
+  - 'interface I18nProvider { string Translate(string key); }'
+  - 'interface I2cBus { void Write(byte b); }'

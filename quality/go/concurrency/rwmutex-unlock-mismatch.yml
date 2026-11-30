@@ -1,0 +1,109 @@
+id: go.rwmutex-unlock-mismatch
+language: go
+severity: error
+message: >-
+  This releases the mutex in the other mode than the nearest earlier lock call of it took: an
+  RLock is released with RUnlock and a Lock with Unlock. Releasing a mode that is not held is a
+  fatal run-time error.
+# The defect (pkg.go.dev/sync#RWMutex.RUnlock and #RWMutex.Unlock: "It is a run-time error if rw is
+# not locked for reading / writing on entry"): the program stops with "fatal error: sync: Unlock of
+# unlocked RWMutex" (or RUnlock of unlocked), which no recover catches. The rule reports a
+# `mu.Unlock()` or `defer mu.Unlock()` that follows a `mu.RLock()` in the same block with no
+# `mu.Lock()` or `mu.RUnlock()` after that RLock in between, and the mirror case: a
+# `mu.RUnlock()` that follows `mu.Lock()` with no `mu.RLock()` or `mu.Unlock()` in between. The
+# receiver is compared by text (`c.mu`, `r`). ast-grep binds the receiver in `follows` and `not`,
+# not in `stopBy`, so "in between" is written as a `not follows` of a call that itself follows
+# the lock.
+# Known limits (each is a todoInvalid or todoValid case of the test):
+# - A release in a nested block of the lock block (`mu.RLock(); if x { mu.Unlock(); return }`)
+#   is missed: the rule looks at the statements of one block.
+# - A second RLock after an RUnlock (`mu.RLock(); mu.RUnlock(); mu.RLock(); mu.Unlock()`) is
+#   missed: the RUnlock is taken as undoing the lock.
+# - A look-alike type whose `Unlock` releases either mode and that has no `RUnlock` (a file lock)
+#   is reported when its lock result is dropped: the rule reads no types (todoValid).
+# - A lock taken in one function and released in another, and a receiver reached by two names, are
+#   not followed.
+rule:
+  any:
+    - all:
+        - any:
+            - kind: expression_statement
+            - kind: defer_statement
+        - has:
+            pattern:
+              context: 'func _() { $M.Unlock() }'
+              selector: call_expression
+        - follows:
+            stopBy: end
+            matches: rlock
+        # No lock call that undoes it in between: a release or an upgrade of the same mutex.
+        - not:
+            follows:
+              stopBy: end
+              all:
+                - any:
+                    - matches: lock
+                    - matches: runlock
+                - follows:
+                    stopBy: end
+                    matches: rlock
+    - all:
+        - any:
+            - kind: expression_statement
+            - kind: defer_statement
+        - has:
+            pattern:
+              context: 'func _() { $M.RUnlock() }'
+              selector: call_expression
+        - follows:
+            stopBy: end
+            matches: lock
+        # No lock call that undoes it in between: a release or an upgrade of the same mutex.
+        - not:
+            follows:
+              stopBy: end
+              all:
+                - any:
+                    - matches: rlock
+                    - matches: unlock
+                - follows:
+                    stopBy: end
+                    matches: lock
+utils:
+  # A statement that is one call of the method on the receiver bound to $M.
+  rlock:
+    kind: expression_statement
+    has:
+      pattern:
+        context: 'func _() { $M.RLock() }'
+        selector: call_expression
+  lock:
+    kind: expression_statement
+    has:
+      pattern:
+        context: 'func _() { $M.Lock() }'
+        selector: call_expression
+  runlock:
+    kind: expression_statement
+    has:
+      pattern:
+        context: 'func _() { $M.RUnlock() }'
+        selector: call_expression
+  unlock:
+    kind: expression_statement
+    has:
+      pattern:
+        context: 'func _() { $M.Unlock() }'
+        selector: call_expression
+metadata:
+  title: RWMutex released in the wrong mode (Go)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/sync#RWMutex.RUnlock
+    - https://pkg.go.dev/sync#RWMutex.Unlock
+    - https://pkg.go.dev/sync#RWMutex
+  since: 2026.12.0

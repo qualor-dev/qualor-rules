@@ -1,0 +1,26 @@
+id: csharp.post-increment-self-assignment
+language: csharp
+severity: warning
+message: >-
+  Assigning a postfix `++` or `--` back to `$X` leaves `$X` unchanged: the postfix operator yields the
+  old value, which is then assigned over the changed one. Write `$X++;` or `$X--;`, or `$X = $X + 1;`.
+# The defect (learn.microsoft.com, arithmetic operators: the result of x++ is the value of x before
+# the operation): in `i = i++` the increment is stored first and then overwritten by the old value.
+# Reported: an assignment whose target and whose postfix ++ or -- operand are the same expression
+# (a name, a field, `this.f`, an element `xs[k]`), also as a for-loop step.
+# Known limits (todoInvalid): a parenthesised operand, `i = (i++);`, is not matched.
+rule:
+  kind: assignment_expression
+  any:
+    - pattern: $X = $X++
+    - pattern: $X = $X--
+metadata:
+  title: Postfix increment assigned back to its variable (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/arithmetic-operators
+  since: 2026.12.0

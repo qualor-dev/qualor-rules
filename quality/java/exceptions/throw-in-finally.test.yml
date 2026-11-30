@@ -1,0 +1,23 @@
+id: java.throw-in-finally
+invalid:
+  - 'class Job { void run(java.io.Closeable c) throws java.io.IOException { try { c.close(); } finally { throw new IllegalStateException("done"); } } }'
+  - 'class Job { void run(boolean failed) { try { work(); } catch (RuntimeException e) { log(e); } finally { if (failed) { throw new IllegalStateException("failed"); } } } void work() { } void log(Exception e) { } }'
+  - 'class Job { void run(Exception saved) throws Exception { try { work(); } finally { throw saved; } } void work() { } }'
+  - 'class Job { void run(java.io.Closeable c) { try { work(); } finally { try { c.close(); } catch (java.io.IOException e) { throw new IllegalStateException(e); } } } void work() { } }'
+  - 'class Job { void run(java.io.Closeable c) { try { work(); } finally { try { c.close(); } finally { throw new IllegalStateException("inner"); } } } void work() { } }'
+  - 'class Job { int run() { try { return 1; } finally { throw new IllegalStateException("late"); } } }'
+  - 'class Job { void run(int n) { for (int i = 0; i < n; i++) { try { work(i); } finally { if (i == 3) throw new RuntimeException("three"); } } } void work(int i) { } }'
+  - 'class Job { void run() throws Exception { try (var r = open()) { r.use(); } finally { throw new Exception("after resources"); } } Res open() { return null; } interface Res extends AutoCloseable { void use(); } }'
+valid:
+  - 'class Job { void run() { try { work(); } finally { cleanup(); } } void work() { } void cleanup() { } }'
+  - 'class Job { void run() { try { work(); } catch (RuntimeException e) { throw new IllegalStateException(e); } finally { cleanup(); } } void work() { } void cleanup() { } }'
+  - 'class Job { void run() { try { work(); } finally { try { if (stop) { throw new IllegalStateException("caught below"); } cleanup(); } catch (IllegalStateException e) { ignored(); } } } boolean stop; void work() { } void cleanup() { } void ignored() { } }'
+  - 'class Job { void run() { try { work(); } finally { Runnable r = () -> { throw new IllegalStateException("later"); }; keep(r); } } void work() { } void keep(Runnable r) { } }'
+  - 'class Job { void run() { try { work(); } finally { Runnable r = new Runnable() { public void run() { throw new IllegalStateException("later"); } }; keep(r); } } void work() { } void keep(Runnable r) { } }'
+  - 'class Job { void run() { try { work(); } finally { class Local { void fail() { throw new IllegalStateException("later"); } } } } void work() { } }'
+  - 'class Job { void run() { try { work(); } finally { cleanup(); } throw new IllegalStateException("after"); } void work() { } void cleanup() { } }'
+  - 'class Job { void run() { throw new IllegalStateException("plain"); } }'
+  - 'class Job { void run() { try { work(); } catch (RuntimeException e) { cleanup(); throw e; } } void work() { } void cleanup() { } }'
+  - 'class Job { void run() { try { work(); } finally { cleanup(); } } void work() { } void cleanup() { throw new IllegalStateException("helper"); } }'
+todoInvalid:
+  - 'class Job { void run() { try { work(); } finally { try { throw new IllegalStateException("x"); } catch (IllegalArgumentException e) { } } } void work() { } }'

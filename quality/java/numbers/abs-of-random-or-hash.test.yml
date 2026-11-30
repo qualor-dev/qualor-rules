@@ -1,0 +1,24 @@
+id: java.abs-of-random-or-hash
+invalid:
+  - 'class A { int f(java.util.Random rnd, int n) { return Math.abs(rnd.nextInt()) % n; } }'
+  - 'class A { long f(java.util.Random diceRandom) { return Math.abs(diceRandom.nextLong()); } }'
+  - 'class A { int f(Object key, int n) { return Math.abs(key.hashCode()) % n; } }'
+  - 'class A { int f(int n) { return Math.abs(hashCode()) % n; } }'
+  - 'class A { int f(int n) { return Math.abs(this.hashCode()) % n; } }'
+  - 'class A { int f(Object o) { return Math.abs(System.identityHashCode(o)); } }'
+  - 'class A { int f(String a, String b) { return StrictMath.abs(java.util.Objects.hash(a, b)); } }'
+  - 'class A { int f(int n) { return java.lang.Math.abs(new java.util.Random().nextInt()) % n; } }'
+  - 'class A { int f(long v) { return Math.abs(Long.hashCode(v)); } }'
+  - 'class A { int f(Object key) { return Math.abs((key.hashCode())); } }'
+valid:
+  - 'class A { int f(java.util.Random rnd, int n) { return rnd.nextInt(n); } }'
+  - 'class A { int f(java.util.Random rnd) { return Math.abs(rnd.nextInt(100)); } }'
+  - 'class A { int f(Object key, int n) { return Math.floorMod(key.hashCode(), n); } }'
+  - 'class A { int f(Object key, int n) { return Math.abs(key.hashCode() % n); } }'
+  - 'class A { int f(java.util.Random rnd) { return Math.absExact(rnd.nextInt()); } }'
+  - 'class A { int f(int x) { return Math.abs(x); } }'
+  - 'class A { int f(java.util.Scanner scanner) { return Math.abs(scanner.nextInt()); } }'
+  - 'class A { int f(Object key) { return Math.abs(key.toString().length()); } }'
+  - 'class A { int f(java.util.PrimitiveIterator.OfInt strandIter) { return Math.abs(strandIter.nextInt()); } }'
+todoInvalid:
+  - 'class A { int f(Object key, int n) { int h = key.hashCode(); return Math.abs(h) % n; } }'

@@ -1,0 +1,24 @@
+id: csharp.stackalloc-in-loop
+invalid:
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { Span<byte> b = stackalloc byte[64]; Use(b); } } }'
+  - 'class A { void F(int[] xs) { foreach (var x in xs) { Span<int> b = stackalloc int[x]; Use(b); } } }'
+  - 'class A { void F() { while (Next()) { var b = stackalloc byte[16]; Use(b); } } }'
+  - 'class A { void F() { do { Span<char> b = stackalloc char[8]; Use(b); } while (Next()); } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { if (i > 1) { var b = stackalloc[] { 1, 2, 3 }; Use(b); } } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) Use(stackalloc byte[8]); } }'
+  - 'class A { unsafe void F(int n) { while (n-- > 0) { byte* p = stackalloc byte[32]; Use(p); } } }'
+  - 'class A { void F() { while (More(stackalloc byte[16])) { } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i += Step(stackalloc int[4])) { } } }'
+  - 'class A { void F() { do { } while (More(stackalloc byte[16])); } }'
+valid:
+  - 'class A { void F(int[] xs) { foreach (var x in xs) { Use(x); } for (Span<byte> b = stackalloc byte[8]; xs.Length > 0; ) { Use(b); } } }'
+  - 'class A { void F(int n) { Span<byte> b = stackalloc byte[64]; for (int i = 0; i < n; i++) { Use(b); } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { Action a = () => { Span<byte> b = stackalloc byte[64]; Use(b); }; a(); } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { void Local() { Span<byte> b = stackalloc byte[8]; Use(b); } Local(); } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { var b = ArrayPool<byte>.Shared.Rent(64); Use(b); } } }'
+  - 'class A { void F(bool c) { if (c) { Span<byte> b = stackalloc byte[8]; Use(b); } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { var b = new byte[64]; Use(b); } } }'
+  - 'class A { void F(int n) { for (int i = 0; i < n; i++) { Func<int> g = delegate { Span<byte> b = stackalloc byte[8]; return b.Length; }; g(); } } }'
+  - 'class A { void F(int n) { for (Span<byte> b = stackalloc byte[8]; n > 0; n--) { Use(b); } } }'
+todoInvalid:
+  - 'class A { void F(int n) { top: Span<byte> b = stackalloc byte[8]; Use(b); if (--n > 0) goto top; } }'

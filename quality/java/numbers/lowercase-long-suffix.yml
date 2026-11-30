@@ -1,0 +1,27 @@
+id: java.lowercase-long-suffix
+language: java
+severity: info
+message: >-
+  This long literal ends in a lower-case `l`, which is easy to read as the digit 1 (`10l` looks
+  like `101`). Write the suffix as `L`.
+# The defect (JLS 3.10.1): both `l` and `L` make an integer literal a long, but the spec prefers `L`
+# because `l` is hard to tell from `1`. Matched: a decimal, hexadecimal, octal or binary integer
+# literal whose last character is `l`. Floating-point literals have no `l` suffix.
+rule:
+  any:
+    - kind: decimal_integer_literal
+    - kind: hex_integer_literal
+    - kind: octal_integer_literal
+    - kind: binary_integer_literal
+  regex: 'l$'
+metadata:
+  title: long literal with a lower-case l suffix (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.10.1
+    - https://errorprone.info/bugpattern/LongLiteralLowerCaseSuffix
+  since: 2026.12.0

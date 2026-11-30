@@ -1,0 +1,64 @@
+id: java.rethrow-only-catch
+language: java
+severity: info
+message: >-
+  This `catch` block only rethrows the exception it caught, so it does nothing: the exception
+  propagates the same way without it. Remove the catch, or do something before the rethrow (log
+  it, add context, clean up).
+# The defect (JLS 14.20.1): the first catch clause that matches runs its block, and when that
+# block completes abruptly (a throw) the try statement completes abruptly for the same reason;
+# later catch clauses are not considered. So a clause whose block only rethrows its own
+# exception has the same effect as no clause, except that it shields the clauses below it.
+# Reported: a catch clause (one or several exception types, with or without `final` or an
+# annotation on the parameter) whose block holds, besides comments, only `throw e;` with `e` the
+# clause's own parameter, and that is the last catch clause of its try statement. A rethrow-only
+# clause that is followed by another catch clause is not reported: it keeps its exception type
+# away from a broader catch below it, which is a reason for it to exist.
+# Known limits:
+# - A rethrow-only clause followed by a catch clause for an unrelated type is not reported
+#   (todoInvalid).
+# - A parenthesised rethrow (`throw (e);`) is not seen (todoInvalid).
+rule:
+  kind: catch_clause
+  all:
+    - has:
+        kind: catch_formal_parameter
+        has:
+          field: name
+          pattern: $E
+    - has:
+        field: body
+        kind: block
+        all:
+          - has:
+              kind: throw_statement
+              has:
+                kind: identifier
+                pattern: $E
+          - not:
+              has:
+                not:
+                  any:
+                    - kind: throw_statement
+                    - kind: line_comment
+                    - kind: block_comment
+                    - regex: '^[{}]$'
+  not:
+    precedes:
+      kind: catch_clause
+      stopBy: end
+metadata:
+  title: catch block that only rethrows (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_design.html#avoidrethrowingexception
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.1
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_design.html#avoidrethrowingexception
+  since: 2026.12.0

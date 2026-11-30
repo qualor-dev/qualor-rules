@@ -1,0 +1,33 @@
+id: csharp.task-delay-not-awaited
+language: csharp
+severity: warning
+message: >-
+  This Task.Delay is neither awaited nor kept, so it waits for nothing and the code goes on at once.
+  Write `await Task.Delay(...)` in an async method, or `Task.Delay(...).Wait()` where blocking is meant.
+# The defect (learn.microsoft.com, Task.Delay and the async-await compiler messages): Task.Delay
+# returns a Task that completes after the delay; it does not block. As a statement the Task is
+# dropped, so nothing waits. In an async method the compiler warns (CS4014); elsewhere nothing does.
+# The statement forms that use the Task (await, assignment, return, an argument, `_ =`, a chained
+# Wait or ContinueWith) are not expression statements of the call itself, so they are not matched.
+# Known limits (the first is the todoInvalid case of the test):
+# - A dropped chain such as `Task.Delay(1).ConfigureAwait(false);` is missed: the statement's
+#   call is ConfigureAwait, and the rule matches the Delay call only when it is the statement.
+# - A user type named Task (not System.Threading.Tasks.Task) is read as the framework's.
+rule:
+  kind: expression_statement
+  has:
+    kind: invocation_expression
+    has:
+      field: function
+      regex: (^|\.)Task\.Delay$
+metadata:
+  title: Task.Delay called as a statement and never awaited (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.delay
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/async-await-errors
+  since: 2026.12.0

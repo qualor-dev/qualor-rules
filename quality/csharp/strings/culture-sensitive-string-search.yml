@@ -1,0 +1,86 @@
+id: csharp.culture-sensitive-string-search
+language: csharp
+severity: warning
+message: >-
+  `StartsWith` and `EndsWith` with a string and no StringComparison compare with the current
+  culture, so the result depends on the machine's settings (ignorable characters, the Turkish i).
+  Pass a comparison: StringComparison.Ordinal for code and identifiers, or say
+  StringComparison.CurrentCulture when the text is for people.
+# The defect (learn.microsoft.com, "Best practices for comparing strings in .NET"): the string
+# overloads of StartsWith and EndsWith without a StringComparison use the current culture, whose
+# rules ignore some characters and treat others as equal; the docs say to state the comparison.
+# The rule has no types, so it reports a call named StartsWith or EndsWith (also through `?.`) with
+# exactly one argument that is a string literal (plain, verbatim, raw or interpolated). The char
+# overloads are ordinal and are not reported, and neither are the overloads with a StringComparison
+# or a culture.
+# Known limits (the todo cases of the test):
+# - A variable or call as the argument (`s.StartsWith(prefix)`) is missed: it may be a char.
+# - IndexOf and LastIndexOf with a string are missed: `List<string>.IndexOf` is ordinal and the
+#   rule sees no types.
+# - A StartsWith or EndsWith method of another type that takes one string (a matcher, a path
+#   helper) is reported too.
+# - A span variable (`ReadOnlySpan<char> chunk; chunk.EndsWith("ab")`) is reported too: the span
+#   overloads are ordinal. Only two span shapes are skipped: a call made directly on the result of
+#   `AsSpan()` or `AsMemory()` (not through `?.`), and a plain quoted string literal with the UTF-8 suffix (`"..."u8`). A verbatim or raw literal with
+#   that suffix is still reported.
+# - A string search inside a LINQ query that a database provider translates is reported too: the
+#   database collation decides there, and a StringComparison argument may not translate.
+# - A concatenation that starts with a literal, `nameof(...)`, a parenthesised literal and `"ab"!` are
+#   missed.
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        any:
+          # s.StartsWith(...)
+          - kind: member_access_expression
+            has: { field: name, regex: ^(StartsWith|EndsWith)$ }
+            # not span.AsSpan().StartsWith(...): the span overloads are ordinal
+            not:
+              has:
+                field: expression
+                kind: invocation_expression
+                has:
+                  field: function
+                  has: { field: name, regex: ^(AsSpan|AsMemory)$ }
+          # s?.StartsWith(...)
+          - kind: conditional_access_expression
+            has:
+              kind: member_binding_expression
+              has: { field: name, regex: ^(StartsWith|EndsWith)$ }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has:
+              kind: argument
+              nthChild: { position: 1, ofRule: { kind: argument } }
+              has:
+                any:
+                  # "a", but not "a"u8 (a UTF-8 span literal, whose methods are ordinal)
+                  - kind: string_literal
+                    not: { has: { kind: string_literal_encoding } }
+                  - kind: verbatim_string_literal
+                  - kind: raw_string_literal
+                  - kind: interpolated_string_expression
+          - not:
+              has:
+                kind: argument
+                nthChild: { position: 2, ofRule: { kind: argument } }
+metadata:
+  title: Culture-sensitive StartsWith or EndsWith without a StringComparison (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-strings
+    - https://learn.microsoft.com/en-us/dotnet/api/system.string.startswith
+    - https://learn.microsoft.com/en-us/dotnet/api/system.string.endswith
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0074.md
+  since: 2026.12.0

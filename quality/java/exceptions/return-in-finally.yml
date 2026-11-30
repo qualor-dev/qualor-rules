@@ -1,0 +1,35 @@
+id: java.return-in-finally
+language: java
+severity: warning
+message: >-
+  This `return` is in a `finally` block. It overrides the value the try or catch block was
+  returning and silently discards any exception they threw. Move the `return` out of the
+  `finally` block, and keep the cleanup free of control flow.
+# The defect (JLS 14.20.2): when a finally block completes abruptly, the try statement completes
+# abruptly for the same reason and the reason of the try or catch block (a thrown exception, a
+# returned value) is discarded. A return in a finally block is such an abrupt completion.
+# Matched: a return statement inside a finally_clause, unless a boundary lies between them: a
+# lambda, or a class, enum or interface body (an anonymous or local type): a return there leaves
+# that lambda or method, not the finally block.
+# Known limits: none.
+rule:
+  kind: return_statement
+  inside:
+    kind: finally_clause
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: class_body
+        - kind: enum_body
+        - kind: interface_body
+metadata:
+  title: return statement in a finally block (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.2
+    - https://errorprone.info/bugpattern/Finally
+  since: 2026.12.0

@@ -1,0 +1,83 @@
+id: java.null-collection-return
+language: java
+severity: info
+message: >-
+  This method returns an array or a collection but returns `null` here. A caller that loops over
+  the result or reads its size throws NullPointerException unless it remembers to check. Return an
+  empty array or collection (`List.of()`, `Collections.emptyList()`, `new int[0]`) for "nothing".
+# The defect (Effective Java, 3rd ed., Item 54, as PMD's rule page cites it): a method that returns
+# an array or a collection should return an empty one, not null, so that callers need no null
+# check and do not trip over the exception.
+# Matched: `return null;` (also `return (null);`, `return (T) null;` and a null in either branch of
+# `return c ? null : x;`) in a method whose declared type is an array or a java.util collection or
+# map type (Collection, List, Set, Map, Queue, Deque, the Sorted/Navigable variants and the common
+# classes, with or without `java.util.`). The nearest enclosing method decides: a return inside a
+# lambda, an anonymous class or a local class belongs to that body. A method annotated
+# `@Nullable` or `@CheckForNull` (also written with a package prefix) has a documented null result and is left out, and so is a method
+# named get, remove, put, putIfAbsent, replace, convertToEntityAttribute or convertToDatabaseColumn
+# with a parameter: the Map and JPA AttributeConverter contracts use null for "absent".
+# Known limits (the todoInvalid cases of the test):
+# - A null reached through a variable (`List<T> r = null; return r;`) is missed.
+# - A null in a switch-expression arm (`return switch (k) { case 1 -> null; ... };`) is missed.
+# - A parenthesised conditional (`return (c ? null : x);`) is missed.
+# - A collection type of another library or of the project (Guava's, a class extending ArrayList)
+#   is not recognised, and nor is an interface the project declares.
+rule:
+  kind: return_statement
+  all:
+    - any:
+        - has: { kind: null_literal }
+        - has:
+            kind: parenthesized_expression
+            has: { kind: null_literal }
+        - has:
+            kind: cast_expression
+            has: { field: value, kind: null_literal }
+        - has:
+            kind: ternary_expression
+            has:
+              kind: null_literal
+              field: consequence
+        - has:
+            kind: ternary_expression
+            has:
+              kind: null_literal
+              field: alternative
+    - inside:
+        kind: method_declaration
+        stopBy:
+          any:
+            - kind: lambda_expression
+            - kind: method_declaration
+        all:
+          - has:
+              field: type
+              any:
+                - kind: array_type
+                - regex: '^(java\.util\.(concurrent\.)?)?(Collection|List|Set|Map|Queue|Deque|SortedSet|SortedMap|NavigableSet|NavigableMap|ArrayList|LinkedList|HashSet|LinkedHashSet|TreeSet|HashMap|LinkedHashMap|TreeMap|ArrayDeque|ConcurrentMap|ConcurrentHashMap|BlockingQueue)(<[\s\S]*>)?$'
+          - not:
+              has:
+                kind: modifiers
+                has:
+                  kind: marker_annotation
+                  regex: '^@([A-Za-z0-9_]+\.)*(Nullable|CheckForNull)$'
+          - not:
+              all:
+                - has: { field: name, regex: '^(get|remove|put|putIfAbsent|replace|convertToEntityAttribute|convertToDatabaseColumn)$' }
+                - has:
+                    field: parameters
+                    has: { kind: formal_parameter }
+metadata:
+  title: Method returning an array or collection returns null (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#returnemptycollectionratherthannull
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#returnemptycollectionratherthannull
+  since: 2026.12.0

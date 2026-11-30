@@ -1,0 +1,40 @@
+id: csharp.event-raise-race
+invalid:
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) Changed(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) { Changed(this, e); } } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (this.Changed != null) this.Changed(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (null != Changed) Changed(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) Changed.Invoke(this, e); } }'
+  - 'class A { public event Action Done; void Finish() { if (Done != null) Done(); } }'
+  - 'class A { public event EventHandler<int> Moved; void Move(int n) { if (Moved != null) { Moved(this, n); } } }'
+  - 'class A { Action callback; void Run() { if (callback != null) callback(); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) { Changed.Invoke(this, e); } } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) Changed(this, e); else Log(); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { var other = Compute(); if (Changed != null) Changed(this, e); } }'
+valid:
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { Changed?.Invoke(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { var handler = Changed; if (handler != null) handler(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { EventHandler handler = Changed; if (handler != null) { handler(this, e); } } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { var handler = Changed; lock (gate) { if (handler != null) handler(this, e); } } }'
+  - 'class A { public event EventHandler Changed; public event EventHandler Closed; void Raise(EventArgs e) { if (Changed != null) Closed(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed == null) return; Changed(this, e); } }'
+  - 'class A { void Raise(EventHandler handler, EventArgs e) { if (handler != null) handler(this, e); } }'
+  - 'class A { Action hook; A(Action hook) { if (hook != null) hook(); } }'
+  - 'class A { void M() { void Local(Action hook) { if (hook != null) hook(); } Local(null); } }'
+  - 'class A { void M() { Action<Action> f = (Action hook) => { if (hook != null) hook(); }; } }'
+  - 'class A { void M() { Action<Action> f = hook => { if (hook != null) hook(); }; } }'
+  - 'class A { void M() { Action<Action> f = delegate (Action hook) { if (hook != null) hook(); }; } }'
+  - 'class A { void M(List<Action> list) { foreach (var item in list) { if (item != null) item(); } } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) Log(); } }'
+  - 'class A { Action callback; void Run() { if (callback is not null) Log(); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null && Ready) Log(); } }'
+todoInvalid:
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed is not null) Changed(this, e); } }'
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) { Log(); Changed(this, e); } } }'
+  - |-
+    class A { public event EventHandler Changed; void Raise(EventArgs e) { if (Changed != null) { // raise
+    Changed(this, e); } } }
+  - 'class A { public event EventHandler Changed; void Raise(EventArgs e) { if ((Changed != null)) Changed(this, e); } }'
+todoValid:
+  - 'class A { EventHandler Get() => null; void Raise(EventArgs e) { EventHandler h; h = Get(); if (h != null) h(this, e); } }'
+  - 'class A { readonly Action hook; A(Action h) { hook = h; } void Run() { if (hook != null) hook(); } }'

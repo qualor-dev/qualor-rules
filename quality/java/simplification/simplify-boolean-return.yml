@@ -1,0 +1,70 @@
+id: java.simplify-boolean-return
+language: java
+severity: info
+message: >-
+  This `if` only returns `true` in one branch and `false` in the other. Return the condition itself
+  (`return cond;`, or `return !(cond);` when the branches are the other way round).
+# The defect (PMD's SimplifyBooleanReturns page): `if (c) return true; else return false;` is `return c;`
+# with extra lines, and so is the same with the `else` left out and a `return false;` after the `if`.
+# Matched: an `if` whose two outcomes are a lone `return true;` and a lone `return false;` (either
+# order), as a bare statement or a block that holds only that return and comments, and either with
+# an `else`, or without one and followed directly by the other return in the same block.
+# Known limits (the todoInvalid cases of the test):
+# - Parenthesised literals (`return (true);`) are missed.
+# - Two or more comments between the `if` and the `return` that follows it hide that form (one is allowed).
+utils:
+  returns-true:
+    any:
+      - kind: return_statement
+        regex: '^return\s+true\s*;$'
+      - kind: block
+        regex: '^\{(\s|//[^\n]*|/\*([^*]|\*[^/])*\*/)*return\s+true\s*;(\s|//[^\n]*|/\*([^*]|\*[^/])*\*/)*\}$'
+  returns-false:
+    any:
+      - kind: return_statement
+        regex: '^return\s+false\s*;$'
+      - kind: block
+        regex: '^\{(\s|//[^\n]*|/\*([^*]|\*[^/])*\*/)*return\s+false\s*;(\s|//[^\n]*|/\*([^*]|\*[^/])*\*/)*\}$'
+rule:
+  kind: if_statement
+  any:
+    - all:
+        - has: { field: consequence, matches: returns-true }
+        - has: { field: alternative, matches: returns-false }
+    - all:
+        - has: { field: consequence, matches: returns-false }
+        - has: { field: alternative, matches: returns-true }
+    - all:
+        - has: { field: consequence, matches: returns-true }
+        - not: { has: { field: alternative, regex: '[\s\S]' } }
+        - precedes:
+            any:
+              - matches: returns-false
+              - kind: line_comment
+                precedes: { matches: returns-false }
+              - kind: block_comment
+                precedes: { matches: returns-false }
+    - all:
+        - has: { field: consequence, matches: returns-false }
+        - not: { has: { field: alternative, regex: '[\s\S]' } }
+        - precedes:
+            any:
+              - matches: returns-true
+              - kind: line_comment
+                precedes: { matches: returns-true }
+              - kind: block_comment
+                precedes: { matches: returns-true }
+metadata:
+  title: Boolean returned through an if/else (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_design.html#simplifybooleanreturns
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_design.html#simplifybooleanreturns
+  since: 2026.12.0

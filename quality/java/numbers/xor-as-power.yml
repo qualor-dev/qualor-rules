@@ -1,0 +1,41 @@
+id: java.xor-as-power
+language: java
+severity: warning
+message: >-
+  `^` is the bitwise exclusive OR in Java, not exponentiation: `2 ^ 8` is 10, not 256. For a power
+  of two shift (`1 << 8`), and for another power use Math.pow(10, 3) (a double) or an integer loop
+  or table.
+# The defect (JLS 15.22.1, integer bitwise operators): `^` computes the bitwise exclusive OR of
+# its integer operands. The rule reports the literal bases people most often write a power with,
+# 2 and 10, and a decimal literal exponent, the shape of Error Prone's XorPower.
+# Known limits (the todoInvalid case of the test):
+# - A variable exponent (`2 ^ n`) is not reported: with a variable the exclusive OR can be meant.
+# - Other literal bases (`3 ^ 4`) are not reported.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^\^$
+    - has:
+        field: left
+        kind: decimal_integer_literal
+        regex: ^(2|10)$
+    - has:
+        field: right
+        kind: decimal_integer_literal
+metadata:
+  title: Exclusive OR written as a power (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://errorprone.info/bugpattern/XorPower
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.22.1
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/XorPower
+  since: 2026.12.0

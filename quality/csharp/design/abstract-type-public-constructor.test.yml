@@ -1,0 +1,24 @@
+id: csharp.abstract-type-public-constructor
+invalid:
+  - 'abstract class Shape { public Shape() { } }'
+  - 'public abstract class Shape { public Shape(string name) { Name = name; } public string Name { get; } }'
+  - 'abstract class Shape { protected int Id; public Shape(int id) => Id = id; }'
+  - 'public abstract partial class Shape { public Shape() { } public Shape(int a, int b) { } }'
+  - 'abstract class Shape { protected internal Shape() { } }'
+  - 'abstract class Shape { internal protected Shape(int id) { } }'
+  - 'abstract record Token { public Token(string text) { Text = text; } public string Text { get; } }'
+  - 'class Outer { abstract class Inner { public Inner() { } } }'
+valid:
+  - 'abstract class Shape { protected Shape() { } }'
+  - 'abstract class Shape { private Shape() { } }'
+  - 'abstract class Shape { internal Shape(int id) { } }'
+  - 'abstract class Shape { private protected Shape() { } }'
+  - 'class Circle { public Circle() { } }'
+  - 'abstract class Shape { static Shape() { } protected Shape() { } }'
+  - 'abstract class Shape { public virtual void Draw() { } public abstract double Area(); }'
+  - 'abstract class Shape { public class Marker { public Marker() { } } }'
+  - 'partial class Circle { public Circle() { } }'
+  - 'sealed class Circle { public Circle(int r) { } }'
+  - 'struct Point { public Point(int x) { X = x; } public int X; }'
+todoInvalid:
+  - 'abstract partial class Shape { } partial class Shape { public Shape(string name) { } }'

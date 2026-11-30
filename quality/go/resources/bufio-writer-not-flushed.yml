@@ -1,0 +1,86 @@
+id: go.bufio-writer-not-flushed
+language: go
+severity: warning
+message: >-
+  This buffered writer is never flushed in the function that creates it, so the data still in the
+  buffer when the function ends is lost without an error. Call `defer w.Flush()` right after
+  creating it (or `w.Flush()` at the end, and check its error), or return or store the writer so
+  that its owner flushes it.
+# The defect (https://pkg.go.dev/bufio#Writer: "After all data has been written, the client should
+# call the Writer.Flush method to guarantee all data has been forwarded to the underlying
+# io.Writer"; https://pkg.go.dev/encoding/csv#Writer.Write: "Writes are buffered, so Writer.Flush
+# must eventually be called"): a bufio or csv writer that is only written to loses what is still in
+# its buffer.
+# The rule reports `w := bufio.NewWriter(...)`, `bufio.NewWriterSize(...)` or `csv.NewWriter(...)`
+# when no later statement of the block (nested blocks included, so a deferred closure counts) lets
+# w escape or flushes it. w is used up in these cases, which are not reported:
+# - w.Flush(...) is called or taken as a method value, or w.WriteAll(...) is called;
+# - w is anything but the receiver of a method call (`w.WriteString`) or the writer argument of
+#   fmt.Fprint, fmt.Fprintf, fmt.Fprintln, io.WriteString or io.Copy: it is returned, stored,
+#   put in a literal, aliased or passed to another function, whose owner may flush it.
+# Known limits (the todoInvalid cases of the test):
+# - A writer passed to a wrapper such as json.NewEncoder(w) is taken as handed over, so a missing
+#   Flush after it is missed.
+# - A writer held in a package-level variable, assigned with `=` or declared with `var w = ...` is
+#   not examined.
+# - Other writers that need a Flush (text/tabwriter, compress/gzip) are not examined.
+# - The call is matched by its package name: a package imported under another name is missed.
+rule:
+  any:
+    - pattern: $W := bufio.NewWriter($$$)
+    - pattern: $W := bufio.NewWriterSize($$$)
+    - pattern: $W := csv.NewWriter($$$)
+  kind: short_var_declaration
+  not:
+    precedes:
+      stopBy: end
+      any:
+        - matches: writer-used-up
+        - has:
+            stopBy: end
+            matches: writer-used-up
+utils:
+  writer-used-up:
+    any:
+      # w.Flush() or w.WriteAll(rows)
+      - kind: call_expression
+        any:
+          - pattern:
+              context: 'func _() { $W.Flush() }'
+              selector: call_expression
+          - pattern:
+              context: 'func _() { $W.WriteAll($$$) }'
+              selector: call_expression
+      # the method value w.Flush, called later (flush := w.Flush; defer flush())
+      - kind: selector_expression
+        pattern:
+          context: 'func _() { _ = $W.Flush }'
+          selector: selector_expression
+      # w anywhere but as the receiver of a method call or the writer given to fmt/io writing calls
+      - kind: identifier
+        pattern: $W
+        not:
+          any:
+            - inside:
+                kind: selector_expression
+            - inside:
+                kind: argument_list
+                inside:
+                  kind: call_expression
+                  has:
+                    field: function
+                    kind: selector_expression
+                    regex: ^(fmt\.Fprint(f|ln)?|io\.(WriteString|Copy))$
+metadata:
+  title: Buffered writer never flushed (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/bufio#Writer
+    - https://pkg.go.dev/bufio#Writer.Flush
+    - https://pkg.go.dev/encoding/csv#Writer.Write
+    - https://pkg.go.dev/encoding/csv#Writer.WriteAll
+  since: 2026.12.0

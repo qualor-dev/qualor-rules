@@ -1,0 +1,44 @@
+id: python.range-missing-negative-step
+language: python
+severity: warning
+message: >-
+  This range counts down to 0 or -1 but has no negative step. With the default step of 1, a range
+  whose start is above its stop is empty, so the loop body never runs. Add a step of -1 (and, to
+  include 0, stop at -1), or use reversed(range(n)).
+# The defect (docs.python.org, range): "A range object will be empty if r[0] does not meet the
+# value constraint", and for a positive step the constraint is r[i] < stop. So range(n - 1, -1)
+# and range(len(xs), 0) are empty for any start above the stop. Origin: ESLint for-direction, which
+# reports a loop whose update moves the counter away from its bound.
+# The rule reports a call range(start, 0) or range(start, -1) with exactly two arguments, when the
+# start is not the literal 0 and not a negated expression (`-n`, `-5`), which may be a negative start
+# on purpose. Calls with a step argument are not reported.
+# Known limits (the test file's todo lists):
+# - a start that is negative on purpose but not written with a leading minus (`offset`, `1 - n`) is
+#   reported.
+# - a stop held in a variable that holds -1 or 0 is missed.
+# - another negative stop (`range(10, -3)`) is missed.
+rule:
+  any:
+    - pattern: range($A, 0)
+    - pattern: range($A, -1)
+constraints:
+  A:
+    not:
+      any:
+        - kind: unary_operator
+        - kind: integer
+          regex: ^0+$
+metadata:
+  title: range() that counts down without a negative step (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#range
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/for-direction
+  since: 2026.12.0

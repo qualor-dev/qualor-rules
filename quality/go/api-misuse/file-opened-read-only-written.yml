@@ -1,0 +1,104 @@
+id: go.file-opened-read-only-written
+language: go
+severity: warning
+message: >-
+  This file is opened without write access, so writing to it fails with "bad file descriptor".
+  os.Open opens the file read-only, and os.OpenFile with O_APPEND, O_CREATE or O_TRUNC but no
+  O_WRONLY or O_RDWR leaves the access mode at O_RDONLY. Open it with os.Create, or with
+  os.OpenFile and O_WRONLY or O_RDWR in the flags.
+# The defect (https://pkg.go.dev/os#pkg-constants: "Exactly one of O_RDONLY, O_WRONLY, or O_RDWR
+# must be specified"; https://pkg.go.dev/os#Open: the file is opened for reading, "the associated
+# file descriptor has mode O_RDONLY"): O_APPEND, O_CREATE and O_TRUNC are not access modes, so a
+# file opened with them alone is read-only and every write returns an error.
+# Two shapes, reported where the defect shows:
+# - os.OpenFile(name, flags, perm) with flags spelled only as os.O_* constants joined by `|`, with
+#   O_APPEND, O_CREATE or O_TRUNC among them and none of O_WRONLY, O_RDWR, O_RDONLY (an explicit
+#   O_RDONLY is a deliberate read-only open, for example `O_RDONLY|O_CREATE` to create a file and
+#   read it). Reported at the call.
+# - `f, err := os.Open(name)` (or `f, err = os.Open(name)`) followed, in the same block or a block
+#   inside a later statement of it, by f.Write, f.WriteString, f.WriteAt, fmt.Fprint, fmt.Fprintf,
+#   fmt.Fprintln or io.WriteString with f as the writer. Reported at the open statement: it
+#   anchors the search on the open and looks forward, so a block of many writes costs no more than
+#   one write each.
+# Known limits (todo cases of the test: the first is todoInvalid, the next two todoValid):
+# - Flags held in a constant or a variable (`flags := os.O_APPEND | os.O_CREATE`) are missed, and so
+#   are parenthesised flags `(os.O_APPEND | os.O_CREATE)` (todoInvalid).
+# - A file reassigned between the open and the write (`f, err = os.Create(other)`) is reported by
+#   mistake (todoValid).
+# - A nested block that shadows the opened name with another value of the same name (a buffer) and
+#   writes to it is reported by mistake (todoValid).
+# - A file passed to a helper that writes, and a file opened in a block and written outside it,
+#   are missed.
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: selector_expression
+            regex: ^os\.OpenFile$
+        - has:
+            field: arguments
+            has:
+              nthChild: 2
+              all:
+                - regex: ^\s*os\.O_[A-Z_]+(\s*\|\s*os\.O_[A-Z_]+)*\s*$
+                - regex: \bos\.O_(APPEND|CREATE|TRUNC)\b
+                - not:
+                    regex: \bos\.O_(WRONLY|RDWR|RDONLY)\b
+    - kind: short_var_declaration
+      pattern: $F, $E := os.Open($$$)
+      precedes:
+        stopBy: end
+        any:
+          - matches: write-call
+          - has:
+              stopBy: end
+              matches: write-call
+    - kind: assignment_statement
+      pattern: $F, $E = os.Open($$$)
+      precedes:
+        stopBy: end
+        any:
+          - matches: write-call
+          - has:
+              stopBy: end
+              matches: write-call
+utils:
+  # A write to $F: f.Write, f.WriteString, f.WriteAt, fmt.Fprint*(f, ...), io.WriteString(f, ...).
+  write-call:
+    kind: call_expression
+    any:
+      - pattern:
+          context: 'func _() { $F.Write($$$) }'
+          selector: call_expression
+      - pattern:
+          context: 'func _() { $F.WriteString($$$) }'
+          selector: call_expression
+      - pattern:
+          context: 'func _() { $F.WriteAt($$$) }'
+          selector: call_expression
+      - pattern:
+          context: 'func _() { fmt.Fprint($F, $$$) }'
+          selector: call_expression
+      - pattern:
+          context: 'func _() { fmt.Fprintf($F, $$$) }'
+          selector: call_expression
+      - pattern:
+          context: 'func _() { fmt.Fprintln($F, $$$) }'
+          selector: call_expression
+      - pattern:
+          context: 'func _() { io.WriteString($F, $$$) }'
+          selector: call_expression
+metadata:
+  title: File opened read-only and then written (Go)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/os#Open
+    - https://pkg.go.dev/os#pkg-constants
+    - https://pkg.go.dev/os#OpenFile
+  since: 2026.12.0

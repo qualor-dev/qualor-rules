@@ -1,0 +1,161 @@
+id: python.csv-file-without-newline
+invalid:
+  - |
+    import csv
+
+    def dump(path, rows):
+        out = csv.writer(open(path, "w"))
+        out.writerows(rows)
+  - |
+    import csv
+
+    def load(path):
+        return list(csv.reader(open(path)))
+  - |
+    import csv
+
+    def dump_dicts(path, rows):
+        w = csv.DictWriter(open(path, "w", encoding="utf-8"), fieldnames=["a", "b"])
+        w.writerows(rows)
+  - |
+    import csv
+
+    def load_dicts(path):
+        return list(csv.DictReader(open(path, encoding="utf-8")))
+  - |
+    import csv
+
+    def dump_with(path, rows):
+        with open(path, "w") as f:
+            writer = csv.writer(f)
+            writer.writerows(rows)
+  - |
+    import csv
+
+    def load_with(path):
+        with open(path, "r", encoding="utf-8") as handle:
+            for row in csv.reader(handle, delimiter=";"):
+                print(row)
+  - |
+    import csv
+
+    def dump_dict_with(path, rows):
+        with open(path, mode="a") as fh:
+            w = csv.DictWriter(fh, fieldnames=["x"])
+            w.writerows(rows)
+  - |
+    import csv
+
+    def two_files(src, dst):
+        with open(src) as a, open(dst, "w", newline="") as b:
+            for row in csv.reader(a):
+                csv.writer(b).writerow(row)
+  - |
+    import csv
+
+    def reader_with_dialect(path):
+        return csv.reader(open(path), dialect="excel")
+  - |
+    import csv
+
+    def parenthesised_item(target, rows):
+        with (open(target, "w") as sink):
+            csv.writer(sink).writerows(rows)
+  - |
+    import csv
+
+    def many_keywords(target):
+        return list(csv.reader(open(target, "r", encoding="utf-8", errors="strict", buffering=1, closefd=True)))
+valid:
+  - |
+    import csv
+
+    def dump(path, rows):
+        out = csv.writer(open(path, "w", newline=""))
+        out.writerows(rows)
+  - |
+    import csv
+
+    def dump_with(path, rows):
+        with open(path, "w", newline="") as f:
+            csv.writer(f).writerows(rows)
+  - |
+    import csv
+    import sys
+
+    def to_console(rows):
+        csv.writer(sys.stdout).writerows(rows)
+  - |
+    import csv
+    import io
+
+    def to_text(rows):
+        buf = io.StringIO()
+        csv.writer(buf).writerows(rows)
+        return buf.getvalue()
+  - |
+    import csv
+
+    def parse(lines):
+        return list(csv.reader(lines))
+  - |
+    import csv
+
+    def load_with(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            return list(csv.DictReader(f))
+  - |
+    def read_plain(path):
+        with open(path) as f:
+            return f.read()
+  - |
+    import csv
+
+    def read_other(path, other):
+        with open(path) as f:
+            text = f.read()
+        with open(other, newline="") as g:
+            return text, list(csv.reader(g))
+  - |
+    import csv
+
+    def positional_newline(path, rows):
+        with open(path, "w", -1, "utf-8", None, "") as f:
+            csv.writer(f).writerows(rows)
+  - |
+    import csv
+
+    def from_stream(stream):
+        return list(csv.reader(stream))
+  - |
+    import json
+
+    def dump_json(path, data):
+        with open(path, "w") as f:
+            json.dump(data, f)
+  - |
+    import csv
+
+    def many_keywords_with_newline(target):
+        return list(csv.reader(open(target, "r", encoding="utf-8", errors="strict", buffering=1, newline="")))
+todoInvalid:
+  - |
+    from csv import writer
+
+    def dump(path, rows):
+        writer(open(path, "w")).writerows(rows)
+  - |
+    import csv
+
+    def dump_handle(path, rows):
+        f = open(path, "w")
+        csv.writer(f).writerows(rows)
+        f.close()
+todoValid:
+  - |
+    import csv
+
+    def nested(path, rows):
+        with open(path, "w") as f:
+            with open(path + ".bak", "w", newline="") as f:
+                csv.writer(f).writerows(rows)

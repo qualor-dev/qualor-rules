@@ -1,0 +1,42 @@
+id: java.identical-branches
+language: java
+severity: warning
+message: >-
+  Both branches are the same, so the condition decides nothing. This is most likely a copy and
+  paste error: one branch should differ. If both are meant, drop the condition and keep one copy.
+# The defect (JLS 14.9 and 15.25): the condition of an if/else or of `c ? a : b` picks one of two
+# branches; when the two are the same, the result does not depend on it. The usual cause is a
+# copy of one branch where the other should have been edited.
+# Known limits (the todoInvalid cases of the test):
+# - A branch written as a single statement and the other as a block with that statement are not
+#   seen as equal (`if (c) f(); else { f(); }`).
+# - Branches that differ only in a comment are not seen as equal.
+rule:
+  any:
+    - kind: if_statement
+      any:
+        - pattern: 'if ($C) { $$$B } else { $$$B }'
+        - pattern: 'if ($C) $A; else $A;'
+        - pattern: 'if ($C) return $A; else return $A;'
+        - pattern: 'if ($C) return; else return;'
+        - pattern: 'if ($C) throw $A; else throw $A;'
+        - pattern: 'if ($C) break; else break;'
+        - pattern: 'if ($C) continue; else continue;'
+    - kind: ternary_expression
+      pattern: '$C ? $A : $A'
+metadata:
+  title: Both branches of an if/else or a conditional expression are identical (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.9
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.25
+    - https://errorprone.info/bugpattern/DuplicateBranches
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/DuplicateBranches
+  since: 2026.12.0

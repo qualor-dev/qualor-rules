@@ -1,0 +1,38 @@
+id: csharp.redundant-catch
+language: csharp
+severity: info
+message: >-
+  This catch clause only rethrows (`throw;`), so it changes nothing: the exception propagates the
+  same way without it. Remove the clause, or do something in it (log, wrap, clean up).
+# The defect (learn.microsoft.com, the try-catch statement; Roslynator RCS1265): a catch block that holds only `throw;` handles nothing; the exception leaves the try statement
+# unchanged, with its stack trace, exactly as if the clause were absent.
+# The rule reports a catch clause without a `when` filter whose block is exactly `throw;` and that
+# is the last catch clause of its try statement. A rethrow-only clause followed by another catch is
+# not reported: it keeps a narrower exception away from the broader catch after it.
+# Known limits (the todoInvalid case of the test):
+# - A block that holds a comment next to `throw;` is missed: the comment may explain a deliberate
+#   rethrow, and the rule cannot tell.
+rule:
+  kind: catch_clause
+  all:
+    - has:
+        field: body
+        kind: block
+        regex: '^\{\s*throw\s*;\s*\}$'
+    - not: { has: { kind: catch_filter_clause } }
+    - not: { precedes: { kind: catch_clause, stopBy: end } }
+metadata:
+  title: Catch clause that only rethrows (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/exception-handling-statements
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1265
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1265
+  since: 2026.12.0

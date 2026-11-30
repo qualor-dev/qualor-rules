@@ -1,0 +1,53 @@
+id: java.throw-in-finally
+language: java
+severity: warning
+message: >-
+  This `throw` is in a `finally` block. If the try or catch block was already throwing, this
+  exception replaces it and the original error is lost. Do the cleanup without throwing, or
+  catch and log the failure.
+# The defect (JLS 14.20.2): when a finally block completes abruptly because of a throw, that
+# throw wins over whatever the try or catch block was propagating (or returning). The first
+# exception, usually the real cause, is discarded.
+# Matched: a throw statement inside a finally_clause, unless a boundary lies between them: a
+# lambda, or a class body (an anonymous or local class): a throw there is not a throw of the
+# finally block itself, and a call that makes it throw is not looked at (as with any helper); or a nested try block that has a catch clause (the throw is taken to be caught
+# there). A throw in a catch block inside the finally is reported: it replaces the original
+# exception too.
+# Known limits:
+# - A throw in the body of a nested try whose catch does not handle its type is not reported
+#   (todoInvalid).
+rule:
+  kind: throw_statement
+  inside:
+    kind: finally_clause
+    stopBy:
+      any:
+        - kind: lambda_expression
+        - kind: class_body
+  not:
+    inside:
+      kind: block
+      stopBy:
+        kind: finally_clause
+      inside:
+        any:
+          - kind: try_statement
+          - kind: try_with_resources_statement
+        has:
+          kind: catch_clause
+metadata:
+  title: throw statement in a finally block (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#donotthrowexceptioninfinally
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.2
+    - https://errorprone.info/bugpattern/Finally
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#donotthrowexceptioninfinally
+  since: 2026.12.0

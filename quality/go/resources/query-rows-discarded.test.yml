@@ -1,0 +1,22 @@
+id: go.query-rows-discarded
+invalid:
+  - 'package a; func purge(db *sql.DB) error { _, err := db.Query("DELETE FROM sessions WHERE expired = 1"); return err }'
+  - 'package a; func purge(tx *sql.Tx, ctx context.Context) error { var err error; _, err = tx.QueryContext(ctx, "DELETE FROM sessions WHERE id = ?", id); return err }'
+  - 'package a; func purge(db *sql.DB) { _, _ = db.Query("UPDATE sessions SET seen = 1") }'
+  - 'package a; func (s *Store) purge() error { _, err := s.conn.Query("INSERT INTO log VALUES (1)"); return err }'
+  - 'package a; func purge(db *sql.DB, id int) error { _, err = db.QueryContext(ctx, "UPDATE t SET a = ? WHERE id = ?", 1, id); return err }'
+  - 'package a; func purge(db *sql.DB, id int) error { _, err := db.Query("DELETE FROM t WHERE id = ?", id); if err != nil { return err }; return nil }'
+valid:
+  - 'package a; func read(db *sql.DB) error { rows, err := db.Query("SELECT 1"); if err != nil { return err }; defer rows.Close(); return nil }'
+  - 'package a; func purge(db *sql.DB) error { _, err := db.Exec("DELETE FROM sessions"); return err }'
+  - 'package a; func read(db *sql.DB) error { return db.QueryRow("SELECT 1").Scan(&total) }'
+  - 'package a; func params(u *url.URL) string { q := u.Query(); return q.Get("page") }'
+  - 'package a; func purge(db *sql.DB, ctx context.Context) error { _, err := db.ExecContext(ctx, "DELETE FROM sessions"); return err }'
+  - 'package a; func read(tx *sql.Tx, ctx context.Context) error { rows, err := tx.QueryContext(ctx, "SELECT 1"); if err != nil { return err }; return rows.Close() }'
+  - 'package a; func lookup(c *Cache) error { _, err := c.Fetch("key"); return err }'
+  - 'package a; func read(r *Reader) error { _, err := r.Query(); return err }'
+  - 'package a; func read(r *Reader) error { _, a, b := r.Query(x); use(a, b); return nil }'
+todoInvalid:
+  - 'package a; func purge(db *sqlx.DB) error { _, err := db.Queryx("DELETE FROM sessions"); return err }'
+todoValid:
+  - 'package a; func find(ix *Index) error { _, err := ix.Query("term"); return err }'

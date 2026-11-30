@@ -1,0 +1,243 @@
+id: go.file-opened-read-only-written
+invalid:
+  - |
+    package p
+
+    import "os"
+
+    func export(path string, rows []string) error {
+    	var h *os.File
+    	var err error
+    	h, err = os.Open(path)
+    	if err != nil {
+    		return err
+    	}
+    	for _, r := range rows {
+    		if _, err = h.WriteString(r); err != nil {
+    			return err
+    		}
+    	}
+    	return h.Close()
+    }
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_APPEND|os.O_CREATE, 0o644)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_CREATE|os.O_TRUNC, 0o600)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_APPEND, 0)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func logTo(name string) error {
+    	f, err := os.Open(name)
+    	if err != nil {
+    		return err
+    	}
+    	defer f.Close()
+    	_, err = f.WriteString("started\n")
+    	return err
+    }
+  - |
+    package p
+
+    import (
+    	"fmt"
+    	"os"
+    )
+
+    func logTo(name string) error {
+    	f, err := os.Open(name)
+    	if err != nil {
+    		return err
+    	}
+    	defer f.Close()
+    	_, err = fmt.Fprintf(f, "started %d\n", 1)
+    	return err
+    }
+  - |
+    package p
+
+    import "os"
+
+    func save(name string, data []byte) error {
+    	file, _ := os.Open(name)
+    	_, err := file.Write(data)
+    	return err
+    }
+valid:
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_RDONLY, 0)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func readAll(name string, buf []byte) error {
+    	f, err := os.Open(name)
+    	if err != nil {
+    		return err
+    	}
+    	defer f.Close()
+    	_, err = f.Read(buf)
+    	return err
+    }
+  - |
+    package p
+
+    import "os"
+
+    func save(name string, data []byte) error {
+    	f, err := os.Create(name)
+    	if err != nil {
+    		return err
+    	}
+    	defer f.Close()
+    	_, err = f.Write(data)
+    	return err
+    }
+  - |
+    package p
+
+    import "os"
+
+    func copyThenWrite(in, out string, data []byte) error {
+    	f, err := os.Open(in)
+    	if err != nil {
+    		return err
+    	}
+    	defer f.Close()
+    	g, err := os.Create(out)
+    	if err != nil {
+    		return err
+    	}
+    	_, err = g.Write(data)
+    	return err
+    }
+  - |
+    package p
+
+    import "os"
+
+    func other(name string, data []byte) error {
+    	if name == "" {
+    		f, err := os.Open("default")
+    		if err != nil {
+    			return err
+    		}
+    		return f.Close()
+    	}
+    	f, err := os.Create(name)
+    	if err != nil {
+    		return err
+    	}
+    	_, err = f.Write(data)
+    	return err
+    }
+  - |
+    package p
+
+    import "os"
+
+    func create(name string) (*os.File, error) {
+    	return os.OpenFile(name, os.O_RDONLY|os.O_CREATE, 0o644)
+    }
+todoInvalid:
+  - |
+    package p
+
+    import "os"
+
+    const flags = os.O_APPEND | os.O_CREATE
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, flags, 0o644)
+    }
+  - |
+    package p
+
+    import "os"
+
+    func open(name string) (*os.File, error) {
+    	return os.OpenFile(name, (os.O_APPEND | os.O_CREATE), 0o644)
+    }
+todoValid:
+  - |
+    package p
+
+    import (
+    	"bytes"
+    	"os"
+    )
+
+    func render(name string, lines []string) error {
+    	f, err := os.Open(name)
+    	if err != nil {
+    		return err
+    	}
+    	defer f.Close()
+    	if len(lines) > 0 {
+    		f := &bytes.Buffer{}
+    		f.WriteString(lines[0])
+    	}
+    	return nil
+    }
+  - |
+    package p
+
+    import "os"
+
+    func rewrite(name string, data []byte) error {
+    	f, err := os.Open(name)
+    	if err != nil {
+    		return err
+    	}
+    	f.Close()
+    	f, err = os.Create(name)
+    	if err != nil {
+    		return err
+    	}
+    	_, err = f.Write(data)
+    	return err
+    }

@@ -1,0 +1,23 @@
+id: csharp.task-factory-startnew-async
+invalid:
+  - 'class A { void M() { Task.Factory.StartNew(async () => { await Task.Delay(1); }); } }'
+  - 'class A { async Task M() { await Task.Factory.StartNew(async () => { await Task.Delay(1); }); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(async () => await Task.Delay(1), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default); } }'
+  - 'class A { void M() { var t = System.Threading.Tasks.Task.Factory.StartNew(async () => { await Task.Delay(1); }); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(async state => { await Task.Delay(1); }, 5); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(async delegate { await Task.Delay(1); }); } }'
+  - 'class A { async Task M() { await Task.Factory.StartNew(async () => { await Task.Delay(1); }).ConfigureAwait(false); } }'
+valid:
+  - 'class A { void M() { var t = Task.Factory.StartNew(static () => Work()); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(async () => { await Task.Delay(1); }).Unwrap(); } }'
+  - 'class A { async Task M() { await await Task.Factory.StartNew(async () => { await Task.Delay(1); }); } }'
+  - 'class A { Task M() { return Task.Run(async () => { await Task.Delay(1); }); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(() => Work()); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(Work); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(() => { Work(); }, TaskCreationOptions.LongRunning); } }'
+  - 'class A { void M() { var f = async () => { await Task.Delay(1); }; } }'
+  - 'class A { void M(TaskFactory factory) { var t = factory.StartNew(() => Work()); } }'
+  - 'class A { void M() { var t = Task.Factory.StartNew(async () => { await Task.Delay(1); }).Unwrap().ContinueWith(x => Work()); } }'
+todoInvalid:
+  - 'class A { void M() { var t = Task.Factory.StartNew(() => DoAsync()); } }'
+  - 'class A { void M(TaskFactory factory) { var t = factory.StartNew(async () => { await Task.Delay(1); }); } }'

@@ -1,0 +1,39 @@
+id: java.legacy-synchronized-collection
+language: java
+severity: info
+message: >-
+  `Vector`, `Hashtable` and `Stack` synchronise every call. Use `ArrayList`, `HashMap` or
+  `ArrayDeque` when one thread owns the collection, or a `java.util.concurrent` collection when
+  threads share it.
+# The defect (the java.util javadoc of Vector and Hashtable): these classes predate the collections
+# framework and are synchronized; "if a thread-safe implementation is not needed, it is
+# recommended to use ArrayList in place of Vector" (HashMap in place of Hashtable, and
+# ConcurrentHashMap when a highly concurrent one is wanted).
+# Reported: an object creation of Vector, Hashtable or Stack, plain or written with the package
+# (java.util.Vector), with or without type arguments or an anonymous class body. A class that
+# extends one of the types, and a method that only receives one, are not creations and are not
+# reported.
+# Known limits:
+# - The type is matched by name: an own class called Stack, Vector or Hashtable is reported too
+#   (todoValid).
+# - A Hashtable that an API takes by type, such as the environment of a JNDI initial context, is
+#   reported (todoValid).
+# - A Vector built for a Swing constructor that takes one (a list or combo box over a Vector) is
+#   reported (todoValid).
+rule:
+  kind: object_creation_expression
+  has:
+    field: type
+    regex: '^(java\.util\.)?(Vector|Hashtable|Stack)(<[^(]*>)?$'
+metadata:
+  title: New Vector, Hashtable or Stack (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Vector.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Hashtable.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Stack.html
+  since: 2026.12.0

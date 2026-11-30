@@ -1,0 +1,40 @@
+id: java.octal-literal
+language: java
+severity: warning
+message: >-
+  A leading zero makes this integer literal octal: `010` is 8, not 10. If the value is a decimal
+  number, remove the leading zeros. If it really is octal (a file mode), write it in hexadecimal
+  or binary, or compute it from named constants, so that the base is visible.
+# The defect (JLS 3.10.1): an integer numeral that starts with 0 and has more digits is octal, so
+# `010` and `0123` read as 8 and 83. A person who pads a number to align a column, or writes a
+# date or a code as `007`, gets a different value without any error (`08` and `09` do not
+# compile, which is the only hint).
+# Reported: an octal literal of two or more significant digits (`010`, `077`, `034L`), the ones
+# whose value differs from the same digits read as decimal. Not reported: a literal whose value is
+# below 8 (`0`, `00`, `007`, `01`), which is the same in every base, and a literal of three or
+# four digits after the leading zero (`0755`, `02775`), the usual way to write a file mode, which
+# is meant as octal. Floating-point literals with a leading zero (`010.5`) are decimal and are not
+# octal_integer_literal nodes; one with a suffix or an exponent (`010f`) is parsed as an octal
+# node followed by a parse error, and is reported (todoValid).
+# Known limits:
+# - An octal literal with an underscore after the zero (`0_17`) is not parsed by tree-sitter-java
+#   as a literal and is missed (todoInvalid).
+# - A padded decimal of three or four digits (`0123`) is missed (todoInvalid).
+# - A deliberate octal outside the three or four digit shape is reported: a two-digit umask
+#   (`022`) and a file-type constant (`040000`) (todoValid).
+# - A floating-point literal with a leading zero and a suffix (`010f`) is reported (todoValid).
+rule:
+  kind: octal_integer_literal
+  regex: ^0[0_]*[1-7][0-7_]+[lL]?$
+  not:
+    regex: ^0[0-7]{3,4}[lL]?$
+metadata:
+  title: Integer literal with a leading zero is octal (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.10.1
+  since: 2026.12.0

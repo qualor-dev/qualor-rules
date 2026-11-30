@@ -1,0 +1,58 @@
+id: csharp.floating-point-equality
+language: csharp
+severity: warning
+message: >-
+  A floating-point value is compared with `==` or `!=` to a literal that has a fraction. Most
+  decimal fractions (0.1, 0.3, 1.1f) have no exact binary form, so rounding in the calculation makes
+  the equality unreliable. Compare with a tolerance (`Math.Abs(x - 0.3) < epsilon`) or use decimal.
+# The defect (learn.microsoft.com, System.Double, "Test for equality"):
+# a double or float holds a binary approximation, and the result of a calculation can differ from
+# the literal by a rounding error, so `==` and `!=` give surprising answers; the docs say to compare
+# within a tolerance. The rule has no types: it reports `==` or `!=` where one operand is a `real_literal`
+# (the C# literal kind of 0.3, 1.1f, 2.5d, but not of 19.99m, which is decimal and exact), written with a
+# digit other than 0 after the decimal point, with or without a minus sign. A constant pattern with
+# such a literal (`v is 0.6`, `case 0.6:`, each side of `or`) compares with the same equality and is
+# reported; a relational pattern (`v is > 0.5`) is not.
+# Known limits (the todoInvalid and todoValid cases of the test):
+# - A literal with no non-zero digit after the point but a negative exponent (`1e-3`, `1.0e-3`,
+#   `6E-1`) is missed; `1.5e-3` is reported.
+# - A constant or variable holding the fraction (`const double Limit = 0.3; v == Limit`) is missed.
+# - A computed value compared with a whole-number literal (`t != 1.0` in a loop that adds 0.1) is
+#   missed: the docs' own example has this shape, but whole literals are valid.
+# - A parenthesised literal (`v == (0.6)`) is missed.
+# - An exact binary fraction (0.5, 0.25, 2.75) is reported too although the comparison is exact.
+# - A literal with an exponent that makes it whole (`1.5e3`) is reported too.
+rule:
+  any:
+    - kind: binary_expression
+      all:
+        - has: { field: operator, regex: ^(==|!=)$ }
+        - any:
+            - has: { field: left, matches: fraction }
+            - has: { field: right, matches: fraction }
+    # v is 0.6, case 0.6:, v is 0.7 or 0.8
+    - kind: constant_pattern
+      has: { matches: fraction }
+utils:
+  fraction:
+    any:
+      # 0.3, 1.1f, .5, 12.340d
+      - kind: real_literal
+        regex: ^[0-9_]*\.[0-9_]*[1-9][0-9_]*([eE][+-]?[0-9]+)?[fFdD]?$
+      # -0.3
+      - kind: prefix_unary_expression
+        has:
+          kind: real_literal
+          regex: ^[0-9_]*\.[0-9_]*[1-9][0-9_]*([eE][+-]?[0-9]+)?[fFdD]?$
+metadata:
+  title: Floating-point equality with a fractional literal (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.double
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/equality-operators
+  since: 2026.12.0

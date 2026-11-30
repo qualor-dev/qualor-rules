@@ -1,0 +1,68 @@
+id: java.dead-exception
+language: java
+severity: warning
+message: >-
+  This exception is created and then dropped: nothing throws or uses it, so the error it describes
+  is silently ignored. Add `throw` before `new`, or remove the statement.
+# The defect (JLS 14.18 and 15.9): `new T(...)` as an expression statement evaluates the
+# constructor and discards the object. An exception that is never thrown reports nothing, so the
+# failure path carries on as if it had not happened. The type is matched by name: a name ending in
+# Exception, Throwable, Error, or one of the java.lang Error classes (AssertionError,
+# OutOfMemoryError, StackOverflowError, ...), as the supertypes of a type are unknown to a
+# syntax-only rule.
+# The arrow arm of a switch expression (`return switch (x) { case 1 -> new E(); ... };`) parses
+# as an expression statement but its value is used: it is skipped (util switch_arm). The arm of a
+# switch statement is still reported.
+# Known limits (the first three are the todoInvalid / todoValid cases of the test):
+# - An exception class named otherwise (`class Failure extends RuntimeException`), or an Error
+#   subclass of the project (`class FatalError extends Error`), is missed.
+# - A class whose name ends in Exception but is not a Throwable and is built for its side effect
+#   in the constructor (`new ReportedException(x);`) is reported.
+rule:
+  kind: expression_statement
+  not:
+    matches: switch_arm
+  has:
+    kind: object_creation_expression
+    has:
+      field: type
+      regex: ^(.*Exception|(java\.lang\.)?(Throwable|Error|AssertionError|OutOfMemoryError|StackOverflowError|LinkageError|VirtualMachineError|InternalError|NoClassDefFoundError|ExceptionInInitializerError|ThreadDeath)|(java\.io\.)?IOError)$
+utils:
+  # An expression statement that is the arrow arm of a switch expression whose value is used (not
+  # a switch in statement position).
+  switch_arm:
+    kind: expression_statement
+    inside:
+      kind: switch_rule
+      inside:
+        kind: switch_block
+        inside:
+          kind: switch_expression
+          not:
+            inside:
+              any:
+                - kind: block
+                - kind: switch_block_statement_group
+                - kind: if_statement
+                - kind: for_statement
+                - kind: enhanced_for_statement
+                - kind: while_statement
+                - kind: do_statement
+                - kind: labeled_statement
+metadata:
+  title: Exception created but never thrown (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.18
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.9
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html
+    - https://errorprone.info/bugpattern/DeadException
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/DeadException
+  since: 2026.12.0

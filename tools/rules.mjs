@@ -78,7 +78,7 @@ export const ORIGIN_PROJECTS = Object.freeze({
   PMD: { licence: 'LicenseRef-PMD', urls: ['github.com/pmd/pmd/', 'docs.pmd-code.org/', 'pmd.github.io/'] },
   'Error Prone': { licence: 'Apache-2.0', urls: ['github.com/google/error-prone/', 'errorprone.info/'] },
   staticcheck: { licence: 'MIT', urls: ['github.com/dominikh/go-tools/', 'staticcheck.dev/', 'staticcheck.io/'] },
-  revive: { licence: 'MIT', urls: ['github.com/mgechev/revive/', 'revive.run/'] },
+  revive: { licence: 'MIT', urls: ['github.com/mgechev/revive/', 'github.com/revive-lint/revive/', 'revive.run/'] },
   Roslynator: { licence: 'Apache-2.0', urls: ['github.com/dotnet/roslynator/', 'josefpihrt.github.io/docs/roslynator/'] },
   'Meziantou.Analyzer': { licence: 'MIT', urls: ['github.com/meziantou/meziantou.analyzer/'] },
   '.NET SDK analyzers': {
@@ -92,6 +92,7 @@ export const ORIGIN_PROJECTS = Object.freeze({
   'eslint-plugin-unicorn': { licence: 'MIT', urls: ['github.com/sindresorhus/eslint-plugin-unicorn/'] },
   Biome: { licence: 'Apache-2.0', urls: ['github.com/biomejs/biome/', 'biomejs.dev/'] },
   oxlint: { licence: 'MIT', urls: ['github.com/oxc-project/oxc/', 'oxc.rs/'] },
+  'go vet': { licence: 'BSD-3-Clause', urls: ['github.com/golang/tools/', 'pkg.go.dev/golang.org/x/tools/go/analysis/'] },
 });
 
 /** `host + path` of a URL, lower case, without a leading `www.`; undefined for a non-URL. */
@@ -219,13 +220,33 @@ export function readRule(root, file) {
   return { rule, lang, qualorId: `${lang}/${name}`, problems };
 }
 
-/** `<lang>` directory of `quality/` → the ast-grep `language` of its rules and their file extension. No `js`: see the 0.20 plan. */
+/**
+ * `<lang>` directory of `quality/` → the ast-grep `language` of its rules, the extensions (lower case) of
+ * the files Qualor runs them on, and the extension a test snippet is written with. `js`: one rule per
+ * defect for every JavaScript and TypeScript file, in ast-grep's tsx grammar, which parses JavaScript, JSX
+ * and TypeScript (ast-grep refuses one rule id twice, so a defect cannot be a javascript, a typescript and
+ * a tsx rule under one key). Inside a `.ts` generic arrow `<T>(x: T) => x`, and from an angle-bracket
+ * assertion `<T>value` to the end of its block, tsx reads JSX: a rule may miss a match there.
+ */
 export const QUALITY_LANGS = Object.freeze({
-  csharp: { language: 'csharp', ext: '.cs' },
-  java: { language: 'java', ext: '.java' },
-  python: { language: 'python', ext: '.py' },
-  go: { language: 'go', ext: '.go' },
+  csharp: { language: 'csharp', exts: ['.cs'], snippet: '.cs' },
+  java: { language: 'java', exts: ['.java'], snippet: '.java' },
+  python: { language: 'python', exts: ['.py'], snippet: '.py' },
+  go: { language: 'go', exts: ['.go'], snippet: '.go' },
+  js: { language: 'tsx', exts: ['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx'], snippet: '.tsx' },
 });
+
+/** `*<ext>` in any case (`.js` → `*.[jJ][sS]`), as Qualor reads extensions (qualor-cc's `anyCase`). */
+export const anyCase = (ext) => `*${[...ext].map((c) => (c.toLowerCase() === c.toUpperCase() ? c : `[${c.toLowerCase()}${c.toUpperCase()}]`)).join('')}`;
+
+/**
+ * ast-grep's `languageGlobs` for the quality rules: every extension of each quality language in any case, so
+ * a `.js` or `.ts` file is parsed with tsx (ast-grep gives tsx only `.tsx` by itself) and `V.JAVA` is read
+ * (ast-grep knows only lower-case extensions). Every staged sgconfig.yml names them, as Qualor's does.
+ */
+export const QUALITY_LANGUAGE_GLOBS = Object.freeze(
+  Object.fromEntries(Object.values(QUALITY_LANGS).map((q) => [q.language, q.exts.map(anyCase)])),
+);
 
 /** The metadata severity → the `severity` of the ast-grep rule. */
 export const QUALITY_SEVERITY = Object.freeze({ blocker: 'error', high: 'error', medium: 'warning', low: 'info', info: 'hint' });
@@ -291,7 +312,8 @@ export function readQualityRule(root, file) {
   const id = `${lang}.${name}`;
   if (rule.id !== id) problems.push(`${file}: id must be ${id}`);
   if (rule.language !== QUALITY_LANGS[lang].language) {
-    problems.push(`${file}: language must be ${QUALITY_LANGS[lang].language}`);
+    const why = lang === 'js' ? ' (one rule for every JavaScript and TypeScript file: the tsx grammar parses JS, JSX and TS)' : '';
+    problems.push(`${file}: language must be ${QUALITY_LANGS[lang].language}${why}`);
   }
   if (typeof rule.message !== 'string' || rule.message.trim() === '') problems.push(`${file}: message must not be empty`);
   const want = QUALITY_SEVERITY[rule.metadata?.severity];

@@ -1,0 +1,236 @@
+id: go.duration-bare-literal
+invalid:
+  - |-
+    package a
+
+    import "context"
+
+    func f(ctx context.Context) {
+    	ctx, cancel := context.WithTimeout(ctx, 5)
+    	defer cancel()
+    	_ = ctx
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() {
+    	<-time.After(10)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() {
+    	t := time.NewTicker(1)
+    	defer t.Stop()
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(work func()) {
+    	time.AfterFunc(5, work)
+    }
+  - |-
+    package a
+
+    import (
+    	"net"
+    	"time"
+    )
+
+    func f(conn net.Conn) {
+    	_ = conn.SetReadDeadline(time.Now().Add(30))
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(start time.Time) bool {
+    	return time.Since(start) > 5
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func f() *http.Client {
+    	return &http.Client{Timeout: 30}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func f(h http.Handler) *http.Server {
+    	return &http.Server{Handler: h, ReadTimeout: 10, WriteTimeout: 10}
+    }
+  - |-
+    package a
+
+    import "net"
+
+    func f() *net.Dialer {
+    	return &net.Dialer{Timeout: 5, KeepAlive: 30}
+    }
+  - |-
+    package a
+
+    import (
+    	"net"
+    	"time"
+    )
+
+    func f(conn net.Conn) {
+    	_ = conn.SetDeadline(time.Now().Add(-5))
+    }
+  - |-
+    package a
+
+    import "net"
+
+    func f() *net.ListenConfig {
+    	return &net.ListenConfig{KeepAlive: 30}
+    }
+valid:
+  - |-
+    package a
+
+    import (
+    	"context"
+    	"time"
+    )
+
+    func f(ctx context.Context) {
+    	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+    	defer cancel()
+    	_ = ctx
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(n int) {
+    	<-time.After(time.Duration(n) * time.Millisecond)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(d time.Duration) {
+    	t := time.NewTimer(d)
+    	<-t.C
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f() {
+    	time.Sleep(5)
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func f(wg *sync.WaitGroup) {
+    	wg.Add(5)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(start time.Time) bool {
+    	return time.Since(start) > 0
+    }
+  - |-
+    package a
+
+    import (
+    	"net/http"
+    	"time"
+    )
+
+    func f() *http.Client {
+    	return &http.Client{Timeout: 30 * time.Second}
+    }
+  - |-
+    package a
+
+    type Config struct {
+    	Timeout int
+    }
+
+    func f() Config {
+    	return Config{Timeout: 30}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func f() *http.Client {
+    	return &http.Client{Timeout: 0}
+    }
+  # The next case is a parse-only near miss (the package of the type is not net or http).
+  - |-
+    package a
+
+    func f() *redis.Client {
+    	return &redis.Client{Timeout: 30}
+    }
+  - |-
+    package a
+
+    import "net/http"
+
+    func f() *http.Server {
+    	return &http.Server{MaxHeaderBytes: 30}
+    }
+todoInvalid:
+  - |-
+    package a
+
+    import "time"
+
+    func f() {
+    	const d = 5
+    	<-time.After(d)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(d time.Duration) bool {
+    	return d > 5
+    }
+  - |-
+    package a
+
+    import "time"
+
+    func f(t *time.Timer) {
+    	t.Reset(5)
+    }
+  - |-
+    package a
+
+    import "time"
+
+    type Options struct {
+    	Timeout time.Duration
+    }
+
+    func f() Options {
+    	return Options{Timeout: 30}
+    }

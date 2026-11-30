@@ -1,0 +1,35 @@
+id: python.find-position-check
+language: python
+severity: warning
+message: >-
+  find() and rfind() return 0 when the text starts with the searched part, so comparing the result
+  with `> 0` (or `>= 1`) treats a match at the start as no match. Compare with `>= 0` or `!= -1`,
+  or use the `in` operator when the position does not matter.
+# The defect (docs.python.org, str.find): the method returns the lowest index of the substring and
+# -1 when it is not found, so 0 is a match at the start; the docs say to use `in` to check for a
+# substring. The rule reports `x.find(y) > 0`, `x.find(y) >= 1` and the mirrored `0 < x.find(y)`,
+# `1 <= x.find(y)`, for find and rfind with exactly one argument. A call with a start or end argument
+# is left out, because then `> 0` may be a deliberate test for a match beyond the start.
+# Known limits (the test file's todo lists):
+# - a result kept in a variable first (`i = s.find(x)` then `if i > 0`) is missed.
+# - `s.find(x) > 0` is reported when a match at the start is deliberately excluded (todoValid).
+rule:
+  any:
+    - pattern: $S.find($X) > 0
+    - pattern: $S.rfind($X) > 0
+    - pattern: $S.find($X) >= 1
+    - pattern: $S.rfind($X) >= 1
+    - pattern: 0 < $S.find($X)
+    - pattern: 0 < $S.rfind($X)
+    - pattern: 1 <= $S.find($X)
+    - pattern: 1 <= $S.rfind($X)
+metadata:
+  title: find() result compared with 0 instead of -1 (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#str.find
+  since: 2026.12.0

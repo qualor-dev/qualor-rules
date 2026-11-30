@@ -1,0 +1,103 @@
+id: js.unsafe-negation
+invalid:
+  - |
+    function hasKey(table, name) {
+      if (!name in table) {
+        return false;
+      }
+      return true;
+    }
+  - |
+    function check(value, Kind) {
+      return !value instanceof Kind;
+    }
+  - |
+    function differs(left, right) {
+      return !left === right;
+    }
+  - |
+    function differsToo(left, right) {
+      if (!left !== right) {
+        return 1;
+      }
+      return 0;
+    }
+  - |
+    const loose = (a, b) => !a == b;
+  - |
+    const looseNot = (a, b) => !a != b;
+  - |
+    export function lacks(map: Record<string, number>, name: string): boolean {
+      return !name in map;
+    }
+  - |
+    export const isOther = (a: unknown, b: unknown): boolean => !a === b;
+  - |
+    const Badge = ({ shown, mode }) => (
+      <span>{!shown === mode ? "off" : "on"}</span>
+    );
+  - |
+    function parens(name, table) {
+      return !(name) in table;
+    }
+valid:
+  - |
+    function hasKey(table, name) {
+      return !(name in table);
+    }
+  - |
+    function check(value, Kind) {
+      return !(value instanceof Kind);
+    }
+  - |
+    function differs(left, right) {
+      return left !== right;
+    }
+  - |
+    function explicit(left, right) {
+      return !!left === right;
+    }
+  - |
+    function grouped(left, right) {
+      return (!left) === right;
+    }
+  - |
+    function groupedIn(name, table) {
+      return (!name) in table;
+    }
+  - |
+    function bothBoolean(left, right) {
+      return !left === !right;
+    }
+  - |
+    function againstLiteral(left) {
+      return !left === true || !left !== false;
+    }
+  - |
+    function againstComparison(left, a, b) {
+      return !left === (a > b) || !left !== a < b;
+    }
+  - |
+    function minified(flag) {
+      return !0 === flag || !1 !== flag;
+    }
+  - |
+    const Note = ({ item, Kind }) => <p>{!(item instanceof Kind) && <em>other</em>}</p>;
+  - |
+    export function negated(a: number, b: number): boolean {
+      return !(a === b);
+    }
+todoInvalid:
+  - |
+    export function bang(a: boolean | undefined, b: boolean): boolean {
+      return !a! === b;
+    }
+  - |
+    function below(a, b) {
+      return !a < b;
+    }
+todoValid:
+  - |
+    function sameTruth(a, b) {
+      return !a === Boolean(b);
+    }

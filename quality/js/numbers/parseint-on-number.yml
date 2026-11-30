@@ -1,0 +1,60 @@
+id: js.parseint-on-number
+language: tsx
+severity: warning
+message: >-
+  parseInt is applied to a number: it first turns the number into a string, and very small or very
+  large values use exponent notation (parseInt(0.0000005) is 5). Use Math.trunc or Math.floor to
+  cut off the fraction.
+# The defect (MDN, parseInt "Description"): parseInt converts its argument to a string and stops
+# at the first character that is not a digit; a number below 1e-6 or from 1e21 up has a string
+# such as "5e-7", so the result is a one-digit integer. The page says parseInt should not be
+# used as a substitute for Math.trunc().
+# Reported: `parseInt(arg)`, `parseInt(arg, radix)` and the same with `Number.parseInt`, where
+# arg is a binary expression with `*`, `/`, `-`, `%` or `**`, or a call of a Math method other
+# than floor, ceil, round and trunc (those give whole numbers in the range where the string form
+# is plain), also in parentheses. `+` is left out: it may join strings.
+# Known limits (the todoInvalid case of the test):
+# - A number kept in a variable first (`const h = x / 2; parseInt(h)`) is not followed.
+# - `Math` under another name, and a call of a project function that returns a number, are not
+#   seen.
+# - Inside a `.ts` generic arrow `<T>(…) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, the rule may miss a match (tsx reads JSX there).
+utils:
+  arithmetic:
+    kind: binary_expression
+    has: { field: operator, regex: '^(\*|/|-|%|\*\*)$' }
+  math-call:
+    kind: call_expression
+    has:
+      field: function
+      kind: member_expression
+      all:
+        - has: { field: object, kind: identifier, regex: '^Math$' }
+        - not: { has: { field: property, regex: '^(floor|ceil|round|trunc)$' } }
+rule:
+  any:
+    - pattern: parseInt($A)
+    - pattern: parseInt($A, $R)
+    - pattern: Number.parseInt($A)
+    - pattern: Number.parseInt($A, $R)
+constraints:
+  A:
+    any:
+      - matches: arithmetic
+      - matches: math-call
+      - kind: parenthesized_expression
+        has:
+          any:
+            - matches: arithmetic
+            - matches: math-call
+metadata:
+  title: parseInt applied to a number instead of Math.trunc (JS/TS)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/trunc
+  since: 2026.12.0

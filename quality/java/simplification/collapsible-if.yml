@@ -1,0 +1,45 @@
+id: java.collapsible-if
+language: java
+severity: info
+message: >-
+  An `if` without `else` whose only statement is another `if` without `else` can be one `if`:
+  join the two conditions with `&&`.
+# The defect (PMD CollapsibleIfStatements): nested ifs that guard one body, where neither has an
+# else branch, are the same as one if over `a && b`, with one level less of nesting.
+# Reported: an if without else whose body is, directly or as the only statement of a block, an if
+# without else.
+# Known limits:
+# - A comment (line or block) before the inner if, inside the outer block, makes the block hold
+#   more than one node, so the pair is not reported (todoInvalid x2). A comment after the inner
+#   if does not matter.
+rule:
+  kind: if_statement
+  all:
+    - any:
+        - pattern: if ($A) { if ($B) $S }
+        - pattern: if ($A) if ($B) $S
+    - not: { has: { field: alternative, regex: '[\s\S]' } }
+    - has:
+        field: consequence
+        any:
+          - kind: if_statement
+            not: { has: { field: alternative, regex: '[\s\S]' } }
+          - kind: block
+            has:
+              kind: if_statement
+              not: { has: { field: alternative, regex: '[\s\S]' } }
+metadata:
+  title: Nested ifs that can be joined with && (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.pmd-code.org/latest/pmd_rules_java_design.html#collapsibleifstatements
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.9
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_design.html#collapsibleifstatements
+  since: 2026.12.0

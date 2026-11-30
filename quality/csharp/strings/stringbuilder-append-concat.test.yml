@@ -1,0 +1,35 @@
+id: csharp.stringbuilder-append-concat
+invalid:
+  - 'class A { void F(StringBuilder sb, string name) { sb.Append(name + "x"); } }'
+  - 'class A { void F(StringBuilder report, string title, string unit) { report.Append(title + " (" + unit + ")"); } }'
+  - 'class A { void F(StringBuilder sb, string first, string second) { sb.Append(first + second); } }'
+  - 'class A { void F(StringBuilder sb, string name) { sb.AppendLine(name + "!"); } }'
+  - 'class A { void F(StringBuilder output, string title, string unit) { output.AppendLine(title.Trim() + unit); } }'
+  - 'class A { void F(Job job) { job.Log.Append(job.Id + " by " + job.Owner); } }'
+  - 'class A { string F(string name) { return new StringBuilder().Append(name + " units").ToString(); } }'
+  - 'class A { void F(StringBuilder sb, string name) { sb
+      .Append(name + "x")
+      .Append(1); } }'
+valid:
+  - 'class A { void F(StringBuilder sb, string name) { sb.Append(name).Append("x"); } }'
+  - 'class A { void F(StringBuilder sb, string name) { sb.Append(name); } }'
+  - 'class A { void F(StringBuilder sb) { sb.Append("a" + "b"); } }'
+  - 'class A { void F(StringBuilder sb) { sb.AppendLine("a" + "b" + "c"); } }'
+  - 'class A { void F(StringBuilder sb, int i) { sb.Append(i + 1); } }'
+  - 'class A { void F(StringBuilder sb, int i) { sb.Append(1 + i); } }'
+  - 'class A { void F(StringBuilder sb, string name) { sb.Append($"{name}x"); } }'
+  - 'class A { void F(StringBuilder sb, string name) { var s = name + "x"; sb.Append(s); } }'
+  - 'class A { void F(StringBuilder sb, string a, string b) { sb.Append(a, 0, 2); } }'
+  - 'class A { void F(StringBuilder sb, string a, string b) { sb.AppendFormat("{0}{1}", a, b); } }'
+  - 'class A { void F(StringBuilder sb, int a, int b) { sb.Append(a - b); } }'
+  - 'class A { class P { int n; } void F(StringBuilder sb) { sb.Append(nameof(P) + "." + nameof(n)); } }'
+  - 'class A { void F(StringBuilder sb) { sb.Append(@"C:\logs\" + @"say ""hi"""); } }'
+todoInvalid:
+  - 'class A { void F(StringBuilder sb, string name) { sb.Append((name + "x")); } }'
+  - 'class A { void F(StringBuilder sb, string name) { sb?.Append(name + "x"); } }'
+  - 'class A { void F(StringBuilder sb, string city) { sb.Append(city + 7); } }'
+todoValid:
+  - 'class A { void F(StringBuilder sb, int width, int height) { sb.Append(width + height); } }'
+  - 'class A { void F(List<string> tags, string head, string tail) { tags.Append(head + " " + tail); } }'
+  - 'class A { const string Root = "r"; const string Leaf = "l"; void F(StringBuilder sb) { sb.Append(Root + Leaf); } }'
+  - 'class A { void F(StringBuilder sb, int shift) { sb.Append(''a'' + shift); } }'

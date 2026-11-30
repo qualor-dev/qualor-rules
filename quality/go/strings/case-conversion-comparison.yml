@@ -1,0 +1,84 @@
+id: go.case-conversion-comparison
+language: go
+severity: error
+message: >-
+  The text is lower-cased (or upper-cased) and then compared with a literal that holds letters of
+  the other case, so the result never changes: `==` is always false, `!=` always true, and
+  `strings.Contains`, `HasPrefix` and `HasSuffix` never match. Write the literal in the same case
+  as the conversion, or compare with `strings.EqualFold(text, "Literal")`.
+# The defect (pkg.go.dev/strings#ToLower, #ToUpper, #EqualFold): ToLower returns no upper-case
+# letter and ToUpper no lower-case one, so a literal with such a letter is never equal to, never
+# a prefix, suffix or part of the result.
+# Reported: `strings.ToLower(x)` compared with `==` or `!=` (the literal on either side), or given
+# as the first argument of strings.Contains, HasPrefix or HasSuffix, against a string literal
+# (interpreted or raw) with an ASCII upper-case letter; and the same for `strings.ToUpper(x)`
+# against a literal with an ASCII lower-case letter. Escape sequences (`"\n"`) do not count as
+# letters.
+# Known limits (the todoInvalid cases of the test):
+# - A converted value held in a variable, or a `switch` on it with `case` literals, is not followed.
+# - Letters outside ASCII (`"É"`) are not counted.
+rule:
+  any:
+    - matches: converted-compare
+    - pattern:
+        context: 'func _() { strings.$F(strings.ToLower($S), $U) }'
+        selector: call_expression
+    - pattern:
+        context: 'func _() { strings.$F(strings.ToUpper($S), $L) }'
+        selector: call_expression
+constraints:
+  F:
+    regex: ^(Contains|HasPrefix|HasSuffix)$
+  U:
+    matches: upper-literal
+  L:
+    matches: lower-literal
+utils:
+  lower-call:
+    pattern:
+      context: 'func _() { strings.ToLower($S) }'
+      selector: call_expression
+  upper-call:
+    pattern:
+      context: 'func _() { strings.ToUpper($S) }'
+      selector: call_expression
+  upper-literal:
+    any:
+      - kind: interpreted_string_literal
+        has: { kind: interpreted_string_literal_content, regex: '[A-Z]' }
+      - kind: raw_string_literal
+        has: { kind: raw_string_literal_content, regex: '[A-Z]' }
+  lower-literal:
+    any:
+      - kind: interpreted_string_literal
+        has: { kind: interpreted_string_literal_content, regex: '[a-z]' }
+      - kind: raw_string_literal
+        has: { kind: raw_string_literal_content, regex: '[a-z]' }
+  converted-compare:
+    kind: binary_expression
+    has: { field: operator, regex: ^(==|!=)$ }
+    any:
+      - all:
+          - has: { field: left, matches: lower-call }
+          - has: { field: right, matches: upper-literal }
+      - all:
+          - has: { field: right, matches: lower-call }
+          - has: { field: left, matches: upper-literal }
+      - all:
+          - has: { field: left, matches: upper-call }
+          - has: { field: right, matches: lower-literal }
+      - all:
+          - has: { field: right, matches: upper-call }
+          - has: { field: left, matches: lower-literal }
+metadata:
+  title: Lower-cased text compared with a literal that has upper-case letters (Go)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://pkg.go.dev/strings#ToLower
+    - https://pkg.go.dev/strings#ToUpper
+    - https://pkg.go.dev/strings#EqualFold
+  since: 2026.12.0

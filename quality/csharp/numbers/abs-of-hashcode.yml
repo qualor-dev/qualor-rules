@@ -1,0 +1,66 @@
+id: csharp.abs-of-hashcode
+language: csharp
+severity: warning
+message: >-
+  Math.Abs of a hash code throws an OverflowException when the hash code is int.MinValue, which is
+  a valid hash code. Clear the sign bit instead (`h & int.MaxValue`) or work on the value as
+  unsigned (`(uint)h`).
+# The defect (learn.microsoft.com, Math.Abs(Int32)): the method throws OverflowException when its
+# argument is Int32.MinValue, because +2147483648 does not fit in an int. GetHashCode() and
+# HashCode.Combine(...) return any int, so one input in about four billion fails at run time.
+# The rule reports a Math.Abs call (also `System.Math.Abs`, `global::System.Math.Abs` and a bare
+# `Abs` after `using static System.Math;`) whose only argument is a call of a method named
+# GetHashCode (with or without an argument: a comparer's GetHashCode(x) is a hash code too) or
+# ToHashCode (the HashCode builder), or of HashCode.Combine.
+# Known limits (todoInvalid cases of the test):
+# - A hash code held in a variable (`int h = x.GetHashCode(); Math.Abs(h)`) is missed.
+# - An argument in extra parentheses is missed.
+rule:
+  kind: invocation_expression
+  all:
+    - has:
+        field: function
+        any:
+          - kind: member_access_expression
+            regex: ^(global::)?(System\.)?Math\.Abs$
+          - kind: identifier
+            regex: ^Abs$
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          kind: argument
+          nthChild: 1
+          has:
+            any:
+              - matches: hash-call
+              - matches: hash-combine
+utils:
+  hash-call:
+    kind: invocation_expression
+    has:
+      field: function
+      any:
+        - kind: identifier
+          regex: ^(GetHashCode|ToHashCode)$
+        - kind: member_access_expression
+          has:
+            field: name
+            regex: ^(GetHashCode|ToHashCode)$
+  hash-combine:
+    kind: invocation_expression
+    has:
+      field: function
+      kind: member_access_expression
+      regex: ^(global::)?(System\.)?HashCode\.Combine$
+metadata:
+  title: Math.Abs of a hash code (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.math.abs
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/bitwise-and-shift-operators
+  since: 2026.12.0

@@ -4,7 +4,62 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { builtinExcludesOf, configs, countLines, globToRegExp, probeArgs, probeTargets, PRODUCT_EXCLUDES, qualityReport, reportLines, scanScript, sq, stagePerLanguage, targetExcludes, TEST_GLOBS } from './scanner.mjs';
+import { parse } from 'yaml';
+import { astGrep, checkAstGrep } from './astgrep.mjs';
+import { QUALITY_LANGS } from './rules.mjs';
+import { anyCase } from './rules.mjs';
+import {
+  builtinExcludesOf,
+  ccScopeProblems,
+  copyProblem,
+  configs,
+  countLines,
+  excludesProblem,
+  globToRegExp,
+  probeArgs,
+  probeTargets,
+  PRODUCT_EXCLUDES,
+  qualityReport,
+  qualorCcScope,
+  reportLines,
+  root,
+  scanQualityTarget,
+  scanScript,
+  sq,
+  stagePerLanguage,
+  targetExcludes,
+  TEST_GLOBS,
+  testIncludeDefaultsOf,
+} from './scanner.mjs';
+
+/** qualor-cc's default tests.include (packages/shared/src/config/schema.ts, main 437c64af). */
+const CC_TEST_DEFAULTS = [
+  '**/*.test.*', '**/*.spec.*', '**/__tests__/**', '**/src/test/**', '**/src/androidTest/**', '**/src/*Test/**', '**/*Tests/**',
+  '**/test/**/*.cs', '**/tests/**/*.cs', '**/test_*.py', '**/*_test.py', '**/*_test.go', '**/conftest.py', '**/tests.py', '**/tests/**/*.py', '**/*Test.php', '**/*_spec.rb', '**/*_test.rb', '**/spec/**/*.rb', '**/test/**/*.rb',
+];
+/** The shape of qualor-cc's schema.ts around BUILTIN_EXCLUDES and the default tests.include. */
+const CC_SCHEMA = [
+  'export const BUILTIN_EXCLUDES: readonly string[] = [',
+  "  '**/node_modules/**',",
+  "  '**/*.min.js',",
+  '];',
+  '    sources: z',
+  '      .strictObject({',
+  "        include: z.array(z.string().min(1)).default(['**/*']),",
+  '      })',
+  '      .prefault({}),',
+  '    tests: z',
+  '      .strictObject({',
+  '        include: z',
+  '          .array(z.string().min(1))',
+  '          .default([',
+  ...CC_TEST_DEFAULTS.map((g) => `            '${g}',`),
+  '          ]),',
+  '        exclude: globs,',
+  '      })',
+  '      .prefault({}),',
+  '',
+].join('\n');
 
 function tree() {
   const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-scanner-'));
@@ -91,6 +146,52 @@ test('probe targets: every reference project and qualor-cc get the built-in excl
   assert.equal(all[1].label, 'qualor-cc (main abc123456789)');
   const only = probeTargets(projects, { recall: false, only: new Set(['goat']), langs: new Set(['csharp']) }, clone, cc);
   assert.deepEqual(only.map((t) => [t.name, t.excludes.length]), [['goat', PRODUCT_EXCLUDES.length]]);
+  // qualor-cc's own tests.include goes on its target only; without one, its target has none either.
+  const own = () => ({ ...cc(), tests: ['**/test/**', 'ui/e2e/**'], testsExclude: [] });
+  const withTests = probeTargets(projects, { recall: false, only: undefined, langs: new Set(['csharp']) }, clone, own);
+  assert.deepEqual(withTests.map((t) => [t.name, t.tests]), [['shop', undefined], ['qualor-cc', ['**/test/**', 'ui/e2e/**']]]);
+  assert.equal(all[1].tests, undefined);
+});
+
+test("qualor-cc's scope: its own sources.exclude and tests.include, and the schema's defaults", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-ccscope-'));
+  mkdirSync(path.join(dir, 'packages/shared/src/config'), { recursive: true });
+  writeFileSync(path.join(dir, 'qualor.yml'), ['version: 1', 'sources:', '  exclude:', '    - fixtures/**', 'tests:', '  include:', "    - '**/test/**'", "    - 'ui/e2e/**'", ''].join('\n'));
+  writeFileSync(path.join(dir, 'packages/shared/src/config/schema.ts'), CC_SCHEMA);
+  assert.deepEqual(qualorCcScope(dir), {
+    excludes: ['fixtures/**'],
+    tests: ['**/test/**', 'ui/e2e/**'],
+    testsExclude: [],
+    builtin: ['**/node_modules/**', '**/*.min.js'],
+    testDefaults: CC_TEST_DEFAULTS,
+  });
+  // Without its own tests.include: no `tests`, so the probe uses TEST_GLOBS.
+  writeFileSync(path.join(dir, 'qualor.yml'), 'version: 1\ntests:\n  exclude:\n    - x/**\n');
+  const plain = qualorCcScope(dir);
+  assert.equal(Object.hasOwn(plain, 'tests'), false);
+  assert.deepEqual([plain.excludes, plain.testsExclude], [[], ['x/**']]);
+});
+
+test("TEST_GLOBS must equal qualor-cc's default tests.include, or the quality probe fails, saying which", () => {
+  assert.deepEqual(testIncludeDefaultsOf(CC_SCHEMA), CC_TEST_DEFAULTS);
+  assert.equal(testIncludeDefaultsOf('export const x = 1;'), undefined);
+  assert.deepEqual(TEST_GLOBS, CC_TEST_DEFAULTS);
+  assert.deepEqual(ccScopeProblems({ testDefaults: CC_TEST_DEFAULTS, testsExclude: [] }), { problems: [], warnings: [] });
+  const drifted = ccScopeProblems({ testDefaults: [...CC_TEST_DEFAULTS, '**/*.stories.*'], testsExclude: [] });
+  assert.deepEqual(drifted.problems, ["TEST_GLOBS (tools/scanner.mjs) differs from qualor-cc's default tests.include (packages/shared/src/config/schema.ts): copy it again."]);
+  // A schema the probe cannot read says so, not "differs".
+  const unread = ccScopeProblems({ testDefaults: undefined }).problems.join();
+  assert.match(unread, /^could not read qualor-cc's default tests\.include from packages\/shared\/src\/config\/schema\.ts: update testIncludeDefaultsOf/);
+  assert.doesNotMatch(unread, /differs/);
+  // A tests.exclude is a warning.
+  assert.match(ccScopeProblems({ testDefaults: CC_TEST_DEFAULTS, testsExclude: ['a/**'] }).warnings.join(), /tests\.exclude \(a\/\*\*\) is not applied/);
+});
+
+test('PRODUCT_EXCLUDES: a copy that differs, and a schema the probe cannot read, each say so', () => {
+  assert.equal(excludesProblem({ builtin: [...PRODUCT_EXCLUDES] }), null);
+  assert.match(excludesProblem({ builtin: ['**/node_modules/**'] }), /^PRODUCT_EXCLUDES \(tools\/scanner\.mjs\) differs from qualor-cc's BUILTIN_EXCLUDES/);
+  assert.match(excludesProblem({ builtin: undefined }), /^could not read qualor-cc's BUILTIN_EXCLUDES from packages\/shared\/src\/config\/schema\.ts: update builtinExcludesOf/);
+  assert.equal(copyProblem('X', ['a'], ['a'], 'x', 'r'), null);
 });
 
 test("qualor-cc's BUILTIN_EXCLUDES are read from its schema, so the probe can check its copy", () => {
@@ -117,8 +218,9 @@ test('takes quality rules by file or directory and keeps them apart from OpenGre
   assert.deepEqual([...both.langs].sort(), ['go', 'java']);
   const only = configs(['quality'], dir);
   assert.deepEqual(only.args, []);
-  assert.deepEqual([...only.langs].sort(), ['csharp', 'go', 'java', 'python']);
-  assert.throws(() => configs(['quality/js'], dir), /quality\/ holds/);
+  assert.deepEqual([...only.langs].sort(), ['csharp', 'go', 'java', 'js', 'python']);
+  assert.deepEqual([...configs(['quality/js'], dir).langs], ['js']);
+  assert.throws(() => configs(['quality/kotlin'], dir), /quality\/ holds csharp, java, python, go, js/);
 });
 
 test('globToRegExp covers the forms of PRODUCT_EXCLUDES and TEST_GLOBS', () => {
@@ -131,9 +233,8 @@ test('globToRegExp covers the forms of PRODUCT_EXCLUDES and TEST_GLOBS', () => {
   assert.ok(globToRegExp('**/*.Tests/**').test('Nop.Tests/A.cs'));
   assert.ok(globToRegExp('**/db/schema.rb').test('db/schema.rb'));
   assert.ok(!globToRegExp('**/db/schema.rb').test('db/schema.rbx'));
-  // every glob in use compiles; the test languages are the quality languages
-  for (const g of [...PRODUCT_EXCLUDES, ...Object.values(TEST_GLOBS).flat()]) assert.ok(globToRegExp(g) instanceof RegExp, g);
-  assert.deepEqual(Object.keys(TEST_GLOBS).sort(), ['csharp', 'go', 'java', 'python']);
+  // every glob in use compiles
+  for (const g of [...PRODUCT_EXCLUDES, ...TEST_GLOBS]) assert.ok(globToRegExp(g) instanceof RegExp, g);
 });
 
 test('countLines counts the tracked files of the extensions without the excluded paths', () => {
@@ -148,11 +249,15 @@ test('countLines counts the tracked files of the extensions without the excluded
   put('obj/c.cs', 'x\n');
   put('d.txt', 'x\n');
   put('untracked.cs', 'x\n');
+  // Any case, as Qualor reads it; dot paths are not in a scan by default.
+  put('src/Store.CS', 'x\n');
+  put('.config/Hidden.cs', 'x\n');
+  put('src/.Hidden.cs', 'x\n');
   const git = (...a) => assert.equal(spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).status, 0, a.join(' '));
   git('init', '-q');
-  git('add', 'a.cs', 'src/B.cs', 'src/BTests.cs', 'obj/c.cs', 'd.txt');
-  assert.equal(countLines(dir, ['.cs'], ['**/obj/**', '**/*Tests.cs']), 5);
-  assert.equal(countLines(dir, ['.cs'], []), 56);
+  git('add', 'a.cs', 'src/B.cs', 'src/BTests.cs', 'obj/c.cs', 'd.txt', 'src/Store.CS', '.config/Hidden.cs', 'src/.Hidden.cs');
+  assert.equal(countLines(dir, ['.cs'], ['**/obj/**', '**/*Tests.cs']), 6);
+  assert.equal(countLines(dir, ['.cs'], []), 57);
 });
 
 test('qualityReport gives counts and density per rule and flags only medium and above over 1 per 1 000 lines', () => {
@@ -178,7 +283,12 @@ test('a scratch rule under .tmp/ with a top-level language: goes to ast-grep, a 
   assert.deepEqual(og.args, ['--config', '/src/.tmp/review/mutant.yml']);
   assert.deepEqual(og.scratch, []);
   writeFileSync(path.join(dir, '.tmp/review/odd.yml'), ['id: x', 'language: cobol', 'rule: {}', ''].join('\n'));
-  assert.throws(() => configs(['.tmp/review/odd.yml'], dir), /not one of/);
+  assert.throws(() => configs(['.tmp/review/odd.yml'], dir), /not one of csharp, java, python, go, tsx/);
+  // A JS/TS scratch rule is a tsx rule; javascript and typescript are not quality languages.
+  writeFileSync(path.join(dir, '.tmp/review/mutant-js.yml'), ['id: x', 'language: tsx', 'rule:', '  pattern: debugger', ''].join('\n'));
+  assert.deepEqual(configs(['.tmp/review/mutant-js.yml'], dir).scratch, [{ file: '.tmp/review/mutant-js.yml', lang: 'js' }]);
+  writeFileSync(path.join(dir, '.tmp/review/mutant-ts.yml'), ['id: x', 'language: typescript', 'rule:', '  pattern: debugger', ''].join('\n'));
+  assert.throws(() => configs(['.tmp/review/mutant-ts.yml'], dir), /typescript is not one of/);
 });
 
 test('stagePerLanguage stages a scratch rule into the temporary ast-grep config of its language', () => {
@@ -187,4 +297,103 @@ test('stagePerLanguage stages a scratch rule into the temporary ast-grep config 
   const staged = stagePerLanguage([], tmp, [{ file: '.tmp/review/mutant-ast.yml', lang: 'csharp' }], dir);
   assert.ok(existsSync(staged.get('csharp').config));
   assert.match(readFileSync(path.join(tmp, 'csharp/rules/scratch/mutant-ast.yml'), 'utf8'), /id: qualor-x/);
+});
+
+test("TEST_GLOBS leaves out what qualor-cc's default tests.include marks as test code, in every language, and nothing more", () => {
+  const test = (p) => TEST_GLOBS.some((g) => globToRegExp(g).test(p));
+  const tests = {
+    js: ['src/a.test.ts', 'a.spec.js', 'web/b.test.tsx', 'x/__tests__/c.ts', 'm/src/test/d.js', 'app/src/androidTest/e.js', 'm/src/fooTest/f.ts', 'ApiTests/g.ts'],
+    python: ['pkg/test_models.py', 'pkg/models_test.py', 'conftest.py', 'app/tests/test_x.py', 'x.test.py', 'app/tests/helpers.py', 'app/tests.py'],
+    csharp: ['Nop.Tests/A.cs', 'src/Web.UnitTests/B.cs', 'm/src/test/C.cs', 'tests/A.cs', 'test/B.cs'],
+    java: ['m/src/test/java/ATest.java', 'm/src/integrationTest/java/B.java', 'm/src/androidTest/C.java'],
+    go: ['pkg/a_test.go', 'x/__tests__/b.go'],
+  };
+  // Main code for a default Qualor scan, which COVERAGE.md's security lists would call test code.
+  const main = {
+    js: ['src/a.ts', 'src/contest.ts', 'src/testing/b.js', 'test/c.js', 'tests/d.ts', 'src/latest.ts'],
+    python: ['test/util.py', 'app/testing.py', 'src/contests.py', 'src/latest/x.py'],
+    csharp: ['src/FooTests.cs', 'src/BarTest.cs', 'Web.Specs/C.cs', 'src/latest/x.cs'],
+    java: ['src/main/java/FooTest.java', 'src/main/java/BarIT.java', 'm/src/testFixtures/D.java'],
+    go: ['testdata.go', 'test/x.go', 'tests/y.go'],
+  };
+  for (const [lang, paths] of Object.entries(tests)) for (const p of paths) assert.ok(test(p), `${lang} ${p}`);
+  for (const [lang, paths] of Object.entries(main)) for (const p of paths) assert.ok(!test(p), `${lang} ${p}`);
+});
+
+/** A JS/TS quality rule of the tree at `base` (quality/js/conditions/demo.yml): `debugger` statements. */
+function jsQualityTree() {
+  const base = mkdtempSync(path.join(tmpdir(), 'qualor-rules-jsq-'));
+  mkdirSync(path.join(base, 'quality/js/conditions'), { recursive: true });
+  const rule = ['id: js.demo', 'language: tsx', 'severity: warning', 'message: m', 'rule:', '  kind: debugger_statement', 'metadata:', '  severity: medium', ''];
+  writeFileSync(path.join(base, 'quality/js/conditions/demo.yml'), rule.join('\n'));
+  writeFileSync(path.join(base, 'quality/js/conditions/demo.test.yml'), 'id: js.demo\nvalid:\n  - f();\ninvalid:\n  - debugger;\n');
+  return base;
+}
+
+test('the staged config parses every JavaScript and TypeScript extension with tsx (languageGlobs)', () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-stage-'));
+  const staged = stagePerLanguage(['quality/js'], tmp, [], jsQualityTree());
+  const sg = parse(readFileSync(staged.get('js').config, 'utf8'));
+  assert.deepEqual(sg.languageGlobs.tsx, QUALITY_LANGS.js.exts.map(anyCase));
+  assert.deepEqual(QUALITY_LANGS.js.exts, ['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx']);
+  assert.equal(anyCase('.mts'), '*.[mM][tT][sS]');
+  assert.deepEqual(staged.get('js').rules.map((r) => [r.id, r.language]), [['js.demo', 'tsx']]);
+  // A scratch rule of a language without staged rules gets them too.
+  const scratch = stagePerLanguage([], path.join(tmp, 's'), [{ file: '.tmp/review/mutant-ast.yml', lang: 'csharp' }], tree());
+  assert.deepEqual(parse(readFileSync(scratch.get('csharp').config, 'utf8')).languageGlobs.tsx, sg.languageGlobs.tsx);
+});
+
+const AST = astGrep(root);
+let noAstGrep = false;
+try {
+  checkAstGrep(AST.bin, AST.version);
+} catch (err) {
+  noAstGrep = `needs ast-grep ${AST.version} (AST_GREP): ${err.message}`;
+}
+
+test('a js quality rule finds its match in .js, .mjs, .cjs, .jsx, .ts, .mts, .cts and .tsx probe files, never in their test files', { skip: noAstGrep }, () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'qualor-rules-stage-'));
+  const staged = stagePerLanguage(['quality/js'], tmp, [], jsQualityTree());
+  const dir = mkdtempSync(path.join(tmpdir(), 'qualor-rules-jsprobe-'));
+  const put = (f, text) => {
+    mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    writeFileSync(path.join(dir, f), text);
+  };
+  const fn = 'function f() {\n  debugger;\n}\n';
+  put('src/a.js', fn);
+  put('src/b.mjs', fn);
+  put('src/c.cjs', fn);
+  put('src/d.jsx', `const e = <div>{x}</div>;\n${fn}`);
+  put('src/e.ts', `function g<T>(x: T): T {\n  return x;\n}\n${fn}`);
+  put('src/f.mts', fn);
+  put('src/g.cts', fn);
+  put('src/h.tsx', `const e = <div>{x as string}</div>;\n${fn}`);
+  put('src/a.test.ts', fn);
+  put('src/__tests__/b.js', fn);
+  put('vendor/x.js', fn);
+  put('src/Main.java', 'class Main {}\n');
+  // Upper case is read, as Qualor reads it; dot paths are not (Qualor's sources.include has no dotfiles).
+  put('src/I.JS', fn);
+  put('.storybook/main.ts', fn);
+  put('.eslintrc.js', fn);
+  // Main code by the default test globs, test code by qualor-cc's own tests.include.
+  put('test/c.js', fn);
+  put('cli/test/a.ts', fn);
+  put('ui/e2e/b.ts', fn);
+  assert.equal(spawnSync('git', ['-C', dir, 'init', '-q'], { encoding: 'utf8' }).status, 0);
+  assert.equal(spawnSync('git', ['-C', dir, 'add', '.'], { encoding: 'utf8' }).status, 0);
+  const at = (matches) => matches.map((m) => `${m.file.replaceAll('\\', '/').replace(/^\.\//, '')}:${m.range.start.line + 1}`).sort();
+  const eight = ['src/I.JS:2', 'src/a.js:2', 'src/b.mjs:2', 'src/c.cjs:2', 'src/d.jsx:3', 'src/e.ts:5', 'src/f.mts:2', 'src/g.cts:2', 'src/h.tsx:3'];
+  // A reference project: the default test globs.
+  const { matches, rules, lines } = scanQualityTarget(AST.bin, staged, { dir, excludes: targetExcludes() }, 'js');
+  assert.deepEqual(at(matches), [...eight, 'cli/test/a.ts:2', 'test/c.js:2', 'ui/e2e/b.ts:2'].sort());
+  assert.deepEqual(rules.map((r) => r.id), ['js.demo']);
+  // The lines of the files scanned: without the test files, vendor/, the dot paths and the Java file.
+  assert.equal(lines, 6 * 3 + 4 + 6 + 4 + 3 * 3);
+  assert.ok(matches.every((m) => m.language === 'Tsx'), JSON.stringify(matches.map((m) => m.language)));
+  // The qualor-cc target: its own tests.include (qualor.yml) replaces the defaults.
+  const cc = { dir, excludes: targetExcludes(), tests: ['**/*.test.*', '**/*.spec.*', '**/__tests__/**', '**/src/test/**', '**/test/**', 'ui/e2e/**'] };
+  const own = scanQualityTarget(AST.bin, staged, cc, undefined);
+  assert.deepEqual(at(own.matches), eight);
+  assert.equal(own.lines, 6 * 3 + 4 + 6 + 4);
 });

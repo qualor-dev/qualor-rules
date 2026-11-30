@@ -1,0 +1,35 @@
+id: csharp.type-parameter-name-prefix
+language: csharp
+severity: info
+message: >-
+  The name of this type parameter is neither `T` nor a name that starts with `T` and an upper-case
+  letter. The .NET naming guidelines call a single type parameter `T` and prefix a descriptive one
+  with `T` (TKey, TResult), so that it reads as a type parameter and not as a type. Rename it.
+# The defect (StyleCop.Analyzers SA1314; learn.microsoft.com, Framework Design Guidelines, "Names
+# of Generic Type Parameters": "DO prefix descriptive type parameter names with T"). The rule
+# reports a type parameter of a type, delegate or method whose name is not `T` and does not start
+# with `T` followed by an upper-case ASCII letter or a digit (the numbered `T1`, `T2` form that
+# the framework itself uses is accepted).
+# Known limits: none found; a name such as `Tx` (a T followed by a lower-case letter) is reported on
+# purpose.
+rule:
+  kind: type_parameter
+  not:
+    has:
+      field: name
+      regex: '^T([A-Z0-9_]\w*)?$'
+metadata:
+  title: Type parameter name does not start with T (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1314.md
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/names-of-classes-structs-and-interfaces
+  origin:
+    project: StyleCop.Analyzers
+    licence: MIT
+    url: https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1314.md
+  since: 2026.12.0

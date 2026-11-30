@@ -1,0 +1,79 @@
+id: java.compare-result-to-one
+language: java
+severity: warning
+message: >-
+  compareTo and compare promise only the sign of the result (negative, zero or positive), not -1, 0 or 1. Compare with `< 0`, `> 0` or `== 0`, or use Integer.signum(...) first.
+# The defect (java.lang.Comparable and java.util.Comparator javadoc: the result is "a negative
+# integer, zero, or a positive integer"): only its sign is promised, so `a.compareTo(b) == 1` or
+# `== -1` can be false for a valid result such as 2 or -7. String.compareTo returns the difference
+# of two characters or of the lengths, so it is rarely 1 or -1 by luck.
+# Matched by method name and argument count: compareTo and compareToIgnoreCase with one argument,
+# compare with two, compared with `1` or `-1` by `==` or `!=`, with the call on either side.
+# Known limits:
+# - Integer.compare, Long.compare and the like happen to return -1, 0 or 1 today, but their javadoc
+#   promises the sign only, so a comparison with 1 or -1 is reported there as well.
+# - `Boolean.compare(a, b) == 1` and a compareTo of a user class that documents -1/0/1 are
+#   reported.
+# - A call without a receiver inside a Comparable class (`compareTo(o) == 1`) and a parenthesised
+#   call (`(a.compareTo(b)) == 1`) are not reported.
+# - The result held in a variable and compared later (`int r = a.compareTo(b); ... r == 1`) is not
+#   reported: the rule sees one comparison.
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: ^(==|!=)$ }
+    - any:
+        - all:
+            - has: { field: left, matches: compare-call }
+            - has: { field: right, matches: one }
+        - all:
+            - has: { field: left, matches: one }
+            - has: { field: right, matches: compare-call }
+utils:
+  one:
+    any:
+      - kind: decimal_integer_literal
+        regex: ^1$
+      - kind: unary_expression
+        all:
+          - has: { field: operator, regex: ^-$ }
+          - has: { field: operand, kind: decimal_integer_literal, regex: ^1$ }
+  compare-call:
+    kind: method_invocation
+    all:
+      - has: { field: object, regex: "." }
+      - any:
+          - all:
+              - has: { field: name, regex: ^(compareTo|compareToIgnoreCase)$ }
+              - has:
+                  field: arguments
+                  kind: argument_list
+                  all:
+                    - has: { nthChild: 1 }
+                    - not:
+                        has: { nthChild: 2 }
+          - all:
+              - has: { field: name, regex: ^compare$ }
+              - has:
+                  field: arguments
+                  kind: argument_list
+                  all:
+                    - has: { nthChild: 2 }
+                    - not:
+                        has: { nthChild: 3 }
+metadata:
+  title: compareTo or compare result compared with 1 or -1 (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Comparable.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Comparator.html
+    - https://errorprone.info/bugpattern/CompareToZero
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/CompareToZero
+  since: 2026.12.0

@@ -1,0 +1,20 @@
+id: java.post-increment-self-assignment
+invalid:
+  - 'class A { void f() { int n = 0; n = n++; } }'
+  - 'class A { void f() { int n = 5; n = n--; } }'
+  - 'class A { int count; void f() { count = count++; } }'
+  - 'class A { int count; void f() { this.count = this.count++; } }'
+  - 'class A { void f(int[] cells, int k) { cells[k] = cells[k]++; } }'
+  - 'class A { int f() { long total = 3; for (int p = 0; p < 4; p++) { total = total++; } return (int) total; } }'
+  - 'class A { static int tick; static void f() { A.tick = A.tick--; } }'
+valid:
+  - 'class A { void f() { int n = 0; n++; } }'
+  - 'class A { int f() { int n = 0; int m = n++; return m; } }'
+  - 'class A { void f() { int n = 0; n += 1; } }'
+  - 'class A { void f() { int n = 0; int m = 2; n = m++; } }'
+  - 'class A { void f() { int n = 0; n = ++n; } }'
+  - 'class A { void f(int[] cells, int k) { cells[k] = cells[k + 1]++; } }'
+  - 'class A { void f(A other) { int n = 0; other.hits = n++; } int hits; }'
+  - 'class A { int f() { int n = 0; return n++; } }'
+todoValid:
+  - 'class A { int pos; int next() { return pos++; } void f(int[] cells) { cells[next()] = cells[next()]++; } }'

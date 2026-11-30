@@ -1,0 +1,123 @@
+id: java.serialization-method-signature
+language: java
+severity: warning
+message: >-
+  Serialization calls `writeObject`, `readObject` and `readObjectNoData` only with the exact
+  signature `private void name(ObjectOutputStream)` / `private void name(ObjectInputStream)` /
+  `private void readObjectNoData()`. This one differs (access, `static`, return type or parameter
+  type), so it is an ordinary method that serialization never calls.
+# The defect (the Serializable class documentation): a class that needs special handling during
+# serialization implements these methods "with exactly these signatures", each private, an
+# instance method, returning void. A method of the same name with another access level, static,
+# a return value or another stream type is not found by the runtime, so the default
+# serialization runs and the custom code is silently dead.
+# Matched, in a class_declaration whose own implements clause names Serializable (or
+# java.io.Serializable):
+# - writeObject(ObjectOutputStream) and readObject(ObjectInputStream) that are not private, are
+#   static, or do not return void; readObjectNoData likewise, and with any parameter (the
+#   runtime only calls the parameterless one);
+# - writeObject or readObject with one parameter whose type name ends in InputStream or
+#   OutputStream but is not the right one (`readObject(InputStream)`, `writeObject(OutputStream)`).
+# A same-named method with other parameters (`Object readObject(String key)`) is a domain method
+# and is not reported. readResolve and writeReplace (any access) are not looked at.
+# Known limits:
+# - Serializable is read from the class's own implements clause only: a class that inherits it
+#   (`extends` a serializable class, or implements an interface that extends Serializable) is
+#   missed (todoInvalid).
+# - A parameterless `readObject()` is not reported (todoInvalid).
+# - A domain method whose single parameter is of a type named like `AuditOutputStream` is
+#   reported (todoValid).
+rule:
+  kind: method_declaration
+  inside:
+    kind: class_body
+    inside:
+      kind: class_declaration
+      has:
+        field: interfaces
+        kind: super_interfaces
+        has:
+          kind: type_list
+          has:
+            regex: ^(java\.io\.)?Serializable$
+  any:
+    - all:
+        - has: { field: name, regex: ^writeObject$ }
+        - has:
+            field: parameters
+            all:
+              - matches: one_param
+              - has:
+                  kind: formal_parameter
+                  has: { field: type, regex: ^(java\.io\.)?ObjectOutputStream$ }
+        - matches: wrong_shape
+    - all:
+        - has: { field: name, regex: ^readObject$ }
+        - has:
+            field: parameters
+            all:
+              - matches: one_param
+              - has:
+                  kind: formal_parameter
+                  has: { field: type, regex: ^(java\.io\.)?ObjectInputStream$ }
+        - matches: wrong_shape
+    - all:
+        - has: { field: name, regex: ^readObjectNoData$ }
+        - any:
+            - has:
+                field: parameters
+                has: { kind: formal_parameter }
+            - matches: wrong_shape
+    - all:
+        - has: { field: name, regex: ^writeObject$ }
+        - has:
+            field: parameters
+            all:
+              - matches: one_param
+              - has:
+                  kind: formal_parameter
+                  has:
+                    field: type
+                    all:
+                      - regex: (Input|Output)Stream$
+                      - not: { regex: ^(java\.io\.)?ObjectOutputStream$ }
+    - all:
+        - has: { field: name, regex: ^readObject$ }
+        - has:
+            field: parameters
+            all:
+              - matches: one_param
+              - has:
+                  kind: formal_parameter
+                  has:
+                    field: type
+                    all:
+                      - regex: (Input|Output)Stream$
+                      - not: { regex: ^(java\.io\.)?ObjectInputStream$ }
+utils:
+  one_param:
+    kind: formal_parameters
+    has: { kind: formal_parameter }
+    not:
+      has: { kind: formal_parameter, nthChild: 2 }
+  wrong_shape:
+    any:
+      - not:
+          has:
+            kind: modifiers
+            has: { regex: ^private$ }
+      - has:
+          kind: modifiers
+          has: { regex: ^static$ }
+      - not:
+          has: { field: type, kind: void_type }
+metadata:
+  title: Serialization hook method with the wrong signature (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Serializable.html
+  since: 2026.12.0

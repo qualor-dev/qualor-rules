@@ -1,0 +1,150 @@
+id: go.strings-compare-call
+invalid:
+  - |
+    package main
+
+    import "strings"
+
+    func same(a, b string) bool {
+        return strings.Compare(a, b) == 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func differ(a, b string) bool {
+        return strings.Compare(a, b) != 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func before(a, b string) bool {
+        return strings.Compare(a, b) < 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func after(a, b string) bool {
+        if strings.Compare(a, b) > 0 {
+            return true
+        }
+        return false
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func same(a, b string) bool {
+        return 0 == strings.Compare(a, b)
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func notAfter(a, b string) bool {
+        return strings.Compare(a, b) <= 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func notBefore(a, b string) bool {
+        return strings.Compare(a, b) >= 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func sameName(name string) bool {
+        return strings.Compare(strings.ToLower(name), "root") == 0
+    }
+valid:
+  - |
+    package main
+
+    import (
+        "slices"
+        "strings"
+    )
+
+    func order(xs []string) {
+        slices.SortFunc(xs, strings.Compare)
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func order(a, b string) int {
+        return strings.Compare(a, b)
+    }
+  - |
+    package main
+
+    import "bytes"
+
+    func same(a, b []byte) bool {
+        return bytes.Compare(a, b) == 0
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func cmp(a, b string) int {
+        c := strings.Compare(a, b)
+        return c
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func exact(a, b string) bool {
+        return strings.Compare(a, b) == 1
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func same(a, b string) bool {
+        return strings.EqualFold(a, b)
+    }
+  - |
+    package main
+
+    import "strings"
+
+    func lessLen(a, b string, n int) bool {
+        return strings.Compare(a, b) < n
+    }
+  - |
+    package main
+
+    type sorter struct{}
+
+    func (sorter) Compare(a, b string) int { return 0 }
+
+    func same(s sorter, a, b string) bool {
+        return s.Compare(a, b) == 0
+    }
+todoInvalid:
+  - |
+    package main
+
+    import "strings"
+
+    func same(a, b string) bool {
+        c := strings.Compare(a, b)
+        return c == 0
+    }

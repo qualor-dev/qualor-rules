@@ -1,0 +1,22 @@
+id: java.collapsible-if
+invalid:
+  - 'class A { void f(boolean x, boolean y) { if (x) { if (y) { run(); } } } void run() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) if (y) run(); } void run() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { if (y) run(); } } void run() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) if (y) { run(); } } void run() { } }'
+  - 'class A { void f(int n) { if (n > 0) { if (n < 10) { run(); run(); } } } void run() { } }'
+  - 'class A { void f(boolean w, boolean x, boolean y) { if (w) { run(); } else if (x) { if (y) { run(); } } } void run() { } }'
+  - 'class A { void f(boolean x, boolean y, boolean z) { if (x) { if (y) { if (z) { run(); } } } } void run() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { if (y) { run(); } /* done */ } } void run() { } }'
+valid:
+  - 'class A { void f(boolean x, boolean y) { if (x) { if (y) { run(); } else { stop(); } } } void run() { } void stop() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { if (y) { run(); } } else { stop(); } } void run() { } void stop() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { if (y) { run(); } stop(); } } void run() { } void stop() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { stop(); if (y) { run(); } } } void run() { } void stop() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x && y) { run(); } } void run() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { while (y) { run(); } } } void run() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) if (y) run(); else stop(); } void run() { } void stop() { } }'
+  - 'class A { void f(boolean x, boolean y) { if (x) { run(); } else if (y) { stop(); } } void run() { } void stop() { } }'
+todoInvalid:
+  - "class A { void f(boolean x, boolean y) { if (x) { // guard\n if (y) { run(); } } } void run() { } }"
+  - 'class A { void f(boolean ready, boolean warm) { if (ready) { /* only when warm */ if (warm) { run(); } } } void run() { } }'

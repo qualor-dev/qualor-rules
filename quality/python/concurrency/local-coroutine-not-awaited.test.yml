@@ -1,0 +1,196 @@
+id: python.local-coroutine-not-awaited
+invalid:
+  - |
+    async def load_page(url):
+        return url
+
+    async def crawl(urls):
+        for url in urls:
+            load_page(url)
+  - |
+    async def refresh():
+        return 1
+
+    def schedule():
+        refresh()
+  - |
+    import asyncio
+
+    async def tick():
+        await asyncio.sleep(1)
+
+    async def run_all():
+        tick()
+        tick()
+  - |
+    class Worker:
+        async def step(self):
+            return 1
+
+        async def run(self):
+            self.step()
+  - |
+    class Worker:
+        def start(self, n):
+            if n:
+                self.flush(n)
+
+        async def flush(self, n):
+            return n
+  - |
+    async def ping():
+        return 1
+
+    class Service:
+        def check(self):
+            ping()
+  - |
+    async def ping():
+        return 1
+
+    async def outer():
+        async def inner():
+            ping()
+        await inner()
+  - |
+    async def store() -> None:
+        return None
+
+    def flush_all():
+        store()
+  - |
+    async def convert[T](value: T) -> T:
+        return value
+
+    def apply():
+        convert(1)
+valid:
+  - |
+    async def load_page(url):
+        return url
+
+    async def crawl(urls):
+        for url in urls:
+            await load_page(url)
+  - |
+    import asyncio
+
+    async def tick():
+        return 1
+
+    def schedule():
+        asyncio.create_task(tick())
+  - |
+    async def tick():
+        return 1
+
+    async def keep():
+        pending = tick()
+        return await pending
+  - |
+    import asyncio
+
+    async def tick():
+        return 1
+
+    def main():
+        asyncio.run(tick())
+  - |
+    async def fetch():
+        return 1
+
+    def outer():
+        def fetch():
+            return 2
+        fetch()
+  - |
+    def sync_work():
+        return 1
+
+    def caller():
+        sync_work()
+  - |
+    class Worker:
+        async def step(self):
+            return 1
+
+        def other(self):
+            self.step_sync()
+
+        def step_sync(self):
+            return 2
+  - |
+    class Worker:
+        async def step(self):
+            return 1
+
+    class Other:
+        def step(self):
+            return 2
+
+        def run(self):
+            self.step()
+  - |
+    async def build():
+        return 1
+
+    def caller(build):
+        build()
+  - |
+    from typing import Callable
+
+    async def pull():
+        return 1
+
+    def caller(pull: Callable[[], int]):
+        pull()
+  - |
+    async def pull():
+        return 1
+
+    def caller(pull=None):
+        pull()
+  - |
+    async def pull():
+        return 1
+
+    def caller(pull: int = 0):
+        pull()
+todoInvalid:
+  - |
+    class Base:
+        async def step(self):
+            return 1
+
+    class Child(Base):
+        def run(self):
+            self.step()
+todoValid:
+  - |
+    import functools
+
+    async def fetch():
+        return 1
+
+    fetch = functools.partial(print, "x")
+
+    def run():
+        fetch()
+  - |
+    async def pull():
+        return 1
+
+    def caller(other):
+        pull = other
+        pull()
+  - |
+    class Outer:
+        async def tick(self):
+            return 1
+
+        class Inner:
+            def tick(self):
+                return 2
+
+            def run(self):
+                self.tick()

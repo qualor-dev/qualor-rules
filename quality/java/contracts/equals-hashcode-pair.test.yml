@@ -1,0 +1,27 @@
+id: java.equals-hashcode-pair
+invalid:
+  - 'class Money { long cents; @Override public boolean equals(Object o) { return o instanceof Money m && m.cents == cents; } }'
+  - 'class Money { long cents; @Override public int hashCode() { return Long.hashCode(cents); } }'
+  - 'class Money { long cents; public boolean equals(final Object other) { return other instanceof Money m && m.cents == cents; } }'
+  - 'class Money { long cents; public boolean equals(java.lang.Object other) { return other instanceof Money m && m.cents == cents; } }'
+  - 'class Outer { static class Inner { int v; public boolean equals(Object o) { return o instanceof Inner i && i.v == v; } } }'
+  - 'class Box<T> { T item; @Override public boolean equals(Object o) { return o instanceof Box<?> b && java.util.Objects.equals(b.item, item); } int size() { return 1; } }'
+  - 'class Money { long cents; public boolean equals(@Deprecated Object o) { return o == this; } public int hashCode(int seed) { return seed; } }'
+  - 'class Money { long cents; public boolean equals(Object o) { return o == this; } public long hashCode(long seed) { return seed; } }'
+  - 'class Money { long cents; public int hashCode() { return 7; } static boolean equals(Money a, Money b) { return a.cents == b.cents; } }'
+valid:
+  - 'class Money { long cents; public boolean equals(Object o) { return o instanceof Money m && m.cents == cents; } public int hashCode() { return Long.hashCode(cents); } }'
+  - 'class Money { long cents; public int hashCode() { return Long.hashCode(cents); } public boolean equals(Object o) { return o instanceof Money m && m.cents == cents; } }'
+  - 'record Money(long cents) { }'
+  - 'record Money(long cents) { public boolean equals(Object o) { return o instanceof Money m && m.cents == cents; } }'
+  - 'class Money { long cents; public boolean equals(Money other) { return other != null && other.cents == cents; } }'
+  - 'class Money { long cents; static boolean equals(Money a, Money b) { return a.cents == b.cents; } }'
+  - 'class Money { long cents; public int hashCode(int seed) { return seed; } }'
+  - 'class Money { long cents; long total() { return cents; } }'
+  - 'enum Level { LOW, HIGH; public boolean equals(Object o) { return this == o; } }'
+  - 'class Money { Object tag = new Object() { public boolean equals(Object o) { return o == this; } }; }'
+  - 'interface Keyed { default boolean equals(Keyed k) { return k == this; } }'
+  - 'class Money { long cents; public boolean equals(Object o) { return o == this; } public int hashCode() { return 1; } boolean same(Money m) { return m.hashCode() == hashCode(); } }'
+todoValid:
+  - 'abstract class Shape { int sides; public boolean equals(Object o) { return o instanceof Shape s && s.sides == sides; } }'
+  - 'class Child extends Money { public int hashCode() { return super.hashCode() + 1; } }'

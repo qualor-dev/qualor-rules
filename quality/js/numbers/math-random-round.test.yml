@@ -1,0 +1,74 @@
+id: js.math-random-round
+invalid:
+  - |-
+    function pick(n) {
+      return Math.round(Math.random() * n);
+    }
+  - |-
+    function between(min, max) {
+      return Math.round(min + Math.random() * (max - min));
+    }
+  - |-
+    function between(min, max) {
+      return Math.round(Math.random() * (max - min) + min);
+    }
+  - |-
+    function roll() {
+      return Math.round(6 * Math.random());
+    }
+  - |-
+    function roll(): number {
+      return Math.round((Math.random() * 10));
+    }
+  - |-
+    const Dice = () => <b>{Math.round(Math.random() * 5) + 1}</b>;
+  - |-
+    function between(min: number, max: number): number {
+      return Math.round(Math.random() * (max - min) - min);
+    }
+valid:
+  - |-
+    function pick(n) {
+      return Math.floor(Math.random() * n);
+    }
+  - |-
+    function between(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+  - |-
+    function coin() {
+      return Math.round(Math.random());
+    }
+  - |-
+    function bytes(n) {
+      const out = new Uint8Array(n);
+      crypto.getRandomValues(out);
+      return out;
+    }
+  - |-
+    function jitter(ms) {
+      return Math.round(ms * 2);
+    }
+  - |-
+    function money() {
+      return Math.round(Math.random() * 10000) / 100;
+    }
+  - |-
+    function noisy(x) {
+      return Math.round(x + Math.sin(x) * 3);
+    }
+  - |-
+    function scaled(r) {
+      return Math.round(r * Math.random);
+    }
+  - |-
+    function pick(n: number): number {
+      return Math.ceil(Math.random() * n);
+    }
+todoInvalid:
+  - |-
+    function pick(n) {
+      const r = Math.random() * n;
+      return Math.round(r);
+    }
+todoValid: []

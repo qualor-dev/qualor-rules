@@ -1,0 +1,201 @@
+id: java.constructor-calls-overridable
+language: java
+severity: warning
+message: >-
+  This constructor calls a method of its own class that a subclass can override. The override
+  runs before the subclass constructor has set its fields, so it sees default values. Make the
+  method `private`, `final` or `static`, make the class `final`, or move the call out of the
+  constructor.
+# The defect (JLS 12.5: the superclass constructor runs before the subclass's field initializers
+# and constructor body, and an overriding method already runs from it, seeing default values).
+# Reported: a call `name(...)` or `this.name(...)` in the body of a non-private constructor of a
+# class that is not final, where the same class declares a method `name` that is not private,
+# final or static and has as many parameters as the call has arguments (up to three; with four to
+# six arguments the name alone decides, and calls of seven or more are missed; a varargs method matches a call of any length).
+# The call is not inside a lambda or a nested class body.
+# Known limits (each is a todoInvalid / todoValid case of the test):
+# - A call of an inherited method (declared in a superclass, even in the same file) is missed.
+# - Overloads of the same arity that differ only in their types, one private or static and one
+#   overridable, are reported by name and arity.
+# - A private constructor is skipped even though a subclass can reach it: through `this(...)`
+#   from a public constructor, or from a nested subclass.
+# - A call made through a helper is missed: the constructor calls a private or final method that
+#   in turn calls an overridable one (the page's "directly or through other methods").
+# - Instance initializer blocks and field initializers also run during construction and are not
+#   looked at.
+rule:
+  any:
+    - all:
+        - any:
+            - pattern: $M()
+            - pattern: this.$M()
+        - inside:
+            matches: extensible-constructor
+            stopBy: { any: [{ kind: lambda_expression }, { kind: class_body }] }
+            inside:
+              kind: class_body
+              has: { matches: overridable-arity-0 }
+              inside: { matches: extensible-class }
+    - all:
+        - any:
+            - pattern: $M($A)
+            - pattern: this.$M($A)
+        - inside:
+            matches: extensible-constructor
+            stopBy: { any: [{ kind: lambda_expression }, { kind: class_body }] }
+            inside:
+              kind: class_body
+              has: { matches: overridable-arity-1 }
+              inside: { matches: extensible-class }
+    - all:
+        - any:
+            - pattern: $M($A, $B)
+            - pattern: this.$M($A, $B)
+        - inside:
+            matches: extensible-constructor
+            stopBy: { any: [{ kind: lambda_expression }, { kind: class_body }] }
+            inside:
+              kind: class_body
+              has: { matches: overridable-arity-2 }
+              inside: { matches: extensible-class }
+    - all:
+        - any:
+            - pattern: $M($A, $B, $C)
+            - pattern: this.$M($A, $B, $C)
+        - inside:
+            matches: extensible-constructor
+            stopBy: { any: [{ kind: lambda_expression }, { kind: class_body }] }
+            inside:
+              kind: class_body
+              has: { matches: overridable-arity-3 }
+              inside: { matches: extensible-class }
+    - all:
+        - any:
+            - pattern: $M($A, $B, $C, $D)
+            - pattern: this.$M($A, $B, $C, $D)
+            - pattern: $M($A, $B, $C, $D, $E)
+            - pattern: this.$M($A, $B, $C, $D, $E)
+            - pattern: $M($A, $B, $C, $D, $E, $F)
+            - pattern: this.$M($A, $B, $C, $D, $E, $F)
+        - inside:
+            matches: extensible-constructor
+            stopBy: { any: [{ kind: lambda_expression }, { kind: class_body }] }
+            inside:
+              kind: class_body
+              has: { matches: overridable-any-arity }
+              inside: { matches: extensible-class }
+    - all:
+        - any:
+            - pattern: $M($$$ARGS)
+            - pattern: this.$M($$$ARGS)
+        - inside:
+            matches: extensible-constructor
+            stopBy: { any: [{ kind: lambda_expression }, { kind: class_body }] }
+            inside:
+              kind: class_body
+              has: { matches: overridable-varargs }
+              inside: { matches: extensible-class }
+utils:
+  # A non-private constructor; the call is in its body, not in a lambda or a nested class body.
+  extensible-constructor:
+    kind: constructor_declaration
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)private(\s|$)'
+  extensible-class:
+    kind: class_declaration
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)final(\s|$)'
+  overridable-arity-0:
+    kind: method_declaration
+    has: { field: name, pattern: $M }
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)(private|final|static)(\s|$)'
+    all:
+      - has: { field: parameters, regex: '^\(\s*\)$' }
+  overridable-arity-1:
+    kind: method_declaration
+    has: { field: name, pattern: $M }
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)(private|final|static)(\s|$)'
+    all:
+      - has:
+          field: parameters
+          kind: formal_parameters
+          all:
+            - has: { nthChild: 1, kind: formal_parameter }
+            - not: { has: { nthChild: 2, regex: '.' } }
+  overridable-arity-2:
+    kind: method_declaration
+    has: { field: name, pattern: $M }
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)(private|final|static)(\s|$)'
+    all:
+      - has:
+          field: parameters
+          kind: formal_parameters
+          all:
+            - has: { nthChild: 2, kind: formal_parameter }
+            - not: { has: { nthChild: 3, regex: '.' } }
+  overridable-arity-3:
+    kind: method_declaration
+    has: { field: name, pattern: $M }
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)(private|final|static)(\s|$)'
+    all:
+      - has:
+          field: parameters
+          kind: formal_parameters
+          all:
+            - has: { nthChild: 3, kind: formal_parameter }
+            - not: { has: { nthChild: 4, regex: '.' } }
+  overridable-any-arity:
+    kind: method_declaration
+    has: { field: name, pattern: $M }
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)(private|final|static)(\s|$)'
+    all:
+      - has:
+          field: parameters
+          kind: formal_parameters
+          has: { nthChild: 4, regex: '.' }
+  overridable-varargs:
+    kind: method_declaration
+    has: { field: name, pattern: $M }
+    not:
+      has:
+        kind: modifiers
+        regex: '(^|\s)(private|final|static)(\s|$)'
+    all:
+      - has:
+          field: parameters
+          kind: formal_parameters
+          has: { kind: spread_parameter }
+metadata:
+  title: Constructor calls an overridable method of its own class (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.5
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#constructorcallsoverridablemethod
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#constructorcallsoverridablemethod
+  since: 2026.12.0

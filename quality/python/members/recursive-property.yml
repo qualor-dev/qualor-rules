@@ -1,0 +1,70 @@
+id: python.recursive-property
+language: python
+severity: error
+message: >-
+  This property reads or assigns `self.<its own name>`, which calls the property again until
+  RecursionError. Keep the value in a differently named attribute (`self._name`).
+# The defect (the `property` documentation): the getter and the setter are functions that run on
+# every read and every assignment of the attribute. The documented form stores the value in
+# another attribute (`self._x`). A getter that reads `self.x`, or a setter that assigns
+# `self.x = ...` (or `self.x += ...`), calls itself.
+# Two branches, both on `self.$N` where `$N` is the name of the decorated function:
+# - the getter: a read of `self.$N` in a function decorated `@property`, `@builtins.property`,
+#   `@functools.cached_property` or `@abc.abstractproperty` (a cached_property is a non-data
+#   descriptor: its function runs before anything is cached, so the read calls it again), not as the
+#   target of an assignment (that calls the setter, another function);
+# - the setter: the target of an assignment in a function decorated `@$N.setter`.
+# The nearest enclosing function or lambda must be the property, so a lambda or a nested function
+# that reads the attribute later is not reported.
+# Known limits (the todoInvalid cases of the test):
+# - `getattr(self, "name")` in the getter, `setattr(self, "name", v)` in the setter and `del
+#   self.name` in an `@name.deleter` recurse too and are not reported.
+# - The receiver must be named `self`.
+rule:
+  any:
+    - all:
+        - pattern: self.$N
+        - not:
+            inside: { field: left, kind: assignment }
+        - inside:
+            kind: function_definition
+            stopBy: { matches: any-scope }
+            has: { field: name, pattern: $N }
+            inside:
+              kind: decorated_definition
+              has:
+                kind: decorator
+                regex: '^@((builtins\.)?property|(functools\.)?cached_property|(abc\.)?abstractproperty)$'
+    - all:
+        - pattern: self.$N
+        - any:
+            - inside: { field: left, kind: assignment }
+            - inside: { field: left, kind: augmented_assignment }
+        - inside:
+            kind: function_definition
+            stopBy: { matches: any-scope }
+            has: { field: name, pattern: $N }
+            inside:
+              kind: decorated_definition
+              has:
+                kind: decorator
+                has:
+                  kind: attribute
+                  all:
+                    - has: { field: object, pattern: $N }
+                    - has: { field: attribute, regex: '^setter$' }
+utils:
+  any-scope:
+    any:
+      - kind: function_definition
+      - kind: lambda
+metadata:
+  title: Property that reads or assigns itself (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/functions.html#property
+  since: 2026.12.0

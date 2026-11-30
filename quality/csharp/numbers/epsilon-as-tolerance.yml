@@ -1,0 +1,62 @@
+id: csharp.epsilon-as-tolerance
+language: csharp
+severity: warning
+message: >-
+  double.Epsilon (and float.Epsilon) is the smallest positive subnormal value, not a comparison
+  tolerance: a difference below it is zero, so this test is an exact equality (or inequality) test. Compare with a
+  tolerance sized for the values (an absolute bound such as 1e-9, or a relative one).
+# The defect (learn.microsoft.com, Double.Epsilon): Epsilon is the smallest positive Double greater
+# than zero, "not equivalent to machine epsilon", and the docs do not recommend basing an equality
+# algorithm on it, since the usual margin is many times greater. The absolute difference of two
+# values is below Epsilon only when it is zero.
+# Reported: the absolute difference of two operands, Math.Abs(a - b) or MathF.Abs(a - b), compared
+# with `<`, `<=`, `>` or `>=` against a bare double.Epsilon, float.Epsilon, Double.Epsilon,
+# Single.Epsilon (also System.-qualified), on either side of the operator.
+# Known limits (the todoInvalid cases of the test, all missed):
+# - The difference held in a variable (`var d = Math.Abs(a - b); d < double.Epsilon`).
+# - Epsilon in parentheses, or a multiple of it (`8 * double.Epsilon`: the same defect).
+# - The difference in parentheses (`Math.Abs((a - b))`), `Abs(a - b)` under `using static System.Math`
+#   and the relational pattern `Math.Abs(a - b) is < double.Epsilon`.
+# Not reported on purpose: `Math.Abs(x) < double.Epsilon`, which is `x == 0` (a division guard).
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: ^(<|<=|>|>=)$
+    - any:
+        - all:
+            - has: { field: left, matches: abs-difference }
+            - has: { field: right, matches: epsilon }
+        - all:
+            - has: { field: left, matches: epsilon }
+            - has: { field: right, matches: abs-difference }
+utils:
+  epsilon:
+    kind: member_access_expression
+    all:
+      - has: { field: name, regex: ^Epsilon$ }
+      - has: { field: expression, regex: ^(double|float|(System\.)?(Double|Single))$ }
+  abs-difference:
+    kind: invocation_expression
+    all:
+      - has: { field: function, regex: ^((System\.)?(Math|MathF))\.Abs$ }
+      - has:
+          field: arguments
+          kind: argument_list
+          has:
+            kind: argument
+            nthChild: 1
+            has:
+              kind: binary_expression
+              has: { field: operator, regex: ^-$ }
+metadata:
+  title: Floating-point Epsilon used as a comparison tolerance (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.double.epsilon
+  since: 2026.12.0

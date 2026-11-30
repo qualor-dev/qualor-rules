@@ -1,0 +1,99 @@
+id: js.comparison-chain
+language: tsx
+severity: warning
+message: >-
+  A comparison chain such as a < b < c is read (a < b) < c: the boolean from the first comparison
+  is compared with c. Write both comparisons, a < b && b < c, or add parentheses if the boolean
+  is meant.
+# The defect (MDN, Operator precedence: relational operators and equality operators associate
+# left to right, so `a OP1 b OP2 c` is `(a OP1 b) OP2 c`): `a < b < c` compares the boolean
+# `a < b` with c, and `3 > 2 > 1` is false.
+# Reported: a relational (< > <= >=) or an equality (== != === !==) comparison whose left operand
+# is an unparenthesised comparison of the SAME group. Not reported: a parenthesised left operand
+# (the boolean is meant), and a mixed pair such as `a < b === c < d`, which compares two booleans
+# on purpose (the left operand of === there is the relational a < b, but the group differs).
+# A longer chain is reported once, at its outermost comparison (the `not: inside` of each
+# alternative: a parent comparison of the same group makes this node a part of the chain).
+# tree-sitter-typescript reads `a OP b < c` as `a OP (b < c)` (the `<` that may open type
+# arguments), so for a chain whose second operator is `<` the first alternative looks at a
+# relational right operand instead of a left one; an equality outer operator is not a chain there
+# (`a == b < c` is correct).
+# A tagged template with type arguments, tag<T>`...`, is also read as a chain (`(tag < T) > `...``);
+# a right operand that starts with a template string (also `tag<T>`...`.method()`) is therefore
+# never reported by the relational alternative.
+# Known limits:
+# - A real relational chain whose last operand starts with a template string
+#   (`low < mid > `text``) is missed (todoInvalid), because of the tagged-template reading above.
+# - `a === b === false` and `a == b == true` are reported although the author may mean the
+#   boolean comparison (todoValid).
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has:
+            field: operator
+            regex: '^(<|>|<=|>=)$'
+        - has:
+            field: right
+            kind: binary_expression
+            has:
+              field: operator
+              regex: '^<$'
+        - not:
+            inside:
+              kind: binary_expression
+              has:
+                field: operator
+                regex: '^(<|>|<=|>=)$'
+    - all:
+        - has:
+            field: operator
+            regex: '^(<|>|<=|>=)$'
+        - not:
+            has:
+              field: right
+              regex: '^`'
+        - has:
+            field: left
+            kind: binary_expression
+            has:
+              field: operator
+              regex: '^(<|>|<=|>=)$'
+        - not:
+            inside:
+              kind: binary_expression
+              has:
+                field: operator
+                regex: '^(<|>|<=|>=)$'
+    - all:
+        - has:
+            field: operator
+            regex: '^(==|!=|===|!==)$'
+        - has:
+            field: left
+            kind: binary_expression
+            has:
+              field: operator
+              regex: '^(==|!=|===|!==)$'
+        - not:
+            inside:
+              kind: binary_expression
+              has:
+                field: operator
+                regex: '^(==|!=|===|!==)$'
+metadata:
+  title: Chained comparison compares a boolean with the third operand (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Operator_precedence
+  origin:
+    project: oxlint
+    licence: MIT
+    url: https://oxc.rs/docs/guide/usage/linter/rules/oxc/bad-comparison-sequence.html
+  since: 2026.12.0

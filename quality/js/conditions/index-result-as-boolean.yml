@@ -1,0 +1,85 @@
+id: js.index-result-as-boolean
+language: tsx
+severity: warning
+message: >-
+  The result of indexOf, lastIndexOf, findIndex, findLastIndex or search is an index, not a truth
+  value: -1 (not found) is truthy and 0 (found at the start) is falsy.
+  Compare with -1 (`!== -1`, `>= 0`), or use includes() or some() when only presence matters.
+# The defect (MDN, String.prototype.indexOf "Checking occurrences": the correct check tests the return
+# value against -1; Array.prototype.findIndex returns -1 when no element passes). A call of
+# indexOf, lastIndexOf, findIndex, findLastIndex or search with at least one argument, used as a truth value:
+# the test of an if, while, do or ternary, an operand of `!`, the left operand of `&&` / `||`, or the right
+# operand of `&&` / `||` that is itself tested (any depth, through parentheses).
+# `const i = ok && s.indexOf(x)` (a value, not a test) is left alone.
+# Not reported on purpose: a comparison `> 0` ("found after the first position"), which is often intended.
+# Known limits (the test file's todo lists):
+# - a receiver that is not a string or an array (a search client with a `search(query)` method) is
+#   reported all the same: only the method name and the argument are checked.
+# - `for (; s.indexOf(x);)` conditions and `Boolean(s.indexOf(x))` are not read.
+# - a callback of filter, some, every or find that returns the index (`list.filter((s) => s.indexOf(q))`) is not read.
+# - a left operand in parentheses (`(s.indexOf(x)) && s.length`) is not read.
+utils:
+  index-call:
+    kind: call_expression
+    all:
+      - has:
+          field: function
+          kind: member_expression
+          has:
+            field: property
+            regex: ^(indexOf|lastIndexOf|findIndex|findLastIndex|search)$
+      - has:
+          field: arguments
+          has:
+            nthChild: 1
+  logic-or-paren:
+    any:
+      - kind: parenthesized_expression
+      - kind: binary_expression
+        has:
+          field: operator
+          regex: ^(&&|[|][|])$
+  logic-operator:
+    kind: binary_expression
+    has:
+      field: operator
+      regex: ^(&&|[|][|])$
+rule:
+  matches: index-call
+  any:
+    - inside:
+        any:
+          - kind: if_statement
+          - kind: while_statement
+          - kind: do_statement
+        stopBy:
+          not:
+            matches: logic-or-paren
+    - inside:
+        kind: ternary_expression
+        field: condition
+        stopBy:
+          not:
+            matches: logic-or-paren
+    - inside:
+        kind: unary_expression
+        has:
+          field: operator
+          regex: ^!$
+        stopBy:
+          not:
+            matches: logic-or-paren
+    - inside:
+        matches: logic-operator
+        field: left
+metadata:
+  title: Index-returning method used as a truth value (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/indexOf#checking_occurrences
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/findIndex#return_value
+  since: 2026.12.0

@@ -1,0 +1,51 @@
+id: csharp.unnecessary-interpolated-string
+invalid:
+  - 'class A { string F() => $"Done"; }'
+  - 'class A { string F() => $@"C:\temp\out"; }'
+  - 'class A { string F() => @$"first second"; }'
+  - 'class A { string F() => $"""plain text"""; }'
+  - 'class A { void F() { Notify($"Cache cleared"); } void Notify(string s) { } }'
+  - 'class A { string F() => "head " + $"tail"; }'
+  - 'class A { string F(int n) => n > 0 ? $"positive" : "other"; }'
+  - 'class A { object F() => File.Create($"out.bin"); }'
+  - 'class A { object F(Factory f) => f.Create($"plain"); }'
+valid:
+  - 'class A { string F(int n) => $"{n}"; }'
+  - 'class A { string F(string name) => $"Hello {name}"; }'
+  - 'class A { string F() => "Done"; }'
+  - 'class A { string F(int n) => $"""value {n}"""; }'
+  - 'class A { string F() => $"{{braces}}"; }'
+  - 'class A { string F() => $@"{{ literal }}"; }'
+  - 'class A { string F() => @"C:\temp\out"; }'
+  - 'class A { string F(int n) => $"{n,5:D3}"; }'
+  - 'class A { string F() => $"{Name()} suffix"; string Name() => "x"; }'
+  - 'class A { object F(Db db) => db.Items.FromSql($"SELECT 1"); }'
+  - 'class A { void F(Db db) { db.Database.ExecuteSql($"DELETE FROM Logs"); } }'
+  - 'class A { object F(Db db) => db.Database.SqlQuery<int>($"SELECT 1"); }'
+  - 'class A { string F() => FormattableString.Invariant($"fixed"); }'
+  - 'class A { string F(IFormatProvider p) => string.Create(p, $"plain"); }'
+  - 'class A { void F() { FormattableString fs = $"abc"; Use(fs); } }'
+  - 'class A { IFormattable field = $"abc"; }'
+  - |-
+    class A {
+      object F(Db db) {
+        return db.Items
+          .FromSql($"SELECT 2")
+          .ToList();
+      }
+    }
+  - |-
+    class A {
+      void F(Db db) {
+        db.Database
+          .ExecuteSql($"DELETE FROM Audit");
+      }
+    }
+todoInvalid:
+  - 'class A { const string Prefix = "p"; string F() => $"{Prefix}"; }'
+  - 'class A { string F() => $""; }'
+todoValid:
+  - 'class A { FormattableString F() => $"abc"; }'
+  - 'class A { void F() { Exec($"abc"); } void Exec(FormattableString q) { } }'
+  - 'class A { FormattableString P { get; } = $"abc"; }'
+  - 'class A { void F(FormattableString fs) { fs = $"abc"; } }'

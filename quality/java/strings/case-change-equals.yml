@@ -1,0 +1,66 @@
+id: java.case-change-equals
+language: java
+severity: info
+message: >-
+  The case of the string is changed only to compare it. toLowerCase() and toUpperCase() allocate a new string, and without a Locale they depend on the default locale. Use `equalsIgnoreCase`, which compares without changing case.
+# The defect (java.lang.String javadoc: toLowerCase() "is locale sensitive, and may produce
+# unexpected results" for strings that are interpreted locale-independently, and equalsIgnoreCase
+# compares two strings without regard to case): `a.toLowerCase().equals(b)` builds a temporary
+# string and, without a Locale argument, changes with the user's locale (Turkish dotless i).
+# Matched by name and argument count: toLowerCase or toUpperCase with none or one argument, as the
+# receiver of equals or equalsIgnoreCase with one argument, or as that one argument.
+# Not reported: Character.toLowerCase and Character.toUpperCase (they return a char or an int, not a
+# string), and a string compared with its own case-changed form (`text.toLowerCase().equals(text)`),
+# which tests whether it is already in that case: equalsIgnoreCase would always be true.
+# Known limits:
+# - `Objects.equals(a.toLowerCase(), b)` and a parenthesised receiver are not reported.
+# - A class of your own with a toLowerCase method, compared with equals, is reported (the receiver
+#   type is not known).
+rule:
+  kind: method_invocation
+  all:
+    - has: { field: name, regex: ^(equals|equalsIgnoreCase)$ }
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has: { nthChild: 1 }
+          - not: { has: { nthChild: 2 } }
+    - not:
+        any:
+          - pattern: $X.toLowerCase($$$).equals($X)
+          - pattern: $X.toUpperCase($$$).equals($X)
+          - pattern: $X.equals($X.toLowerCase($$$))
+          - pattern: $X.equals($X.toUpperCase($$$))
+    - any:
+        - has: { field: object, matches: case-change-call }
+        - has:
+            field: arguments
+            kind: argument_list
+            has: { matches: case-change-call }
+utils:
+  case-change-call:
+    kind: method_invocation
+    all:
+      - has: { field: object, regex: "." }
+      - not: { has: { field: object, regex: '^(java\.lang\.)?Character$' } }
+      - has: { field: name, regex: ^(toLowerCase|toUpperCase)$ }
+      - has:
+          field: arguments
+          kind: argument_list
+          not: { has: { nthChild: 2 } }
+metadata:
+  title: Case change used only to compare strings (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#unnecessarycasechange
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#unnecessarycasechange
+  since: 2026.12.0

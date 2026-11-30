@@ -1,0 +1,35 @@
+id: java.identical-branches
+invalid:
+  - 'class A { void f(boolean on) { if (on) { log(1); } else { log(1); } } void log(int n) { } }'
+  - 'class A { int f(boolean on) { if (on) return 7; else return 7; } }'
+  - 'class A { String f(boolean on, String s) { return on ? s : s; } }'
+  - 'class A { int f(boolean on) { return on ? 0 : 0; } }'
+  - 'class A { void f(boolean a, boolean b) { if (a) { log(1); } else if (b) { log(2); } else { log(2); } } void log(int n) { } }'
+  - 'class A { void f(boolean on) { if (on) { } else { } } }'
+  - 'class A { void f(boolean on) {
+      if (on) {
+          log(1);
+          log(2);
+      } else {
+        log(1);
+            log(2);
+      }
+    } void log(int n) { } }'
+  - 'class A { int f(boolean on, int a, int b) { return on ? a + b : a + b; } }'
+  - 'class A { void f(boolean on) { if (on) throw new IllegalStateException("x"); else throw new IllegalStateException("x"); } }'
+  - 'class A { void f(boolean on) { if (on) log(1); else log(1); } void log(int n) { } }'
+valid:
+  - 'class A { int f(boolean on) { return on ? 1 : 2; } }'
+  - 'class A { void f(boolean on) { if (on) { log(1); } else { log(2); } } void log(int n) { } }'
+  - 'class A { void f(boolean a, boolean b) { if (a) { log(1); } else if (b) { log(2); } } void log(int n) { } }'
+  - 'class A { void f(boolean a, boolean b) { if (a) { log(1); } else if (b) { log(2); } else { log(3); } } void log(int n) { } }'
+  - 'class A { void f(boolean on) { if (on) { log(1); } } void log(int n) { } }'
+  - 'class A { void f(boolean on) { if (on) { log(1); log(2); } else { log(2); log(1); } } void log(int n) { } }'
+  - 'class A { String f(boolean on, String s, String t) { return on ? s : t; } }'
+  - 'class A { void f(boolean a, boolean b) { if (a) { log(1); } else if (b) { log(1); } } void log(int n) { } }'
+  - 'class A { int f(boolean on, int a, int b) { return on ? a + b : b + a; } }'
+  - 'class A { int f(boolean on) { return switch (on ? 1 : 2) { case 1 -> 10; default -> 20; }; } }'
+  - 'class A { int f(boolean on) { if (on) return 1; else return 2; } }'
+todoInvalid:
+  - 'class A { void f(boolean on) { if (on) log(1); else { log(1); } } void log(int n) { } }'
+  - 'class A { void f(boolean on) { if (on) { log(1); } else { log(1); /* same */ } } void log(int n) { } }'

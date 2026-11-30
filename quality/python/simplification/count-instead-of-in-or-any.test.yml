@@ -1,0 +1,130 @@
+id: python.count-instead-of-in-or-any
+invalid:
+  - |
+    def has_tag(tags, wanted):
+        return tags.count(wanted) > 0
+  - |
+    def has_tag(tags, wanted):
+        if tags.count(wanted) != 0:
+            return True
+        return False
+  - |
+    def has_tag(tags, wanted):
+        return tags.count(wanted) >= 1
+  - |
+    def contains_word(text):
+        return text.lower().count("draft") > 0
+  - |
+    def has_tag(tags, wanted):
+        return 0 < tags.count(wanted)
+  - |
+    def has_tag(tags, wanted):
+        return 0 != tags.count(wanted)
+  - |
+    def has_tag(tags, wanted):
+        return 1 <= tags.count(wanted)
+  - |
+    def has_adult(people):
+        return len([p for p in people if p.age >= 18]) > 0
+  - |
+    def has_adult(people):
+        return len([p.name for p in people if p.age >= 18]) != 0
+  - |
+    def has_adult(people):
+        return len([p for p in people if p.age >= 18]) >= 1
+  - |
+    def has_adult(people):
+        return len(list(filter(lambda p: p.age >= 18, people))) > 0
+  - |
+    def has_positive(values):
+        return len(list(filter(None, values))) != 0
+  - |
+    def has_adult(people):
+        return 0 < len([p for p in people if p.age >= 18])
+  - |
+    def has_adult(people):
+        return 0 != len([p for p in people if p.age >= 18])
+  - |
+    def has_adult(people):
+        return 1 <= len(list(filter(None, people)))
+valid:
+  - |
+    def repeated(tags, wanted):
+        return tags.count(wanted) > 1
+  - |
+    def tally(tags, wanted):
+        n = tags.count(wanted)
+        return n
+  - |
+    def has_rows(qs):
+        return qs.count() > 0
+  - |
+    def has_items(ys):
+        return len(ys) > 0
+  - |
+    def tail_has(text):
+        return text.count("x", 3) > 0
+  - |
+    def few_adults(people):
+        return len([p for p in people if p.age >= 18]) > 2
+  - |
+    def no_tag(tags, wanted):
+        return tags.count(wanted) == 0
+  - |
+    def has_any(people):
+        return len([p for p in people]) > 0
+  - |
+    def adults(people):
+        return len(list(filter(lambda p: p.age >= 18, people))) > 1
+  - |
+    def has_tag(tags, wanted):
+        return wanted in tags
+  - |
+    from sqlalchemy import func
+    from sqlalchemy.orm import declarative_base
+
+    Base = declarative_base()
+
+
+    class Group(Base):
+        pass
+
+
+    def busy_groups(session):
+        return session.query(Group).having(func.count(Group.id) > 0)
+  - |
+    import sqlalchemy as sa
+
+
+    def busy_groups(query, model):
+        return query.having(sa.func.count(model.id) > 0)
+  - |
+    def few_tags(tags, wanted):
+        return 0 < tags.count(wanted) < 3
+  - |
+    def some_but_not_all(items, kept):
+        return 0 != len([i for i in items if i.ready]) != len(kept)
+  - |
+    def has_column(frame):
+        return frame.count(axis=1) > 0
+todoInvalid:
+  - |
+    def has_adult(people):
+        found = [p for p in people if p.age >= 18]
+        return len(found) > 0
+  - |
+    def has_adult(people):
+        return len(tuple(p for p in people if p.age >= 18)) > 0
+  - |
+    def has_tag(tags, wanted):
+        return (tags.count(wanted)) > 0
+  - |
+    def has_adult(people):
+        return len({p.name for p in people if p.age >= 18}) > 0
+  - |
+    def has_adult(people):
+        return len(list(p for p in people if p.age >= 18)) > 0
+todoValid:
+  - |
+    def has_match(frame):
+        return frame["title"].str.count("x") > 0

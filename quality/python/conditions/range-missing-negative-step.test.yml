@@ -1,0 +1,80 @@
+id: python.range-missing-negative-step
+invalid:
+  - |
+    def show(xs):
+        for i in range(len(xs), 0):
+            print(xs[i - 1])
+  - |
+    def countdown(n):
+        for i in range(n - 1, -1):
+            print(i)
+  - |
+    def tail(items):
+        return [items[i] for i in range(len(items) - 1, -1)]
+  - |
+    def drain(queue):
+        for index in range(10, 0):
+            queue.pop(index)
+  - |
+    def walk(rows, width):
+        for col in range(width, -1):
+            print(rows[col])
+  - |
+    def walk(grid):
+        indexes = list(range(len(grid[0]) - 1, 0))
+        return indexes
+valid:
+  - |
+    def countdown(n):
+        for i in range(n - 1, -1, -1):
+            print(i)
+  - |
+    def count(n):
+        for i in range(0, n):
+            print(i)
+  - |
+    def below(start):
+        for i in range(-5, 0):
+            print(i)
+  - |
+    def countdown(n):
+        for i in range(n, 0, -1):
+            print(i)
+  - |
+    def countdown(n):
+        for i in reversed(range(n)):
+            print(i)
+  - |
+    def negative(n):
+        for i in range(-n, 0):
+            print(i)
+  - |
+    def nothing():
+        return list(range(0, 0))
+  - |
+    def stop_at(n, stop):
+        for i in range(n, stop):
+            print(i)
+  - |
+    def single(n):
+        for i in range(n):
+            print(i)
+todoInvalid:
+  - |
+    def countdown(n):
+        stop = -1
+        for i in range(n - 1, stop):
+            print(i)
+  - |
+    def countdown(n):
+        for i in range(n, -3):
+            print(i)
+todoValid:
+  - |
+    def negative_start(offset):
+        # offset is known to be below zero here
+        for i in range(offset, 0):
+            print(i)
+  - |
+    def below_one(total):
+        return list(range(1 - total, 0))

@@ -1,0 +1,29 @@
+id: java.case-change-equals
+invalid:
+  - 'class A { boolean f(String a, String b) { return a.toUpperCase().equals(b.toUpperCase()); } }'
+  - 'class A { boolean f(String a) { return a.toLowerCase().equals("yes"); } }'
+  - 'class A { boolean f(String a) { return a.toLowerCase(java.util.Locale.ROOT).equals("yes"); } }'
+  - 'class A { boolean f(String a) { return "yes".equals(a.toLowerCase()); } }'
+  - 'class A { boolean f(String a, String b) { return a.toUpperCase().equalsIgnoreCase(b); } }'
+  - 'class A { boolean f(String a, String b) { return a.equalsIgnoreCase(b.toLowerCase()); } }'
+  - 'class A { void f(String a) { if (a.trim().toLowerCase().equals("stop")) { return; } } }'
+  - 'class A { boolean f(String a, int k) { return switch (k) { case 1 -> a.toUpperCase().equals("A"); default -> false; }; } }'
+valid:
+  - 'class A { boolean f(String a, String b) { return a.equalsIgnoreCase(b); } }'
+  - 'class A { boolean f(String a) { String low = a.toLowerCase(); return low.equals("yes"); } }'
+  - 'class A { boolean f(String a) { return a.toLowerCase().startsWith("y"); } }'
+  - 'class A { boolean f(String a) { return a.toUpperCase().contains("Y"); } }'
+  - 'class A { int f(String a, String b) { return a.toLowerCase().compareTo(b.toLowerCase()); } }'
+  - 'class A { boolean f(String a, String b) { return a.trim().equals(b); } }'
+  - 'class A { boolean f(String a, String b) { return a.equals(b); } }'
+  - 'class A { String f(String a) { return a.toLowerCase(); } }'
+  - 'class Eq { boolean equals(String x, String y) { return true; } boolean f(String a, String b) { return equals(a.toUpperCase(), b); } }'
+  - 'class A { boolean f(Character wrapped, char ch) { return wrapped.equals(Character.toLowerCase(ch)); } }'
+  - 'class A { boolean f(Object holder, int code) { return holder.equals(java.lang.Character.toUpperCase(code)); } }'
+  - 'class A { boolean f(String text) { return text.toLowerCase(java.util.Locale.ROOT).equals(text); } }'
+  - 'class A { boolean f(String text) { return text.equals(text.toUpperCase()); } }'
+todoInvalid:
+  - 'class A { boolean f(String a, String b) { return java.util.Objects.equals(a.toLowerCase(), b); } }'
+  - 'class A { boolean f(String a) { return (a.toLowerCase()).equals("x"); } }'
+todoValid:
+  - 'class Mine { Mine toLowerCase() { return this; } } class A { boolean f(Mine m, Object o) { return m.toLowerCase().equals(o); } }'

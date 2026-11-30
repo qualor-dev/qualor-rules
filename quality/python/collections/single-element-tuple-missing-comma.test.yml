@@ -1,0 +1,126 @@
+id: python.single-element-tuple-missing-comma
+invalid:
+  - |
+    def is_vowel(ch):
+        return ch in ("aeiou")
+  - |
+    def has_no_marker(text):
+        return "x" not in ("abc")
+  - |
+    def show(ch):
+        for c in ("hello"):
+            print(c)
+  - |
+    def show_f(word):
+        for c in (f"{word}!"):
+            print(c)
+  - |
+    def read_row(cur, key):
+        cur.execute("SELECT * FROM t WHERE id = ?", (key))
+  - |
+    def read_text(conn):
+        conn.execute("SELECT * FROM t WHERE name = ?", ("joe"))
+  - |
+    import threading
+
+    def start(work, item):
+        t = threading.Thread(target=work, args=(item))
+        t.start()
+  - |
+    from threading import Thread
+
+    def start_text(work):
+        Thread(target=work, args=("abc")).start()
+  - |
+    def read_attr(cur, job):
+        cur.execute("SELECT * FROM t WHERE id = ?", (job.id))
+  - |
+    def two_strings(ch):
+        return ch in ("ab" "cd")
+  - |
+    def letters(word):
+        return [c.upper() for c in ("hello")]
+  - |
+    def letter_set(word):
+        return {c for c in (f"{word}")}
+valid:
+  - |
+    def is_vowel(ch):
+        return ch in ("a", "e", "i", "o", "u")
+  - |
+    def is_single(ch):
+        return ch in ("a",)
+  - |
+    def show(items):
+        for c in ("hello",):
+            print(c)
+  - |
+    def read_row(cur, key):
+        cur.execute("SELECT * FROM t WHERE id = ?", (key,))
+  - |
+    def read_two(cur, a, b):
+        cur.execute("SELECT * FROM t WHERE a = ? AND b = ?", (a, b))
+  - |
+    def read_params(cur, params):
+        cur.execute("SELECT * FROM t WHERE id = ?", params)
+  - |
+    import threading
+
+    def start(work, item):
+        threading.Thread(target=work, args=(item,)).start()
+  - |
+    import threading
+
+    def start_list(work, item):
+        threading.Thread(target=work, args=[item]).start()
+  - |
+    def read_all(cur):
+        cur.execute("SELECT 1")
+  - |
+    def is_plain(ch, text):
+        return ch in text and ch in ("a" + "b")
+  - |
+    def calc(a, b):
+        return (a + b) * 2
+  - |
+    def read_named(cur, key):
+        cur.execute("SELECT * FROM t WHERE id = :id", {"id": key})
+  - |
+    def prefixed(label):
+        return label in ("ab" "cd",)
+  - |
+    def left_side(ch, text):
+        return ("abc") in text
+  - |
+    def names(ch, names):
+        return ch in (names)
+  - |
+    def spread(rows):
+        for r in (rows):
+            print(r)
+  - |
+    def other_call(db, key):
+        db.fetch("SELECT 1", (key))
+  - |
+    def only_arg(cur, key):
+        cur.execute((key))
+  - |
+    def letters_tuple(word):
+        return [c.upper() for c in ("hello",)]
+  - |
+    def store_batch(cursor, batch):
+        cursor.executemany("INSERT INTO items VALUES (?)", (batch))
+todoInvalid:
+  - |
+    import multiprocessing
+
+    def start(work, item):
+        multiprocessing.Process(target=work, args=(item)).start()
+  - |
+    def submit(pool, work, item):
+        pool.apply_async(work, (item))
+todoValid:
+  - |
+    def read(cur, key):
+        params = (key, key)
+        cur.execute("SELECT * FROM t WHERE a = ? AND b = ?", (params))

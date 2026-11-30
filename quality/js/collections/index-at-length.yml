@@ -1,0 +1,47 @@
+id: js.index-at-length
+language: tsx
+severity: warning
+message: >-
+  The last index of an array is length - 1, so reading `a[a.length]` always gives undefined. Use
+  `a[a.length - 1]` or `a.at(-1)`.
+# The defect (MDN, Array "Description": indexes are zero-based and "the last element is at the value of the
+# array's length property minus 1"). A subscript `a[a.length]` with the same receiver text on both sides,
+# read: not the target of `=`, `||=` or `??=` (the append idioms) or of `delete`. `+=`, `++` and `&&=` read the
+# missing element (`+=` and `++` append NaN) and are reported. A receiver that is a call (`f()[f().length]`) is left out: the two calls may differ.
+# Known limits (the test file's todo lists):
+# - `a?.[a.length]` (an optional subscript) and a receiver written differently on the two sides
+#   (`a![a.length]`) are not read.
+# - a subscript that is a destructuring target (`[a[a.length]] = rest`) or a `for (a[a.length] of rest)`
+#   target is reported although it is a write.
+rule:
+  pattern: $A[$A.length]
+  not:
+    any:
+      - inside:
+          kind: assignment_expression
+          field: left
+      - inside:
+          kind: augmented_assignment_expression
+          field: left
+          has:
+            field: operator
+            regex: ^([|][|]|[?][?])=$
+      - inside:
+          kind: unary_expression
+          has:
+            field: operator
+            regex: ^delete$
+constraints:
+  A:
+    not:
+      kind: call_expression
+metadata:
+  title: Array read at its length index (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array#description
+  since: 2026.12.0

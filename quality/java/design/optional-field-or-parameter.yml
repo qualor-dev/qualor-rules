@@ -1,0 +1,77 @@
+id: java.optional-field-or-parameter
+language: java
+severity: info
+message: >-
+  An Optional is declared as a field or a parameter. Optional is meant for return values: as a field it adds an object to every instance and does not implement Serializable, and a parameter still accepts null. Use a nullable field, an overload, or pass the plain value.
+# The defect (java.util.Optional javadoc API note: "Optional is primarily intended for use as a method
+# return type where there is a clear need to represent 'no result,' and where using null is likely
+# to cause errors"; the class declaration has no Serializable): a field or a parameter of type Optional<T>.
+# Reported: a non-static field declaration, or a parameter of a method, constructor or lambda,
+# whose type is `Optional<...>` or `java.util.Optional<...>`.
+# Not reported:
+# - a record component (its accessor is a return type, and frameworks bind absent values into it);
+# - a static field;
+# - a parameter of a method annotated @Override (the supertype sets the type);
+# - a parameter of a method or constructor annotated @Autowired, @Inject or @Bean;
+# - a field or parameter that carries an annotation of a framework that binds a value into it and
+#   accepts Optional for an absent value (MicroProfile Config and Quarkus REST, JAX-RS, Spring MVC
+#   parameter annotations, injection annotations);
+# - a member of a class annotated @ConfigurationProperties, @ConfigProperties or @ConfigMapping.
+# Known limits:
+# - A varargs parameter of type Optional and the raw type `Optional` without type arguments are
+#   not reported (todoInvalid).
+# - A field or parameter of a class of your own named Optional is reported (the import is not
+#   looked at) (todoValid).
+rule:
+  any:
+    - kind: field_declaration
+      has: { field: type, matches: optional-type }
+    - kind: formal_parameter
+      has: { field: type, matches: optional-type }
+  not:
+    any:
+      - inside:
+          kind: formal_parameters
+          inside: { kind: record_declaration }
+      - all:
+          - kind: field_declaration
+          - has:
+              kind: modifiers
+              regex: \bstatic\b
+      - inside:
+          kind: formal_parameters
+          inside:
+            any:
+              - kind: method_declaration
+              - kind: constructor_declaration
+            has:
+              kind: modifiers
+              regex: '@([A-Za-z_][A-Za-z0-9_]*\.)*(Override|Autowired|Inject|Bean)\b'
+      - inside:
+          stopBy: end
+          kind: class_declaration
+          has:
+            kind: modifiers
+            regex: '@([A-Za-z_][A-Za-z0-9_]*\.)*(ConfigurationProperties|ConfigProperties|ConfigMapping)\b'
+      - has:
+          kind: modifiers
+          regex: '@([A-Za-z_][A-Za-z0-9_]*\.)*(ConfigProperty|RestQuery|RestHeader|RestPath|RestCookie|RestForm|QueryParam|HeaderParam|PathParam|FormParam|CookieParam|MatrixParam|BeanParam|RequestParam|RequestHeader|RequestAttribute|RequestPart|RequestBody|PathVariable|MatrixVariable|SessionAttribute|CookieValue|Value|Inject|Autowired)\b'
+utils:
+  optional-type:
+    kind: generic_type
+    has:
+      any:
+        - kind: type_identifier
+          regex: ^Optional$
+        - kind: scoped_type_identifier
+          regex: ^java\.util\.Optional$
+metadata:
+  title: Optional used as a field or a parameter type (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Optional.html
+  since: 2026.12.0

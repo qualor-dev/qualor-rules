@@ -1,0 +1,46 @@
+id: csharp.identical-branches
+language: csharp
+severity: warning
+message: >-
+  Both branches here do the same thing, so the condition decides nothing. This is usually a
+  copy-paste slip where one branch should differ. Fix the branch that is wrong, or remove the
+  condition and keep one copy (unless the condition has a side effect, such as `q.TryDequeue(out x)`,
+  which must stay).
+# The defect (Meziantou.Analyzer MA0140, IfElseBranchesAreIdentical): an if/else whose two branches
+# hold the same code. The conditional expression `c ? a : a` is an extension of this rule (the same
+# defect in the `?:` operator, learn.microsoft.com conditional operator page).
+# Reported: `if (c) S else S` with the same statement or block twice (both blocks, or both
+# single statements), and `c ? E : E`. An `else if` chain is checked per link: the last else against
+# the body of its own if.
+# Not reported: branches that differ in any token, an if without else, a block against a bare
+# statement.
+# Known limits:
+# - `if (c) { S } else S` (a block against the same bare statement) is missed (todoInvalid case 2).
+# - Branches are compared as syntax: commutative operands in another order count as different.
+# - Branches that differ only in a comment are missed (todoInvalid case 0), and so is a parenthesised
+#   result (`c ? (a) : a`, todoInvalid case 1).
+rule:
+  any:
+    - kind: if_statement
+      all:
+        - has: { field: consequence, pattern: $A }
+        - has: { field: alternative, pattern: $A }
+    - kind: conditional_expression
+      all:
+        - has: { field: consequence, pattern: $A }
+        - has: { field: alternative, pattern: $A }
+metadata:
+  title: Identical branches of an if/else or a conditional (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0140.md
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/conditional-operator
+  origin:
+    project: Meziantou.Analyzer
+    licence: MIT
+    url: https://github.com/meziantou/Meziantou.Analyzer/blob/main/docs/Rules/MA0140.md
+  since: 2026.12.0

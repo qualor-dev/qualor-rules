@@ -1,0 +1,64 @@
+id: python.bytes-api-given-str
+language: python
+severity: error
+message: >-
+  A str is passed here, where a bytes-like object is required, so the call raises TypeError. Encode
+  it first (`"...".encode()`) or write a bytes literal (`b"..."`).
+# The defect (docs.python.org, hashlib, hmac and base64): the hash constructors, hashlib.new's data
+# argument, the key of hmac.new and the base64 encoders take bytes-like objects; a str raises
+# TypeError ("Strings must be encoded before hashing", "a bytes-like object is required").
+# A str literal is a string without a b or B prefix: "a", 'a', f"a{b}", r"a", u"a", """a""", and a
+# concatenation of them. The decoders (base64.b64decode ...) accept ASCII str and are not matched;
+# the first argument of hashlib.new is the algorithm name and is not matched.
+# The hashlib.new alternatives come first: `any` takes the first alternative that matches the shape,
+# and constraints are checked after it, so hashlib.new must not be bound by hashlib.$ALGO. hmac.new
+# with a key and no digestmod is a TypeError of its own, so only the form with more arguments is matched.
+# Known limits (the todoInvalid cases of the test):
+# - a name bound to a str (`text = "x"; hashlib.sha256(text)`) is missed: the rule sees the call
+#   only, not where the argument came from.
+# - a str built by `str(x)`, `"...".format(x)` or `"..." % x` is missed: only a literal and an
+#   f-string are recognised.
+# - a function imported by name (`from hashlib import sha256`) or the module under another name
+#   (`import hashlib as h`) is missed: the rule matches the written module name.
+# - the message of hmac.new (`hmac.new(b"k", "msg", "sha256")`), the key of hmac.digest and keyword
+#   arguments (`hashlib.new("md5", data="x")`) are not checked.
+# - a doubly parenthesised concatenation (`hashlib.sha256(("a" "b"))`) is not recognised.
+rule:
+  kind: call
+  any:
+    - pattern: hashlib.new($NAME, $S)
+    - pattern: hashlib.new($NAME, $S, $$$)
+    - pattern: hashlib.$ALGO($S)
+    - pattern: hashlib.$ALGO($S, $$$)
+    - pattern: hmac.new($S, $$$)
+    - pattern: base64.$ENCODER($S)
+    - pattern: base64.$ENCODER($S, $$$)
+constraints:
+  ALGO:
+    regex: ^(md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256)$
+  ENCODER:
+    regex: ^(b64encode|standard_b64encode|urlsafe_b64encode|b32encode|b32hexencode|b16encode|a85encode|b85encode|z85encode|encodebytes)$
+  S:
+    any:
+      - kind: string
+        has:
+          kind: string_start
+          regex: ^[rRuUfF]*[\x22\x27]
+      - kind: concatenated_string
+        has:
+          kind: string
+          has:
+            kind: string_start
+            regex: ^[rRuUfF]*[\x22\x27]
+metadata:
+  title: str passed to an API that takes bytes (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/hashlib.html#hash-algorithms
+    - https://docs.python.org/3/library/hmac.html#hmac.new
+    - https://docs.python.org/3/library/base64.html#base64.b64encode
+  since: 2026.12.0

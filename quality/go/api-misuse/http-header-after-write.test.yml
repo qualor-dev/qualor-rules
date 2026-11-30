@@ -1,0 +1,23 @@
+id: go.http-header-after-write
+invalid:
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")); w.Header().Set("Content-Type", "text/plain") }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, "hi %s", name); w.WriteHeader(http.StatusAccepted) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusCreated); w.Header().Add("Location", "/items/1") }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(payload); w.Header().Del("X-Debug") }'
+  - 'package a; func hello(out http.ResponseWriter, r *http.Request) { io.WriteString(out, "ok"); out.Header().Set("Cache-Control", "no-store") }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok"); w.WriteHeader(500) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400); w.Header().Set("Content-Type", "text/plain"); w.Write(msg) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok"); w.Header().Set("X-Total", "1") }'
+  - 'package a; var hello = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(body); w.Header().Set("ETag", tag) })'
+valid:
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "text/plain"); w.WriteHeader(http.StatusOK); w.Write([]byte("ok")) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.Header().Set("Trailer", "X-Sum"); w.Write(body); w.Header().Set("X-Sum", sum) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.Write(body); w.Header().Set(http.TrailerPrefix+"X-Sum", sum) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusEarlyHints); w.Header().Set("Link", "</a.css>; rel=preload"); w.WriteHeader(http.StatusOK) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { if ok { w.Write(body) } else { w.Header().Set("X-A", "b") } }'
+  - 'package a; func hello(w http.ResponseWriter, log io.Writer) { log.Write(entry); w.Header().Set("X-A", "b") }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.Write(body); v := w.Header().Get("X-A"); use(v) }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.Header().Set("X-A", "b"); w.Header().Add("X-B", "c"); fmt.Fprint(w, "ok") }'
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }'
+todoInvalid:
+  - 'package a; func hello(w http.ResponseWriter, r *http.Request) { if big { w.Write(body) }; w.Header().Set("X-A", "b") }'

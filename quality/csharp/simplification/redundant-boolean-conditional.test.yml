@@ -1,0 +1,21 @@
+id: csharp.redundant-boolean-conditional
+invalid:
+  - 'class A { bool F(int n) => n > 0 ? true : false; }'
+  - 'class A { bool F(int n) => n > 0 ? false : true; }'
+  - 'class A { bool F(bool ok) => ok ? true : false; }'
+  - 'class A { bool F(int n) { return n % 2 == 0 ? false : true; } }'
+  - 'class A { void F(Ticket t) { var flag = t.Paid ? true : false; Use(flag); } }'
+  - 'class A { bool F(int a, int b) => (a < b) ? true : false; }'
+  - 'class A { bool F(bool ok) => !ok ? true : false; }'
+valid:
+  - 'class A { int F(bool c) => c ? 1 : 0; }'
+  - 'class A { int F(bool c, int x, int y) => c ? x : y; }'
+  - 'class A { bool F(bool c) => c; }'
+  - 'class A { bool F(bool c) => !c; }'
+  - 'class A { bool F(bool c, bool x, bool y) => c ? x : y; }'
+  - 'class A { string F(bool c) => c ? "true" : "false"; }'
+  - 'class A { bool? F(bool c) => c ? true : null; }'
+  - 'class A { bool F(bool c) => c ? true : true; }'
+todoInvalid:
+  - 'class A { bool F(bool c, bool x) => c ? x : false; }'
+  - 'class A { bool F(bool c, bool x) => c ? true : x; }'

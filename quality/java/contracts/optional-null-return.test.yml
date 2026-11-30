@@ -1,0 +1,23 @@
+id: java.optional-null-return
+invalid:
+  - 'import java.util.Optional; class A { Optional<String> f(String k) { if (k.isEmpty()) { return null; } return Optional.of(k); } }'
+  - 'class A { java.util.Optional<Integer> f() { return null; } }'
+  - 'import java.util.OptionalInt; class A { OptionalInt f(int[] xs) { if (xs.length == 0) return null; return OptionalInt.of(xs[0]); } }'
+  - 'import java.util.Optional; class A { Optional<String> f(boolean b) { return b ? null : Optional.of("x"); } }'
+  - 'import java.util.Optional; class A { Optional<String> f(boolean b) { return b ? Optional.of("x") : null; } }'
+  - 'import java.util.Optional; import java.util.List; class A { Optional<List<String>> f() { try { return Optional.of(List.of()); } catch (RuntimeException e) { return null; } } }'
+  - 'import java.util.Optional; class A { Runnable r = () -> { }; Optional<String> f() { Runnable q = () -> { return; }; return null; } }'
+  - 'import java.util.Optional; class A { static <T> Optional<T> f(T t) { switch (t.hashCode()) { case 1: return null; default: return Optional.ofNullable(t); } } }'
+valid:
+  - 'import java.util.Optional; class A { Optional<String> f(String k) { return Optional.empty(); } }'
+  - 'import java.util.Optional; class A { Optional<String> f(String k) { return Optional.ofNullable(k); } }'
+  - 'class A { String f(String k) { if (k.isEmpty()) { return null; } return k; } }'
+  - 'import java.util.Optional; import java.util.function.Supplier; class A { Optional<String> f() { Supplier<String> s = () -> { return null; }; return Optional.ofNullable(s.get()); } }'
+  - 'import java.util.Optional; class A { Optional<String> f() { Object o = new Object() { public String toString() { return null; } }; return Optional.of(o.toString()); } }'
+  - 'import java.util.Optional; class A { Optional<String> f(String k) { return Optional.ofNullable(k).map(v -> { if (v.isEmpty()) { return null; } return v; }); } }'
+  - 'import java.util.Optional; class A { Optional<String> f(boolean b) { String s = b ? null : "x"; return Optional.ofNullable(s); } }'
+  - 'import java.util.List; class A { List<String> f() { return null; } }'
+  - 'class A { Object f() { class Local { Object g() { return null; } } return new Local().g(); } }'
+  - 'class MyOptionalValue { } class A { MyOptionalValue f() { return null; } }'
+todoInvalid:
+  - 'import java.util.Optional; class A { Optional<String> f() { Optional<String> r = null; return r; } }'

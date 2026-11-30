@@ -1,0 +1,39 @@
+id: js.map-parseint
+language: tsx
+severity: warning
+message: >-
+  map() and flatMap() pass the index as the second argument, so parseInt reads it as the radix:
+  ["1", "2", "3"].map(parseInt) is [1, NaN, NaN]. Pass a wrapper that fixes the radix,
+  xs.map((s) => parseInt(s, 10)), or use Number.
+# The defect (MDN, Array.prototype.map, "Using parseInt() with map()"): map calls its callback with
+# (element, index, array), and parseInt reads the second argument as the radix, so
+# ["1", "2", "3"].map(parseInt) is [1, NaN, NaN]. flatMap calls its callback the same way.
+# Reported: the global parseInt or Number.parseInt as the only argument of a .map or .flatMap call
+# (also on an optional chain). Not reported: Number, parseFloat (one parameter), a wrapper arrow, a
+# method of another object (parser.parseInt).
+# Known limits:
+# - An alias (`const toInt = parseInt; xs.map(toInt)`) is missed.
+# - `globalThis.parseInt`, `Array.from(xs, parseInt)` and a bound function
+#   (`parseInt.bind(null)`, which still receives the index) are missed.
+# - A local function named parseInt that shadows the global is reported (todoValid).
+# - Inside a `.ts` generic arrow `<T>(...) =>`, or from an angle-bracket assertion `<T>value` to
+#   the end of its block, a match may be missed (tsx reads JSX there).
+rule:
+  any:
+    - pattern: $X.$M(parseInt)
+    - pattern: $X?.$M(parseInt)
+    - pattern: $X.$M(Number.parseInt)
+    - pattern: $X?.$M(Number.parseInt)
+constraints:
+  M:
+    regex: '^(map|flatMap)$'
+metadata:
+  title: parseInt passed directly to map() (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map#using_parseint_with_map
+  since: 2026.12.0

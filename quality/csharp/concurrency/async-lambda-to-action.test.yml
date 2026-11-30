@@ -1,0 +1,26 @@
+id: csharp.async-lambda-to-action
+invalid:
+  - 'class A { void M(List<int> list) { list.ForEach(async x => { await Task.Delay(x); }); } }'
+  - 'class A { void M(int[] a) { Array.ForEach(a, async x => await Task.Delay(x)); } }'
+  - 'class A { void M(int[] a) { Parallel.ForEach(a, async x => { await Task.Delay(x); }); } }'
+  - 'class A { void M() { Parallel.For(0, 10, async i => { await Task.Delay(i); }); } }'
+  - 'class A { void M() { var t = new Thread(async () => { await Task.Delay(1); }); t.Start(); } }'
+  - 'class A { void M() { var t = new Timer(async _ => await Task.Delay(1), null, 0, 1000); } }'
+  - 'class A { void M() { ThreadPool.QueueUserWorkItem(async state => { await Task.Delay(1); }); } }'
+  - 'class A { void M(List<int> list) { list.ForEach(async delegate (int x) { await Task.Delay(x); }); } }'
+  - 'class A { void M() { Parallel.Invoke(async () => await Task.Delay(1), () => { }); } }'
+  - 'class A { void M() { var t = new System.Threading.Thread(async () => { await Task.Delay(1); }); } }'
+  - 'class A { void M(int[] a) { System.Threading.Tasks.Parallel.ForEach(a, async x => { await Task.Delay(x); }); } }'
+valid:
+  - 'class A { void M(List<int> list) { list.ForEach(static x => Work(x)); } }'
+  - 'class A { void M(List<int> list) { list.ForEach(x => Console.WriteLine(x)); } }'
+  - 'class A { Task M() { return Task.Run(async () => { await Task.Delay(1); }); } }'
+  - 'class A { Task M(int[] a) { return Parallel.ForEachAsync(a, async (x, ct) => { await Task.Delay(x, ct); }); } }'
+  - 'class A { Task M(List<int> list) { return Task.WhenAll(list.Select(async x => { await Task.Delay(x); })); } }'
+  - 'class A { void M() { var t = new Thread(() => Work()); t.Start(); } }'
+  - 'class A { void M() { var t = new Timer(_ => Work(), null, 0, 1000); } }'
+  - 'class A { void M(Button b) { b.Click += async (s, e) => { await Task.Delay(1); }; } }'
+  - 'class A { void M(int[] a) { Parallel.For(0, 10, i => Work()); } }'
+  - 'class A { void M() { var f = async () => { await Task.Delay(1); }; } }'
+todoInvalid:
+  - 'class A { void M() { Action a = async () => { await Task.Delay(1); }; } }'

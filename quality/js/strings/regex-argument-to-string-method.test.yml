@@ -1,0 +1,71 @@
+id: js.regex-argument-to-string-method
+invalid:
+  - |
+    function clean(text) {
+      return text.replaceAll(/\s+/, " ");
+    }
+  - |
+    const slug = title.replaceAll(/[^a-z0-9]/i, "-").toLowerCase();
+  - |
+    function hasDigits(value) {
+      return value.includes(/\d/);
+    }
+  - |
+    export const isSecure = (url) => url.startsWith(/^https/);
+  - |
+    export function isImage(name) {
+      return name.endsWith(/\.(png|jpe?g)$/);
+    }
+  - |
+    function allWords(text) {
+      return [...text.matchAll(/\w+/)];
+    }
+  - |
+    const View = ({ label }) => <p>{label.replaceAll(/_/, " ")}</p>;
+  - |
+    export function normalise(input: string): string {
+      return input?.replaceAll(/\r\n/, "\n") ?? "";
+    }
+  - |
+    class Parser {
+      tokens(source: string) {
+        return Array.from(source.matchAll(/[a-z]+/i));
+      }
+    }
+valid:
+  - |
+    function clean(text) {
+      return text.replaceAll(/\s+/g, " ");
+    }
+  - |
+    const slug = title.replaceAll(/[^a-z0-9]/gi, "-").toLowerCase();
+  - |
+    function dashes(value) {
+      return value.replaceAll("_", "-");
+    }
+  - |
+    function first(value) {
+      return value.replace(/\s+/, " ");
+    }
+  - |
+    function hasDigits(value) {
+      return value.includes("0") || /\d/.test(value);
+    }
+  - |
+    export const isSecure = (url) => url.startsWith("https://") && /^https/.test(url);
+  - |
+    function allWords(text) {
+      return [...text.matchAll(/\w+/g)];
+    }
+  - |
+    const View = ({ label }) => <p>{label.replaceAll(/_/gu, " ")}</p>;
+  - |
+    export function normalise(input: string): string {
+      return input.replaceAll(pattern, "\n");
+    }
+todoInvalid:
+  - |
+    const pattern = /\s+/;
+    export const clean = (text) => text.replaceAll(pattern, " ");
+  - |
+    export const clean = (text) => text.replaceAll(new RegExp("\\s+"), " ");

@@ -1,0 +1,31 @@
+id: csharp.string-concat-in-loop
+invalid:
+  - 'class A { string F(byte[] data) { var hex = string.Empty; foreach (var b in data) { hex += b.ToString("x2"); } return hex; } }'
+  - 'class A { string F(List<string> xs) { string? joined = null; foreach (var x in xs) { joined += x; } return joined; } }'
+  - 'class A { string F(int n) { var note = @""; for (int i = 0; i < n; i++) { note += i; } return note; } }'
+  - 'class A { string F(List<string> parts) { string text = ""; foreach (var p in parts) { text += p; } return text; } }'
+  - 'class A { string F(int n) { string text = ""; for (int i = 0; i < n; i++) { text += "x"; } return text; } }'
+  - 'class A { string F(Reader r) { string line = string.Empty; while (r.More()) { line += r.Next() + ","; } return line; } }'
+  - 'class A { string F(Reader r) { string line = ""; do { line += r.Next(); } while (r.More()); return line; } }'
+  - 'class A { string F(List<string> parts) { var text = ""; foreach (var p in parts) { text += p; } return text; } }'
+  - 'class A { string F(List<string> parts) { String text; text = "<"; foreach (var p in parts) { text += p; } return text; } }'
+  - 'class A { string F(List<string> parts, string prefix) { foreach (var p in parts) { prefix += p; } return prefix; } }'
+  - 'class A { string F(List<List<string>> rows) { string text = ""; foreach (var row in rows) { foreach (var cell in row) { if (cell.Length > 0) { text += cell; } } } return text; } }'
+  - 'class A { string F(List<List<string>> rows) { string text = ""; foreach (var row in rows) { string line = ""; foreach (var cell in row) { line += cell; } text += line; } return text; } }'
+valid:
+  - 'class A { int F(List<int> xs) { int total = 0; foreach (var x in xs) { total += x; } return total; } }'
+  - 'class A { string F(List<string> parts) { var sb = new StringBuilder(); foreach (var p in parts) { sb.Append(p); } return sb.ToString(); } }'
+  - 'class A { string F(string a, string b) { string text = a; text += b; return text; } }'
+  - 'class A { string F(List<string> parts) { string text = ""; foreach (var p in parts) { string line = ""; line += p; text = line; } return text; } }'
+  - 'class A { void F(List<string> parts) { foreach (var p in parts) { string line = "a"; line += p; Use(line); } } }'
+  - 'class A { double F(List<double> xs) { double text = 0; foreach (var x in xs) { text += x; } return text; } }'
+  - 'class A { string F(List<string> parts) { string text = ""; foreach (var p in parts) { text = p; } return text; } }'
+  - 'class A { string F(List<string> parts) { string text = ""; foreach (var p in parts) { Use(p); } text += "end"; return text; } }'
+todoInvalid:
+  - 'class A { void F() { for (string acc = ""; Go(); acc += "z") { Use(acc); } } }'
+  - 'class A { string text = ""; void F(List<string> parts) { foreach (var p in parts) { text += p; } } }'
+  - 'class A { string F(List<string> parts) { string text = ""; foreach (var p in parts) { text = text + p; } return text; } }'
+  - 'class A { string F(List<string> parts) { var text = Seed(); foreach (var p in parts) { text += p; } return text; } }'
+todoValid:
+  - 'class A { void F(int k, List<int> vs) { if (k == 1) { string tag = "a"; Use(tag); } else { int tag = 0; foreach (var v in vs) { tag += v; } Use(tag); } } }'
+  - 'class A { string F(List<string> parts) { string text = ""; foreach (var p in parts) { text += p; break; } return text; } }'

@@ -1,0 +1,131 @@
+id: java.log-placeholder-count
+language: java
+severity: warning
+message: >-
+  The number of `{}` placeholders in this log message does not match the number of arguments, so a
+  value is dropped or a literal `{}` is printed. Give one argument for each `{}`; a last Throwable
+  argument is the exception and has no placeholder.
+# The defect (SLF4J and Log4j 2 parameterized messages): each `{}` of the message is replaced by the
+# next argument. A surplus argument is ignored, a missing one leaves `{}` in the output, and only a
+# last Throwable argument that no placeholder takes is logged as the exception.
+# Matched: the first argument of `log.info(...)`, `debug`, `warn`, `error`, `trace` and `fatal`
+# (and `LOG`, `logger`, `LOGGER`, `_log`, `_logger`, also behind `this.`) when it is a string
+# literal with 0 to 4 `{}` placeholders and
+# - there are fewer arguments than placeholders, or
+# - there are more than placeholders plus one, or
+# - there is exactly one more and it surely is no Throwable: a literal, a concatenation or a call
+#   whose name does not mention a cause, exception, error or unwrapping (util value_like). A plain
+#   name is not reported there, as it may be an exception of any name.
+# A call with a first argument that is not a literal (a marker, a concatenation) is skipped, as is a
+# call with an array creation among its arguments, a literal with an escaped placeholder (`\\{}` in
+# the source) and a literal with a printf specifier (`%s`, `%d`): loggers with a printf-style API
+# format that way. Counting uses one regular expression per count (an exact count
+# cannot be written as one), so a message with 5 or more placeholders is not checked.
+# Known limits (the first four are todoInvalid cases, the last three todoValid cases):
+# - A message with 5 or more placeholders is not checked.
+# - A message built by concatenation of literals is not checked.
+# - One surplus argument that is a plain name (`log.info("done", name)`) is not reported, as it may
+#   be the exception.
+# - A message with `{{}` (a brace before a placeholder) is counted without that placeholder: a
+#   placeholder can be missed, and an argument for it is then reported (todoValid).
+# - One argument that is an `Object[]` variable for several placeholders is reported (todoValid).
+# - A surplus call that returns a Throwable but has no cause, exception or error word in its name
+#   (`x.fillInStackTrace()`) is reported (todoValid).
+rule:
+  all:
+    - kind: string_literal
+    - nthChild: 1
+    - not:
+        regex: '\\\\\{\}'
+    - not:
+        regex: '%[-#+0-9.$]*[sdfxXn]'
+    - inside:
+        kind: argument_list
+        not:
+          has: { kind: array_creation_expression }
+        inside:
+          kind: method_invocation
+          all:
+            - has: { field: name, regex: ^(trace|debug|info|warn|error|fatal)$ }
+            - has: { field: object, regex: ^(this\.)?(log|logger|LOG|LOGGER|_log|_logger)$ }
+    - any:
+        - all:
+            - regex: '^(?:(?:[^{]|\{[^}])*\{\}){0}(?:[^{]|\{[^}])*$'
+            - inside: { matches: bad0 }
+        - all:
+            - regex: '^(?:(?:[^{]|\{[^}])*\{\}){1}(?:[^{]|\{[^}])*$'
+            - inside: { matches: bad1 }
+        - all:
+            - regex: '^(?:(?:[^{]|\{[^}])*\{\}){2}(?:[^{]|\{[^}])*$'
+            - inside: { matches: bad2 }
+        - all:
+            - regex: '^(?:(?:[^{]|\{[^}])*\{\}){3}(?:[^{]|\{[^}])*$'
+            - inside: { matches: bad3 }
+        - all:
+            - regex: '^(?:(?:[^{]|\{[^}])*\{\}){4}(?:[^{]|\{[^}])*$'
+            - inside: { matches: bad4 }
+utils:
+  # An argument that is surely no Throwable: a literal, a concatenation or arithmetic, or a call
+  # whose name does not say it returns an exception. A plain name is not here: it may be an
+  # exception of any name.
+  value_like:
+    any:
+      - kind: string_literal
+      - kind: character_literal
+      - kind: decimal_integer_literal
+      - kind: decimal_floating_point_literal
+      - kind: binary_expression
+      - kind: method_invocation
+        has:
+          field: name
+          not:
+            regex: (Cause|Exception|Throwable|Error|unwrap|wrap|cause|exception|error)
+  # The argument list of a call whose message has k placeholders is wrong when it has fewer than
+  # k arguments after the message, more than k + 1, or k + 1 with a last one that is no Throwable.
+  # The message is child 1, so the argument after the k-th one is child k + 2.
+  bad0:
+    kind: argument_list
+    any:
+      - has: { nthChild: 3 }
+      - has: { nthChild: 2, matches: value_like }
+  bad1:
+    kind: argument_list
+    any:
+      - not: { has: { nthChild: 2 } }
+      - has: { nthChild: 4 }
+      - has: { nthChild: 3, matches: value_like }
+  bad2:
+    kind: argument_list
+    any:
+      - not: { has: { nthChild: 3 } }
+      - has: { nthChild: 5 }
+      - has: { nthChild: 4, matches: value_like }
+  bad3:
+    kind: argument_list
+    any:
+      - not: { has: { nthChild: 4 } }
+      - has: { nthChild: 6 }
+      - has: { nthChild: 5, matches: value_like }
+  bad4:
+    kind: argument_list
+    any:
+      - not: { has: { nthChild: 5 } }
+      - has: { nthChild: 7 }
+      - has: { nthChild: 6, matches: value_like }
+metadata:
+  title: Log message placeholders do not match its arguments (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [slf4j, log4j]
+  sources:
+    - https://www.slf4j.org/faq.html#logging_performance
+    - https://www.slf4j.org/apidocs/org/slf4j/helpers/MessageFormatter.html
+    - https://logging.apache.org/log4j/2.x/manual/messages.html
+    - https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#invalidlogmessageformat
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#invalidlogmessageformat
+  since: 2026.12.0

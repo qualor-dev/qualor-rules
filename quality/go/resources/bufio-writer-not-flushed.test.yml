@@ -1,0 +1,28 @@
+id: go.bufio-writer-not-flushed
+invalid:
+  - 'package a; func dump(out io.Writer, lines []string) { w := bufio.NewWriter(out); for _, l := range lines { w.WriteString(l) } }'
+  - 'package a; func dump(out io.Writer, rows [][]string) error { w := csv.NewWriter(out); for _, r := range rows { if err := w.Write(r); err != nil { return err } }; return nil }'
+  - 'package a; func dump(out io.Writer) { w := bufio.NewWriterSize(out, 65536); fmt.Fprintf(w, "total %d\n", 3) }'
+  - 'package a; func dump(path string) error { f, err := os.Create(path); if err != nil { return err }; defer f.Close(); buf := bufio.NewWriter(f); fmt.Fprintln(buf, "done"); return nil }'
+  - 'package a; func dump(out io.Writer, ok bool) { if ok { w := bufio.NewWriter(out); io.WriteString(w, "yes") } }'
+  - 'package a; var emit = func(out io.Writer) { w := bufio.NewWriter(out); w.WriteByte(10) }'
+  - 'package a; func (s *Sink) dump() { w := csv.NewWriter(s.out); w.Write([]string{"a", "b"}) }'
+valid:
+  - 'package a; func dump(out io.Writer) { w := bufio.NewWriter(out); defer w.Flush(); w.WriteString("x") }'
+  - 'package a; func dump(out io.Writer) error { w := bufio.NewWriter(out); w.WriteString("x"); return w.Flush() }'
+  - 'package a; func open(out io.Writer) *bufio.Writer { w := bufio.NewWriter(out); return w }'
+  - 'package a; func (s *Sink) attach(out io.Writer) { w := bufio.NewWriter(out); s.dest = w }'
+  - 'package a; func dump(out io.Writer, rows [][]string) error { w := csv.NewWriter(out); return w.WriteAll(rows) }'
+  - 'package a; func dump(out io.Writer) { w := bufio.NewWriter(out); emit(w) }'
+  - 'package a; func dump(out io.Writer) { w := bufio.NewWriter(out); defer func() { w.Flush() }(); w.WriteString("x") }'
+  - 'package a; func open(out io.Writer) *Sink { w := csv.NewWriter(out); return &Sink{enc: w} }'
+  - 'package a; func dump(out io.Writer) { w := tabwriter.NewWriter(out, 0, 8, 1, 32, 0); fmt.Fprintln(w, "a"); w.Flush() }'
+  - 'package a; func load(in io.Reader) string { r := bufio.NewReader(in); s, _ := r.ReadString(10); return s }'
+  - 'package a; func dump(out io.Writer) { w := bufio.NewWriter(out); fmt.Fprintln(w, "a"); if err := w.Flush(); err != nil { log.Print(err) } }'
+  - 'package a; func dump(out io.Writer) { w := bufio.NewWriter(out); flush := w.Flush; defer flush(); w.WriteString("x") }'
+todoInvalid:
+  - 'package a; func dump(out io.Writer, v int) error { w := bufio.NewWriter(out); return json.NewEncoder(w).Encode(v) }'
+  - 'package a; var shared = bufio.NewWriter(os.Stdout); func dump() { shared.WriteString("x") }'
+  - 'package a; func dump(out io.Writer) { var w = bufio.NewWriter(out); w.WriteString("x") }'
+  - 'package a; func dump(out io.Writer) { var w *bufio.Writer; w = bufio.NewWriter(out); w.WriteString("x") }'
+  - 'package a; import buf "bufio"; func dump(out io.Writer) { w := buf.NewWriter(out); w.WriteString("x") }'

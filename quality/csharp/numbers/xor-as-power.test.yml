@@ -1,0 +1,23 @@
+id: csharp.xor-as-power
+invalid:
+  - 'class A { int F() { return 2 ^ 8; } }'
+  - 'class A { int F() { return 10 ^ 3; } }'
+  - 'class A { int F() { int size = 2 ^ 10; return size; } }'
+  - 'class A { long F() { return (2 ^ 16) - 1; } }'
+  - 'class A { double F(double x) { return x * (10 ^ 2); } }'
+  - 'class A { int F() { return 2 ^ 31; } }'
+  - 'class A { long F() { return 2L ^ 32; } }'
+  - 'class A { uint F() { return 2u ^ 8; } }'
+valid:
+  - 'class A { int F() { return 1 << 8; } }'
+  - 'class A { double F() { return Math.Pow(10, 3); } }'
+  - 'class A { int F(int x) { return 0xFF ^ x; } }'
+  - 'class A { int F(int x) { return x ^ 2; } }'
+  - 'class A { int F(int flags) { return 3 ^ flags; } }'
+  - 'class A { int F() { return 5 ^ 8; } }'
+  - 'class A { bool F(bool a) { return true ^ a; } }'
+  - 'class A { int F() { return 10 ^ 0x3; } }'
+  - 'class A { int F() { return 20 ^ 3; } }'
+todoInvalid:
+  - 'class A { int F(int n) { return 2 ^ n; } }'
+  - 'class A { int F() { return 3 ^ 4; } }'

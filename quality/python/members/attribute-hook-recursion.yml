@@ -1,0 +1,61 @@
+id: python.attribute-hook-recursion
+language: python
+severity: error
+message: >-
+  This attribute access on `self` runs the hook it is written in, so the hook calls itself until
+  RecursionError. In `__setattr__` call `object.__setattr__(self, name, value)` (or
+  `super().__setattr__`), in `__getattribute__` call `object.__getattribute__(self, name)`.
+# The defect (Python data model): `__setattr__` is called for every attribute assignment and
+# `__getattribute__` for every attribute read on the instance, `self.__dict__` included. The
+# documentation says to call the base class method with the same name, `object.__setattr__(self,
+# name, value)`, to avoid infinite recursion.
+# Two branches:
+# - in `__setattr__`: an assignment (or augmented assignment) whose target is `self.<attr>`;
+# - in `__getattribute__`: any `self.<attr>` that is not the target of an assignment (that calls
+#   `__setattr__`, another hook).
+# The nearest enclosing function or lambda must be the hook, so a nested function or a lambda
+# that runs later is not reported.
+# Known limits:
+# - `setattr(self, name, value)` in `__setattr__` and `getattr(self, name)` in `__getattribute__`
+#   recurse too and are not reported (todoInvalid cases of the test).
+# - A tuple target in `__setattr__` (`self.a, self.b = value`) is not reported (a todoInvalid case).
+# - A hook that sends only some names to the attribute (`if name == "a": self.b = value`, the
+#   other names going to `object.__setattr__`) ends after one step and is reported (the todoValid
+#   case).
+rule:
+  any:
+    - all:
+        - pattern: self.$A
+        - any:
+            - inside: { field: left, kind: assignment }
+            - inside: { field: left, kind: augmented_assignment }
+        - inside: { matches: in-setattr, stopBy: { matches: any-scope } }
+    - all:
+        - pattern: self.$A
+        - not:
+            inside: { field: left, kind: assignment }
+        - not:
+            inside:
+              any: [{ kind: pattern_list }, { kind: tuple_pattern }, { kind: list_pattern }]
+              inside: { field: left, kind: assignment }
+        - inside: { matches: in-getattribute, stopBy: { matches: any-scope } }
+utils:
+  any-scope:
+    any:
+      - kind: function_definition
+      - kind: lambda
+  in-setattr:
+    { kind: function_definition, has: { field: name, regex: '^__setattr__$' } }
+  in-getattribute:
+    { kind: function_definition, has: { field: name, regex: '^__getattribute__$' } }
+metadata:
+  title: Attribute hook that reads or assigns through self (Python)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/reference/datamodel.html#object.__setattr__
+    - https://docs.python.org/3/reference/datamodel.html#object.__getattribute__
+  since: 2026.12.0

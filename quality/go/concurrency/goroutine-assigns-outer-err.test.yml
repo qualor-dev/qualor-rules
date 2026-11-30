@@ -1,0 +1,336 @@
+id: go.goroutine-assigns-outer-err
+invalid:
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() (err error) {
+    	go func() {
+    		err = step()
+    	}()
+    	return nil
+    }
+  - |
+    package p
+
+    import "sync"
+
+    func step() error { return nil }
+
+    func runAll(n int) error {
+    	var wg sync.WaitGroup
+    	var err error
+    	for i := 0; i < n; i++ {
+    		wg.Add(1)
+    		go func() {
+    			defer wg.Done()
+    			err = step()
+    		}()
+    	}
+    	wg.Wait()
+    	return err
+    }
+  - |
+    package p
+
+    import "context"
+
+    func step() error { return nil }
+
+    func watch(ctx context.Context) error {
+    	var err error
+    	go func() {
+    		for {
+    			select {
+    			case <-ctx.Done():
+    				return
+    			default:
+    				err = step()
+    			}
+    		}
+    	}()
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func spawn(n int) {
+    	var err error
+    	for i := 0; i < n; i++ {
+    		go func() {
+    			err = step()
+    		}()
+    	}
+    }
+  - |
+    package p
+
+    import "os"
+
+    func save(f *os.File, data []byte) error {
+    	var err error
+    	go func() {
+    		_, err = f.Write(data)
+    	}()
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	err := step()
+    	go func() {
+    		err = step()
+    	}()
+    	return err
+    }
+  - |
+    package p
+
+    func fetch(n int) (int, error) { return n, nil }
+
+    func run() error {
+    	var err error
+    	var total int
+    	go func(n int) {
+    		total, err = fetch(n)
+    	}(3)
+    	_ = total
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	err := step()
+    	go func() {
+    		if ok := true; ok {
+    			err = step()
+    		}
+    	}()
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run(n int) error {
+    	var err error
+    	go func() {
+    		for i := 0; i < n; i++ {
+    			err = step()
+    		}
+    	}()
+    	return err
+    }
+valid:
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func start() error {
+    	err := step()
+    	if err != nil {
+    		return err
+    	}
+    	go func() {
+    		err = step()
+    	}()
+    	return nil
+    }
+  - |
+    package p
+
+    import "os"
+
+    func save(f *os.File, data []byte) error {
+    	go func() {
+    		_, err := f.Write(data)
+    		_ = err
+    	}()
+    	return nil
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	err := step()
+    	go func(err error) {
+    		err = step()
+    		_ = err
+    	}(err)
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	err := step()
+    	go func() {
+    		var err error
+    		err = step()
+    		_ = err
+    	}()
+    	return err
+    }
+  - |
+    package p
+
+    import "golang.org/x/sync/errgroup"
+
+    func step() error { return nil }
+
+    func run() error {
+    	var g errgroup.Group
+    	var err error
+    	g.Go(func() error {
+    		err = step()
+    		return err
+    	})
+    	return g.Wait()
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	errs := make(chan error, 1)
+    	go func() {
+    		errs <- step()
+    	}()
+    	return <-errs
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	err := step()
+    	func() {
+    		err = step()
+    	}()
+    	return err
+    }
+  - |
+    package p
+
+    import "sync"
+
+    func step() error { return nil }
+
+    func run() error {
+    	var wg sync.WaitGroup
+    	var err error
+    	wg.Add(1)
+    	go func() {
+    		defer wg.Done()
+    		err = step()
+    	}()
+    	wg.Wait()
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run() error {
+    	var err error
+    	done := make(chan struct{})
+    	go func() {
+    		defer close(done)
+    		err = step()
+    	}()
+    	<-done
+    	return err
+    }
+todoInvalid:
+  - |
+    package p
+
+    import "sync"
+
+    func step() error { return nil }
+
+    func run() error {
+    	var wg sync.WaitGroup
+    	var err error
+    	wg.Add(2)
+    	go func() {
+    		defer wg.Done()
+    		err = step()
+    	}()
+    	go func() {
+    		defer wg.Done()
+    		err = step()
+    	}()
+    	wg.Wait()
+    	return err
+    }
+  - |
+    package p
+
+    func probe() error { return nil }
+
+    func step() error { return nil }
+
+    func run() error {
+    	var err error
+    	go func() {
+    		if err := probe(); err != nil {
+    			return
+    		}
+    		err = step()
+    	}()
+    	return err
+    }
+todoValid:
+  - |
+    package p
+
+    import "sync"
+
+    func step() error { return nil }
+
+    func run() error {
+    	var mu sync.Mutex
+    	var err error
+    	go func() {
+    		mu.Lock()
+    		defer mu.Unlock()
+    		err = step()
+    	}()
+    	mu.Lock()
+    	defer mu.Unlock()
+    	return err
+    }
+  - |
+    package p
+
+    func step() error { return nil }
+
+    func run(list []error) error {
+    	var err error
+    	go func() {
+    		for _, err := range list {
+    			err = step()
+    			_ = err
+    		}
+    	}()
+    	return err
+    }

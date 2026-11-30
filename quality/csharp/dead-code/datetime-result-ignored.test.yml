@@ -1,0 +1,71 @@
+id: csharp.datetime-result-ignored
+invalid:
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.AddDays(1); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.AddHours(2.5); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.AddMinutes(10); d.AddSeconds(5); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.AddMilliseconds(250); } }
+  - |-
+    using System;
+    class A { void F(DateTimeOffset d) { d.AddMonths(1); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.AddYears(-1); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.AddTicks(100); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.ToUniversalTime(); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.ToLocalTime(); } }
+  - |-
+    using System;
+    class A { void F() { DateTime.Now.AddDays(1).AddHours(2); } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { Run(() => { d.AddDays(1); }); } void Run(Action a) { } }
+  - |-
+    using System;
+    class A { void F(DateTime? maybe) { maybe?.AddDays(1); } }
+valid:
+  - |-
+    using System;
+    class A { DateTime F(DateTime d) { d = d.AddDays(1); return d; } }
+  - |-
+    using System;
+    class A { DateTime F(DateTime d) { return d.AddHours(1); } }
+  - |-
+    using System;
+    class A { DateTime F(DateTime d) => d.ToUniversalTime(); }
+  - |-
+    using System;
+    class A { void F(DateTime d) { Use(d.AddMonths(1)); } void Use(DateTime v) { } }
+  - |-
+    using System;
+    class A { bool F(DateTime d, DateTime e) { return d.AddDays(1) < e; } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { var next = d.AddYears(1); if (next.ToLocalTime() > d) { Use(next); } } void Use(DateTime v) { } }
+  - |-
+    using System;
+    class A { void F(DateTime d) { d.ToString(); d.CompareTo(d); } }
+  - |-
+    class Slot { public Slot AddDays() => this; public Slot AddDays(int a, int b) => this; public Slot ToLocalTime(int z) => this; }
+    class A { void F(Slot d) { d.AddDays(); d.AddDays(1, 2); d.ToLocalTime(1); } }
+  - |-
+    using System;
+    class A { double F(DateTime d) { return (d.AddDays(1) - d).TotalHours; } }
+todoInvalid: []
+todoValid:
+  - |-
+    class Calendar { public void AddDays(int n) { } }
+    class A { void F(Calendar c) { c.AddDays(1); } }

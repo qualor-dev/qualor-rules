@@ -1,0 +1,26 @@
+id: csharp.epsilon-as-tolerance
+invalid:
+  - 'class A { bool F(double a, double b) => Math.Abs(a - b) < double.Epsilon; }'
+  - 'class A { bool F(float a, float b) => Math.Abs(a - b) <= float.Epsilon; }'
+  - 'class A { bool F(double a, double b) => Math.Abs(a - b) > double.Epsilon; }'
+  - 'class A { bool F(double a, double b) => Double.Epsilon > Math.Abs(a - b); }'
+  - 'class A { bool F(float a, float b) => MathF.Abs(a - b) < Single.Epsilon; }'
+  - 'class A { bool F(double a, double b) => System.Math.Abs(a - b) <= System.Double.Epsilon; }'
+  - 'class A { bool F(double a, double b) { if (Math.Abs(a - b) < double.Epsilon) { return true; } return false; } }'
+valid:
+  - 'class A { bool F(double a, double b) => Math.Abs(a - b) < 1e-9; }'
+  - 'class A { double F(double x) => x + double.Epsilon; }'
+  - 'class A { const double Tolerance = 1e-6; bool F(double a, double b) => Math.Abs(a - b) < Tolerance; }'
+  - 'class A { bool F(double a, double b) => a - b < double.MaxValue; }'
+  - 'class A { bool F(double x) => x > double.Epsilon; }'
+  - 'class A { bool F(Point p, double a, double b) => Math.Abs(a - b) < p.Epsilon; }'
+  - 'class A { bool F(double x) => Math.Abs(x) < double.Epsilon; }'
+  - 'class A { bool F(double a, double b) => Math.Abs(a + b) <= double.Epsilon; }'
+todoInvalid:
+  - 'class A { bool F(double a, double b) { var d = Math.Abs(a - b); return d < double.Epsilon; } }'
+  - 'class A { bool F(double a, double b) => Math.Abs(a - b) < (double.Epsilon); }'
+  - 'class A { bool F(double a, double b) => Math.Abs(a - b) < 8 * double.Epsilon; }'
+  - 'class A { bool F(double a, double b) => Math.Abs((a - b)) < double.Epsilon; }'
+  - 'using static System.Math; class A { bool F(double a, double b) => Abs(a - b) < double.Epsilon; }'
+  - 'class A { bool F(double a, double b) => Math.Abs(a - b) is < double.Epsilon; }'
+todoValid: []

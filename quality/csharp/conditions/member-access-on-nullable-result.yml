@@ -1,0 +1,120 @@
+id: csharp.member-access-on-nullable-result
+language: csharp
+severity: warning
+message: >-
+  This member is read on a result that is null when nothing matches (an `as` cast that fails, or
+  FirstOrDefault and its relatives on no element), so it throws NullReferenceException. Use `?.`,
+  a cast, `First()`, or test the result for null first.
+# The defect (learn.microsoft.com, the `as` operator and Enumerable.FirstOrDefault; Roslynator
+# RCS1202 names the same pattern): `x as T` is null when x is not a T, and FirstOrDefault,
+# LastOrDefault, SingleOrDefault and ElementAtOrDefault return the type's default (null for a
+# reference type) when nothing matches. A member read straight on that result throws
+# NullReferenceException with no hint of which case happened.
+# Reported:
+# - `(x as T).M`, unless T is a nullable value type (`x as int?` is a Nullable<int>, whose
+#   HasValue works on null) or an enclosing `if` or `?:` condition already tests `x is T`;
+# - `.M` on a call of FirstOrDefault, LastOrDefault or SingleOrDefault with one lambda, or with no
+#   argument right after `.Where(...)` or `.OfType<T>()`, and on ElementAtOrDefault with its one
+#   index argument. `FirstOrDefault(fallback)` and the predicate-plus-fallback overload do not
+#   return null on purpose and are not reported.
+# A bare `items.FirstOrDefault().M` is not reported: on the reference projects it is almost always
+# written after an Any() check or on a group of a GroupBy, where the sequence cannot be empty (17 of
+# 22 findings were that). A read of Key, Value or ItemN on the result of those calls is left out
+# too: the elements are mostly KeyValuePair or tuple structs, whose default is not null.
+# Known limits (the first two are todoValid cases of the test, the others todoInvalid ones):
+# - A sequence of structs (`pts.Where(...).FirstOrDefault().X`) gives a default struct, not null;
+#   the rule sees no types and reports it.
+# - A member that is an extension method written to accept null (`(x as string).IsBlank()`) is
+#   reported too.
+# - A bare `items.FirstOrDefault().Name`, and one after OrderBy or another call that is not a
+#   filter, is missed (see above).
+# - `.Value`, `.Key` and `.ItemN` on a class element are missed (see above).
+rule:
+  kind: member_access_expression
+  any:
+    - all:
+        - has:
+            field: expression
+            kind: parenthesized_expression
+            has:
+              kind: as_expression
+              all:
+                - not:
+                    has: { field: right, kind: nullable_type }
+                - has: { field: left, pattern: $E }
+                - has: { field: right, pattern: $T }
+        - not:
+            inside:
+              stopBy: end
+              any:
+                - kind: if_statement
+                - kind: conditional_expression
+              has:
+                field: condition
+                kind: is_pattern_expression
+                all:
+                  - has: { field: expression, pattern: $E }
+                  - has:
+                      field: pattern
+                      has: { pattern: $T }
+    - all:
+        - has:
+            field: expression
+            any:
+              - kind: invocation_expression
+                all:
+                  - has:
+                      field: function
+                      kind: member_access_expression
+                      has:
+                        field: name
+                        regex: ^(First|Last|Single)OrDefault$
+                  - any:
+                      - has:
+                          field: arguments
+                          all:
+                            - has: { kind: argument, nthChild: 1, has: { kind: lambda_expression } }
+                            - not: { has: { kind: argument, nthChild: 2 } }
+                      - all:
+                          - has: { field: arguments, not: { has: { kind: argument } } }
+                          - has:
+                              field: function
+                              has:
+                                field: expression
+                                kind: invocation_expression
+                                has:
+                                  field: function
+                                  has:
+                                    field: name
+                                    regex: ^(Where|OfType)
+              - kind: invocation_expression
+                all:
+                  - has:
+                      field: function
+                      kind: member_access_expression
+                      has:
+                        field: name
+                        regex: ^ElementAtOrDefault$
+                  - has:
+                      field: arguments
+                      all:
+                        - has: { kind: argument, nthChild: 1 }
+                        - not: { has: { kind: argument, nthChild: 2 } }
+        - not:
+            has: { field: name, regex: "^(Key|Value|Item[0-9]+)$" }
+metadata:
+  title: Member read on a result that may be null (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1202
+    - https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/type-testing-and-cast
+    - https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.firstordefault
+  origin:
+    project: Roslynator
+    licence: Apache-2.0
+    url: https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1202
+  since: 2026.12.0

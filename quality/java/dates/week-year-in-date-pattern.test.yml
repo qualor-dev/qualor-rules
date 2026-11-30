@@ -1,0 +1,26 @@
+id: java.week-year-in-date-pattern
+invalid:
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("mm/dd/yyyy"); } }'
+  - 'import java.text.SimpleDateFormat; class A { void f(SimpleDateFormat fmt) { fmt.applyPattern("YYYY-MM-dd"); } }'
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("YYYY-MM-dd"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f() { return DateTimeFormatter.ofPattern("dd/MM/YYYY"); } }'
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("yyyy-MM-DD"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f() { return DateTimeFormatter.ofPattern("yyyy/MM/DD HH:mm"); } }'
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("yyyy-mm-dd"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f() { return DateTimeFormatter.ofPattern("dd.mm.yyyy HH:mm", java.util.Locale.ROOT); } }'
+  - 'import java.time.format.DateTimeFormatterBuilder; class A { Object f() { return new DateTimeFormatterBuilder().appendPattern("YYYY-MM-dd").toFormatter(); } }'
+  - 'class A { java.text.DateFormat f() { return new java.text.SimpleDateFormat("YYYYMMdd", java.util.Locale.US); } }'
+valid:
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("yyyy-MM-dd"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f() { return DateTimeFormatter.ofPattern("YYYY-''W''ww"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f() { return DateTimeFormatter.ofPattern("HH:mm"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f() { return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"); } }'
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("yyyy-DDD"); } }'
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("''Year'' yyyy"); } }'
+  - 'import java.time.format.DateTimeFormatter; class A { DateTimeFormatter f(String p) { return DateTimeFormatter.ofPattern(p); } }'
+  - 'class A { String f(String s) { return String.format("YYYY-MM-DD %s", s); } }'
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("''Payment due'' dd/MM/yyyy"); } }'
+  - 'import org.joda.time.format.DateTimeFormatterBuilder; class A { Object f() { return new DateTimeFormatterBuilder().appendPattern("YYYY-MM-dd"); } }'
+todoInvalid:
+  - 'import java.text.SimpleDateFormat; class A { SimpleDateFormat f() { return new SimpleDateFormat("mm/dd"); } }'
+  - 'import java.text.SimpleDateFormat; class A { static final String P = "YYYY-MM-dd"; SimpleDateFormat f() { return new SimpleDateFormat(P); } }'

@@ -1,0 +1,32 @@
+id: csharp.redundant-catch
+invalid:
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (Exception ex) { throw; } } }'
+  - 'class A { void F() { try { Run(); } catch { throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (FormatException) { Log(); } catch (IOException) { throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw; } finally { Close(); } } }'
+  - |-
+    class A
+    {
+        void F()
+        {
+            try { Run(); }
+            catch (TimeoutException)
+            {
+                throw;
+            }
+        }
+    }
+  - 'class A { void F() { try { Run(); } catch (IOException) { try { Undo(); } catch (Exception) { throw; } throw; } } }'
+valid:
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw; } catch (Exception) { Log(); } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw; } catch (FormatException) { Log(); } finally { Close(); } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException e) when (e.HResult == 5) { throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { Log(); throw; } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException e) { throw e; } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw new InvalidOperationException(); } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { if (Retry()) { throw; } } } }'
+  - 'class A { void F() { try { Run(); } catch (IOException) { throw; } /* c */ catch { Log(); } } }'
+todoInvalid:
+  - 'class A { void F() { try { Run(); } catch (IOException) { /* kept on purpose */ throw; } } }'

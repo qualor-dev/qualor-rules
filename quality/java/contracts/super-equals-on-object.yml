@@ -1,0 +1,64 @@
+id: java.super-equals-on-object
+language: java
+severity: warning
+message: >-
+  This calls `super.equals` or `super.hashCode` in a class that extends nothing, so it reaches
+  Object's identity versions, so two equal values can compare unequal. Compare the fields yourself, or
+  drop the call.
+# The defect (the Object class documentation): Object.equals is reference equality and
+# Object.hashCode derives from the identity. A class without an `extends` clause inherits exactly
+# those, so `super.equals(o)` is true only for the same instance and `super.hashCode()` differs
+# between equal values.
+# Matched: `super.equals(x)` with one argument and `super.hashCode()` with none, in a method or
+# constructor that is a direct member of a class_declaration without a `superclass` clause. The
+# nearest enclosing method or constructor decides, so a call in an anonymous class (whose
+# supertype is unknown) or in a nested class with an `extends` clause is not reported.
+# A call that is the whole value of a `return` statement is not reported: it is plain identity
+# behaviour, the same as not overriding the method, and is often wanted (a helper that asks
+# whether two references are the same object, or an identity hash for an object without a key).
+# Known limits:
+# - A bare `return super.equals(o);` or `return super.hashCode();` beside the other method that
+#   compares fields is missed (todoInvalid).
+# - An anonymous class of an interface (`new Runnable() { ... super.equals(o) }`) reaches Object
+#   too but is not reported (todoInvalid).
+# - A call in a field initialiser or an initialiser block is not looked at.
+# - Enums and records are not reported.
+rule:
+  kind: method_invocation
+  any:
+    - pattern: super.equals($X)
+    - pattern: super.hashCode()
+  not:
+    inside:
+      kind: return_statement
+  inside:
+    any:
+      - kind: method_declaration
+      - kind: constructor_declaration
+    stopBy:
+      any:
+        - kind: method_declaration
+        - kind: constructor_declaration
+    inside:
+      kind: class_body
+      inside:
+        kind: class_declaration
+        not:
+          has:
+            field: superclass
+            kind: superclass
+metadata:
+  title: super.equals or super.hashCode in a class without a superclass (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    - https://errorprone.info/bugpattern/SuperCallToObjectMethod
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/SuperCallToObjectMethod
+  since: 2026.12.0

@@ -1,0 +1,27 @@
+id: java.throw-raw-exception
+invalid:
+  - 'class Scorecard { void rate(char letter) { if (letter < ''A'' || letter > ''F'') { throw new RuntimeException("letter outside the scale: " + letter); } } }'
+  - 'class Ledger { void close() throws Exception { throw new Exception(); } }'
+  - 'class Planner { void tick() throws Throwable { throw new Throwable("planner stalled"); } }'
+  - 'class Router { int pick(int lane) { switch (lane) { case 0: return 10; default: throw new Error("bad lane " + lane); } } }'
+  - 'class Basket { void add() { throw new java.lang.RuntimeException("basket is full"); } }'
+  - 'class Basket { static final int LIMIT; static { LIMIT = Integer.getInteger("limit", 0); if (LIMIT == 0) { throw new RuntimeException(String.valueOf(LIMIT)); } } }'
+  - 'class Router { int pick(int lane) { return switch (lane) { case 1 -> 10; default -> throw new RuntimeException("no lane"); }; } }'
+  - 'class Ledger { void post(boolean ok) throws Exception { if (ok) { return; } else { throw new Exception("rejected"); } } }'
+valid:
+  - 'class Invoice { void settle() { throw new IllegalStateException("already settled"); } }'
+  - 'class Ledger { void close(java.io.IOException e) { throw new java.io.UncheckedIOException(e); } }'
+  - 'class Planner { void tick() { try { run(); } catch (RuntimeException e) { throw e; } } void run() { } }'
+  - 'class Router { static class LaneClosed extends RuntimeException { LaneClosed(String m) { super(m); } } void pick() { throw new LaneClosed("lane closed"); } }'
+  - 'class Basket { RuntimeException build() { return new RuntimeException("kept"); } }'
+  - 'class Basket { void add() { throw new RuntimeException("anonymous subtype") { }; } }'
+  - 'class Basket { void add() { throw new Basket.ItemError(); } static class ItemError extends RuntimeException { } }'
+  - 'class Invoice { Object keep() { return new Exception("only a value"); } }'
+  - 'class Planner { void tick() { throw new AssertionError("invariant broken"); } }'
+todoInvalid:
+  - 'class Invoice { void settle() { RuntimeException latent = new RuntimeException("deferred"); throw latent; } }'
+  - 'class Invoice { void settle() { throw (new RuntimeException("wrapped in parentheses")); } }'
+  - 'class Invoice { String pick(java.util.Optional<String> o) { return o.orElseThrow(() -> new RuntimeException("absent")); } }'
+  - 'class Invoice { void settle(boolean b) { throw b ? new RuntimeException("one") : new IllegalStateException("two"); } }'
+todoValid:
+  - 'class Planner { static class Error extends RuntimeException { } void tick() { throw new Error(); } }'

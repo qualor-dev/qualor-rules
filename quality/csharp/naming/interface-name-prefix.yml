@@ -1,0 +1,51 @@
+id: csharp.interface-name-prefix
+language: csharp
+severity: info
+message: >-
+  The name of this interface does not start with `I` followed by an upper-case letter. The .NET
+  naming guidelines prefix every interface name with `I`, so that a reader tells an interface from
+  a class at the use site. Rename it, for example IService.
+# The defect (StyleCop.Analyzers SA1302; learn.microsoft.com, Framework Design Guidelines, "Names
+# of Classes, Structs, and Interfaces": "DO prefix interface names with the letter I"). The rule
+# reports an interface declaration whose name is not `I` plus an upper-case ASCII letter.
+# An interface declared inside a class whose name ends in `NativeMethods` is not reported: SA1302
+# allows it for names fixed by a Win32 or COM interface.
+# An interface with a GeneratedCode attribute (tool output, whose names the author does not choose) is
+# not reported.
+# Known limits (the todoValid cases of the test):
+# - A name with a digit after the I (`I18nProvider`, `I2cBus`) is reported.
+# - The upper-case check is for ASCII letters; a name such as `IÄnderung` is reported.
+rule:
+  kind: interface_declaration
+  all:
+    - has:
+        field: name
+        kind: identifier
+        not:
+          regex: '^I[A-Z]'
+    - not:
+        has:
+          kind: attribute_list
+          regex: 'GeneratedCode'
+    - not:
+        inside:
+          kind: class_declaration
+          stopBy: end
+          has:
+            field: name
+            regex: 'NativeMethods$'
+metadata:
+  title: Interface name does not start with I (C#)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1302.md
+    - https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/names-of-classes-structs-and-interfaces
+  origin:
+    project: StyleCop.Analyzers
+    licence: MIT
+    url: https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1302.md
+  since: 2026.12.0

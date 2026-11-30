@@ -1,0 +1,138 @@
+id: java.string-copy-constructor
+language: java
+severity: info
+message: >-
+  `new String(...)` with a String argument only makes a second copy of the same text. Strings are immutable, so use the argument itself.
+# The defect (java.lang.String constructor javadoc: "Unless an explicit copy of original is needed,
+# use of this constructor is unnecessary since Strings are immutable"): the constructor with one
+# String argument returns a new object with the same characters.
+# The argument type is unknown to the syntax tree, and the same one-argument constructor also takes
+# char[], StringBuilder and StringBuffer, so only arguments that are certainly a String are
+# reported: a string literal or text block, a concatenation with a string literal, a call of
+# toString(), substring, trim, strip, toUpperCase, toLowerCase or String.valueOf/format/join (they
+# return a String whatever the receiver is), and a name that a parameter, local variable or field
+# of the enclosing code declares with the type String (a field is not used when the enclosing
+# method declares a variable of the same name).
+# Known limits:
+# - The result of any other call (`supplier.get()`) and a parenthesised argument are not reported.
+# - A qualified constructor (`new java.lang.String(text)`) and a field read through `this`
+#   (`new String(this.text)`) are not reported (todoInvalid).
+# - A local String variable in one block and a same-named char[] in another block of the same method
+#   are taken for the same variable, and the char[] one is reported (todoValid).
+rule:
+  kind: object_creation_expression
+  all:
+    - has: { field: type, kind: type_identifier, regex: ^String$ }
+    - has:
+        field: arguments
+        kind: argument_list
+        not:
+          has: { nthChild: 2 }
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          any:
+            - kind: string_literal
+            - kind: binary_expression
+              all:
+                - has: { field: operator, regex: ^\+$ }
+                - any:
+                    - has: { field: left, kind: string_literal }
+                    - has: { field: right, kind: string_literal }
+                    - has:
+                        field: left
+                        kind: binary_expression
+                        has: { kind: string_literal }
+            - kind: method_invocation
+              any:
+                - all:
+                    - has: { field: name, regex: ^(toString|trim|strip)$ }
+                    - has:
+                        field: arguments
+                        kind: argument_list
+                        not: { has: { nthChild: 1 } }
+                - all:
+                    - has: { field: name, regex: ^(toUpperCase|toLowerCase)$ }
+                    - has: { field: arguments, kind: argument_list }
+                - all:
+                    - has: { field: name, regex: ^substring$ }
+                    - has: { field: arguments, kind: argument_list }
+                - all:
+                    - has: { field: object, kind: identifier, regex: ^String$ }
+                    - has: { field: name, regex: ^(valueOf|format|join)$ }
+            - kind: identifier
+              pattern: $S
+              any:
+                - inside:
+                    stopBy: end
+                    any:
+                      - kind: method_declaration
+                      - kind: constructor_declaration
+                      - kind: lambda_expression
+                    has:
+                      stopBy: end
+                      any:
+                        - kind: formal_parameter
+                          all:
+                            - has: { field: type, kind: type_identifier, regex: ^String$ }
+                            - has: { field: name, pattern: $S }
+                        - kind: local_variable_declaration
+                          all:
+                            - has: { field: type, kind: type_identifier, regex: ^String$ }
+                            - has:
+                                kind: variable_declarator
+                                has: { field: name, pattern: $S }
+                        - kind: enhanced_for_statement
+                          all:
+                            - has: { field: type, kind: type_identifier, regex: ^String$ }
+                            - has: { field: name, pattern: $S }
+                - all:
+                    - inside:
+                        stopBy: end
+                        kind: class_body
+                        has:
+                          kind: field_declaration
+                          all:
+                            - has: { field: type, kind: type_identifier, regex: ^String$ }
+                            - has:
+                                kind: variable_declarator
+                                has: { field: name, pattern: $S }
+                    - not:
+                        inside:
+                          stopBy: end
+                          any:
+                            - kind: method_declaration
+                            - kind: constructor_declaration
+                          has:
+                            stopBy: end
+                            any:
+                              - kind: formal_parameter
+                                has: { field: name, pattern: $S }
+                              - kind: local_variable_declaration
+                                has:
+                                  kind: variable_declarator
+                                  has: { field: name, pattern: $S }
+                              - kind: enhanced_for_statement
+                                has: { field: name, pattern: $S }
+                              - kind: lambda_expression
+                                has:
+                                  field: parameters
+                                  any:
+                                    - { kind: identifier, pattern: $S }
+                                    - kind: inferred_parameters
+                                      has: { kind: identifier, pattern: $S }
+                              - kind: instanceof_expression
+                                has: { field: name, pattern: $S }
+                              - kind: type_pattern
+                                has: { kind: identifier, pattern: $S }
+metadata:
+  title: Copy of a String made with new String(...) (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+  since: 2026.12.0

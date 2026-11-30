@@ -1,0 +1,45 @@
+id: js.jsx-number-and-render
+language: tsx
+severity: warning
+message: >-
+  When `.length`, `.size` or `.count` is 0, `x.length && ...` evaluates to the number 0, and React
+  renders the text "0". Make the left side a boolean: `x.length > 0 && <Element />`.
+# The defect (React docs, Conditional Rendering, "Logical AND operator": "Don't put numbers on the
+# left side of &&"; with a left side of 0, "React will happily render 0 rather than nothing").
+# The rule reports `a.length && ...` (also `.size`, `.count`, optional `?.` included) written directly
+# as a child of a JSX element or fragment, whatever the right operand is: JSX, a string, a mapped list.
+# A JSX attribute value (`visible={list.length && true}`) is not a child, so it is left alone.
+# Known limits (the todo cases of the test):
+# - Other numeric names on the left (`order.total && <X />`, a bare `pendingCount && <X />`) are missed:
+#   only the three member names are read.
+# - A chain `ready && list.length && <X />` is missed (the left operand is the inner `&&`).
+# - An `&&` that is a branch of a conditional, in parentheses, or with a subscript left
+#   (`rows["length"]`) is missed.
+# - The same expression as an attribute value or a returned value (it may render "0" too) is not read.
+# - `.size`, `.count` or `.length` that is not a number (a string `size` prop) is reported all the same.
+rule:
+  kind: binary_expression
+  all:
+    - has:
+        field: operator
+        regex: '^&&$'
+    - has:
+        field: left
+        kind: member_expression
+        has:
+          field: property
+          regex: '^(length|size|count)$'
+  inside:
+    kind: jsx_expression
+    inside:
+      kind: jsx_element
+metadata:
+  title: Number on the left of && in JSX
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [react]
+  sources:
+    - https://react.dev/learn/conditional-rendering#logical-and-operator-
+  since: 2026.12.0

@@ -1,0 +1,18 @@
+id: go.xor-as-power
+invalid:
+  - 'package a; func size() int { return 2 ^ 8 }'
+  - 'package a; func scale() int { return 10 ^ 3 }'
+  - 'package a; func limit() int64 { var cap int64 = 2 ^ 20; return cap }'
+  - 'package a; func f() float64 { return float64(10 ^ 6) }'
+  - 'package a; const mask = 2 ^ 31'
+  - 'package a; func f(n int) int { return n * (10 ^ 2) }'
+valid:
+  - 'package a; func size() int { return 1 << 8 }'
+  - 'package a; func scale() float64 { return math.Pow(10, 3) }'
+  - 'package a; func f(b int) int { return 0xff ^ b }'
+  - 'package a; func f(b int) int { return b ^ 2 }'
+  - 'package a; func f() int { return 3 ^ 8 }'
+  - 'package a; func f(b int) int { return ^b }'
+  - 'package a; func f() int { return 0x2 ^ 0x8 }'
+todoInvalid:
+  - 'package a; func size(n int) int { return 2 ^ n }'

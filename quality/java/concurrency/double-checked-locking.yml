@@ -1,0 +1,76 @@
+id: java.double-checked-locking
+language: java
+severity: warning
+message: >-
+  This lazy initialisation checks a field for null, synchronizes, checks again and assigns it, but
+  the field is not `volatile`. Another thread can see the reference before the object is fully
+  built. Declare the field `volatile`, or initialise it through a holder class or an enum.
+# The defect (JLS 17.4, the memory model: without a happens-before edge a thread that reads the
+# field without the lock may see the assignment before the writes made by the constructor; PMD
+# DoubleCheckedLocking states the same and names `volatile` as the fix from Java 5 on): the outer
+# unsynchronized read has no edge to the write inside the lock.
+# The shape is `if (F == null) { synchronized (L) { if (F == null) S } }`: the outer if holds only
+# the synchronized statement (in a block or not), the inner if has any statement S (a block or
+# not), and the if statement assigns F (`F = ...` or `this.F = ...`) somewhere. F is a plain name
+# or `this.F`, and must be the name of a field without `volatile` declared in an enclosing class
+# body.
+# A field of type String, a boxed primitive, BigInteger or BigDecimal is left out: their instances
+# are immutable with final fields, which JLS 17.5 makes safe to publish through a data race.
+# Known limits (todoInvalid and todoValid cases of the test):
+# - `null == F` and an outer block with other statements next to the synchronized statement are
+#   not reported (todoInvalid).
+# - A local variable or parameter with the field's name is not told from the field (todoValid).
+# - A non-volatile field of an enclosing class counts for a nested class's check of a volatile
+#   field with the same name (todoValid).
+rule:
+  kind: if_statement
+  all:
+    - any:
+        - pattern: 'if (this.$F == null) { synchronized ($L) { if (this.$F == null) $S } }'
+        - pattern: 'if (this.$F == null) synchronized ($L) { if (this.$F == null) $S }'
+        - pattern: 'if ($F == null) { synchronized ($L) { if ($F == null) $S } }'
+        - pattern: 'if ($F == null) synchronized ($L) { if ($F == null) $S }'
+    - has:
+        stopBy: end
+        kind: assignment_expression
+        has:
+          field: left
+          any:
+            - pattern: this.$F
+            - pattern: $F
+    - inside:
+        stopBy: end
+        kind: class_body
+        has:
+          kind: field_declaration
+          all:
+            - not:
+                has:
+                  kind: modifiers
+                  regex: \bvolatile\b
+            - not:
+                has:
+                  field: type
+                  kind: type_identifier
+                  regex: ^(String|Integer|Long|Short|Byte|Character|Boolean|Float|Double|BigInteger|BigDecimal)$
+            - has:
+                kind: variable_declarator
+                has: { field: name, pattern: $F }
+constraints:
+  F: { kind: identifier }
+metadata:
+  title: Double-checked locking on a non-volatile field (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.5
+    - https://docs.pmd-code.org/latest/pmd_rules_java_multithreading.html#doublecheckedlocking
+  origin:
+    project: PMD
+    licence: LicenseRef-PMD
+    url: https://docs.pmd-code.org/latest/pmd_rules_java_multithreading.html#doublecheckedlocking
+  since: 2026.12.0

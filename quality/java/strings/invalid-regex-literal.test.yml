@@ -1,0 +1,30 @@
+id: java.invalid-regex-literal
+invalid:
+  - 'class A { Object f() { return java.util.regex.Pattern.compile("*.txt"); } }'
+  - 'class A { String[] f(String s) { return s.split("+"); } }'
+  - 'class A { String[] f(String s) { return s.split("?"); } }'
+  - 'class A { String f(String s) { return s.replaceAll("(", ""); } }'
+  - 'class A { boolean f(String s) { return s.matches("[a-z"); } }'
+  - 'class A { String f(String s) { return s.replaceFirst("a\\", "b"); } }'
+  - 'class A { boolean f(String s) { return java.util.regex.Pattern.matches("(abc", s); } }'
+  - 'class A { String[] f(String s) { return s.split("a)"); } }'
+  - 'class A { Object f() { return java.util.regex.Pattern.compile("*", java.util.regex.Pattern.CASE_INSENSITIVE); } }'
+  - 'class A { boolean f(String s) { return s.matches("(+a)"); } }'
+valid:
+  - 'class A { Object f() { return java.util.regex.Pattern.compile("\\*.txt"); } }'
+  - 'class A { String[] f(String s) { return s.split("[+]"); } }'
+  - 'class A { String[] f(String s) { return s.split("\\?"); } }'
+  - 'class A { String f(String s) { return s.replaceAll("[(]", ""); } }'
+  - 'class A { boolean f(String s) { return s.matches("[a-z]+"); } }'
+  - 'class A { String f(String s) { return s.replaceFirst("a\\\\", "b"); } }'
+  - 'class A { boolean f(String s) { return s.matches("(abc)"); } }'
+  - 'class A { Object f() { return java.util.regex.Pattern.compile("*", java.util.regex.Pattern.LITERAL); } }'
+  - 'class A { String[] f(String s) { return s.split(java.util.regex.Pattern.quote("*")); } }'
+  - 'class A { String f(String s) { return s.replace("(", ""); } }'
+  - 'class A { boolean f(String s) { return s.matches("[(*]"); } }'
+  - 'class A { String f(String s) { return s.replaceFirst("a\\\\\\\\", "b"); } }'
+todoInvalid:
+  - 'class A { String[] f(String s) { return s.split("(a(b)"); } }'
+todoValid:
+  - 'class Glob { boolean matches(String p) { return true; } boolean f(Glob g) { return g.matches("*.txt"); } }'
+  - 'class A { Object f() { int literal = java.util.regex.Pattern.LITERAL; return java.util.regex.Pattern.compile("*", literal); } }'

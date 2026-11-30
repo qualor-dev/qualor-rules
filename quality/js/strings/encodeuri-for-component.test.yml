@@ -1,0 +1,106 @@
+id: js.encodeuri-for-component
+invalid:
+  - |-
+    function searchUrl(term) {
+      return "/find?q=" + encodeURI(term);
+    }
+  - |-
+    function searchUrlTemplate(base, term) {
+      return `${base}?q=${encodeURI(term)}`;
+    }
+  - |-
+    function twoParams(base, a, b) {
+      return base + "?a=" + encodeURI(a) + "&b=" + encodeURI(b);
+    }
+  - |-
+    function appendParam(url, name) {
+      return url + "&name=" + encodeURI(name);
+    }
+  - |-
+    const placeQuery = (zone: string, place: string): string => `zone=${zone}&place=${encodeURI(place)}`;
+  - |-
+    function Anchor({ dest }) {
+      return <a href={"/go?to=" + encodeURI(dest)}>{dest}</a>;
+    }
+  - |-
+    function startQuery(text) {
+      return "?" + encodeURI(text);
+    }
+  - |-
+    function plainTemplateLeft(text) {
+      return `/list?filter=` + encodeURI(text);
+    }
+valid:
+  - |-
+    function searchUrl(term) {
+      return "/find?q=" + encodeURIComponent(term);
+    }
+  - |-
+    function wholeUrl(address) {
+      return encodeURI(address);
+    }
+  - |-
+    function wholeConcat(base, term) {
+      return encodeURI(base + "?q=" + term);
+    }
+  - |-
+    function viaParams(term) {
+      return "/find?" + new URLSearchParams({ q: term }).toString();
+    }
+  - |-
+    function viaSet(url, term) {
+      url.searchParams.set("q", term);
+      return url;
+    }
+  - |-
+    function pathSegment(name) {
+      return "/files/" + encodeURI(name);
+    }
+  - |-
+    function templatePath(base, name) {
+      return `${base}/${encodeURI(name)}`;
+    }
+  - |-
+    function onlyArg(text) {
+      return log("q=", encodeURI(text));
+    }
+  - |-
+    function lead(address) {
+      return `${encodeURI(address)}?q=1`;
+    }
+  - |-
+    const keyed = (v: string): string => "/find?q=" + encodeURIComponent(v);
+  - |-
+    function Mail({ address }) {
+      return <a href={encodeURI(address)}>write</a>;
+    }
+todoInvalid:
+  - |-
+    function viaVariable(term) {
+      const prefix = "/find?q=";
+      return prefix + encodeURI(term);
+    }
+  - |-
+    function viaFormat(term) {
+      return ["/find?q=", encodeURI(term)].join("");
+    }
+  - |-
+    function viaConcat(v) {
+      return "/lookup?key=".concat(encodeURI(v));
+    }
+  - |-
+    function chained(v) {
+      return "?key=" + encodeURI(v).replace(/%20/g, "+");
+    }
+  - |-
+    function branch(v) {
+      return "?key=" + (v ? encodeURI(v) : "");
+    }
+  - |-
+    function viaWindow(v) {
+      return "?key=" + window.encodeURI(v);
+    }
+  - |-
+    function Parens(v) {
+      return "?key=" + (encodeURI(v));
+    }

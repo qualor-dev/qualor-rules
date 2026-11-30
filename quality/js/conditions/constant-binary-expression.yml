@@ -1,0 +1,121 @@
+id: js.constant-binary-expression
+language: tsx
+severity: warning
+message: >-
+  The syntax fixes the result of this expression. Comparing with a new object, array, function or class
+  is never true with === (objects are compared by reference; with == only when the other side is a
+  primitive equal to the object's string form); the left side of ?? is never null or undefined,
+  so the right side is dead; and a negation `!x` is never null or undefined. Check the operator
+  precedence and the intent (a missing length check, parentheses, or a deep comparison).
+# The defect (ESLint's no-constant-binary-expression page; MDN, Operator precedence and Equality
+# comparisons: objects are compared by reference, so a value built in the expression equals no other
+# value, and `a + b ?? c` is `(a + b) ?? c`). A binary_expression that is
+# 1. `===` / `!==` with a fresh value on either side: an object or array literal, `new X(...)`, a
+#    function, arrow function, class or regular expression literal (also inside parentheses);
+# 2. `==` / `!=` with a fresh value on one side and a non-literal on the other (a string, number or
+#    boolean compares with an object by converting it, so `list == ""` is not constant);
+# 3. `??` whose left operand is never nullish: a literal (string, number, boolean, template string,
+#    object, array, function, class, regex), `new X()`, an arithmetic or comparison expression, or
+#    `!x`, `-x`, `+x`, `~x`, `typeof x` (also inside parentheses);
+# 4. an equality check of `!x` with `null` or `undefined` (a boolean is never nullish).
+# Known limits (the test file's todo lists):
+# - the last operand of a sequence expression `(a, b + 1) ?? c` is not looked at.
+# - a fresh value under `as` or `satisfies` (`x === ({} as Shape)`) is not read.
+# - values built elsewhere (`const empty = []; x === empty`) are not tracked.
+utils:
+  fresh-core:
+    any:
+      - kind: object
+      - kind: array
+      - kind: new_expression
+      - kind: arrow_function
+      - kind: function_expression
+      - kind: class
+      - kind: regex
+  fresh:
+    any:
+      - matches: fresh-core
+      - kind: parenthesized_expression
+        has:
+          matches: fresh-core
+  literal:
+    any:
+      - kind: string
+      - kind: number
+      - kind: template_string
+      - kind: "true"
+      - kind: "false"
+  never-nullish-core:
+    any:
+      - kind: string
+      - kind: number
+      - kind: template_string
+      - kind: "true"
+      - kind: "false"
+      - matches: fresh-core
+      - kind: update_expression
+      - kind: unary_expression
+        regex: ^(!|-|\+|~|typeof[\s(])
+      - kind: binary_expression
+        has:
+          field: operator
+          regex: ^(\+|-|\*|/|%|\*\*|<|>|<=|>=|==|!=|===|!==|in|instanceof|&|\||\^|<<|>>|>>>)$
+  never-nullish:
+    any:
+      - matches: never-nullish-core
+      - kind: parenthesized_expression
+        has:
+          matches: never-nullish-core
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has:
+            field: operator
+            regex: ^(===|!==)$
+        - any:
+            - has: { field: left, matches: fresh }
+            - has: { field: right, matches: fresh }
+    - all:
+        - has:
+            field: operator
+            regex: ^(==|!=)$
+        - any:
+            - all:
+                - has: { field: left, matches: fresh }
+                - has: { field: right, not: { matches: literal } }
+            - all:
+                - has: { field: right, matches: fresh }
+                - has: { field: left, not: { matches: literal } }
+    - all:
+        - has:
+            field: operator
+            regex: ^\?\?$
+        - has: { field: left, matches: never-nullish }
+    - all:
+        - has:
+            field: operator
+            regex: ^(===|!==|==|!=)$
+        - any:
+            - all:
+                - has: { field: left, kind: unary_expression, regex: ^! }
+                - has: { field: right, regex: ^(null|undefined)$ }
+            - all:
+                - has: { field: right, kind: unary_expression, regex: ^! }
+                - has: { field: left, regex: ^(null|undefined)$ }
+metadata:
+  title: Comparison or ?? whose result the syntax fixes (JavaScript, TypeScript)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Operator_precedence
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Equality_comparisons_and_sameness
+  origin:
+    project: ESLint
+    licence: MIT
+    url: https://eslint.org/docs/latest/rules/no-constant-binary-expression
+  since: 2026.12.0

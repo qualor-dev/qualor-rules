@@ -1,0 +1,147 @@
+id: js.index-result-as-boolean
+invalid:
+  - |
+    function hasWord(text, word) {
+      if (text.indexOf(word)) {
+        return true;
+      }
+      return false;
+    }
+  - |
+    function missing(list, item) {
+      if (!list.indexOf(item)) {
+        return "first";
+      }
+      return "other";
+    }
+  - |
+    function matches(text, re, enabled) {
+      if (enabled && text.search(re)) {
+        return 1;
+      }
+      return 0;
+    }
+  - |
+    function drain(queue, key) {
+      while (queue.lastIndexOf(key)) {
+        queue.pop();
+      }
+    }
+  - |
+    function label(rows, isDone) {
+      return rows.findIndex(isDone) ? "found" : "none";
+    }
+  - |
+    function none(rows) {
+      return !rows.findLastIndex((r) => r.done);
+    }
+  - |
+    function leftOperand(text, word, run) {
+      const result = text.indexOf(word) && run();
+      return result;
+    }
+  - |
+    export function present(values: string[], v: string): boolean {
+      return !!values.indexOf(v);
+    }
+  - |
+    const Tag = ({ words, w }) => <b>{words.indexOf(w) ? "hit" : "miss"}</b>;
+  - |
+    function nested(text, word, a, b) {
+      if (a && (b || text.indexOf(word))) {
+        return 1;
+      }
+      return 0;
+    }
+valid:
+  - |
+    function afterFirst(line, mark) {
+      return line.indexOf(mark) > 0;
+    }
+  - |
+    function hasWord(text, word) {
+      return text.indexOf(word) !== -1;
+    }
+  - |
+    function hasItem(list, item) {
+      if (list.indexOf(item) >= 0) {
+        return true;
+      }
+      return list.indexOf(item) === -1 ? false : true;
+    }
+  - |
+    function contains(list, item) {
+      return list.includes(item) || list.some((x) => x === item);
+    }
+  - |
+    function position(text, word) {
+      const i = text.indexOf(word);
+      return i;
+    }
+  - |
+    function afterStart(text, word, start) {
+      return text.indexOf(word) > start;
+    }
+  - |
+    function atStart(text, word) {
+      return text.indexOf(word) === 0;
+    }
+  - |
+    function valueUse(text, word, ok) {
+      const i = ok && text.indexOf(word);
+      return i;
+    }
+  - |
+    function arithmetic(text, word, items) {
+      return items[text.indexOf(word)] + text.search(word) + 1;
+    }
+  - |
+    function branches(text, word, ok) {
+      if (ok) {
+        return text.indexOf(word);
+      }
+      return ok ? text.lastIndexOf(word) : -1;
+    }
+  - |
+    function passedOn(rows, isDone, report) {
+      report(rows.findIndex(isDone));
+      return rows.findIndex(isDone) !== -1;
+    }
+  - |
+    export function typed(values: string[], v: string): boolean {
+      const idx: number = values.indexOf(v);
+      return idx >= 0 && values.findIndex((x) => x === v) > -1;
+    }
+  - |
+    const Tag = ({ words, w }) => <b>{words.indexOf(w) === -1 ? "miss" : "hit"}</b>;
+todoInvalid:
+  - |
+    function wrapped(text, word) {
+      if (Boolean(text.indexOf(word))) {
+        return 1;
+      }
+      return 0;
+    }
+  - |
+    function loop(text, word) {
+      for (; text.indexOf(word); ) {
+        text = text.slice(1);
+      }
+      return text;
+    }
+  - |
+    function callback(items, query) {
+      return items.filter((item) => item.indexOf(query));
+    }
+  - |
+    function bracketed(line, token) {
+      return (line.indexOf(token)) && line.length;
+    }
+todoValid:
+  - |
+    function lookup(client, query) {
+      if (client.search(query)) {
+        return 1;
+      }
+      return 0;
+    }

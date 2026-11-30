@@ -1,0 +1,40 @@
+id: java.empty-catch
+language: java
+severity: info
+message: >-
+  This `catch` block is empty: the exception disappears without a trace. Handle it, log it, or
+  rethrow it; if ignoring it is right, say why in a comment or name the parameter `ignored`.
+# The defect: a catch block with no statements swallows the failure, so the program goes on in an
+# unknown state and nobody learns why. Matched: a catch clause whose block holds nothing, not even
+# a comment (the text between the braces is blank). Left alone: a block with a comment (the comment
+# states the decision, as Error Prone allows), and, by the backlog row, a parameter named `ignored`,
+# `ignore`, `expected` or `_`.
+# Known limits:
+# - A block holding only an empty statement (`{ ; }`) is not reported (todoInvalid).
+rule:
+  kind: catch_clause
+  all:
+    - has:
+        field: body
+        kind: block
+        regex: '^\{\s*\}$'
+    - not:
+        has:
+          kind: catch_formal_parameter
+          has:
+            field: name
+            regex: '^(ignored|ignore|expected|_)$'
+metadata:
+  title: Empty catch block (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://errorprone.info/bugpattern/EmptyCatch
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/EmptyCatch
+  since: 2026.12.0

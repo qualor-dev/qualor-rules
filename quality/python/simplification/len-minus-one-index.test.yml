@@ -1,0 +1,80 @@
+id: python.len-minus-one-index
+invalid:
+  - |
+    def last(items):
+        return items[len(items) - 1]
+  - |
+    def second_last(items):
+        return items[len(items) - 2]
+  - |
+    def all_but_last(items):
+        return items[:len(items) - 1]
+  - |
+    def last_field(self):
+        return self.fields[len(self.fields) - 1]
+  - |
+    def set_last(values, v):
+        values[len(values) - 1] = v
+  - |
+    def middle(items):
+        return items[1:len(items) - 1]
+  - |
+    def last_of_row(rows, i):
+        return rows[i][len(rows[i]) - 1]
+  - |
+    def trim(text):
+        return text[:len(text) - 3]
+  - |
+    def last_char(text):
+        return text[len(text)-1]
+valid:
+  - |
+    def last(items):
+        return items[-1]
+  - |
+    def other_sequence(xs, ys):
+        return xs[len(ys) - 1]
+  - |
+    def middle(items):
+        return items[len(items) // 2]
+  - |
+    def offset(items, k):
+        return items[len(items) - k]
+  - |
+    def all_but_last(items):
+        return items[:-1]
+  - |
+    def just_len(items):
+        return len(items) - 1
+  - |
+    def plus(items):
+        return items[len(items) + 1]
+  - |
+    def scaled(items):
+        return items[len(items) * 2 - 1]
+  - |
+    def call_receiver(make):
+        return make().items[len(make().items) - 1]
+  - |
+    def count(items):
+        return items[len(items)]
+  - |
+    def zero(items):
+        return items[len(items) - 0]
+  - |
+    def after_start(items):
+        return items[len(items) - 3:]
+todoInvalid:
+  - |
+    def twice(items):
+        return items[len(items) - 1 - 1]
+todoValid:
+  - |
+    class Ring:
+        def __getitem__(self, i):
+            return i
+        def __len__(self):
+            return 4
+
+    def last_slot(ring: Ring):
+        return ring[len(ring) - 1]

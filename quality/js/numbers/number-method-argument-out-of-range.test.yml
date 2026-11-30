@@ -1,0 +1,94 @@
+id: js.number-method-argument-out-of-range
+invalid:
+  - |
+    function toBinaryText(count) {
+      return count.toString(1);
+    }
+  - |
+    const code = (255).toString(37);
+  - |
+    export const encode = (value) => value.toString(64);
+  - |
+    function show(price) {
+      return price.toFixed(101);
+    }
+  - |
+    function round(value) {
+      return value.toFixed(-1);
+    }
+  - |
+    function digits(sample) {
+      return sample.toPrecision(0);
+    }
+  - |
+    const wide = ratio.toPrecision(101);
+  - |
+    const Cell = ({ amount }) => <td>{amount.toFixed(500)}</td>;
+  - |
+    export function format(value: number): string {
+      return value.toString(0);
+    }
+  - |
+    class Meter {
+      reading: number = 0;
+      label(): string {
+        return this.reading?.toString(-16);
+      }
+    }
+  - |
+    const a = (5).toString(-0);
+  - |
+    const b = (5).toPrecision(-0.5);
+valid:
+  - |
+    function toHex(count) {
+      return count.toString(16);
+    }
+  - |
+    const base36 = (255).toString(36) + (7).toString(2);
+  - |
+    function show(price) {
+      return price.toFixed(2) + price.toFixed(0) + price.toFixed(100);
+    }
+  - |
+    function digits(sample) {
+      return sample.toPrecision(3) + sample.toPrecision(1) + sample.toPrecision(100);
+    }
+  - |
+    function text(value) {
+      return value.toString();
+    }
+  - |
+    function decode(buffer) {
+      return buffer.toString("utf8");
+    }
+  - |
+    function show(price, places) {
+      return price.toFixed(places) + price.toString(places);
+    }
+  - |
+    function round(value) {
+      return value.toFixed(-0);
+    }
+  - |
+    const Cell = ({ amount }) => <td>{amount.toFixed(2)}</td>;
+  - |
+    export function format(value: number, radix: number): string {
+      return value.toString(radix === 0 ? 10 : radix);
+    }
+todoInvalid:
+  - |
+    const code = (255).toString(0x40);
+  - |
+    function show(price) {
+      return price.toFixed(1e3);
+    }
+  - |
+    function show(price) {
+      return price.toFixed(1_000);
+    }
+todoValid:
+  - |
+    import Decimal from "decimal.js";
+
+    export const wide = new Decimal(input).toFixed(150);

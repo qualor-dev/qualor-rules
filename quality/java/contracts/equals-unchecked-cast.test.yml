@@ -1,0 +1,32 @@
+id: java.equals-unchecked-cast
+invalid:
+  - 'class A { int id; public boolean equals(Object o) { A a = (A) o; return id == a.id; } }'
+  - 'class A { int id; @Override public boolean equals(Object other) { return id == ((A) other).id; } }'
+  - 'class P<T> { T x; @Override public boolean equals(Object obj) { P<?> p = (P<?>) obj; return x.equals(p.x); } }'
+  - 'class A { int id; public boolean equals(Object o) { if (this == o) { return true; } A a = (A) o; return id == a.id; } }'
+  - 'class A { int id; public boolean equals(Object o) { if (o == null) { return false; } A a = (A) o; return id == a.id; } }'
+  - 'class A { int id; @Override public boolean equals(final Object o) { final A a = (A) o; return id == a.id; } }'
+  - 'class K { String name; static class Key { String name; @Override public boolean equals(Object o) { return java.util.Objects.equals(name, ((Key) o).name); } } }'
+  - 'class A { int id; public boolean equals(Object o) { return hashCode() == o.hashCode() && id == ((A) o).id; } public int hashCode() { return id; } }'
+  - 'class A { int id; public boolean equals(Object o) { A a = (A) o; return a.id == id; } boolean same(Object x) { return x instanceof A; } }'
+  - 'class A { int id; public boolean equals(Object o) { Runnable r = () -> { }; A a = (A) o; return a.id == id; } }'
+  - 'class A { int id; public boolean equals(java.lang.Object o) { A a = (A) o; return id == a.id; } }'
+valid:
+  - 'class A { int id; public boolean equals(Object o) { if (!(o instanceof A)) { return false; } A a = (A) o; return id == a.id; } }'
+  - 'class A { int id; public boolean equals(Object o) { return o instanceof A a && id == a.id; } }'
+  - 'class A { int id; public boolean equals(Object o) { if (o == null || getClass() != o.getClass()) { return false; } A a = (A) o; return id == a.id; } }'
+  - 'class A { int id; public boolean equals(Object o) { if (this == o) { return true; } if (o == null || o.getClass() != A.class) { return false; } return id == ((A) o).id; } }'
+  - 'class A { int id; public boolean equals(Object o) { try { return id == ((A) o).id; } catch (ClassCastException e) { return false; } } }'
+  - 'class A { int id; boolean same(Object o) { return id == ((A) o).id; } }'
+  - 'class A { int id; public boolean equals(A other) { return id == ((A) other).id; } }'
+  - 'class A { int id; public boolean equals(Object o) { Object v = this; return ((A) v) == o; } }'
+  - 'class A { int id; public boolean equals(Object o) { if (!A.class.isInstance(o)) { return false; } return id == ((A) o).id; } }'
+  - 'class A { long id; public boolean equals(Object o) { if (!(o instanceof A)) { return false; } long k = (long) id; return k == ((A) o).id; } }'
+  - 'class A { int id; public boolean equals(Object o) { return o == this; } public String toString() { Object x = this; return ((A) x).id + ""; } }'
+  - 'class A { public boolean equals(Object o) { Object h = new Object() { boolean g(Object o) { return ((A) o) != null; } }; return h == o; } }'
+  - 'class A { int id; public boolean equals(Object o) { return super.equals((Object) o); } }'
+  - 'class A { int id; public boolean equals(Object o) { try { return id == ((A) o).id; } catch (RuntimeException e) { return false; } } }'
+todoInvalid:
+  - 'class A { int id; public boolean equals(Object o) { A a = (A) o; if (!(o instanceof A)) { return false; } return id == a.id; } }'
+todoValid:
+  - 'class A { int id; boolean canEqual(Object o) { return o instanceof A; } public boolean equals(Object o) { if (!canEqual(o)) { return false; } return id == ((A) o).id; } }'

@@ -1,0 +1,78 @@
+id: js.comparison-chain
+invalid:
+  - |
+    function inRange(a, b, c) {
+      if (a < b < c) {
+        return true;
+      }
+      return false;
+    }
+  - |
+    const ordered = first > second > third;
+  - |
+    function allSame(a, b, c) {
+      return a == b == c;
+    }
+  - |
+    const same = left === middle === right;
+  - |
+    const closed = low <= value <= high;
+  - |
+    if (a != b != c) {
+      report();
+    }
+  - |
+    const wide = a < b < c < d;
+  - |
+    const inRange: boolean = lo <= value <= hi;
+  - |
+    function Gauge({ lo, n, hi }: { lo: number; n: number; hi: number }) {
+      return <p>{lo < n < hi ? "in" : "out"}</p>;
+    }
+  - |
+    while (start >= cursor >= stop) {
+      step();
+    }
+  - |
+    const bent = x > y < z;
+  - |
+    const longer = p > q > r > s;
+valid:
+  - |
+    const view = markup<Element>`<p>hi</p>`;
+  - |
+    const menu = { title: label<string>`Home`, hint: label<string>`Back`.trim() };
+  - |
+    const alone = tagged<Foo[]>`x`.length;
+  - |
+    const ok = a < b && b < c;
+  - |
+    const flag = a === b < c;
+  - |
+    const same = (a < b) === (c < d);
+  - |
+    const odd = (a < b) < c;
+  - |
+    const pick = a < b ? x : y;
+  - |
+    const agree = a < b === c < d;
+  - |
+    const nested = a == (b == c);
+  - |
+    const shifted = a < (b < c);
+  - |
+    const sum = a + b < c + d;
+  - |
+    function pairs<T>(xs: T[]): number {
+      return xs.length < 2 ? 0 : xs.length;
+    }
+  - |
+    function Bar({ n }) {
+      return <p>{n > 0 && n < 10 ? "digit" : "other"}</p>;
+    }
+todoInvalid:
+  - |
+    const odd = low < mid > `text`;
+todoValid:
+  - |
+    const same = a === b === false;

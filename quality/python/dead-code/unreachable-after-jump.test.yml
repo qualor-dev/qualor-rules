@@ -1,0 +1,116 @@
+id: python.unreachable-after-jump
+invalid:
+  - |
+    def total(items):
+        return sum(items)
+        print("done")
+  - |
+    def check(value):
+        if value is None:
+            raise ValueError("missing")
+            value = 0
+        return value
+  - |
+    def drain(queue):
+        while queue:
+            item = queue.pop()
+            if item is None:
+                continue
+                queue.clear()
+            print(item)
+  - |
+    def first(items):
+        for item in items:
+            if item:
+                break
+                print("found", item)
+        return None
+  - |
+    def total(items):
+        return sum(items)
+        # cleanup that was never reached
+        items.clear()
+  - |
+    import sys
+    sys.exit(main())
+    raise SystemExit(0)
+    print("never")
+  - |
+    def make(kind):
+        return kind
+        def helper():
+            return 1
+  - |
+    def tally(level):
+        return level; print(level)
+  - |
+    def produce():
+        return
+        yield 1
+valid:
+  - |
+    def total(items):
+        if not items:
+            return 0
+        return sum(items)
+  - |
+    def read(path):
+        try:
+            return open(path).read()
+        finally:
+            print("closing")
+  - |
+    def numbers():
+        return
+        yield
+  - |
+    def find(items, wanted):
+        for item in items:
+            if item == wanted:
+                break
+        else:
+            return None
+        return wanted
+  - |
+    def check(value):
+        if value is None:
+            raise ValueError("missing")
+        elif value < 0:
+            raise ValueError("negative")
+        else:
+            return value
+  - |
+    def total(items):
+        return sum(items)
+        # nothing else belongs here
+  - |
+    def pick(kind):
+        match kind:
+            case 1:
+                return "one"
+            case _:
+                raise ValueError(kind)
+  - |
+    def walk(items):
+        for item in items:
+            if item is None:
+                continue
+            print(item)
+todoInvalid:
+  - |
+    import sys
+    def stop():
+        sys.exit(1)
+        print("never")
+  - |
+    def pick(flag):
+        if flag:
+            return 1
+        else:
+            return 2
+        print("never")
+  - |
+    def spin():
+        while True:
+            pass
+        print("never")

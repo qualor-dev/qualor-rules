@@ -1,0 +1,207 @@
+id: go.done-inside-waitgroup-go
+invalid:
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(func() {
+    		defer wg.Done()
+    		work()
+    	})
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(func() {
+    		work()
+    		wg.Done()
+    	})
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    type Pool struct {
+    	wg sync.WaitGroup
+    }
+
+    func (p *Pool) Start(work func()) {
+    	p.wg.Go(func() {
+    		defer p.wg.Done()
+    		work()
+    	})
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(items []string, handle func(string)) {
+    	wg := &sync.WaitGroup{}
+    	for _, it := range items {
+    		wg.Go(func() {
+    			handle(it)
+    			if it == "" {
+    				return
+    			}
+    			wg.Done()
+    		})
+    	}
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(wg *sync.WaitGroup, ok bool, work func()) {
+    	wg.Go(func() {
+    		if ok {
+    			work()
+    		}
+    		wg.Done()
+    	})
+    }
+valid:
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Add(1)
+    	go func() {
+    		defer wg.Done()
+    		work()
+    	}()
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(func() {
+    		work()
+    	})
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg, other sync.WaitGroup
+    	other.Add(1)
+    	wg.Go(func() {
+    		defer other.Done()
+    		work()
+    	})
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(func() {
+    		var inner sync.WaitGroup
+    		inner.Add(1)
+    		go func() {
+    			defer inner.Done()
+    			work()
+    		}()
+    		inner.Wait()
+    	})
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(work)
+    	wg.Wait()
+    }
+
+    func finish(wg *sync.WaitGroup) {
+    	wg.Done()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Add(1)
+    	wg.Go(func() {
+    		work()
+    	})
+    	wg.Done()
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(func() {
+    		wg.Add(1)
+    		go func() {
+    			defer wg.Done()
+    			work()
+    		}()
+    	})
+    	wg.Wait()
+    }
+todoInvalid:
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	wg.Go(func() {
+    		defer func() {
+    			wg.Done()
+    		}()
+    		work()
+    	})
+    	wg.Wait()
+    }
+  - |-
+    package a
+
+    import "sync"
+
+    func run(work func()) {
+    	var wg sync.WaitGroup
+    	task := func() {
+    		defer wg.Done()
+    		work()
+    	}
+    	wg.Go(task)
+    	wg.Wait()
+    }

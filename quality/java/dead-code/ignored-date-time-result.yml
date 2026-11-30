@@ -1,0 +1,66 @@
+id: java.ignored-date-time-result
+language: java
+severity: warning
+message: >-
+  The result of this java.time method is dropped. LocalDate, LocalDateTime, Instant, Duration and
+  the other java.time types are immutable, so the call changes nothing. Assign the result
+  (`date = date.plusDays(1);`) or use it.
+# The defect (java.time javadoc: "This instance is immutable and unaffected by this method call"):
+# every plus..., minus... and truncatedTo method returns a new object. A statement that only
+# calls one does nothing. `java.util.Calendar.add` mutates and is not matched.
+# Matched by method name, on a receiver that is not `this` or `super` (a java.time type never calls
+# its own method as a statement); the receiver type is unknown.
+# The arrow arm of a switch expression whose value is used parses as an expression statement: it
+# is skipped (util switch_arm).
+# Known limits (each is a todoInvalid / todoValid case of the test):
+# - The with... methods (`date.withDayOfMonth(1);`) are not matched: the name is common elsewhere.
+# - A call inside a lambda (`dates.forEach(x -> x.plusDays(1));`) is not a statement and is missed.
+# - A user class with its own mutating plus, minus or truncatedTo, called on a variable as a
+#   statement, is reported.
+rule:
+  kind: expression_statement
+  not:
+    matches: switch_arm
+  has:
+    kind: method_invocation
+    all:
+      - has:
+          field: object
+          not:
+            regex: ^(this|super)$
+      - has:
+          field: name
+          regex: ^(plus|minus)(Years|Months|Weeks|Days|Hours|Minutes|Seconds|Nanos|Millis)?$|^truncatedTo$
+utils:
+  # An expression statement that is the arrow arm of a switch expression whose value is used (not
+  # a switch in statement position).
+  switch_arm:
+    kind: expression_statement
+    inside:
+      kind: switch_rule
+      inside:
+        kind: switch_block
+        inside:
+          kind: switch_expression
+          not:
+            inside:
+              any:
+                - kind: block
+                - kind: switch_block_statement_group
+                - kind: if_statement
+                - kind: for_statement
+                - kind: enhanced_for_statement
+                - kind: while_statement
+                - kind: do_statement
+                - kind: labeled_statement
+metadata:
+  title: Result of an immutable java.time method ignored (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/LocalDate.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/package-summary.html
+  since: 2026.12.0

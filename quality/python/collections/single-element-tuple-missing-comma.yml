@@ -1,0 +1,85 @@
+id: python.single-element-tuple-missing-comma
+language: python
+severity: warning
+message: >-
+  The parentheses around a single value do not make a tuple: it is the comma that does. Here the value is
+  used as it is (a string is searched or iterated character by character, a database parameter or a thread
+  argument list is not a sequence). Write `(value,)` for a one-element tuple.
+# The defect (docs.python.org, "Tuples": "it is actually the comma which makes a tuple, not the
+# parentheses"; threading.Thread: "args is a list or tuple of arguments for the target invocation"; the
+# DB-API takes the parameters of `execute` as a sequence): `x in ("abc")` and `for c in ("abc"):` test for
+# a substring or loop over characters, `cur.execute(sql, (value))` and `Thread(target=f, args=(x))` pass
+# the bare value.
+# Reported, a parenthesised single value that is
+# - a string, an f-string, bytes or an implicitly concatenated string, as the right side of `in` / `not in`,
+#   as the iterable of a `for` statement or of a comprehension, as the second argument of a call of a method
+#   named execute, or as the `args` keyword argument of a call of Thread;
+# - a name or an attribute access, as the second argument of execute or the `args` of
+#   Thread (the name may already hold a tuple or a list: the redundant parentheses are still misleading).
+# Known limits (the cases in todoInvalid / todoValid):
+# - A parenthesised name after `in` or `for` (`x in (names)`) is not reported: it may hold a tuple.
+# - The `args` of a `multiprocessing.Process` and of `Pool.apply_async` are not looked at.
+# - `executemany` is left out on purpose: its second argument is an iterable of rows, so `(rows)` is correct.
+# - A parenthesised name that does hold a tuple (`params = (1, 2)` ... `execute(sql, (params))`) is reported.
+rule:
+  kind: parenthesized_expression
+  any:
+    # strings: the certain cases
+    - all:
+        - has: { any: [{ kind: string }, { kind: concatenated_string }] }
+        - any:
+            - all:
+                - nthChild: { position: 1, reverse: true }
+                - inside:
+                    kind: comparison_operator
+                    has: { field: operators, regex: '^(not )?in$' }
+            - inside: { kind: for_statement, field: right }
+            - inside: { kind: for_in_clause, field: right }
+            - matches: call-second-argument
+            - matches: thread-args
+    # a name or an attribute: only where a sequence is expected
+    - all:
+        - any:
+            - has: { kind: identifier }
+            - has: { kind: attribute }
+        - any:
+            - matches: call-second-argument
+            - matches: thread-args
+utils:
+  call-second-argument:
+    inside:
+      kind: argument_list
+      inside:
+        kind: call
+        has:
+          field: function
+          kind: attribute
+          has: { field: attribute, regex: '^execute$' }
+    nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+  thread-args:
+    inside:
+      kind: keyword_argument
+      has: { field: name, regex: '^args$' }
+      inside:
+        kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            any:
+              - kind: identifier
+                regex: '^Thread$'
+              - kind: attribute
+                has: { field: attribute, regex: '^Thread$' }
+metadata:
+  title: Parenthesised single value where a tuple is expected (Python)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.python.org/3/library/stdtypes.html#tuple
+    - https://docs.python.org/3/library/threading.html#threading.Thread
+    - https://docs.python.org/3/library/sqlite3.html#sqlite3.Cursor.execute
+  since: 2026.12.0

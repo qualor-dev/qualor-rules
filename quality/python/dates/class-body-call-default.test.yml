@@ -1,0 +1,122 @@
+id: python.class-body-call-default
+invalid:
+  - |
+    from django.db import models
+    from django.utils import timezone
+
+    class Entry(models.Model):
+        created = models.DateTimeField(default=timezone.now())
+  - |
+    from sqlalchemy import Column, DateTime
+    from datetime import datetime
+
+    class Row(Base):
+        stamp = Column(DateTime, default=datetime.utcnow())
+  - |
+    from datetime import datetime
+    from pydantic import BaseModel, Field
+
+    class Event(BaseModel):
+        seen_at: datetime = Field(default=datetime.now())
+  - |
+    from dataclasses import dataclass, field
+    from datetime import date
+
+    @dataclass
+    class Plan:
+        day: date = field(default=date.today())
+  - |
+    import uuid
+    from django.db import models
+
+    class Token(models.Model):
+        key = models.UUIDField(default=uuid.uuid4())
+  - |
+    import time
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class Sample:
+        taken: float = field(default=time.time())
+  - |
+    import datetime
+    from django.db import models
+
+    class Visit(models.Model):
+        at = models.DateTimeField(default=datetime.datetime.now())
+valid:
+  - |
+    from django.db import models
+    from django.utils import timezone
+
+    class Entry(models.Model):
+        created = models.DateTimeField(default=timezone.now)
+  - |
+    from dataclasses import dataclass, field
+    from datetime import datetime
+
+    @dataclass
+    class Event:
+        seen_at: datetime = field(default_factory=datetime.now)
+  - |
+    from sqlalchemy import Column, DateTime, func
+
+    class Row(Base):
+        stamp = Column(DateTime, server_default=func.now())
+  - |
+    from sqlalchemy import Column, DateTime, func
+
+    class Row(Base):
+        stamp = Column(DateTime, default=func.now())
+  - |
+    import argparse
+    from datetime import date
+
+    def build():
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--day", default=date.today())
+        return parser
+  - |
+    from django.db import models
+
+    class Entry(models.Model):
+        count = models.IntegerField(default=0)
+  - |
+    from datetime import datetime
+    from pydantic import Field
+
+    class Holder:
+        def make(self):
+            item = Field(default=datetime.now())
+            return item
+  - |
+    from datetime import datetime
+    from pydantic import Field
+
+    stamp = Field(default=datetime.now())
+  - |
+    import uuid
+    from django.db import models
+
+    class Token(models.Model):
+        key = models.UUIDField(default=uuid.uuid4)
+todoInvalid:
+  - |
+    from datetime import datetime, timedelta
+    from django.db import models
+
+    class Offer(models.Model):
+        ends = models.DateTimeField(default=datetime.now() + timedelta(days=7))
+  - |
+    import uuid
+    from django.db import models
+
+    class Token(models.Model):
+        key = models.CharField(max_length=36, default=str(uuid.uuid4()))
+  - |
+    from datetime import datetime
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class Event:
+        seen_at: datetime = field(default=now())

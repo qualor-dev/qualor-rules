@@ -1,0 +1,78 @@
+id: csharp.compare-result-to-one
+language: csharp
+severity: warning
+message: >-
+  The result of CompareTo or Compare is compared with 1 or -1, but these methods promise only the
+  sign: less than zero, zero or greater than zero. Any negative or positive number can come back.
+  Compare with `< 0`, `> 0` or `== 0` instead.
+# The defect (learn.microsoft.com, IComparable.CompareTo): the return value is "less than zero",
+# "zero" or "greater than zero"; only the sign is defined. string.Compare, int.CompareTo and
+# IComparer.Compare return the difference or the ordinal distance, so `== 1` and `== -1` fail on
+# ordinary input.
+# Names are bound to the standard-library argument counts: CompareTo(x) has one argument, Compare(a, b)
+# two, and string.Compare two to six (with comparison or culture arguments); a Compare with another
+# receiver and three arguments is not reported.
+# Known limits (the todoInvalid case of the test):
+# - The result held in a variable first (`var r = a.CompareTo(b); return r == 1;`) is missed: the
+#   rule sees one comparison, not where its operand came from.
+# - A call or a literal wrapped in parentheses (`(a.CompareTo(b)) == 1`, `(-1)`) is missed.
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: ^(==|!=)$ }
+    - any:
+        - all:
+            - has: { field: left, matches: one }
+            - has: { field: right, matches: compare-call }
+        - all:
+            - has: { field: right, matches: one }
+            - has: { field: left, matches: compare-call }
+utils:
+  one:
+    any:
+      - kind: integer_literal
+        regex: ^1$
+      - kind: prefix_unary_expression
+        regex: ^-\s*1$
+  compare-call:
+    kind: invocation_expression
+    any:
+      # a.CompareTo(b)
+      - all:
+          - has: { field: function, kind: member_access_expression, has: { field: name, regex: ^CompareTo$ } }
+          - has:
+              field: arguments
+              all:
+                - has: { kind: argument, nthChild: 1 }
+                - not: { has: { kind: argument, nthChild: 2 } }
+      # string.Compare(a, b), String.Compare(a, b, StringComparison.Ordinal), System.String.Compare(...)
+      - all:
+          - has:
+              field: function
+              kind: member_access_expression
+              all:
+                - has: { field: name, regex: ^Compare$ }
+                - has: { field: expression, regex: ^(string|(System\.)?String)$ }
+          - has:
+              field: arguments
+              all:
+                - has: { kind: argument, nthChild: 2 }
+                - not: { has: { kind: argument, nthChild: 7 } }
+      # comparer.Compare(a, b)
+      - all:
+          - has: { field: function, kind: member_access_expression, has: { field: name, regex: ^Compare$ } }
+          - has:
+              field: arguments
+              all:
+                - has: { kind: argument, nthChild: 2 }
+                - not: { has: { kind: argument, nthChild: 3 } }
+metadata:
+  title: Result of CompareTo or Compare compared with 1 or -1 (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.icomparable.compareto
+  since: 2026.12.0

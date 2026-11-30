@@ -1,0 +1,19 @@
+id: java.lowercase-long-suffix
+invalid:
+  - 'class Clock { long window() { return 10l; } }'
+  - 'class Clock { static final long LIMIT = 0xFFl; }'
+  - 'class Clock { long mask = 0b1010l; }'
+  - 'class Clock { long f() { return 0777l + 1_000l; } }'
+  - 'class Clock { boolean f(long t) { return t > 86400l; } }'
+  - 'class Clock { long[] f() { return new long[] { 1L, 2l }; } }'
+  - 'class Clock { long f(long t) { return -5l * t; } }'
+valid:
+  - 'class Clock { long window() { return 10L; } }'
+  - 'class Clock { static final long LIMIT = 0xFFL; }'
+  - 'class Clock { long mask = 0b1010L; }'
+  - 'class Clock { int f() { return 10; } }'
+  - 'class Clock { long l = 5; long f(long l1) { return l + l1; } }'
+  - 'class Clock { String f() { return "10l"; } }'
+  - 'class Clock { double f() { return 1.5f + 2d; } }'
+  - 'class Clock { char f() { return ''l''; } }'
+  - 'class Clock { boolean f() { return 0xAL == 10L; } }'

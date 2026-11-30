@@ -1,0 +1,66 @@
+id: java.public-static-array-constant
+language: java
+severity: info
+message: >-
+  A `public static final` array looks like a constant, but `final` only fixes the reference: any
+  code can still replace its elements. Make the field private and expose a copy or an immutable
+  `List`.
+# The defect (Error Prone MutablePublicArray: `final` fixes the reference but not the elements, and
+# the field is public): a publicly reachable array with elements can be
+# modified by every caller.
+# Reported (C-style declarators such as String NAMES[] = {...} too): a field with the modifiers public, static and final, or an interface field (implicitly
+# public static final), of an array type, whose value is an array initializer with at least one
+# element or an array creation with a dimension other than a literal 0.
+# Known limits:
+# - A value that is a cast or a ternary expression is not looked at (todoInvalid x2). A value
+#   that comes from a method call is not reported by design (valid).
+# - A public field of a class that is not itself visible (package-private or private
+#   class) is reported all the same (todoValid).
+rule:
+  any:
+    - kind: field_declaration
+      has:
+        kind: modifiers
+        all:
+          - has: { regex: '^public$' }
+          - has: { regex: '^static$' }
+          - has: { regex: '^final$' }
+    - kind: constant_declaration
+  all:
+    - any:
+        - has: { field: type, kind: array_type }
+        - has:
+            field: declarator
+            has: { field: dimensions, kind: dimensions }
+    - has:
+        field: declarator
+        kind: variable_declarator
+        has:
+          field: value
+          any:
+            - kind: array_initializer
+              not: { regex: '^\{\s*\}$' }
+            - kind: array_creation_expression
+              any:
+                - has:
+                    field: value
+                    kind: array_initializer
+                    not: { regex: '^\{\s*\}$' }
+                - has:
+                    field: dimensions
+                    kind: dimensions_expr
+                    not: { regex: '^\[\s*0\s*\]$' }
+metadata:
+  title: Public static final array (Java)
+  quality: maintainability
+  kind: issue
+  severity: low
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://errorprone.info/bugpattern/MutablePublicArray
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/MutablePublicArray
+  since: 2026.12.0

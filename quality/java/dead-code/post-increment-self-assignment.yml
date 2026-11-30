@@ -1,0 +1,30 @@
+id: java.post-increment-self-assignment
+language: java
+severity: warning
+message: >-
+  This assignment stores the old value back: the value of `x++` (or `x--`) is the value before the
+  change, so `x = x++;` leaves `x` as it was. Write `x++;` (or `x--;`), or `x += 1;`.
+# The defect (JLS 15.14.2, 15.14.3): the value of a postfix increment or decrement expression is
+# the variable's value before the change. `x = x++;` computes the new value, then stores the old
+# one back over it, so `x` never changes. The rule matches an assignment whose left side and the
+# operand of the postfix right side are the same source text (`x`, `this.x`, `a[k]`, `A.x`).
+# Plain `=` only: `x += x++` is a different expression. The assignment expression is matched, not
+# the statement, so an arm of a switch expression needs no special case.
+# Known limits (the todoValid case of the test):
+# - An operand with a side effect (`cells[next()] = cells[next()]++;`) is reported although each
+#   `next()` call may give another index; it is rare and the code is suspect anyway.
+rule:
+  kind: assignment_expression
+  any:
+    - pattern: $A = $A++
+    - pattern: $A = $A--
+metadata:
+  title: Variable assigned its own post-increment or post-decrement (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.14.2
+  since: 2026.12.0

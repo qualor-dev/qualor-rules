@@ -1,0 +1,32 @@
+id: csharp.gc-collect-call
+invalid:
+  - 'class A { void F() { Release(); GC.Collect(); } }'
+  - 'class A { void F() { System.GC.Collect(); } }'
+  - 'class A { void F(int n) { for (var i = 0; i < n; i++) { GC.Collect(0); GC.Collect(1); } } }'
+  - 'class A { void F() { GC.Collect(2); } }'
+  - 'class A { void F() { GC.Collect(2, GCCollectionMode.Forced); } }'
+  - 'class A { int F(int k) { switch (k) { case 1: GC.Collect(); return 1; default: return 0; } } }'
+  - 'class A { void F() { global::System.GC.Collect(); } }'
+  - 'class A { void Tick() { if (++count % 10 == 0) GC.Collect(); } int count; }'
+valid:
+  - 'class A { void F() { GC.SuppressFinalize(this); } }'
+  - 'class A { void F() { GC.AddMemoryPressure(1024); } }'
+  - 'class A { long F() => GC.GetTotalMemory(false); }'
+  - 'class A { void F() { GC.KeepAlive(this); } }'
+  - 'class A { void F(Pool p) { p.Collect(); } }'
+  - 'class A { void F() { GC.Collect(2, GCCollectionMode.Optimized); } }'
+  - 'class A { void F() { Collect(); } void Collect() { } }'
+  - 'class A { int F() => GC.CollectionCount(0); }'
+  - 'class A { void F(Host h) { h.GC.Collect(2); } }'
+todoInvalid:
+  - 'using static System.GC; class A { void F() { Collect(); } }'
+  - 'class A { void F() { Action a = GC.Collect; a(); } }'
+todoValid:
+  - 'class A { void F(Pool GC) { GC.Collect(); } }'
+  - |-
+    class A {
+      void F() {
+        // reclaim the dialog memory after it closes, see the dotnet docs
+        GC.Collect();
+      }
+    }

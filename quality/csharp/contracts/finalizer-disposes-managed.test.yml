@@ -1,0 +1,22 @@
+id: csharp.finalizer-disposes-managed
+invalid:
+  - 'class Conn : IDisposable { ~Conn() { Dispose(); } public void Dispose() { } }'
+  - 'class Conn : IDisposable { ~Conn() => Dispose(); public void Dispose() { } }'
+  - 'class Conn : IDisposable { ~Conn() { Dispose(true); } public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'
+  - 'class Conn : IDisposable { ~Conn() { Dispose(disposing: true); } public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'
+  - 'class Conn : IDisposable { ~Conn() { this.Dispose(); } public void Dispose() { } }'
+  - 'class Conn : IDisposable { ~Conn() { this.Dispose(true); } public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'
+  - 'class Conn : IDisposable { ~Conn() { ((IDisposable)this).Dispose(); } void IDisposable.Dispose() { } }'
+  - 'class Conn : IDisposable { ~Conn() { Log(); if (open) { Dispose(); } } bool open; void Log() { } public void Dispose() { } }'
+valid:
+  - 'class Conn : IDisposable { ~Conn() => Dispose(false); public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'
+  - 'class Conn : IDisposable { ~Conn() { Dispose(false); } public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'
+  - 'class Conn : IDisposable { ~Conn() { Dispose(disposing: false); } public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'
+  - 'class Conn : IDisposable { IntPtr handle; ~Conn() { Release(handle); } public void Dispose() { } static void Release(IntPtr h) { } }'
+  - 'class Conn : IDisposable { public void Dispose() { Dispose(true); GC.SuppressFinalize(this); } protected virtual void Dispose(bool disposing) { } ~Conn() { Dispose(false); } }'
+  - 'class Conn : IDisposable { public void Close() { Dispose(); } public void Dispose() { } }'
+  - 'class Conn : IDisposable { ~Conn() { var a = new Action(() => Dispose()); } public void Dispose() { } }'
+  - 'class Conn : IDisposable { IntPtr handle; ~Conn() { Dispose(handle); } public void Dispose() { } static void Dispose(IntPtr h) { } }'
+todoInvalid:
+  - 'class Conn : IDisposable { Stream stream; ~Conn() { stream.Dispose(); } public void Dispose() { } }'
+  - 'class Conn : IDisposable { ~Conn() { var d = true; Dispose(d); } public void Dispose() { } protected virtual void Dispose(bool disposing) { } }'

@@ -1,0 +1,129 @@
+id: java.infinite-recursion
+language: java
+severity: error
+message: >-
+  This method calls itself as its first statement, with no condition before it: it never returns
+  and ends in StackOverflowError. Call the method you mean (another object, super, or an overload),
+  or add the base case before the call.
+# The defect (JLS 15.12 method invocation, java.lang.StackOverflowError): a method whose first
+# statement is a call of the same name, with no receiver or with `this.`, and the method's own
+# parameters as the arguments, in the same order, runs forever when called: the call resolves to
+# the method itself and is not behind any condition.
+# Reported: the first statement of the body is the call as a statement, or `return <call>;`,
+# for a method with zero to four parameters (`size()`, `get(i)`, `sum(a, b)`). A call with other
+# arguments may be an overload of the same arity (`f(String s) { return f(new File(s)); }`) and
+# is not reported.
+# Known limits (the todoInvalid cases of the test):
+# - A call with other arguments (`get(i + 1)`) is not reported.
+# - A method with a varargs parameter, or with five or more parameters, is not seen.
+# - A self-call after other unconditional statements (`int n = 0; return size();`) is not seen:
+#   only the first statement is read.
+# - A parenthesised call (`return (size());`) is not seen.
+# - The call as part of an expression (`int n = size();`, `return 1 + size();`) is not reported.
+# - A call inside a first statement that is a block or a synchronized statement is not seen.
+rule:
+  kind: method_declaration
+  all:
+    - has: { field: name, pattern: $N }
+    - any:
+        # 0 parameters
+        - all:
+            - has:
+                field: parameters
+                all:
+                  - not: { has: { nthChild: 1 } }
+            - has:
+                field: body
+                has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: line_comment }, { kind: block_comment }] } } }
+                  any:
+                    - kind: expression_statement
+                      has: { any: [{ pattern: '$N()' }, { pattern: 'this.$N()' }] }
+                    - kind: return_statement
+                      has: { any: [{ pattern: '$N()' }, { pattern: 'this.$N()' }] }
+        # 1 parameter
+        - all:
+            - has:
+                field: parameters
+                all:
+                  - has: { nthChild: 1, kind: formal_parameter, has: { field: name, pattern: $P1 } }
+                  - not: { has: { nthChild: 2 } }
+            - has:
+                field: body
+                has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: line_comment }, { kind: block_comment }] } } }
+                  any:
+                    - kind: expression_statement
+                      has: { any: [{ pattern: '$N($P1)' }, { pattern: 'this.$N($P1)' }] }
+                    - kind: return_statement
+                      has: { any: [{ pattern: '$N($P1)' }, { pattern: 'this.$N($P1)' }] }
+        # 2 parameters
+        - all:
+            - has:
+                field: parameters
+                all:
+                  - has: { nthChild: 1, kind: formal_parameter, has: { field: name, pattern: $P1 } }
+                  - has: { nthChild: 2, kind: formal_parameter, has: { field: name, pattern: $P2 } }
+                  - not: { has: { nthChild: 3 } }
+            - has:
+                field: body
+                has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: line_comment }, { kind: block_comment }] } } }
+                  any:
+                    - kind: expression_statement
+                      has: { any: [{ pattern: '$N($P1, $P2)' }, { pattern: 'this.$N($P1, $P2)' }] }
+                    - kind: return_statement
+                      has: { any: [{ pattern: '$N($P1, $P2)' }, { pattern: 'this.$N($P1, $P2)' }] }
+        # 3 parameters
+        - all:
+            - has:
+                field: parameters
+                all:
+                  - has: { nthChild: 1, kind: formal_parameter, has: { field: name, pattern: $P1 } }
+                  - has: { nthChild: 2, kind: formal_parameter, has: { field: name, pattern: $P2 } }
+                  - has: { nthChild: 3, kind: formal_parameter, has: { field: name, pattern: $P3 } }
+                  - not: { has: { nthChild: 4 } }
+            - has:
+                field: body
+                has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: line_comment }, { kind: block_comment }] } } }
+                  any:
+                    - kind: expression_statement
+                      has: { any: [{ pattern: '$N($P1, $P2, $P3)' }, { pattern: 'this.$N($P1, $P2, $P3)' }] }
+                    - kind: return_statement
+                      has: { any: [{ pattern: '$N($P1, $P2, $P3)' }, { pattern: 'this.$N($P1, $P2, $P3)' }] }
+        # 4 parameters
+        - all:
+            - has:
+                field: parameters
+                all:
+                  - has: { nthChild: 1, kind: formal_parameter, has: { field: name, pattern: $P1 } }
+                  - has: { nthChild: 2, kind: formal_parameter, has: { field: name, pattern: $P2 } }
+                  - has: { nthChild: 3, kind: formal_parameter, has: { field: name, pattern: $P3 } }
+                  - has: { nthChild: 4, kind: formal_parameter, has: { field: name, pattern: $P4 } }
+                  - not: { has: { nthChild: 5 } }
+            - has:
+                field: body
+                has:
+                  nthChild: { position: 1, ofRule: { not: { any: [{ kind: line_comment }, { kind: block_comment }] } } }
+                  any:
+                    - kind: expression_statement
+                      has: { any: [{ pattern: '$N($P1, $P2, $P3, $P4)' }, { pattern: 'this.$N($P1, $P2, $P3, $P4)' }] }
+                    - kind: return_statement
+                      has: { any: [{ pattern: '$N($P1, $P2, $P3, $P4)' }, { pattern: 'this.$N($P1, $P2, $P3, $P4)' }] }
+metadata:
+  title: Method whose first statement calls itself (Java)
+  quality: reliability
+  kind: issue
+  severity: high
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.12
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StackOverflowError.html
+    - https://errorprone.info/bugpattern/InfiniteRecursion
+  origin:
+    project: Error Prone
+    licence: Apache-2.0
+    url: https://errorprone.info/bugpattern/InfiniteRecursion
+  since: 2026.12.0

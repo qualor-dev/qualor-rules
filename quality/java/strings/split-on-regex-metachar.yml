@@ -1,0 +1,65 @@
+id: java.split-on-regex-metachar
+language: java
+severity: warning
+message: >-
+  The first argument of split, replaceAll and replaceFirst is a regular expression: `.` matches every character and `|` matches the empty string. Escape it (`"\\."`, `"\\|"`), use Pattern.quote(...), or use replace(...) for a literal.
+# The defect (java.lang.String and java.util.regex.Pattern javadoc: split, replaceAll and
+# replaceFirst take a regular expression): the literal `"."` matches every character, so split
+# returns an empty array and replaceAll replaces every character; the literal `"|"` is an
+# alternation of two empty patterns, which matches the empty string, so split cuts between every
+# two characters and replaceAll inserts the replacement between all of them and at both ends. The
+# author almost always meant a literal dot or bar.
+# Matched by method name, the argument count of the String method (split: the regular expression,
+# or the regular expression and a limit; replaceAll and replaceFirst: two) and a first argument
+# that is exactly the literal `"."` or `"|"`, on a receiver. `Matcher.replaceAll(x)` and
+# `StringUtils.split(s, ".")` do not fit these shapes.
+# Known limits:
+# - A first argument written some other way (a constant, `"" + '.'`) is not looked at.
+# - A one-argument `split` of another type given the text `"."` (`Pattern.split(input)`,
+#   `Splitter.split(input)`) is reported: the rule does not know the receiver's type.
+# - Other characters that mean something in a regular expression and fail or do nothing when
+#   meant literally (`$`, `^`, `*`, `+`, `?`, `(`, `)`, `[`, `{`) are not reported here; `*`, `+`,
+#   `?`, a lone `(`, `)` or `[` throw and are java.invalid-regex-literal; `{` throws and is not
+#   reported by either rule.
+# - `s.replaceAll(".", "*")` that masks every character on purpose is reported, because it cannot
+#   be told from replacing the dots; `replaceAll("(?s).", ...)` or `"[\\s\\S]"` says it better.
+rule:
+  kind: method_invocation
+  all:
+    - has: { field: object, regex: . }
+    - any:
+        - all:
+            - has: { field: name, regex: ^split$ }
+            - has:
+                field: arguments
+                kind: argument_list
+                all:
+                  - has: { nthChild: 1 }
+                  - not:
+                      has: { nthChild: 3 }
+        - all:
+            - has: { field: name, regex: ^(replaceAll|replaceFirst)$ }
+            - has:
+                field: arguments
+                kind: argument_list
+                all:
+                  - has: { nthChild: 2 }
+                  - not:
+                      has: { nthChild: 3 }
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          kind: string_literal
+          regex: ^"[.|]"$
+metadata:
+  title: Regular expression metacharacter passed to split or replaceAll as a literal (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/Pattern.html
+  since: 2026.12.0

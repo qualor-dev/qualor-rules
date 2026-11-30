@@ -1,0 +1,24 @@
+id: java.system-gc-call
+invalid:
+  - 'class A { void f() { System.gc(); } }'
+  - 'class A { void f() { Runtime.getRuntime().gc(); } }'
+  - 'class A { void f() { java.lang.System.gc(); } }'
+  - 'class A { void f() { java.lang.Runtime.getRuntime().gc(); } }'
+  - 'class A { void f(java.util.List<byte[]> big) { big.clear(); System.gc(); System.out.println(Runtime.getRuntime().freeMemory()); } }'
+  - 'class A { void f(int level) { if (level > 2) { level--; } else System.gc(); } }'
+  - 'class A { void f(int rounds) { while (rounds-- > 0) Runtime.getRuntime().gc(); } }'
+  - 'class A { static { System.gc(); } }'
+  - 'class A { Runnable r = () -> Runtime.getRuntime().gc(); }'
+valid:
+  - 'class A { long f() { return System.currentTimeMillis(); } }'
+  - 'class A { void f() { System.exit(0); } }'
+  - 'class A { int f() { return Runtime.getRuntime().availableProcessors(); } }'
+  - 'class A { long f() { return Runtime.getRuntime().freeMemory(); } }'
+  - 'class Pool { void gc() { } void f(Pool p) { p.gc(); this.gc(); gc(); } }'
+  - 'class A { void f() { System.runFinalization(); System.out.println("x"); } }'
+  - 'class Heap { static void gc() { } } class A { void f() { Heap.gc(); } }'
+  - 'class A { void f(Runnable r) { r.run(); String s = "System.gc()"; } }'
+todoInvalid:
+  - 'class A { void f() { Runtime rt = Runtime.getRuntime(); rt.gc(); } }'
+  - 'class A { Runnable r = System::gc; }'
+  - 'class A { Runnable r = Runtime.getRuntime()::gc; }'

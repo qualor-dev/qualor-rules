@@ -1,0 +1,107 @@
+id: java.interrupt-swallowed
+language: java
+severity: warning
+message: >-
+  This catch of InterruptedException neither rethrows nor restores the interrupt status, so the
+  request to stop is lost and the thread keeps running. Call `Thread.currentThread().interrupt()`
+  before leaving the block, or throw the exception on.
+# The defect (the InterruptedException and ExecutorService javadoc): a blocking call that throws
+# InterruptedException has already cleared the thread's interrupt status. A catch block that does
+# not throw on, and does not call interrupt() to set the status again, hides the request to stop
+# from every caller, and the thread goes on. Any `.interrupt()` call, `throw` or bare `return;`
+# in the block counts as handling it (a bare return ends the work of a void method or a thread),
+# and so does recording the interrupt for later (`flag = true`, `flag.set(true)`), keeping the
+# exception itself (`saved = e`) and a bare `interrupt()` in a Thread subclass.
+# A try that is the last statement of a `run()` body, or of the body of a lambda that is itself a
+# task (an argument of `new Thread(...)` or of submit, execute, schedule..., runAsync, supplyAsync
+# or invokeLater), is the end of a task: the work stops there anyway, so it is not reported. A
+# lambda that is one step of a loop (forEach, stream map) is not a task. Comments after the try
+# do not count as statements.
+# A try statement with a finally block, or with another catch of Exception or Throwable, is taken
+# for the outer boundary of a task or a thread (the work ends there anyway) and is not reported; a
+# Jenkins probe showed most such catches handle an abort on purpose.
+# Known limits:
+# - A catch that ends the thread's own run loop with `break` is reported, although the thread stops
+#   anyway (todoValid).
+# - A swallow in a try that has a finally block or an Exception or Throwable catch is not reported.
+# - A catch of a supertype (`catch (Exception e)`) that also swallows interrupts is not looked at,
+#   and neither is the InterruptedException catch next to it (todoInvalid).
+# - A catch that returns an error value still loses the status and stays reported.
+# - `saved = e` counts as keeping the exception for a later rethrow even when it is only stored for
+#   display (todoInvalid).
+# - A task lambda passed to a method of another name (`pool.invokeAll(...)`, a custom executor)
+#   is not recognised, so its swallow is reported.
+# - A throw inside a lambda or a nested class in the block counts as a rethrow (todoInvalid).
+# - A bare `return;` in a helper that is not a run loop (`napQuietly`) and any `x = true`
+#   (`expired = true;`) count as handling, so these swallows are missed (todoInvalid).
+rule:
+  kind: catch_clause
+  all:
+    - has:
+        kind: catch_formal_parameter
+        all:
+          - has:
+              kind: catch_type
+              regex: \bInterruptedException\b
+          - has: { field: name, pattern: $P }
+    - not:
+        has:
+          field: body
+          has:
+            any:
+              - kind: throw_statement
+              - pattern: $X.interrupt()
+              - pattern: interrupt()
+              - pattern: $X = $P
+              - pattern: return;
+              - pattern: $X = true
+              - pattern: $X.set(true)
+            stopBy: end
+    - not:
+        inside:
+          all:
+            - any:
+                - kind: try_statement
+                - kind: try_with_resources_statement
+            - nthChild:
+                position: 1
+                reverse: true
+                ofRule: { not: { any: [{ kind: line_comment }, { kind: block_comment }] } }
+            - inside:
+                kind: block
+                inside:
+                  any:
+                    - kind: lambda_expression
+                      inside:
+                        kind: argument_list
+                        inside:
+                          any:
+                            - kind: object_creation_expression
+                              has: { field: type, regex: Thread$ }
+                            - kind: method_invocation
+                              has: { field: name, regex: '^(submit|execute|schedule\w*|runAsync|supplyAsync|invokeLater)$' }
+                    - kind: method_declaration
+                      has: { field: name, regex: ^run$ }
+    - not:
+        inside:
+          any:
+            - kind: try_statement
+            - kind: try_with_resources_statement
+          has:
+            any:
+              - kind: finally_clause
+              - kind: catch_clause
+                has:
+                  kind: catch_formal_parameter
+                  has: { kind: catch_type, regex: '^(java\.lang\.)?(Throwable|Exception)$' }
+metadata:
+  title: InterruptedException caught and dropped (Java)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: medium
+  frameworks: [stdlib]
+  sources:
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/InterruptedException.html
+    - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ExecutorService.html
+  since: 2026.12.0

@@ -1,0 +1,63 @@
+id: csharp.minutes-in-date-format
+language: csharp
+severity: warning
+message: >-
+  `mm` in a date format is the minute, not the month: next to a year or day part it prints (or
+  parses) minutes where a month is meant. The month is `MM` (`yyyy-MM-dd`).
+# The defect (learn.microsoft.com, custom date and time format strings): "mm" is the minute from 00
+# to 59 and "MM" the month from 01 to 12; the specifiers differ only in case.
+# Reported, in three places: a string literal argument of ToString, ParseExact or TryParseExact; the
+# format clause of an interpolation (`$"{d:dd.mm.yyyy}"`); and a format item of a string literal
+# (`"{0:yyyy-mm-dd}"`, any call). A format is bad when `mm` follows a year part (`y`..`yyyyy`) or a
+# day part (`d`, `dd`) with only separators (or none: `yyyymmdd`) between, or when a format starts with `mm` followed by
+# separators and a day part (`mm/dd/yyyy`). `HH:mm dd/MM` and `yyyy-MM-dd HH:mm` are not reported:
+# an hour specifier sits between the parts.
+# Known limits:
+# - A format held in a constant or a variable (`d.ToString(Fmt)`) is missed (todoInvalid).
+# - A format array given to ParseExact or TryParseExact (`new[] { "yyyy-mm-dd" }`), a named hole of a
+#   logger template (`"{When:yyyy-mm-dd}"`) and a raw string literal are missed (todoInvalid).
+# - A TimeSpan format with days directly before minutes (`dd\:mm`) is reported although `mm` is the
+#   minute there (todoValid).
+# - Date text in other methods (a Parse with a format given by another API) is not checked.
+rule:
+  any:
+    - kind: invocation_expression
+      all:
+        - has:
+            field: function
+            any:
+              - kind: member_access_expression
+                has: { field: name, regex: '^(ToString|ParseExact|TryParseExact)$' }
+              - kind: conditional_access_expression
+                has: { kind: member_binding_expression, has: { field: name, regex: '^ToString$' } }
+        - has:
+            field: arguments
+            kind: argument_list
+            has:
+              kind: argument
+              has:
+                any:
+                  - kind: string_literal
+                  - kind: verbatim_string_literal
+                matches: bad-format
+    - kind: interpolation_format_clause
+      matches: bad-format
+    - any:
+        - kind: string_literal
+        - kind: verbatim_string_literal
+      regex: '\{\d+(?:,\s*-?\d+)?:(?:[^{}]*?(?:y{1,5}|d{1,2})[^A-Za-z{}]*mm(?:[^A-Za-z]|[dy])|mm[^A-Za-z{}]*d{1,2}(?:[^A-Za-z]|y))'
+utils:
+  # The text of a whole format literal or of an interpolation format clause (which starts with ":").
+  bad-format:
+    regex: '(?:(?:^|[^A-Za-z])(?:y{1,5}|d{1,2})[^A-Za-z]*mm(?:[^A-Za-z]|[dy]|$))|(?:(?:^@?"|^:)mm[^A-Za-z]*d{1,2}(?:[^A-Za-z]|y|$))'
+metadata:
+  title: Minutes specifier `mm` used for the month in a date format (C#)
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings
+    - https://learn.microsoft.com/en-us/dotnet/standard/base-types/composite-formatting
+  since: 2026.12.0

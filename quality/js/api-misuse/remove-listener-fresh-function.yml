@@ -1,0 +1,66 @@
+id: js.remove-listener-fresh-function
+language: tsx
+severity: warning
+message: >-
+  The listener given to `removeEventListener` is a new function or object (an inline function, a
+  `.bind(...)` result or an object literal), never the one that was added, so nothing is removed and
+  the listener stays. Keep the
+  function in a variable (or bind it once) and pass the same reference to both calls, or remove it
+  with an AbortController signal.
+# The defect (MDN, removeEventListener, "Matching event listeners for removal": "you need to specify
+# the same type and listener parameters"). The idea of the rule is eslint-plugin-unicorn's
+# no-invalid-remove-event-listener; the implementation is our own.
+# The rule reports a call `<x>.removeEventListener(type, listener, ...)` or
+# `removeEventListener(type, listener, ...)` whose second argument is an arrow function, a function
+# expression, a `.bind(...)` call or an object literal (`{ handleEvent() {} }`), also behind parentheses,
+# `as`, `satisfies` or `!`.
+# Known limits: a listener built by another call (`getListener()`, `debounce(fn)`) is not reported,
+# since it may return the stored function; a variable assigned a fresh function right before the call
+# is not followed.
+utils:
+  # a listener that is a new object on every call
+  fresh:
+    any:
+      - kind: arrow_function
+      - kind: function_expression
+      - kind: object
+      - kind: call_expression
+        has:
+          field: function
+          kind: member_expression
+          has: { field: property, regex: '^bind$' }
+      # looked through: (fn.bind(x)), fn.bind(x) as EventListener, fn.bind(x)!, ...
+      - any:
+          - kind: parenthesized_expression
+          - kind: as_expression
+          - kind: satisfies_expression
+          - kind: non_null_expression
+        has: { matches: fresh }
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: member_expression, has: { field: property, regex: '^removeEventListener$' } }
+          - { kind: identifier, regex: '^removeEventListener$' }
+    - has:
+        field: arguments
+        has:
+          nthChild: 2
+          matches: fresh
+metadata:
+  title: removeEventListener given a function that was never added
+  quality: reliability
+  kind: issue
+  severity: medium
+  confidence: high
+  frameworks: [stdlib]
+  sources:
+    - https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/removeEventListener#matching_event_listeners_for_removal
+    - https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-invalid-remove-event-listener.md
+  origin:
+    project: eslint-plugin-unicorn
+    licence: MIT
+    url: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-invalid-remove-event-listener.md
+  since: 2026.12.0
