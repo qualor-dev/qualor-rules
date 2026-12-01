@@ -1,0 +1,84 @@
+rules:
+  - id: python.weak-cipher
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This symmetric cipher or mode is broken or weak: DES has a 56-bit key, RC4 (ARC4) has
+      practical biases, TripleDES (DES3), Blowfish, RC2 (ARC2), CAST5, IDEA and SEED are legacy or
+      64-bit block ciphers vulnerable to birthday attacks, and ECB mode encrypts identical blocks
+      to identical ciphertext. Use an authenticated cipher such as AES-GCM (`AESGCM` or
+      `AES.new(key, AES.MODE_GCM)`), `ChaCha20Poly1305`, or `Fernet`.
+    metadata:
+      title: Broken symmetric cipher or ECB mode (Python)
+      quality: security
+      cwe: ['CWE-327']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: medium
+      confidence: high
+      frameworks: [cryptography, pycryptodome]
+      sources:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cryptography.io/en/latest/hazmat/primitives/symmetric-encryption/
+        - https://cryptography.io/en/latest/hazmat/decrepit/ciphers/
+        - https://pycryptodome.readthedocs.io/en/latest/src/cipher/cipher.html
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Definite misuse: decrepit/broken symmetric ciphers in cryptography (TripleDES, ARC4, Blowfish,
+    # CAST5, IDEA, SEED from primitives or decrepit namespaces) and PyCryptodome (DES, DES3, ARC2,
+    # ARC4, Blowfish from Crypto.Cipher or Cryptodome.Cipher), plus ECB mode in either library.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - A numeric ECB mode constant passed directly (`AES.new(key, 1)`) is not recognised
+    #   (`todoruleid:`).
+    # - Options unpacked from a dict (`AES.new(key, **opts)`) are not read (`todoruleid:`).
+    # - A cipher class looked up dynamically (`getattr(algorithms, name)(key)`) is not followed
+    #   (`todoruleid:`).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    pattern-either:
+      # cryptography: decrepit ciphers (legacy primitives path and decrepit path) and ECB mode.
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.TripleDES(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.ARC4(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.Blowfish(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.CAST5(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.IDEA(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.SEED(...)
+      - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.TripleDES(...)
+      - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.ARC4(...)
+      - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.Blowfish(...)
+      - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.CAST5(...)
+      - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.IDEA(...)
+      - pattern: cryptography.hazmat.decrepit.ciphers.algorithms.SEED(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.modes.ECB(...)
+      # PyCryptodome (Crypto.Cipher and Cryptodome.Cipher): broken ciphers and MODE_ECB.
+      - pattern: Crypto.Cipher.DES.new(...)
+      - pattern: Crypto.Cipher.DES3.new(...)
+      - pattern: Crypto.Cipher.ARC2.new(...)
+      - pattern: Crypto.Cipher.ARC4.new(...)
+      - pattern: Crypto.Cipher.Blowfish.new(...)
+      - pattern: Cryptodome.Cipher.DES.new(...)
+      - pattern: Cryptodome.Cipher.DES3.new(...)
+      - pattern: Cryptodome.Cipher.ARC2.new(...)
+      - pattern: Cryptodome.Cipher.ARC4.new(...)
+      - pattern: Cryptodome.Cipher.Blowfish.new(...)
+      - pattern: Crypto.Cipher.$CIPHER.new(..., Crypto.Cipher.$M.MODE_ECB, ...)
+      - pattern: Crypto.Cipher.$CIPHER.new(..., mode=Crypto.Cipher.$M.MODE_ECB, ...)
+      - pattern: Cryptodome.Cipher.$CIPHER.new(..., Cryptodome.Cipher.$M.MODE_ECB, ...)
+      - pattern: Cryptodome.Cipher.$CIPHER.new(..., mode=Cryptodome.Cipher.$M.MODE_ECB, ...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $MODE = Crypto.Cipher.$M.MODE_ECB
+                  ...
+              - pattern-inside: |
+                  $MODE = Cryptodome.Cipher.$M.MODE_ECB
+                  ...
+          - pattern-either:
+              - pattern: Crypto.Cipher.$CIPHER.new(..., $MODE, ...)
+              - pattern: Cryptodome.Cipher.$CIPHER.new(..., $MODE, ...)
