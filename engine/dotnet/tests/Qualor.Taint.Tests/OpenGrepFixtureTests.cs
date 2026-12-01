@@ -17,7 +17,7 @@ public class OpenGrepFixtureCompileTests
         FixtureRunner.AllFixturePaths().SelectMany(FixtureRunner.FilesOf).Where(f => !f.EndsWith(".shim.cs", StringComparison.Ordinal));
 
     [Fact]
-    public void There_are_twelve_fixtures() => Assert.Equal(12, FixtureRunner.AllFixturePaths().Count);
+    public void There_are_twelve_fixtures() => Assert.Equal(13, FixtureRunner.AllFixturePaths().Count);
 
     [Theory]
     [MemberData(nameof(Fixtures))]
@@ -78,12 +78,12 @@ public class OpenGrepFixtureCompileTests
     [Fact]
     public void The_annotation_counts_match_the_fixtures()
     {
-        // 479 ruleid, 397 ok, 86 todoruleid and 50 todook comments in the twelve fixtures and their two companions.
+        // 507 ruleid, 413 ok, 91 todoruleid and 51 todook comments in the thirteen fixtures and their two companions.
         var annotations = FixtureFiles().SelectMany(f => Annotation.Parse(Path.GetFileName(f), File.ReadAllText(f))).ToList();
-        Assert.Equal(479, annotations.Count(a => a.Kind == "ruleid"));
-        Assert.Equal(397, annotations.Count(a => a.Kind == "ok"));
-        Assert.Equal(86, annotations.Count(a => a.Kind == "todoruleid"));
-        Assert.Equal(50, annotations.Count(a => a.Kind == "todook"));
+        Assert.Equal(507, annotations.Count(a => a.Kind == "ruleid"));
+        Assert.Equal(413, annotations.Count(a => a.Kind == "ok"));
+        Assert.Equal(91, annotations.Count(a => a.Kind == "todoruleid"));
+        Assert.Equal(51, annotations.Count(a => a.Kind == "todook"));
     }
 }
 

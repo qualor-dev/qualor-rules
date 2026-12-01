@@ -1,0 +1,78 @@
+rules:
+  - id: csharp.weak-cipher
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      This code uses a broken symmetric cipher or Electronic Codebook (ECB) mode: DES has a 56-bit
+      key, Triple DES (3DES) and RC2 have a 64-bit block size that leaks data under birthday
+      attacks, and ECB mode encrypts identical plaintext blocks to identical ciphertext blocks,
+      revealing data patterns. Use an authenticated cipher such as AesGcm or ChaCha20Poly1305, or
+      Aes.Create() with CBC or CFB mode paired with an authentication tag (HMAC).
+    metadata:
+      title: Broken symmetric cipher or ECB mode (C#)
+      quality: security
+      cwe: ['CWE-327']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: medium
+      confidence: high
+      frameworks: [system-security-cryptography]
+      sources:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.des
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.tripledes
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.rc2
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.ciphermode
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.symmetricalgorithm.create
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.symmetricalgorithm.encryptecb
+        - https://learn.microsoft.com/en-us/dotnet/standard/security/cryptographic-services
+      since: 2026.12.1
+    # A misuse rule: it reports broken symmetric algorithms (DES, TripleDES, RC2) and ECB mode
+    # wherever they are configured. Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - CipherMode.ECB assigned from a constant or variable, target-typed `new()` for broken
+    #   providers (`DESCryptoServiceProvider p = new()`), and non-constant algorithm names passed
+    #   to SymmetricAlgorithm.Create(name) are missed by the OpenGrep rule (`todoruleid:`).
+    # - ECB mode used on a single block (for example wrapping a single key block) is still reported
+    #   (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    pattern-either:
+      # Broken symmetric algorithms: DES, TripleDES (3DES), and RC2 factory and provider APIs.
+      - pattern: System.Security.Cryptography.DES.Create(...)
+      - pattern: new System.Security.Cryptography.DESCryptoServiceProvider(...)
+      - pattern: System.Security.Cryptography.TripleDES.Create(...)
+      - pattern: new System.Security.Cryptography.TripleDESCryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.TripleDESCng(...)
+      - pattern: System.Security.Cryptography.RC2.Create(...)
+      - pattern: new System.Security.Cryptography.RC2CryptoServiceProvider(...)
+      # SymmetricAlgorithm.Create(string) naming a broken algorithm (case-insensitive).
+      - patterns:
+          - pattern: System.Security.Cryptography.SymmetricAlgorithm.Create("$ALG")
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^(System\.Security\.Cryptography\.)?(DES(CryptoServiceProvider)?|3DES|Triple\s?DES(CryptoServiceProvider|Cng)?|RC2(CryptoServiceProvider)?)$
+      # CipherMode.ECB assigned to Mode (statement or object initializer; comparisons stay quiet).
+      - pattern: Mode = System.Security.Cryptography.CipherMode.ECB
+      - pattern: $O.Mode = System.Security.Cryptography.CipherMode.ECB
+      # Direct ECB encryption and decryption methods on SymmetricAlgorithm (.NET 6+).
+      - pattern: $A.EncryptEcb(...)
+      - pattern: $A.DecryptEcb(...)
+      - pattern: $A.TryEncryptEcb(...)
+      - pattern: $A.TryDecryptEcb(...)
