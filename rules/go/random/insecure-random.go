@@ -4,6 +4,7 @@ import (
 	crand "crypto/rand"
 	"math/big"
 	"math/rand"
+	mrand "math/rand"
 	randv2 "math/rand/v2"
 
 	"example.com/other/rng"
@@ -46,6 +47,8 @@ func GenerateMoreV1(buf []byte, items []string) {
 	rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
 	// ruleid: go.insecure-random
 	_, _ = rand.Read(buf)
+	// ruleid: go.insecure-random
+	_, _ = mrand.Read(buf)
 }
 
 func LocalGeneratorV1(seed int64) int {
@@ -64,6 +67,8 @@ func StandaloneSourceV1(seed int64) int64 {
 }
 
 func TypedRandParamV1(r *rand.Rand) int {
+	// ruleid: go.insecure-random
+	_ = rand.NewZipf(r, 1.1, 1.0, 100)
 	// ruleid: go.insecure-random
 	return r.Intn(64)
 }
@@ -130,13 +135,16 @@ func LocalGeneratorsV2(seed [32]byte) {
 	_ = src2
 }
 
+func TypedSourcesV2(c *randv2.ChaCha8, p *randv2.PCG, buf []byte) uint64 {
+	// ruleid: go.insecure-random
+	_, _ = c.Read(buf)
+	// ruleid: go.insecure-random
+	return p.Uint64()
+}
+
 // --- Safe uses: crypto/rand and look-alikes (ok:) ---
 
 func CryptoRandSafe(buf []byte) error {
-	// ok: go.insecure-random
-	if _, err := crand.Read(buf); err != nil {
-		return err
-	}
 	// ok: go.insecure-random
 	n, err := crand.Int(crand.Reader, big.NewInt(1000))
 	if err != nil {
@@ -158,8 +166,8 @@ func CryptoRandSafe(buf []byte) error {
 
 type customGen struct{}
 
-func (customGen) Intn(n int) int       { return n }
-func (customGen) Float64() float64     { return 0.5 }
+func (customGen) Intn(n int) int             { return n }
+func (customGen) Float64() float64           { return 0.5 }
 func (customGen) Read(p []byte) (int, error) { return len(p), nil }
 
 func LookAlikes(buf []byte, g customGen) {
@@ -173,18 +181,24 @@ func LookAlikes(buf []byte, g customGen) {
 	_ = rng.Intn(10)
 	// ok: go.insecure-random
 	_ = rng.New(nil)
-	// String literal mentioning rand.Read is not a call.
+	// String literals mentioning Read are not calls.
 	// ok: go.insecure-random
 	_ = "rand.Read(buf)"
+	// ok: go.insecure-random
+	_ = "mrand.Read(buf)"
 }
 
 // --- Known limits ---
 
-func KnownLimits() {
+func KnownLimits(buf []byte) {
 	// A local variable that shadows the package name is taken for math/rand.
 	{
 		rand := customGen{}
 		// todook: go.insecure-random
 		_ = rand.Intn(10)
 	}
+	// When a file imports both crypto/rand and math/rand under explicit aliases,
+	// the aliased crypto/rand.Read is matched alongside math/rand.Read.
+	// todook: go.insecure-random
+	_, _ = crand.Read(buf)
 }

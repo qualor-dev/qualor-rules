@@ -12,8 +12,9 @@
 
 <!-- begin: what-it-finds -->
 Calls to Go's non-cryptographic random number generators in `math/rand` and `math/rand/v2`
-(top-level functions, `*rand.Rand` methods, `rand.New`, `rand.NewSource`, `rand.NewPCG`, and
-`rand.NewChaCha8`), including aliased imports. Calls to `crypto/rand` are not reported. Test files
+(top-level functions, `*rand.Rand`, `*rand.ChaCha8` and `*rand.PCG` methods, `rand.New`,
+`rand.NewSource`, `rand.NewPCG`, `rand.NewChaCha8`, and `rand.NewZipf`), including aliased imports.
+Calls to `crypto/rand` are not reported (except under the dual-alias limit below). Test files
 (`*_test.go`) are skipped.
 <!-- end: what-it-finds -->
 
@@ -90,8 +91,8 @@ func NewToken() (string, error) {
 <!-- begin: known-limits -->
 - A local variable that shadows the package name (`rand := myGen{}; rand.Intn(10)`) in a file
   importing `math/rand` is treated as the package.
-- When a file imports both `crypto/rand` and `math/rand` under explicit aliases (neither
-  unaliased), a call to the aliased `crypto/rand.Read` can be reported alongside `math/rand.Read`.
+- When a file imports both `crypto/rand` and `math/rand` under explicit aliases, a call to the
+  aliased `crypto/rand.Read` is reported alongside `math/rand.Read`.
 <!-- end: known-limits -->
 
 ## References

@@ -31,8 +31,8 @@ rules:
     # Known limits (each has a `todo` line in the test file):
     # - A local variable that shadows the package name (`rand := ...; rand.Intn(10)`) is taken
     #   for the math/rand package (`todook:`).
-    # - When a file imports both `crypto/rand` and `math/rand` under explicit aliases (neither
-    #   unaliased), an aliased `crypto/rand.Read` call can be reported alongside `math/rand.Read`.
+    # - When a file imports both `crypto/rand` and `math/rand` under explicit aliases, an aliased
+    #   `crypto/rand.Read` call is reported alongside `math/rand.Read` (`todook:`).
     paths:
       exclude: ['*_test.go']
     patterns:
@@ -55,6 +55,7 @@ rules:
           - pattern: rand.Perm(...)
           - pattern: rand.Shuffle(...)
           - pattern: rand.New(...)
+          - pattern: rand.NewZipf(...)
           - pattern: '($R : *rand.Rand).$M(...)'
           # math/rand (Go 1.x) only.
           - pattern: rand.Intn(...)
@@ -76,6 +77,8 @@ rules:
           - pattern: rand.Uint32N(...)
           - pattern: rand.Uint64N(...)
           - pattern: rand.N(...)
+          - pattern: '($C : *rand.ChaCha8).$M(...)'
+          - pattern: '($P : *rand.PCG).$M(...)'
           - patterns:
               - pattern: rand.NewPCG(...)
               - pattern-not-inside: rand.New(...)
@@ -83,13 +86,13 @@ rules:
               - pattern: rand.NewChaCha8(...)
               - pattern-not-inside: rand.New(...)
           # math/rand.Read shares its name and arity with crypto/rand.Read. Match only `rand.Read`
-          # when math/rand is imported unaliased, and only an aliased `<pkg>.Read` when math/rand
-          # is imported under an alias (so crypto/rand.Read stays clean in the same file).
+          # when math/rand is imported unaliased, and only an aliased `<pkg>.Read` (excluding `_`
+          # blank imports) when math/rand is imported under an alias.
           - patterns:
               - pattern: rand.Read(...)
               - pattern-regex: '(?s)\A.*\n[ \t]*(?:import[ \t]+)?"math/rand".*\z'
               - pattern-regex: '\brand\.Read\s*\('
           - patterns:
               - pattern: rand.Read(...)
-              - pattern-regex: '(?s)\A.*\n[ \t]*(?:import[ \t]+)?(?!import\b)[A-Za-z_][A-Za-z0-9_]*[ \t]+"math/rand".*\z'
+              - pattern-regex: '(?s)\A.*\n[ \t]*(?:import[ \t]+)?(?!import\b|_[ \t])[A-Za-z_][A-Za-z0-9_]*[ \t]+"math/rand".*\z'
               - pattern-regex: '\b(?!rand\b)[A-Za-z_][A-Za-z0-9_]*\.Read\s*\('
