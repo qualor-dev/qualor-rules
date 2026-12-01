@@ -7,6 +7,34 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.NullCipher;
 import javax.crypto.SecretKey;
+import org.bouncycastle.crypto.BlockCipher;
+import org.bouncycastle.crypto.BufferedBlockCipher;
+import org.bouncycastle.crypto.DefaultBufferedBlockCipher;
+import org.bouncycastle.crypto.engines.AESEngine;
+import org.bouncycastle.crypto.engines.AESFastEngine;
+import org.bouncycastle.crypto.engines.AESLightEngine;
+import org.bouncycastle.crypto.engines.ARIAEngine;
+import org.bouncycastle.crypto.engines.BlowfishEngine;
+import org.bouncycastle.crypto.engines.CamelliaEngine;
+import org.bouncycastle.crypto.engines.CamelliaLightEngine;
+import org.bouncycastle.crypto.engines.DESEngine;
+import org.bouncycastle.crypto.engines.DESedeEngine;
+import org.bouncycastle.crypto.engines.DESedeWrapEngine;
+import org.bouncycastle.crypto.engines.NullEngine;
+import org.bouncycastle.crypto.engines.RC2Engine;
+import org.bouncycastle.crypto.engines.RC2WrapEngine;
+import org.bouncycastle.crypto.engines.RC4Engine;
+import org.bouncycastle.crypto.engines.RC532Engine;
+import org.bouncycastle.crypto.engines.SM4Engine;
+import org.bouncycastle.crypto.engines.SerpentEngine;
+import org.bouncycastle.crypto.engines.TwofishEngine;
+import org.bouncycastle.crypto.modes.CBCBlockCipher;
+import org.bouncycastle.crypto.modes.CCMBlockCipher;
+import org.bouncycastle.crypto.modes.ChaCha20Poly1305;
+import org.bouncycastle.crypto.modes.GCMBlockCipher;
+import org.bouncycastle.crypto.modes.SICBlockCipher;
+import org.bouncycastle.crypto.paddings.PKCS7Padding;
+import org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher;
 
 public class Ciphers {
     private static final String LEGACY = "DESede/CBC/PKCS5Padding";
@@ -126,6 +154,134 @@ public class Ciphers {
         return new NullCipher();
     }
 
+    // Bouncy Castle lightweight API: broken engines and unwrapped block engines (ECB mode).
+    void bouncyCastleWeak(AESEngine aesParam) {
+        // ruleid: java.weak-cipher
+        new DESEngine();
+        // ruleid: java.weak-cipher
+        new org.bouncycastle.crypto.engines.DESEngine();
+        // ruleid: java.weak-cipher
+        new DESedeEngine();
+        // ruleid: java.weak-cipher
+        new DESedeWrapEngine();
+        // ruleid: java.weak-cipher
+        new RC2Engine();
+        // ruleid: java.weak-cipher
+        new RC2WrapEngine();
+        // ruleid: java.weak-cipher
+        new RC4Engine();
+        // ruleid: java.weak-cipher
+        new BlowfishEngine();
+        // ruleid: java.weak-cipher
+        new RC532Engine();
+        // ruleid: java.weak-cipher
+        new NullEngine();
+        // ruleid: java.weak-cipher
+        new NullEngine(16);
+
+        // Unwrapped block engines passed directly to *BufferedBlockCipher run in ECB mode.
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(new AESEngine());
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(AESEngine.newInstance());
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(AESEngine.newInstance());
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(new AESEngine());
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(AESEngine.newInstance(), new PKCS7Padding());
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(new AESLightEngine());
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(new AESFastEngine());
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(new CamelliaEngine());
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(new CamelliaLightEngine());
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(new TwofishEngine());
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(new SerpentEngine());
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(new SM4Engine());
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(new ARIAEngine());
+
+        // Raw engine held in a variable before being passed unwrapped.
+        BlockCipher rawAes = new AESEngine();
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(rawAes);
+        var rawFactory = AESEngine.newInstance();
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(rawFactory);
+        BlockCipher rawLight = new AESLightEngine();
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(rawLight);
+        BlockCipher rawFast = new AESFastEngine();
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(rawFast, new PKCS7Padding());
+        BlockCipher rawCamellia = new CamelliaEngine();
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(rawCamellia);
+        BlockCipher rawCamelliaLight = new CamelliaLightEngine();
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(rawCamelliaLight);
+        BlockCipher rawTwofish = new TwofishEngine();
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(rawTwofish);
+        BlockCipher rawSerpent = new SerpentEngine();
+        // ruleid: java.weak-cipher
+        new DefaultBufferedBlockCipher(rawSerpent);
+        BlockCipher rawSm4 = new SM4Engine();
+        // ruleid: java.weak-cipher
+        new BufferedBlockCipher(rawSm4);
+        BlockCipher rawAria = new ARIAEngine();
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(rawAria);
+
+        // Typed raw engine parameter passed directly unwrapped.
+        // ruleid: java.weak-cipher
+        new PaddedBufferedBlockCipher(aesParam);
+    }
+
+    // Safe Bouncy Castle lightweight API usages: wrapped in an authenticated or chaining mode.
+    void bouncyCastleSafe(BlockCipher modeFromCaller) {
+        // ok: java.weak-cipher
+        GCMBlockCipher.newInstance(AESEngine.newInstance());
+        // ok: java.weak-cipher
+        new GCMBlockCipher(new AESEngine());
+        // ok: java.weak-cipher
+        new CBCBlockCipher(new AESEngine());
+        // ok: java.weak-cipher
+        new SICBlockCipher(new AESEngine());
+        // ok: java.weak-cipher
+        new CCMBlockCipher(new AESEngine());
+        // ok: java.weak-cipher
+        new ChaCha20Poly1305();
+        // ok: java.weak-cipher
+        new PaddedBufferedBlockCipher(CBCBlockCipher.newInstance(AESEngine.newInstance()));
+        // ok: java.weak-cipher
+        new DefaultBufferedBlockCipher(new SICBlockCipher(new AESEngine()));
+        // ok: java.weak-cipher
+        new BufferedBlockCipher(new CBCBlockCipher(new CamelliaEngine()));
+
+        BlockCipher wrapped = CBCBlockCipher.newInstance(AESEngine.newInstance());
+        // ok: java.weak-cipher
+        new PaddedBufferedBlockCipher(wrapped);
+        // Caller-supplied BlockCipher may already be wrapped in a mode.
+        // ok: java.weak-cipher
+        new PaddedBufferedBlockCipher(modeFromCaller);
+        // Engine reassigned to a mode wrapper before being buffered.
+        BlockCipher upgraded = new AESEngine();
+        upgraded = new CBCBlockCipher(upgraded);
+        // ok: java.weak-cipher
+        new PaddedBufferedBlockCipher(upgraded);
+        BlockCipher upgradedFactory = AESEngine.newInstance();
+        upgradedFactory = CBCBlockCipher.newInstance(upgradedFactory);
+        // ok: java.weak-cipher
+        new DefaultBufferedBlockCipher(upgradedFactory);
+    }
+
     // Safe ciphers and modes.
     void safe() throws GeneralSecurityException {
         // ok: java.weak-cipher
@@ -173,9 +329,9 @@ public class Ciphers {
         // A name passed to a helper that creates the cipher.
         // todoruleid: java.weak-cipher
         create("RC4");
-        // Bouncy Castle's lightweight API is not checked.
+        // A raw Bouncy Castle engine returned by a helper method is not followed across calls.
         // todoruleid: java.weak-cipher
-        new org.bouncycastle.crypto.engines.DESEngine();
+        new PaddedBufferedBlockCipher(rawEngine());
         // ECB on a single block (wrapping one 128-bit key) is what the JCA names page allows,
         // but it cannot be told apart from ECB on many blocks.
         Cipher single = Cipher.getInstance("AES/GCM/NoPadding");
@@ -187,6 +343,10 @@ public class Ciphers {
 
     private static Cipher create(String transformation) throws GeneralSecurityException {
         return Cipher.getInstance(transformation);
+    }
+
+    private static BlockCipher rawEngine() {
+        return AESEngine.newInstance();
     }
 }
 

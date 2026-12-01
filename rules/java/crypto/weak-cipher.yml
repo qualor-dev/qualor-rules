@@ -5,11 +5,12 @@ rules:
     message: >-
       This cipher does not protect the data: DES, Triple DES (DESede), RC2, RC4 (ARCFOUR),
       Blowfish and RC5 are broken or have a 64-bit block that leaks data after a few gigabytes, ECB mode
-      (also the provider default when only "AES" is named) encrypts equal blocks to equal
-      ciphertext, RSA without padding is deterministic and malleable, and NullCipher does not
-      encrypt at all. Use an authenticated cipher with the mode and padding written out:
-      "AES/GCM/NoPadding" or "ChaCha20-Poly1305", and "RSA/ECB/OAEPWithSHA-256AndMGF1Padding" for
-      RSA.
+      (also the provider default when only "AES" is named, or an unwrapped Bouncy Castle block engine
+      passed directly to *BufferedBlockCipher) encrypts equal blocks to equal ciphertext, RSA without
+      padding is deterministic and malleable, and NullCipher / NullEngine do not encrypt at all. Use
+      an authenticated cipher with the mode and padding written out: "AES/GCM/NoPadding" or
+      "ChaCha20-Poly1305" (or Bouncy Castle GCMBlockCipher / ChaCha20Poly1305), and
+      "RSA/ECB/OAEPWithSHA-256AndMGF1Padding" for RSA.
     metadata:
       title: Broken cipher, ECB mode or unpadded RSA (Java)
       quality: security
@@ -18,7 +19,7 @@ rules:
       kind: issue
       severity: medium
       confidence: high
-      frameworks: [javax.crypto]
+      frameworks: [javax.crypto, bouncy-castle]
       sources:
         - https://cwe.mitre.org/data/definitions/327.html
         - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
@@ -28,6 +29,9 @@ rules:
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/javax/crypto/NullCipher.html
         - https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html
         - https://docs.oracle.com/en/java/javase/25/security/oracle-providers.html
+        - https://www.bouncycastle.org/docs/docs1.8on/org/bouncycastle/crypto/engines/package-summary.html
+        - https://github.com/bcgit/bc-java/blob/main/core/src/main/java/org/bouncycastle/crypto/BufferedBlockCipher.java
+        - https://github.com/bcgit/bc-java/blob/main/core/src/main/java/org/bouncycastle/crypto/modes/GCMBlockCipher.java
         - https://pkg.go.dev/crypto/des
         - https://pkg.go.dev/crypto/rc4
         - https://pkg.go.dev/golang.org/x/crypto/blowfish
@@ -58,7 +62,13 @@ rules:
     #   the ECB there is nominal, and PKCS #1 v1.5 padding is still an RFC 8017 encryption
     #   scheme ("included only for compatibility"; OAEP is required for new applications).
     # - NullCipher, which does not transform the data.
-    # Not reported: unauthenticated modes (CBC, CTR) of AES, and names that are not constants. A
+    # - Bouncy Castle lightweight API (org.bouncycastle.crypto): weak engines (DESEngine,
+    #   DESedeEngine, DESedeWrapEngine, RC2Engine, RC2WrapEngine, RC4Engine, BlowfishEngine,
+    #   RC532Engine, NullEngine), and raw block engines (AESEngine, AESLightEngine, AESFastEngine,
+    #   CamelliaEngine, CamelliaLightEngine, TwofishEngine, SerpentEngine, SM4Engine, ARIAEngine)
+    #   passed directly unwrapped (ECB mode) to BufferedBlockCipher, DefaultBufferedBlockCipher or
+    #   PaddedBufferedBlockCipher.
+    # Not reported: unauthenticated modes (CBC, CTR/SIC) of AES, and names that are not constants. A
     # name read from configuration is not reported even when the literal default of the lookup is
     # weak: the deployment decides (on the OWASP Benchmark, reporting such defaults found the 33
     # remaining real cases and 27 safe ones whose configured value is AES/CCM).
@@ -66,8 +76,8 @@ rules:
     # - Only constant names are checked (literals, constants and locals assigned once, also
     #   concatenated literals): a name chosen by a condition, passed to a helper, or read from
     #   configuration with a weak default (`getProperty(key, "DESede/ECB/PKCS5Padding")`) is missed.
-    # - Only the JCA Cipher API is checked: Bouncy Castle's lightweight engines (DESEngine,
-    #   RC4Engine, ...) are not.
+    # - A raw Bouncy Castle block engine returned by a helper method and passed to
+    #   *BufferedBlockCipher is not followed across calls (`todoruleid:`).
     # - ECB on a single block (wrapping one AES key), which the names page allows, is reported.
     paths:
       exclude:
@@ -87,3 +97,81 @@ rules:
               metavariable: $NAME
               regex: (?i)^((DES|DESede|TripleDES|DESedeWrap|RC2|RC4|ARCFOUR|Blowfish|RC5)(/.*)?|PBEWith\w+And(DES|DESede|TripleDES|RC2_\d+|RC4_\d+)(/.*)?|AES(_\d+)?|(?!(RSA|ECIES)/)[^/]+/ECB(/.*)?|RSA/[^/]+/NoPadding)$
       - pattern: new javax.crypto.NullCipher()
+      # Bouncy Castle lightweight API: broken, 64-bit block, or null engines.
+      - pattern: new org.bouncycastle.crypto.engines.DESEngine()
+      - pattern: new org.bouncycastle.crypto.engines.DESedeEngine()
+      - pattern: new org.bouncycastle.crypto.engines.DESedeWrapEngine()
+      - pattern: new org.bouncycastle.crypto.engines.RC2Engine()
+      - pattern: new org.bouncycastle.crypto.engines.RC2WrapEngine()
+      - pattern: new org.bouncycastle.crypto.engines.RC4Engine()
+      - pattern: new org.bouncycastle.crypto.engines.BlowfishEngine()
+      - pattern: new org.bouncycastle.crypto.engines.RC532Engine()
+      - pattern: new org.bouncycastle.crypto.engines.NullEngine(...)
+      # Bouncy Castle lightweight API: raw block engine passed unwrapped (ECB) to *BufferedBlockCipher.
+      - patterns:
+          - pattern-either:
+              - pattern: new org.bouncycastle.crypto.BufferedBlockCipher($ENG)
+              - pattern: new org.bouncycastle.crypto.DefaultBufferedBlockCipher($ENG)
+              - pattern: new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher($ENG, ...)
+          - metavariable-type:
+              metavariable: $ENG
+              types:
+                - org.bouncycastle.crypto.engines.AESEngine
+                - org.bouncycastle.crypto.engines.AESLightEngine
+                - org.bouncycastle.crypto.engines.AESFastEngine
+                - org.bouncycastle.crypto.engines.CamelliaEngine
+                - org.bouncycastle.crypto.engines.CamelliaLightEngine
+                - org.bouncycastle.crypto.engines.TwofishEngine
+                - org.bouncycastle.crypto.engines.SerpentEngine
+                - org.bouncycastle.crypto.engines.SM4Engine
+                - org.bouncycastle.crypto.engines.ARIAEngine
+      - pattern: new org.bouncycastle.crypto.BufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance())
+      - pattern: new org.bouncycastle.crypto.DefaultBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance())
+      - pattern: new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance(), ...)
+      - patterns:
+          - pattern-either:
+              - pattern: new org.bouncycastle.crypto.BufferedBlockCipher($ENG)
+              - pattern: new org.bouncycastle.crypto.DefaultBufferedBlockCipher($ENG)
+              - pattern: new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher($ENG, ...)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: new org.bouncycastle.crypto.BufferedBlockCipher($ENG)
+                    - pattern: new org.bouncycastle.crypto.DefaultBufferedBlockCipher($ENG)
+                    - pattern: new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher($ENG, ...)
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.AESEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = org.bouncycastle.crypto.engines.AESEngine.newInstance();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.AESLightEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.AESFastEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.CamelliaEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.CamelliaLightEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.TwofishEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.SerpentEngine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.SM4Engine();
+                    ...
+                - pattern-not-inside: |
+                    $ENG = new org.bouncycastle.crypto.engines.ARIAEngine();
+                    ...
+          - pattern-not-inside: |
+              $ENG = new org.bouncycastle.crypto.modes.$MODE(...);
+              ...
+          - pattern-not-inside: |
+              $ENG = org.bouncycastle.crypto.modes.$MODE.newInstance(...);
+              ...

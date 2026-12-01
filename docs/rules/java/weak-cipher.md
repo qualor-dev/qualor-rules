@@ -8,8 +8,8 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-JCA `Cipher.getInstance` transformations that do not protect the data, named by a literal or a
-constant:
+JCA `Cipher.getInstance` transformations (named by a literal or constant) and Bouncy Castle
+lightweight API ciphers that do not protect the data:
 
 - the algorithms DES, DESede (Triple DES, also `TripleDES` and `DESedeWrap`), RC2, RC4
   (`ARCFOUR`), Blowfish and RC5, in any mode, and the password-based names built on them
@@ -18,13 +18,21 @@ constant:
 - ECB mode with a block cipher (`AES/ECB/PKCS5Padding`), and `AES` named without a mode, which
   the JDK's providers then run in ECB mode;
 - RSA without padding (`RSA/ECB/NoPadding`);
-- `new NullCipher()`, which does not encrypt at all.
+- `new NullCipher()`, which does not encrypt at all;
+- Bouncy Castle lightweight weak engines (`DESEngine`, `DESedeEngine`, `DESedeWrapEngine`,
+  `RC2Engine`, `RC2WrapEngine`, `RC4Engine`, `BlowfishEngine`, `RC532Engine`, `NullEngine`), and
+  raw block engines (`AESEngine`, `AESLightEngine`, `AESFastEngine`, `CamelliaEngine`,
+  `CamelliaLightEngine`, `TwofishEngine`, `SerpentEngine`, `SM4Engine`, `ARIAEngine`) passed
+  directly unwrapped (ECB mode) to `BufferedBlockCipher`, `DefaultBufferedBlockCipher`, or
+  `PaddedBufferedBlockCipher`.
 
 Names are compared without regard to case, as the JCA does. `AES/GCM/NoPadding`,
-`ChaCha20-Poly1305`, RSA with OAEP or PKCS #1 padding, the key-wrap ciphers and names read from
-configuration are not reported. Test code is skipped: the `src/test/` tree
-(also `src/testFixtures/`, `src/integrationTest/` and `src/intTest/`) and files whose names end
-in `Test`, `Tests`, `TestCase`, `IT` or `ITCase`.
+`ChaCha20-Poly1305`, RSA with OAEP or PKCS #1 padding, the key-wrap ciphers, names read from
+configuration, and Bouncy Castle engines wrapped in a chaining or authenticated mode
+(`GCMBlockCipher`, `CBCBlockCipher`, `SICBlockCipher`, `CCMBlockCipher`, `ChaCha20Poly1305`) are
+not reported. Test code is skipped: the `src/test/` tree (also `src/testFixtures/`,
+`src/integrationTest/` and `src/intTest/`) and files whose names end in `Test`, `Tests`,
+`TestCase`, `IT` or `ITCase`.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -93,6 +101,8 @@ public class Vault {
 - Encrypt with an authenticated cipher and write the mode and padding out:
   `Cipher.getInstance("AES/GCM/NoPadding")` with a new 12-byte nonce for every message, or
   `Cipher.getInstance("ChaCha20-Poly1305")`.
+- With Bouncy Castle's lightweight API, wrap `AESEngine.newInstance()` in an authenticated mode
+  such as `GCMBlockCipher.newInstance(AESEngine.newInstance())` or use `ChaCha20Poly1305`.
 - For RSA, use OAEP: `RSA/ECB/OAEPWithSHA-256AndMGF1Padding` (the `ECB` in RSA names is nominal).
 - For password-based encryption, derive a key with PBKDF2 and encrypt with AES-GCM, or use a
   `PBEWithHmacSHA256AndAES_256` name.
@@ -103,6 +113,7 @@ public class Vault {
 ## Frameworks and APIs covered
 
 - `javax.crypto`
+- Bouncy Castle
 
 ## Known limits
 
@@ -112,12 +123,12 @@ public class Vault {
   the lookup's default is weak (`getProperty(key, "DESede/ECB/PKCS5Padding")`): the configured
   value decides. On the OWASP Benchmark (crypto) the rule finds 97 of the 130 real cases, with no
   false positive; the 33 it misses take a configured name whose default is Triple DES.
-- Only the JCA `Cipher` API is checked: Bouncy Castle's lightweight engines (`DESEngine`,
-  `RC4Engine`, ...) are not.
+- A raw Bouncy Castle block engine returned by a helper method and passed to `*BufferedBlockCipher`
+  is not followed across calls.
 - ECB on a single block (wrapping one AES key with `AES/ECB/NoPadding`), which the JCA names page
   allows, is still reported.
-- Unauthenticated modes such as AES in CBC or CTR mode, and RSA with PKCS #1 v1.5 padding, are not
-  reported.
+- Unauthenticated modes such as AES in CBC or CTR/SIC mode, and RSA with PKCS #1 v1.5 padding, are
+  not reported.
 - Skipping test code by file name also skips a production class whose name ends in `Test` or `IT`.
 <!-- end: known-limits -->
 
@@ -131,6 +142,9 @@ public class Vault {
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.base/javax/crypto/NullCipher.html>
 - <https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html>
 - <https://docs.oracle.com/en/java/javase/25/security/oracle-providers.html>
+- <https://www.bouncycastle.org/docs/docs1.8on/org/bouncycastle/crypto/engines/package-summary.html>
+- <https://github.com/bcgit/bc-java/blob/main/core/src/main/java/org/bouncycastle/crypto/BufferedBlockCipher.java>
+- <https://github.com/bcgit/bc-java/blob/main/core/src/main/java/org/bouncycastle/crypto/modes/GCMBlockCipher.java>
 - <https://pkg.go.dev/crypto/des>
 - <https://pkg.go.dev/crypto/rc4>
 - <https://pkg.go.dev/golang.org/x/crypto/blowfish>
