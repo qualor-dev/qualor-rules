@@ -9,18 +9,22 @@
 
 <!-- begin: what-it-finds -->
 Archive extraction that uses the name of an entry, as stored in the archive, in the path of a file
-or directory it creates or writes: `ZipEntry.getName()`, `JarEntry.getName()` and Commons
-Compress entry names (also a tar entry's link target), reaching file streams and writers,
-`File.mkdirs()`, the `Files` methods that write, create, copy, move or link, and Commons IO
-writers.
+or directory it creates or writes: `ZipEntry.getName()`, `JarEntry.getName()`, Commons Compress
+entry names (also a tar entry's link target), and `jdk.zipfs` entry paths traversed from
+`FileSystems.newFileSystem` (`Files.walk`, `Files.find`, `Files.list`, `Files.newDirectoryStream`,
+`Files.walkFileTree`), reaching file streams and writers, `File.mkdirs()`, the `Files` methods that
+write, create, copy, move or link, and Commons IO writers.
 <!-- end: what-it-finds -->
 
 ## Why it matters
 
 <!-- begin: why-it-matters -->
 The archive decides the entry names, and nothing stops a name such as `../../etc/cron.d/x` or an
-absolute path. Joining such a name to the extraction directory writes outside it ("zip slip"): an
-uploaded archive can overwrite configuration, code or keys and so take over the server.
+absolute path. Even with `jdk.zipfs`, `ZipPath.toString()` starts with `/` (causing
+`dest.resolve(entry.toString())` to discard `dest`) and `ZipFileSystem` does not reject `\`
+traversal segments on Windows. Joining such a name to the extraction directory writes outside it
+("zip slip"): an uploaded archive can overwrite configuration, code or keys and so take over the
+server.
 <!-- end: why-it-matters -->
 
 ## Example
@@ -83,7 +87,9 @@ public class Unzipper {
 
 <!-- begin: how-to-fix -->
 - Normalise the joined path and skip or refuse the entry unless it still starts with the
-  destination: `target.normalize().startsWith(dest)` (with a normalised, absolute `dest`).
+  destination: `target.normalize().startsWith(dest)` (with a normalised, absolute `dest`). For
+  `jdk.zipfs`, relativise against the archive root first (`dest.resolve(root.relativize(entry).toString()).normalize()`)
+  and still verify `startsWith(dest)`.
 - Or compare canonical paths: `file.getCanonicalPath()` must start with the destination's canonical
   path plus `File.separator`.
 - Or keep only the last name element (`Path.getFileName()`), or use Commons Compress
@@ -96,6 +102,7 @@ public class Unzipper {
 - `java.util.jar`
 - Apache Commons Compress
 - `java.nio.file`
+- JDK Zip FileSystem (jdk.zipfs)
 - Apache Commons IO
 
 ## Known limits
@@ -124,6 +131,9 @@ public class Unzipper {
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/Path.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/Files.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/Paths.html>
+- <https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/FileSystems.html>
+- <https://docs.oracle.com/en/java/javase/21/docs/api/jdk.zipfs/module-summary.html>
+- <https://github.com/openjdk/jdk/blob/master/src/jdk.zipfs/share/classes/jdk/nio/zipfs/ZipFileSystem.java>
 - <https://docs.oracle.com/javase/specs/jls/se17/html/jls-7.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/io/File.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/io/FileOutputStream.html>

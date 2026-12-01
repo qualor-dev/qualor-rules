@@ -19,7 +19,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [java.util.zip, java.util.jar, commons-compress, java.nio.file, commons-io]
+      frameworks: [java.util.zip, java.util.jar, commons-compress, java.nio.file, jdk-zipfs, commons-io]
       sources:
         - https://cwe.mitre.org/data/definitions/22.html
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/zip/ZipEntry.html
@@ -30,6 +30,9 @@ rules:
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/Path.html
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/Files.html
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/Paths.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/FileSystems.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/jdk.zipfs/module-summary.html
+        - https://github.com/openjdk/jdk/blob/master/src/jdk.zipfs/share/classes/jdk/nio/zipfs/ZipFileSystem.java
         - https://docs.oracle.com/javase/specs/jls/se17/html/jls-7.html
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/io/File.html
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/io/FileOutputStream.html
@@ -63,7 +66,8 @@ rules:
     pattern-sources:
       # The entry name (and a tar link target) of the JDK and Commons Compress archive entries,
       # by type.
-      - patterns:
+      - label: ENTRY
+        patterns:
           - pattern-either:
               - pattern: (java.util.zip.ZipEntry $E).getName()
               - pattern: (java.util.jar.JarEntry $E).getName()
@@ -91,7 +95,8 @@ rules:
       # places it must be in are exclusions of the others ("not outside these"), which cost
       # OpenGrep's prefilter nothing (rule-procedure.md "Performance"). Each place names one of
       # the stream or file types in the file: the anchor gives the prefilter a rare word.
-      - patterns:
+      - label: ENTRY
+        patterns:
           - pattern-regex: (?s)\A.*(ZipInputStream|JarInputStream|ArchiveInputStream|ZipFile|JarFile).*\z
           - pattern-either:
               - pattern: $E.getName()
@@ -152,6 +157,62 @@ rules:
                       - pattern-either:
                           - pattern-inside: (java.util.zip.ZipFile $Z).stream(). ... .forEach(($E) -> $BODY)
                           - pattern-inside: (java.util.jar.JarFile $Z).stream(). ... .forEach(($E) -> $BODY)
+      # jdk.zipfs: FileSystems.newFileSystem opens a zip FileSystem (excluding JDK jrt:/ images).
+      # Walking or listing its paths yields entry paths whose toString() starts with "/" (so
+      # dest.resolve(entry.toString()) discards dest) and whose "\" segments are not rejected on
+      # Windows.
+      - label: ZIPFS
+        patterns:
+          - pattern: java.nio.file.FileSystems.newFileSystem(...)
+          - pattern-not: java.nio.file.FileSystems.newFileSystem(java.net.URI.create("jrt:/"), ...)
+          - pattern-not: java.nio.file.FileSystems.newFileSystem(new java.net.URI("jrt:/"), ...)
+      - label: ENTRY
+        requires: ZIPFS
+        patterns:
+          - pattern-regex: (?s)\A.*newFileSystem.*\z
+          - pattern-either:
+              - pattern: java.nio.file.Files.walk($ROOT, ...)
+              - pattern: java.nio.file.Files.find($ROOT, ...)
+              - pattern: java.nio.file.Files.list($ROOT)
+              - pattern: java.nio.file.Files.newDirectoryStream($ROOT, ...)
+      # jdk.zipfs: Files.walkFileTree visitor callbacks on a zip FileSystem root.
+      - label: ENTRY
+        patterns:
+          - pattern-regex: (?s)\A.*newFileSystem.*\z
+          - pattern-either:
+              - pattern: |
+                  java.nio.file.FileVisitResult visitFile(java.nio.file.Path $E, ...) { ... }
+              - pattern: |
+                  java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path $E, ...) { ... }
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        java.nio.file.FileVisitResult visitFile(java.nio.file.Path $E, ...) { ... }
+                    - pattern: |
+                        java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path $E, ...) { ... }
+                - pattern-not:
+                    patterns:
+                      - pattern-inside: java.nio.file.Files.walkFileTree($ROOT, ...)
+                      - pattern-either:
+                          - pattern-inside: |
+                              $FS = java.nio.file.FileSystems.newFileSystem(...);
+                              ...
+                          - pattern-inside: |
+                              try ($FT $FS = java.nio.file.FileSystems.newFileSystem(...)) { ... }
+                      - pattern-either:
+                          - pattern-inside: |
+                              $ROOT = $FS.getPath(...);
+                              ...
+                          - pattern-inside: |
+                              for ($T $ROOT : $FS.getRootDirectories()) { ... }
+                          - pattern-inside: java.nio.file.Files.walkFileTree($FS.getPath(...), ...)
+                      - pattern-not-inside: |
+                          $FS = java.nio.file.FileSystems.newFileSystem(java.net.URI.create("jrt:/"), ...);
+                          ...
+                      - pattern-not-inside: |
+                          try ($FT $FS = java.nio.file.FileSystems.newFileSystem(java.net.URI.create("jrt:/"), ...)) { ... }
+          - focus-metavariable: $E
     # Paths.get(name): the path carries the entry name. OpenGrep's --taint-intrafile mode reads a
     # one-argument get() as a read of its receiver and would drop it. The name is bare: inside
     # metavariable-pattern the qualified java.nio.file.Paths.get does not match `Paths.get` under
@@ -183,6 +244,22 @@ rules:
               - pattern-inside: |
                   $P = java.nio.file.Path.of(...);
                   ...
+          - pattern: $P.getFileName()
+      - patterns:
+          - pattern-regex: (?s)\A.*newFileSystem.*\z
+          - pattern-either:
+              - pattern-inside: java.nio.file.Files.walk(...). ... .forEach(($P) -> $BODY)
+              - pattern-inside: java.nio.file.Files.find(...). ... .forEach(($P) -> $BODY)
+              - pattern-inside: java.nio.file.Files.list(...). ... .forEach(($P) -> $BODY)
+              - pattern-inside: (java.util.stream.Stream<java.nio.file.Path> $S). ... .forEach(($P) -> $BODY)
+          - pattern: $P.getFileName()
+      - patterns:
+          - pattern-regex: (?s)\A.*newFileSystem.*\z
+          - pattern-inside: |
+              for ($PT $P : $ITER) { ... }
+          - metavariable-regex:
+              metavariable: $PT
+              regex: ^(java\.nio\.file\.)?Path$
           - pattern: $P.getFileName()
       - pattern: (java.io.File $F).getName()
       - pattern: org.apache.commons.io.FilenameUtils.getName(...)
@@ -424,14 +501,16 @@ rules:
           - pattern: $V
     pattern-sinks:
       # java.io: a file stream or writer opened for writing on the path.
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern: new $STREAM($X, ...)
           - metavariable-regex:
               metavariable: $STREAM
               regex: ^(java\.io\.)?(FileOutputStream|FileWriter|RandomAccessFile)$
           - focus-metavariable: $X
       # java.io.File: directories and files created at the path.
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern: $F.$CREATE()
           - metavariable-regex:
               metavariable: $CREATE
@@ -441,7 +520,8 @@ rules:
       # a link (a tar entry's link target may point anywhere).
       # (The method names are checked by an exclusion of the other names, which costs OpenGrep's
       # prefilter nothing.)
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern: java.nio.file.Files.$WRITE($X, ...)
           - pattern-not:
               patterns:
@@ -450,28 +530,33 @@ rules:
                     metavariable: $WRITE
                     regex: ^(?!(newOutputStream|newBufferedWriter|newByteChannel|write|writeString|createFile|createDirectory|createDirectories)$)
           - focus-metavariable: $X
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern-either:
               - pattern: java.nio.file.Files.copy($SRC, $X, ...)
               - pattern: java.nio.file.Files.move($SRC, $X, ...)
           - focus-metavariable: $X
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern-either:
               - pattern: java.nio.file.Files.createSymbolicLink($LINK, $TARGET, ...)
               - pattern: java.nio.file.Files.createLink($LINK, $TARGET)
           - focus-metavariable: $LINK
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern-either:
               - pattern: java.nio.file.Files.createSymbolicLink($LINK, $TARGET, ...)
               - pattern: java.nio.file.Files.createLink($LINK, $TARGET)
           - focus-metavariable: $TARGET
       # Commons IO: files written or directories created at the path.
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern-either:
               - pattern: org.apache.commons.io.FileUtils.copyInputStreamToFile($IN, $X)
               - pattern: org.apache.commons.io.FileUtils.copyToFile($IN, $X)
           - focus-metavariable: $X
-      - patterns:
+      - requires: ENTRY
+        patterns:
           - pattern: org.apache.commons.io.FileUtils.$OPEN($X, ...)
           - pattern-not:
               patterns:

@@ -12,6 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.net.URI;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.stream.Stream;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
@@ -795,5 +803,347 @@ class SourceAndSinkForms {
             // ok: java.zip-slip
             Files.copy(zis, Paths.get("/var/lib/app/state.bin"));
         }
+    }
+}
+
+
+// jdk.zipfs: FileSystems.newFileSystem entry paths walked and extracted to a destination.
+class ZipFsExtractor {
+
+    void walkDirect(Path zipPath, Path dest) throws IOException {
+        try (FileSystem zipFs = FileSystems.newFileSystem(zipPath)) {
+            Path root = zipFs.getPath("/");
+            Files.walk(root).forEach(entry -> {
+                try {
+                    // ZipPath.toString() starts with "/", so dest.resolve(entry.toString()) discards dest.
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.toString()), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+        }
+    }
+
+    void walkRootDirectoriesAndStreamVar(Path zipPath, Path dest) throws IOException {
+        try (FileSystem zipFs = FileSystems.newFileSystem(zipPath, (ClassLoader) null)) {
+            for (Path root : zipFs.getRootDirectories()) {
+                try (Stream<Path> stream = Files.walk(root)) {
+                    stream.filter(Files::isRegularFile).forEach(entry -> {
+                        try {
+                            // Stripping leading "/" does not stop "\" traversal on Windows without normalize + startsWith.
+                            // ruleid: java.zip-slip
+                            Files.copy(entry, dest.resolve(entry.toString().substring(1)));
+                        } catch (IOException ex) {
+                            throw new IllegalStateException(ex);
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    void walkJarUriRelativizeUnchecked(Path zipPath, Path dest) throws IOException {
+        URI uri = URI.create("jar:" + zipPath.toUri());
+        try (FileSystem zipFs = FileSystems.newFileSystem(uri, Map.of())) {
+            Path root = zipFs.getPath("/");
+            try (Stream<Path> stream = Files.walk(root)) {
+                for (Path entry : stream.toList()) {
+                    Path rel = root.relativize(entry);
+                    // No normalize().startsWith(dest) guard: "\" traversal on Windows escapes dest.
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(rel.toString()));
+                }
+            }
+        }
+    }
+
+    void walkInlineGetPath(Path zipPath, Path dest) throws IOException {
+        try (var zipFs = FileSystems.newFileSystem(zipPath)) {
+            Files.walk(zipFs.getPath("/")).forEach(entry -> {
+                try {
+                    // ruleid: java.zip-slip
+                    Files.createDirectories(dest.resolve(entry.toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+        }
+    }
+
+    void walkFileTreeUnchecked(Path zipPath, Path dest) throws IOException {
+        try (FileSystem zipFs = FileSystems.newFileSystem(zipPath)) {
+            Path root = zipFs.getPath("/");
+            Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+                @Override
+                public java.nio.file.FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
+                        throws IOException {
+                    // ruleid: java.zip-slip
+                    Files.createDirectories(dest.resolve(dir.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public java.nio.file.FileVisitResult visitFile(Path entry, BasicFileAttributes attrs)
+                        throws IOException {
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            for (Path rootDir : zipFs.getRootDirectories()) {
+                Files.walkFileTree(rootDir, new SimpleFileVisitor<Path>() {
+                    @Override
+                    public java.nio.file.FileVisitResult visitFile(Path entry, BasicFileAttributes attrs)
+                            throws IOException {
+                        // ruleid: java.zip-slip
+                        Files.copy(entry, dest.resolve(entry.toString()));
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+            }
+            Files.walkFileTree(zipFs.getPath("/"), new SimpleFileVisitor<Path>() {
+                @Override
+                public java.nio.file.FileVisitResult visitFile(Path entry, BasicFileAttributes attrs)
+                        throws IOException {
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        }
+        // Non-try-with-resources FileSystem opened and walked via walkFileTree.
+        FileSystem plainFs = FileSystems.newFileSystem(zipPath);
+        try {
+            Path root = plainFs.getPath("/");
+            Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+                @Override
+                public java.nio.file.FileVisitResult visitFile(Path entry, BasicFileAttributes attrs)
+                        throws IOException {
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } finally {
+            plainFs.close();
+        }
+    }
+
+    void findListAndDirectoryStream(Path zipPath, Path dest, File destDir) throws IOException {
+        try (FileSystem zipFs = FileSystems.newFileSystem(zipPath)) {
+            Path root = zipFs.getPath("/");
+            Files.find(root, Integer.MAX_VALUE, (p, a) -> a.isRegularFile()).forEach(entry -> {
+                try {
+                    // ruleid: java.zip-slip
+                    Files.write(dest.resolve(entry.toString()), Files.readAllBytes(entry));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            Files.list(root).forEach(entry -> {
+                try {
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(root)) {
+                for (Path entry : ds) {
+                    // ruleid: java.zip-slip
+                    new FileOutputStream(new File(destDir, entry.toString())).close();
+                }
+            }
+        }
+    }
+
+    void walkSafe(Path zipPath, Path dest, Path localDir) throws IOException {
+        try (FileSystem zipFs = FileSystems.newFileSystem(zipPath)) {
+            Path root = zipFs.getPath("/");
+            // relativize + normalize().startsWith(dest) guard.
+            Files.walk(root).forEach(entry -> {
+                try {
+                    Path target = dest.resolve(root.relativize(entry).toString()).normalize();
+                    if (!target.startsWith(dest)) {
+                        throw new IOException("Entry outside destination: " + entry);
+                    }
+                    // ok: java.zip-slip
+                    Files.copy(entry, target);
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            // getFileName() keeps only the last name element (untyped lambda and typed Path).
+            Files.walk(root).forEach(entry -> {
+                try {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            Files.find(root, Integer.MAX_VALUE, (p, a) -> a.isRegularFile()).forEach(entry -> {
+                try {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            Files.list(root).forEach(entry -> {
+                try {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            try (Stream<Path> stream = Files.walk(root)) {
+                stream.forEach(entry -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+            try (Stream<Path> stream = Files.walk(root)) {
+                for (Path entry : stream.toList()) {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                }
+            }
+            // A non-Path look-alike whose getFileName() is not Path.getFileName() stays reported.
+            try (Stream<Path> stream = Files.walk(root)) {
+                for (com.acme.external.RawEntry raw : com.acme.external.RawEntry.wrapAll(stream)) {
+                    // ruleid: java.zip-slip
+                    Files.createDirectories(dest.resolve(raw.getFileName()));
+                }
+            }
+            // Walking localDir inside a method that also opened zipFs is still safe.
+            Files.walkFileTree(localDir, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                    // ok: java.zip-slip
+                    Files.createDirectories(dest.resolve(dir.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                    // ok: java.zip-slip
+                    Files.copy(file, dest.resolve(file.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            // Constant destination path (entry is only the source of Files.copy, not the target).
+            Files.walk(root).forEach(entry -> {
+                try {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve("fixed-output.bin"));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            // Single constant path inside the archive (not walked).
+            Path manifest = zipFs.getPath("/META-INF/MANIFEST.MF");
+            // ok: java.zip-slip
+            Files.copy(manifest, dest.resolve("MANIFEST.MF"));
+        }
+
+        // Walking a normal local directory (not from FileSystems.newFileSystem) is not zip slip.
+        Files.walk(localDir).forEach(p -> {
+            try {
+                // ok: java.zip-slip
+                Files.copy(p, dest.resolve(localDir.relativize(p)));
+            } catch (IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        Files.walkFileTree(localDir, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                // ok: java.zip-slip
+                Files.copy(file, dest.resolve(file.toString()));
+                return FileVisitResult.CONTINUE;
+            }
+        });
+
+        // Default OS filesystem is not a zip filesystem.
+        Path defaultRoot = FileSystems.getDefault().getPath("/var/data");
+        Files.walk(defaultRoot).forEach(p -> {
+            try {
+                // ok: java.zip-slip
+                Files.copy(p, dest.resolve(p.toString()));
+            } catch (IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+
+        // JDK jrt:/ runtime image filesystem is not a zip archive.
+        try (FileSystem jrtFs = FileSystems.newFileSystem(URI.create("jrt:/"), Map.of())) {
+            Files.walk(jrtFs.getPath("/modules")).forEach(p -> {
+                try {
+                    // ok: java.zip-slip
+                    Files.copy(p, dest.resolve(p.toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            Path jrtRoot = jrtFs.getPath("/modules");
+            Files.walkFileTree(jrtRoot, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path p, BasicFileAttributes attrs) throws IOException {
+                    // ok: java.zip-slip
+                    Files.copy(p, dest.resolve(p.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        }
+        try {
+            FileSystem jrtPlain = FileSystems.newFileSystem(URI.create("jrt:/"), Map.of());
+            Path jrtRoot = jrtPlain.getPath("/modules");
+            Files.walkFileTree(jrtRoot, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path p, BasicFileAttributes attrs) throws IOException {
+                    // ok: java.zip-slip
+                    Files.copy(p, dest.resolve(p.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            try (FileSystem jrtNewUri = FileSystems.newFileSystem(new URI("jrt:/"), Map.of())) {
+                Files.walk(jrtNewUri.getPath("/modules")).forEach(p -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.copy(p, dest.resolve(p.toString()));
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+        } catch (java.net.URISyntaxException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    // Same-file helper opening FileSystems.newFileSystem and returning Stream<Path> is followed under taint-intrafile.
+    void zipFsViaHelper(Path zipPath, Path dest) throws IOException {
+        try (Stream<Path> entries = openZipEntries(zipPath)) {
+            entries.forEach(entry -> {
+                try {
+                    // ruleid: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+        }
+    }
+
+    private static Stream<Path> openZipEntries(Path zipPath) throws IOException {
+        FileSystem zipFs = FileSystems.newFileSystem(zipPath);
+        return Files.walk(zipFs.getPath("/"));
     }
 }
