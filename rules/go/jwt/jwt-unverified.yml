@@ -1,0 +1,157 @@
+rules:
+  - id: go.jwt-unverified
+    languages: [go]
+    severity: ERROR
+    message: >-
+      This code parses a JWT without verifying its cryptographic signature or allows the unsigned
+      `none` algorithm. An attacker can modify claims (such as subject or roles) or forge a token
+      without the signing key. Verify every incoming token with `jwt.Parse` or
+      `jwt.ParseWithClaims` using a key function that checks the signing method and restricts
+      `jwt.WithValidMethods`, or in `lestrrat-go/jwx` with `jwt.Parse` and `jwt.WithKey` /
+      `jwt.WithKeySet`.
+    metadata:
+      title: JWT signature not verified (Go)
+      quality: security
+      cwe: ['CWE-347']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [golang-jwt, jwx]
+      sources:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+        - https://pkg.go.dev/github.com/golang-jwt/jwt/v5
+        - https://pkg.go.dev/github.com/golang-jwt/jwt/v4
+        - https://pkg.go.dev/github.com/lestrrat-go/jwx/v2/jwt
+        - https://pkg.go.dev/github.com/lestrrat-go/jwx/v3/jwt
+      since: 2026.12.1
+    # Definite misuse: bypassing JWT signature verification or permitting the unsigned `none`
+    # algorithm. Test code (*_test.go) is skipped. `WithoutClaimsValidation()` and
+    # `WithValidate(false)` only disable claim checks (such as exp/nbf) while keeping signature
+    # verification, so they are not reported. Pre-parsing with `ParseUnverified`, `ParseInsecure`
+    # or `WithVerify(false)` is not reported when the same token variable is verified in the same
+    # function.
+    # Known limits (each has a `todo` line in the test file):
+    # - A `*jwt.Parser` returned by another function (`p := makeParser(); p.ParseUnverified(...)`)
+    #   has no local type to bind to (`todoruleid:`).
+    # - A boolean variable holding `false` passed to `jwx`'s `WithVerify(v)` is not followed
+    #   (`todoruleid:`).
+    # - `ParseUnverified` on a token whose signature is verified in a separate helper function
+    #   rather than directly in the same function is still reported (`todook:`).
+    paths:
+      exclude: ['*_test.go']
+    pattern-either:
+      # golang-jwt/jwt (v5, v4, v3) and legacy dgrijalva/jwt-go.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/golang-jwt/jwt/v5"
+                  ...
+              - pattern-inside: |
+                  import "github.com/golang-jwt/jwt/v4"
+                  ...
+              - pattern-inside: |
+                  import "github.com/golang-jwt/jwt"
+                  ...
+              - pattern-inside: |
+                  import "github.com/dgrijalva/jwt-go"
+                  ...
+          - pattern-either:
+              # ParseUnverified without verifying the same token in the same function.
+              - patterns:
+                  - pattern-either:
+                      - pattern: jwt.NewParser(...).ParseUnverified($TOK, ...)
+                      - pattern: (&jwt.Parser{...}).ParseUnverified($TOK, ...)
+                      - pattern: '($P : *jwt.Parser).ParseUnverified($TOK, ...)'
+                      - pattern: '($P : jwt.Parser).ParseUnverified($TOK, ...)'
+                      - patterns:
+                          - pattern-inside: |
+                              $P = jwt.NewParser(...)
+                              ...
+                          - pattern: $P.ParseUnverified($TOK, ...)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                $P1.ParseUnverified($TOK, ...)
+                                ...
+                                $P2.$VFN($TOK, ...)
+                            - pattern: |
+                                if $A, $B, $E := $P1.ParseUnverified($TOK, ...); $C {
+                                  ...
+                                }
+                                ...
+                                $P2.$VFN($TOK, ...)
+                            - pattern: |
+                                $P2.$VFN($TOK, ...)
+                                ...
+                                $P1.ParseUnverified($TOK, ...)
+                            - pattern: |
+                                if $D, $E2 := $P2.$VFN($TOK, ...); $C2 {
+                                  ...
+                                }
+                                ...
+                                $P1.ParseUnverified($TOK, ...)
+                        - metavariable-regex:
+                            metavariable: $VFN
+                            regex: ^(Parse|ParseWithClaims)$
+              # Enabling the unsigned "none" algorithm.
+              - pattern: jwt.UnsafeAllowNoneSignatureType
+              - pattern: jwt.New(jwt.SigningMethodNone)
+              - pattern: jwt.NewWithClaims(jwt.SigningMethodNone, ...)
+              - pattern: jwt.WithValidMethods([]string{..., "none", ...})
+              - pattern: jwt.WithValidMethods([]string{..., jwt.SigningMethodNone.Alg(), ...})
+              - pattern: 'jwt.Parser{..., ValidMethods: []string{..., "none", ...}, ...}'
+              - pattern: 'jwt.Parser{..., ValidMethods: []string{..., jwt.SigningMethodNone.Alg(), ...}, ...}'
+      # lestrrat-go/jwx (v2, v3, v1).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import "github.com/lestrrat-go/jwx/v2/jwt"
+                  ...
+              - pattern-inside: |
+                  import "github.com/lestrrat-go/jwx/v3/jwt"
+                  ...
+              - pattern-inside: |
+                  import "github.com/lestrrat-go/jwx/jwt"
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: jwt.WithVerify(false)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                jwt.$JPARSE($TOK, ..., jwt.WithVerify(false), ...)
+                                ...
+                                jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                            - pattern: |
+                                if $A, $E := jwt.$JPARSE($TOK, ..., jwt.WithVerify(false), ...); $C {
+                                  ...
+                                }
+                                ...
+                                jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                        - metavariable-regex:
+                            metavariable: $JOPT
+                            regex: ^(WithKey|WithKeySet|WithKeyProvider)$
+              - patterns:
+                  - pattern: jwt.ParseInsecure($TOK, ...)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                jwt.ParseInsecure($TOK, ...)
+                                ...
+                                jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                            - pattern: |
+                                if $A, $E := jwt.ParseInsecure($TOK, ...); $C {
+                                  ...
+                                }
+                                ...
+                                jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                        - metavariable-regex:
+                            metavariable: $JOPT
+                            regex: ^(WithKey|WithKeySet|WithKeyProvider)$
