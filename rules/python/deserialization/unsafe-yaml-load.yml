@@ -1,0 +1,106 @@
+rules:
+  - id: python.unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      PyYAML loads this input with an unsafe loader (`yaml.load()` or `yaml.load_all()` without a
+      safe loader, or with `Loader`, `CLoader`, `UnsafeLoader`, `CUnsafeLoader`, `FullLoader`,
+      `CFullLoader`, or `yaml.unsafe_load*` / `yaml.full_load*`). These loaders can instantiate
+      arbitrary Python objects from YAML tags and execute code while parsing. Use
+      `yaml.safe_load()`, `yaml.safe_load_all()`, or pass `Loader=yaml.SafeLoader` (or
+      `CSafeLoader`, `BaseLoader`, `CBaseLoader`).
+    metadata:
+      title: Unsafe PyYAML loader executes arbitrary YAML tags (Python)
+      quality: security
+      cwe: ['CWE-502']
+      owasp: ['A08:2025', 'A08:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [pyyaml]
+      sources:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+        - https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/
+        - https://top10.owasp.org/2021/A08_2021-Software_and_Data_Integrity_Failures/
+        - https://pyyaml.org/wiki/PyYAMLDocumentation
+        - https://github.com/yaml/pyyaml/wiki/PyYAML-yaml.load(input)-Deprecation
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Definite misuse on any data: PyYAML's unsafe loaders (Loader, CLoader, UnsafeLoader,
+    # CUnsafeLoader, FullLoader, CFullLoader) and omitted Loader= (which defaulted to an unsafe
+    # loader before PyYAML 6.0) construct Python objects from YAML tags. Safe loaders (SafeLoader,
+    # CSafeLoader, BaseLoader, CBaseLoader), custom SafeLoader subclasses, safe_load/safe_load_all,
+    # and ruamel.yaml safe mode are not reported.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - A custom subclass of an unsafe PyYAML loader (`class Custom(yaml.UnsafeLoader)`) is not
+    #   followed (`todoruleid:`).
+    # - Keyword arguments unpacked from a dict (`yaml.load(text, **opts)`) are not read
+    #   (`todoruleid:`).
+    # - Direct instantiation of an unsafe loader class (`yaml.Loader(text).get_data()`) is not
+    #   reported (`todoruleid:`).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    pattern-either:
+      - pattern: yaml.unsafe_load(...)
+      - pattern: yaml.unsafe_load_all(...)
+      - pattern: yaml.full_load(...)
+      - pattern: yaml.full_load_all(...)
+      - patterns:
+          - pattern-either:
+              - pattern: yaml.load($DATA)
+              - pattern: yaml.load_all($DATA)
+              - pattern: yaml.load(stream=$DATA)
+              - pattern: yaml.load_all(stream=$DATA)
+          - pattern-not: yaml.load(**$OPTS)
+          - pattern-not: yaml.load_all(**$OPTS)
+      - patterns:
+          - pattern-either:
+              - pattern: yaml.load($DATA, $LOADER)
+              - pattern: yaml.load(..., Loader=$LOADER, ...)
+              - pattern: yaml.load_all($DATA, $LOADER)
+              - pattern: yaml.load_all(..., Loader=$LOADER, ...)
+          - metavariable-pattern:
+              metavariable: $LOADER
+              pattern-either:
+                - pattern: yaml.Loader
+                - pattern: yaml.CLoader
+                - pattern: yaml.UnsafeLoader
+                - pattern: yaml.CUnsafeLoader
+                - pattern: yaml.FullLoader
+                - pattern: yaml.CFullLoader
+                - pattern: yaml.loader.Loader
+                - pattern: yaml.loader.UnsafeLoader
+                - pattern: yaml.loader.FullLoader
+                - pattern: yaml.cyaml.CLoader
+                - pattern: yaml.cyaml.CUnsafeLoader
+                - pattern: yaml.cyaml.CFullLoader
+                - pattern: None
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $LOADER = yaml.Loader
+                  ...
+              - pattern-inside: |
+                  $LOADER = yaml.CLoader
+                  ...
+              - pattern-inside: |
+                  $LOADER = yaml.UnsafeLoader
+                  ...
+              - pattern-inside: |
+                  $LOADER = yaml.CUnsafeLoader
+                  ...
+              - pattern-inside: |
+                  $LOADER = yaml.FullLoader
+                  ...
+              - pattern-inside: |
+                  $LOADER = yaml.CFullLoader
+                  ...
+          - pattern-either:
+              - pattern: yaml.load($DATA, $LOADER)
+              - pattern: yaml.load(..., Loader=$LOADER, ...)
+              - pattern: yaml.load_all($DATA, $LOADER)
+              - pattern: yaml.load_all(..., Loader=$LOADER, ...)
