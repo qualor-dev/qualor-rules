@@ -6,6 +6,11 @@ import (
 	"net/url"
 	"time"
 
+	ginsessions "github.com/gin-contrib/sessions"
+	"github.com/gin-contrib/sessions/cookie"
+	"github.com/gin-contrib/sessions/memstore"
+	"github.com/gin-contrib/sessions/postgres"
+	"github.com/gin-contrib/sessions/redis"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/sessions"
 	"github.com/labstack/echo/v4"
@@ -1025,4 +1030,202 @@ func GorillaLimits(key []byte, client *unrelatedClient) {
 	// An unrelated struct's .Options.Secure = false in a file that imports gorilla/sessions.
 	// todook: go.insecure-cookie
 	client.Options.Secure = false
+}
+
+// gin-contrib/sessions: Options{Secure, HttpOnly} passed to store.Options(...) or
+// session.Options(...), and cookie/redis/memstore NewStore* without store.Options(...).
+
+// ok: go.insecure-cookie
+var ginPkgSafeStore = cookie.NewStore([]byte("auth-key"))
+
+// ruleid: go.insecure-cookie
+var ginPkgUnsafeStore = cookie.NewStore([]byte("auth-key"))
+
+func init() {
+	// ok: go.insecure-cookie
+	ginPkgSafeStore.Options(ginsessions.Options{
+		Path:     "/",
+		MaxAge:   86400,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func GinSessionsOptionsUnsafe(key []byte, c *gin.Context) {
+	// ok: go.insecure-cookie
+	st := cookie.NewStore(key)
+	// ruleid: go.insecure-cookie
+	st.Options(ginsessions.Options{Path: "/", MaxAge: 86400})
+	// ruleid: go.insecure-cookie
+	st.Options(ginsessions.Options{Path: "/", HttpOnly: true})
+	// ruleid: go.insecure-cookie
+	st.Options(ginsessions.Options{Path: "/", Secure: true, SameSite: http.SameSiteLaxMode})
+	// ruleid: go.insecure-cookie
+	st.Options(ginsessions.Options{Path: "/", Secure: false, HttpOnly: true})
+	// ruleid: go.insecure-cookie
+	st.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: false})
+
+	sess := ginsessions.Default(c)
+	// ruleid: go.insecure-cookie
+	sess.Options(ginsessions.Options{Path: "/", MaxAge: 3600})
+	// ruleid: go.insecure-cookie
+	sess.Options(ginsessions.Options{Path: "/", Secure: false, HttpOnly: true})
+	_ = sess.Save()
+
+	// Options built in a variable first.
+	// ruleid: go.insecure-cookie
+	opts := ginsessions.Options{Path: "/", MaxAge: 3600}
+	st.Options(opts)
+
+	// ruleid: go.insecure-cookie
+	optsOneFlag := ginsessions.Options{Path: "/"}
+	optsOneFlag.Secure = true
+	st.Options(optsOneFlag)
+
+	// var ginsessions.Options missing Secure or HttpOnly.
+	// ruleid: go.insecure-cookie
+	var optsNoSecure ginsessions.Options
+	optsNoSecure.Path = "/"
+	optsNoSecure.HttpOnly = true
+	st.Options(optsNoSecure)
+
+	// ruleid: go.insecure-cookie
+	var optsNoHttpOnly ginsessions.Options
+	optsNoHttpOnly.Path = "/"
+	optsNoHttpOnly.Secure = true
+	st.Options(optsNoHttpOnly)
+
+	// Explicit = false on a local Options variable.
+	// ok: go.insecure-cookie
+	optsFalse := ginsessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	optsFalse.Secure = false
+	st.Options(optsFalse)
+}
+
+func ginUnsafeOptionsHelper() ginsessions.Options {
+	// ruleid: go.insecure-cookie
+	return ginsessions.Options{Path: "/", MaxAge: 3600}
+}
+
+func GinSessionsStoresUnsafe(r *gin.Engine, key []byte, pool any) {
+	// ruleid: go.insecure-cookie
+	stCookie := cookie.NewStore(key)
+	r.Use(ginsessions.Sessions("cookie-session", stCookie))
+
+	// ruleid: go.insecure-cookie
+	r.Use(ginsessions.Sessions("inline-cookie", cookie.NewStore(key)))
+
+	// ruleid: go.insecure-cookie
+	stRedis, _ := redis.NewStore(10, "tcp", "localhost:6379", "", "", key)
+	r.Use(ginsessions.Sessions("redis-session", stRedis))
+
+	// ruleid: go.insecure-cookie
+	stRedisDB, _ := redis.NewStoreWithDB(10, "tcp", "localhost:6379", "", "", "0", key)
+	r.Use(ginsessions.Sessions("redis-db-session", stRedisDB))
+
+	// ruleid: go.insecure-cookie
+	stRedisPool, _ := redis.NewStoreWithPool(pool, key)
+	r.Use(ginsessions.Sessions("redis-pool-session", stRedisPool))
+
+	// ruleid: go.insecure-cookie
+	stMem := memstore.NewStore(key)
+	r.Use(ginsessions.Sessions("mem-session", stMem))
+
+	// ruleid: go.insecure-cookie
+	r.Use(ginsessions.Sessions("inline-mem", memstore.NewStore(key)))
+}
+
+func GinSessionsSafe(r *gin.Engine, key []byte, pool any, c *gin.Context, customOpts ginsessions.Options) {
+	// ok: go.insecure-cookie
+	stCookie := cookie.NewStore(key)
+	// ok: go.insecure-cookie
+	stCookie.Options(ginsessions.Options{
+		Path:     "/",
+		MaxAge:   86400,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	r.Use(ginsessions.Sessions("cookie-safe", stCookie))
+
+	// ok: go.insecure-cookie
+	stCfg := cookie.NewStore(key)
+	// ok: go.insecure-cookie
+	stCfg.Options(ginsessions.Options{Path: "/", Secure: cfg.SecureCookies, HttpOnly: true})
+
+	// ok: go.insecure-cookie
+	stParam := cookie.NewStore(key)
+	stParam.Options(customOpts)
+
+	// ok: go.insecure-cookie
+	stRedis, _ := redis.NewStore(10, "tcp", "localhost:6379", "", "", key)
+	// ok: go.insecure-cookie
+	stRedis.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// ok: go.insecure-cookie
+	stRedisDB, _ := redis.NewStoreWithDB(10, "tcp", "localhost:6379", "", "", "0", key)
+	// ok: go.insecure-cookie
+	stRedisDB.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// ok: go.insecure-cookie
+	stRedisPool, _ := redis.NewStoreWithPool(pool, key)
+	// ok: go.insecure-cookie
+	stRedisPool.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// ok: go.insecure-cookie
+	stMem := memstore.NewStore(key)
+	// ok: go.insecure-cookie
+	stMem.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// Per-session safe options and deletion (MaxAge: -1).
+	sess := ginsessions.Default(c)
+	// ok: go.insecure-cookie
+	sess.Options(ginsessions.Options{Path: "/", MaxAge: 3600, Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	sess.Options(ginsessions.Options{Path: "/", MaxAge: -1})
+	// ok: go.insecure-cookie
+	delOpts := ginsessions.Options{Path: "/"}
+	delOpts.MaxAge = -1
+	sess.Options(delOpts)
+	// ok: go.insecure-cookie
+	var delVar ginsessions.Options
+	delVar.MaxAge = -1
+	sess.Options(delVar)
+	_ = sess.Save()
+
+	// Flags set after literal on variable.
+	// ok: go.insecure-cookie
+	optsVar := ginsessions.Options{Path: "/"}
+	optsVar.Secure = true
+	optsVar.HttpOnly = true
+	stCookie.Options(optsVar)
+
+	// ok: go.insecure-cookie
+	var optsDecl ginsessions.Options
+	optsDecl.Secure = true
+	optsDecl.HttpOnly = true
+	stCookie.Options(optsDecl)
+
+	// Look-alike of another package.
+	// ok: go.insecure-cookie
+	_ = store.NewStore(key)
+}
+
+func hardenGinStore(st ginsessions.Store) {
+	// ok: go.insecure-cookie
+	st.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+}
+
+func GinSessionsLimits(db any, key []byte) {
+	// Store configured by a helper function is not followed.
+	// todook: go.insecure-cookie
+	stHelper := cookie.NewStore(key)
+	hardenGinStore(stHelper)
+
+	// Other gin-contrib/sessions backends (such as postgres) without store.Options(...) are not
+	// flagged on NewStore alone (store.Options(sessions.Options{...}) is still checked).
+	// todoruleid: go.insecure-cookie
+	_, _ = postgres.NewStore(db, key)
 }

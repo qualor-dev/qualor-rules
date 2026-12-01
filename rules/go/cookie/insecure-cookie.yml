@@ -7,8 +7,8 @@ rules:
       sends it over plain HTTP, where anyone on the network path can read it; without `HttpOnly`
       any script on the page, an injected one too, can read it. Review what the cookie holds: a
       session id, a token or other sensitive data needs both flags (`Secure: true, HttpOnly: true`
-      on `http.Cookie` or `gorilla/sessions` `Options`; `secure` and `httpOnly` true in Gin's
-      `SetCookie`).
+      on `http.Cookie`, `gorilla/sessions` `Options`, or `gin-contrib/sessions` `Options`; `secure`
+      and `httpOnly` true in Gin's `SetCookie`).
     metadata:
       title: Cookie without Secure or HttpOnly (Go)
       quality: security
@@ -17,7 +17,7 @@ rules:
       kind: hotspot
       severity: low
       confidence: high
-      frameworks: [net/http, gin, echo, gorilla-sessions]
+      frameworks: [net/http, gin, echo, gorilla-sessions, gin-sessions]
       sources:
         - https://cwe.mitre.org/data/definitions/614.html
         - https://cwe.mitre.org/data/definitions/1004.html
@@ -37,6 +37,11 @@ rules:
         - https://pkg.go.dev/github.com/gorilla/sessions#NewCookieStore
         - https://pkg.go.dev/github.com/gorilla/sessions#NewFilesystemStore
         - https://github.com/gorilla/sessions/blob/main/store.go
+        - https://pkg.go.dev/github.com/gin-contrib/sessions
+        - https://pkg.go.dev/github.com/gin-contrib/sessions#Options
+        - https://pkg.go.dev/github.com/gin-contrib/sessions/cookie
+        - https://pkg.go.dev/github.com/gin-contrib/sessions/redis
+        - https://pkg.go.dev/github.com/gin-contrib/sessions/memstore
       since: 2026.10.1
     # A hotspot: what the cookie holds decides whether the missing flag matters. Reported where
     # the cookie is set: http.SetCookie, Gin's Context.SetCookie and Context.SetCookieData, and
@@ -44,18 +49,19 @@ rules:
     # function (a literal, new(http.Cookie) or `var c http.Cookie`), or returned by a helper of
     # the same file (a function or method returning a cookie literal, declared before or after
     # its use: its literal's flags count, and flags assigned by the caller too). Also covers
-    # gorilla/sessions: `sessions.Options` (literal, `new(sessions.Options)`, or
-    # `var opts sessions.Options`), explicit `.Options.Secure = false` / `.Options.HttpOnly = false`
-    # (and on local `sessions.Options` variables), and `sessions.NewCookieStore` /
-    # `sessions.NewFilesystemStore` whose store `Options` are not configured with both flags in the
-    # same function or in a package function (`init`). A flag counts as set when the literal, or an
-    # assignment before the call at any depth (if, else, switch, loop), gives it any value but the
-    # literal false: a value from configuration or from the request is reviewed where it is decided.
-    # A cookie that deletes itself (MaxAge: -1 in the literal or assigned in the same block before
-    # the call, Gin's maxAge -1, or Expires at the epoch, time.Unix(0, 0)) holds nothing and is not
-    # reported; a deletion on one path only (inside an if or a switch case) leaves a live cookie on
-    # the other path and is reported. Echo is bound by import and type: v4 with echo.Context, v5
-    # with *echo.Context. Test code (*_test.go) is left out.
+    # gorilla/sessions and gin-contrib/sessions: `sessions.Options` (literal,
+    # `new(sessions.Options)`, or `var opts sessions.Options`), explicit `.Options.Secure = false`
+    # / `.Options.HttpOnly = false` (and on local `sessions.Options` variables), gorilla's
+    # `sessions.NewCookieStore` / `sessions.NewFilesystemStore` without both flags configured, and
+    # gin-contrib/sessions `cookie.NewStore`, `redis.NewStore*`, and `memstore.NewStore` without
+    # `store.Options(...)`. A flag counts as set when the literal, or an assignment before the call
+    # at any depth (if, else, switch, loop), gives it any value but the literal false: a value from
+    # configuration or from the request is reviewed where it is decided. A cookie that deletes
+    # itself (MaxAge: -1 in the literal or assigned in the same block before the call, Gin's maxAge
+    # -1, or Expires at the epoch, time.Unix(0, 0)) holds nothing and is not reported; a deletion
+    # on one path only (inside an if or a switch case) leaves a live cookie on the other path and
+    # is reported. Echo is bound by import and type: v4 with echo.Context, v5 with *echo.Context.
+    # Test code (*_test.go) is left out.
     # Known limits (each has a `todo` line in the test file):
     # - A cookie built by a function of another file or package, by a helper of this file that
     #   builds it in a variable before returning it, or by one that returns it with an error, or
@@ -72,15 +78,18 @@ rules:
     #   setting the flag (`todoruleid:`).
     # - A local variable holding false (`secure := false; ... Secure: secure`) counts as a
     #   decided value (`todoruleid:`).
-    # - Flags set by a helper function (`harden(c)` or `hardenGorillaStore(store)`) are not
-    #   followed, so the cookie or store is reported (`todook:`).
+    # - Other `gin-contrib/sessions` backend `NewStore` calls (such as `postgres`, `gorm`,
+    #   `memcached`, `mongo`) without `store.Options(...)` are not flagged on `NewStore` alone
+    #   (`store.Options(sessions.Options{...})` is still checked) (`todoruleid:`).
+    # - Flags set by a helper function (`harden(c)`, `hardenGorillaStore(store)`,
+    #   `hardenGinStore(store)`) are not followed, so the cookie or store is reported (`todook:`).
     # - Cookie helpers are matched by name, not by type: when two types have methods of the same
     #   name, a flagless one makes the call of the other reported too (`todook:`).
     # - A cookie deleted with another negative MaxAge than -1, or expired at another past time
     #   than the epoch, is reported (`todook:`).
     # - A package of another path whose last segment is `sessions`, imported under an alias in a
-    #   file that also imports `github.com/gorilla/sessions`, is taken for `gorilla/sessions`
-    #   (`todook:`).
+    #   file that also imports `github.com/gorilla/sessions` or `github.com/gin-contrib/sessions`,
+    #   is taken for that sessions package (`todook:`).
     # - An unrelated struct's `.Options.Secure = false` or `.Options.HttpOnly = false` in a file
     #   that imports `github.com/gorilla/sessions` is reported (`todook:`).
     paths:
@@ -92,41 +101,53 @@ rules:
       # which it builds again for every file it scans; with the import check repeated in each
       # form that came to 6.5 MB and 0.4 s per file. Keep the imports here only, and the calls
       # as pattern-inside: a positive pattern here adds ranges of its own, and a safe call nested
-      # in the argument of a reported one would be reported too.
+      # in the argument of a reported one would be reported too. Gin and Echo v4/v5 are joined
+      # into one branch because their typed receivers (`*gin.Context`, `echo.Context`,
+      # `*echo.Context`) cannot cross-match across imports, keeping P1 at 2^3 = 8 CNF clauses.
       - pattern-either:
           - patterns:
               - pattern-inside: |
                   import "net/http"
                   ...
               - pattern-inside: http.SetCookie(...)
+          # Gin and Echo v4 (Context is an interface) / v5 (a struct).
           - patterns:
-              - pattern-inside: |
-                  import "github.com/gin-gonic/gin"
-                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gin-gonic/gin"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v4"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/labstack/echo/v5"
+                      ...
               - pattern-either:
                   - pattern-inside: '($G : *gin.Context).SetCookieData(...)'
                   - pattern-inside: '($G : *gin.Context).SetCookie(...)'
-          # Echo v4 (Context is an interface) and v5 (a struct).
+                  - pattern-inside: '($E : echo.Context).SetCookie(...)'
+                  - pattern-inside: '($E : *echo.Context).SetCookie(...)'
+          # gorilla/sessions and gin-contrib/sessions (in OpenGrep Go,
+          # `import "github.com/gin-contrib/sessions"` also matches its subpackages
+          # `cookie`, `redis`, and `memstore`).
           - patterns:
-              - pattern-inside: |
-                  import "github.com/labstack/echo/v4"
-                  ...
-              - pattern-inside: '($E : echo.Context).SetCookie(...)'
-          - patterns:
-              - pattern-inside: |
-                  import "github.com/labstack/echo/v5"
-                  ...
-              - pattern-inside: '($E : *echo.Context).SetCookie(...)'
-          # gorilla/sessions.
-          - patterns:
-              - pattern-inside: |
-                  import "github.com/gorilla/sessions"
-                  ...
+              - pattern-either:
+                  - pattern-inside: |
+                      import "github.com/gorilla/sessions"
+                      ...
+                  - pattern-inside: |
+                      import "github.com/gin-contrib/sessions"
+                      ...
               - pattern-either:
                   - pattern-inside: sessions.Options{...}
                   - pattern-inside: var $OPTS sessions.Options
                   - pattern-inside: sessions.NewCookieStore(...)
                   - pattern-inside: sessions.NewFilesystemStore(...)
+                  - pattern-inside: cookie.NewStore(...)
+                  - pattern-inside: redis.NewStore(...)
+                  - pattern-inside: redis.NewStoreWithDB(...)
+                  - pattern-inside: redis.NewStoreWithPool(...)
+                  - pattern-inside: memstore.NewStore(...)
                   - pattern-inside: $OPTS.Secure = false
                   - pattern-inside: $OPTS.HttpOnly = false
       - pattern-either:
@@ -411,254 +432,331 @@ rules:
                   - pattern: '($G : *gin.Context).SetCookie($NAME, $VALUE, $AGE, $PATH, $DOMAIN, false, $HTTPONLY)'
                   - pattern: '($G : *gin.Context).SetCookie($NAME, $VALUE, $AGE, $PATH, $DOMAIN, $SECURE, false)'
               - pattern-not: '($G : *gin.Context).SetCookie($NAME, $VALUE, -1, $PATH, $DOMAIN, $SECURE, $HTTPONLY)'
-          # gorilla/sessions: wrapped in a flat positive anchor + double-negated exclusion so its
-          # multi-condition branches add only one clause to P2's prefilter CNF.
-          # In OpenGrep Go, `sessions.Options{...}` also matches `new(sessions.Options)`,
-          # `$X.Secure = $V` also matches multi-assignments, and `$S = ...; ...` also matches
-          # package-level `var $S = ...` configured inside `init()`.
+          # gorilla/sessions and gin-contrib/sessions: wrapped in a flat positive anchor +
+          # double-negated exclusion so multi-condition branches add only one clause to P2's
+          # prefilter CNF. In OpenGrep Go, `sessions.Options{...}` also matches
+          # `new(sessions.Options)`, `$X.Secure = $V` also matches multi-assignments, and
+          # `$S = ...; ...` also matches package-level `var $S = ...` configured inside `init()`.
           - patterns:
-              - pattern-either: &gorilla-anchors
+              - pattern-either: &sessions-anchors
                   - pattern: sessions.Options{...}
                   - pattern: var $OPTS sessions.Options
                   - pattern: sessions.NewCookieStore(...)
                   - pattern: sessions.NewFilesystemStore(...)
+                  - pattern: cookie.NewStore(...)
+                  - pattern: redis.NewStore(...)
+                  - pattern: redis.NewStoreWithDB(...)
+                  - pattern: redis.NewStoreWithPool(...)
+                  - pattern: memstore.NewStore(...)
                   - pattern: $OPTS.Secure = false
                   - pattern: $OPTS.HttpOnly = false
               - pattern-not:
                   patterns:
-                    - pattern-either: *gorilla-anchors
+                    - pattern-either: *sessions-anchors
                     - pattern-not:
-                        patterns:
-                          - pattern-inside: |
-                              import "github.com/gorilla/sessions"
-                              ...
-                          - pattern-either:
-                              # gorilla/sessions Options literal (and new(sessions.Options)) missing
-                              # Secure or HttpOnly, or setting either false.
-                              - patterns:
-                                  - pattern: sessions.Options{...}
-                                  - pattern-not: 'sessions.Options{..., MaxAge: -1, ...}'
-                                  - pattern-not:
-                                      patterns:
-                                        - pattern-inside: |
-                                            $OPTS = &sessions.Options{...}
-                                            ...
-                                            $OPTS.MaxAge = -1
-                                        - pattern-not-inside: |
-                                            $OPTS = &sessions.Options{...}
-                                            ...
-                                            if $COND {
-                                              ...
-                                              $OPTS.MaxAge = -1
-                                              ...
-                                            }
-                                        - pattern-not-inside: |
-                                            $OPTS = &sessions.Options{...}
-                                            ...
-                                            switch $SW {
-                                            case ...:
-                                              $OPTS.MaxAge = -1
-                                            }
-                                        - pattern-not-inside: |
-                                            $OPTS = &sessions.Options{...}
-                                            ...
-                                            switch $SW {
-                                            case ...:
-                                              ...
-                                              $OPTS.MaxAge = -1
-                                              ...
-                                            }
-                                        - pattern: $OPTS = &$LIT
-                                        - focus-metavariable: $LIT
-                                  - pattern-not:
-                                      patterns:
-                                        - pattern-inside: |
-                                            $OPTS = sessions.Options{...}
-                                            ...
-                                            $OPTS.MaxAge = -1
-                                        - pattern-not-inside: |
-                                            $OPTS = sessions.Options{...}
-                                            ...
-                                            if $COND {
-                                              ...
-                                              $OPTS.MaxAge = -1
-                                              ...
-                                            }
-                                        - pattern-not-inside: |
-                                            $OPTS = sessions.Options{...}
-                                            ...
-                                            switch $SW {
-                                            case ...:
-                                              $OPTS.MaxAge = -1
-                                            }
-                                        - pattern-not-inside: |
-                                            $OPTS = sessions.Options{...}
-                                            ...
-                                            switch $SW {
-                                            case ...:
-                                              ...
-                                              $OPTS.MaxAge = -1
-                                              ...
-                                            }
-                                        - pattern: $OPTS = $LIT
-                                        - focus-metavariable: $LIT
-                                  - pattern-either:
-                                      # Secure omitted or false, and not set on the variable/field afterwards.
-                                      - patterns:
-                                          - pattern-either:
-                                              - pattern: 'sessions.Options{..., Secure: false, ...}'
-                                              - patterns:
-                                                  - pattern: sessions.Options{...}
-                                                  - pattern-not: 'sessions.Options{..., Secure: $SV, ...}'
-                                          - pattern-not:
-                                              patterns:
-                                                - pattern-inside: |
-                                                    $OPTS = &sessions.Options{...}
-                                                    ...
-                                                    $OPTS.Secure = $SV
-                                                - pattern: $OPTS = &$LIT
-                                                - focus-metavariable: $LIT
-                                          - pattern-not:
-                                              patterns:
-                                                - pattern-inside: |
-                                                    $OPTS = sessions.Options{...}
-                                                    ...
-                                                    $OPTS.Secure = $SV
-                                                - pattern: $OPTS = $LIT
-                                                - focus-metavariable: $LIT
-                                      # HttpOnly omitted or false, and not set on the variable/field afterwards.
-                                      - patterns:
-                                          - pattern-either:
-                                              - pattern: 'sessions.Options{..., HttpOnly: false, ...}'
-                                              - patterns:
-                                                  - pattern: sessions.Options{...}
-                                                  - pattern-not: 'sessions.Options{..., HttpOnly: $HV, ...}'
-                                          - pattern-not:
-                                              patterns:
-                                                - pattern-inside: |
-                                                    $OPTS = &sessions.Options{...}
-                                                    ...
-                                                    $OPTS.HttpOnly = $HV
-                                                - pattern: $OPTS = &$LIT
-                                                - focus-metavariable: $LIT
-                                          - pattern-not:
-                                              patterns:
-                                                - pattern-inside: |
-                                                    $OPTS = sessions.Options{...}
-                                                    ...
-                                                    $OPTS.HttpOnly = $HV
-                                                - pattern: $OPTS = $LIT
-                                                - focus-metavariable: $LIT
-                              # var opts sessions.Options assigned to .Options without both flags (and not deleting).
-                              - patterns:
+                        pattern-either:
+                          # Shared gorilla/sessions and gin-contrib/sessions Options forms.
+                          - patterns:
+                              - pattern-either:
                                   - pattern-inside: |
-                                      var $OPTS sessions.Options
+                                      import "github.com/gorilla/sessions"
                                       ...
-                                      $S.Options = &$OPTS
-                                  - pattern: var $OPTS sessions.Options
-                                  - pattern-not-inside: |
-                                      var $OPTS sessions.Options
+                                  - pattern-inside: |
+                                      import "github.com/gin-contrib/sessions"
                                       ...
-                                      $OPTS.MaxAge = -1
-                                  - pattern-either:
-                                      - patterns:
-                                          - pattern: var $OPTS sessions.Options
-                                          - pattern-not-inside: |
+                              - pattern-either:
+                                  # sessions.Options literal (and new(sessions.Options)) missing
+                                  # Secure or HttpOnly, or setting either false.
+                                  - patterns:
+                                      - pattern: sessions.Options{...}
+                                      - pattern-not: 'sessions.Options{..., MaxAge: -1, ...}'
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
+                                                $OPTS.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern: $OPTS = &$LIT
+                                            - focus-metavariable: $LIT
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
+                                                $OPTS.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern: $OPTS = $LIT
+                                            - focus-metavariable: $LIT
+                                      - pattern-either:
+                                          # Secure omitted or false, and not set on the variable/field afterwards.
+                                          - patterns:
+                                              - pattern-either:
+                                                  - pattern: 'sessions.Options{..., Secure: false, ...}'
+                                                  - patterns:
+                                                      - pattern: sessions.Options{...}
+                                                      - pattern-not: 'sessions.Options{..., Secure: $SV, ...}'
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-inside: |
+                                                        $OPTS = &sessions.Options{...}
+                                                        ...
+                                                        $OPTS.Secure = $SV
+                                                    - pattern: $OPTS = &$LIT
+                                                    - focus-metavariable: $LIT
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-inside: |
+                                                        $OPTS = sessions.Options{...}
+                                                        ...
+                                                        $OPTS.Secure = $SV
+                                                    - pattern: $OPTS = $LIT
+                                                    - focus-metavariable: $LIT
+                                          # HttpOnly omitted or false, and not set on the variable/field afterwards.
+                                          - patterns:
+                                              - pattern-either:
+                                                  - pattern: 'sessions.Options{..., HttpOnly: false, ...}'
+                                                  - patterns:
+                                                      - pattern: sessions.Options{...}
+                                                      - pattern-not: 'sessions.Options{..., HttpOnly: $HV, ...}'
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-inside: |
+                                                        $OPTS = &sessions.Options{...}
+                                                        ...
+                                                        $OPTS.HttpOnly = $HV
+                                                    - pattern: $OPTS = &$LIT
+                                                    - focus-metavariable: $LIT
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-inside: |
+                                                        $OPTS = sessions.Options{...}
+                                                        ...
+                                                        $OPTS.HttpOnly = $HV
+                                                    - pattern: $OPTS = $LIT
+                                                    - focus-metavariable: $LIT
+                                  # var opts sessions.Options assigned to .Options or passed to .Options(...)
+                                  # without both flags (and not deleting).
+                                  - patterns:
+                                      - pattern-either:
+                                          - pattern-inside: |
                                               var $OPTS sessions.Options
                                               ...
-                                              $OPTS.Secure = $SV
-                                      - patterns:
-                                          - pattern: var $OPTS sessions.Options
-                                          - pattern-not-inside: |
+                                              $S.Options = &$OPTS
+                                          - pattern-inside: |
                                               var $OPTS sessions.Options
                                               ...
-                                              $OPTS.HttpOnly = $HV
-                              # sessions.NewCookieStore / sessions.NewFilesystemStore without both flags configured.
-                              - patterns:
-                                  - pattern-either:
-                                      - pattern: sessions.NewCookieStore(...)
-                                      - pattern: sessions.NewFilesystemStore(...)
-                                  - pattern-not:
-                                      patterns:
-                                        - pattern-either:
-                                            - pattern-inside: |
-                                                $S = sessions.NewCookieStore(...)
-                                                ...
-                                                $S.Options = $O
-                                            - pattern-inside: |
-                                                $S = sessions.NewFilesystemStore(...)
-                                                ...
-                                                $S.Options = $O
-                                        - pattern: $S = $CTOR
-                                        - focus-metavariable: $CTOR
-                                  - pattern-either:
-                                      # Secure not set on store.Options.
-                                      - patterns:
-                                          - pattern-either:
-                                              - pattern: sessions.NewCookieStore(...)
-                                              - pattern: sessions.NewFilesystemStore(...)
-                                          - pattern-not:
-                                              patterns:
-                                                - pattern-either:
-                                                    - pattern-inside: |
-                                                        $S = sessions.NewCookieStore(...)
-                                                        ...
-                                                        $S.Options.Secure = $SV
-                                                    - pattern-inside: |
-                                                        $S = sessions.NewFilesystemStore(...)
-                                                        ...
-                                                        $S.Options.Secure = $SV
-                                                - pattern: $S = $CTOR
-                                                - focus-metavariable: $CTOR
-                                      # HttpOnly not set on store.Options.
-                                      - patterns:
-                                          - pattern-either:
-                                              - pattern: sessions.NewCookieStore(...)
-                                              - pattern: sessions.NewFilesystemStore(...)
-                                          - pattern-not:
-                                              patterns:
-                                                - pattern-either:
-                                                    - pattern-inside: |
-                                                        $S = sessions.NewCookieStore(...)
-                                                        ...
-                                                        $S.Options.HttpOnly = $HV
-                                                    - pattern-inside: |
-                                                        $S = sessions.NewFilesystemStore(...)
-                                                        ...
-                                                        $S.Options.HttpOnly = $HV
-                                                - pattern: $S = $CTOR
-                                                - focus-metavariable: $CTOR
-                              # Explicit field assignment to false on store.Options / session.Options.
-                              - patterns:
-                                  - pattern-either:
-                                      - pattern: $X.Options.Secure = false
-                                      - pattern: $X.Options.HttpOnly = false
-                                  - pattern-not-inside: |
-                                      $X.Options.MaxAge = -1
-                                      ...
-                                  - pattern-not-inside: |
-                                      $X.Options.Secure = false
-                                      ...
-                                      $X.Options.MaxAge = -1
-                                  - pattern-not-inside: |
-                                      $X.Options.HttpOnly = false
-                                      ...
-                                      $X.Options.MaxAge = -1
-                              # Explicit field assignment to false on a local sessions.Options variable.
-                              - patterns:
-                                  - pattern-either:
-                                      - pattern-inside: |
-                                          $OPTS = &sessions.Options{...}
-                                          ...
-                                      - pattern-inside: |
-                                          $OPTS = sessions.Options{...}
-                                          ...
-                                      - pattern-inside: |
+                                              $S.Options($OPTS)
+                                      - pattern: var $OPTS sessions.Options
+                                      - pattern-not-inside: |
                                           var $OPTS sessions.Options
                                           ...
-                                  - pattern-either:
-                                      - pattern: $OPTS.Secure = false
-                                      - pattern: $OPTS.HttpOnly = false
-                                  - pattern-not-inside: |
-                                      $OPTS.MaxAge = -1
-                                      ...
+                                          $OPTS.MaxAge = -1
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern: var $OPTS sessions.Options
+                                              - pattern-not-inside: |
+                                                  var $OPTS sessions.Options
+                                                  ...
+                                                  $OPTS.Secure = $SV
+                                          - patterns:
+                                              - pattern: var $OPTS sessions.Options
+                                              - pattern-not-inside: |
+                                                  var $OPTS sessions.Options
+                                                  ...
+                                                  $OPTS.HttpOnly = $HV
+                                  # Explicit field assignment to false on a local sessions.Options variable.
+                                  - patterns:
+                                      - pattern-either:
+                                          - pattern-inside: |
+                                              $OPTS = &sessions.Options{...}
+                                              ...
+                                          - pattern-inside: |
+                                              $OPTS = sessions.Options{...}
+                                              ...
+                                          - pattern-inside: |
+                                              var $OPTS sessions.Options
+                                              ...
+                                      - pattern-either:
+                                          - pattern: $OPTS.Secure = false
+                                          - pattern: $OPTS.HttpOnly = false
+                                      - pattern-not-inside: |
+                                          $OPTS.MaxAge = -1
+                                          ...
+                          # gorilla/sessions store constructors and .Options.Secure/.HttpOnly = false.
+                          - patterns:
+                              - pattern-inside: |
+                                  import "github.com/gorilla/sessions"
+                                  ...
+                              - pattern-either:
+                                  # sessions.NewCookieStore / sessions.NewFilesystemStore without both flags configured.
+                                  - patterns:
+                                      - pattern-either:
+                                          - pattern: sessions.NewCookieStore(...)
+                                          - pattern: sessions.NewFilesystemStore(...)
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-either:
+                                                - pattern-inside: |
+                                                    $S = sessions.NewCookieStore(...)
+                                                    ...
+                                                    $S.Options = $O
+                                                - pattern-inside: |
+                                                    $S = sessions.NewFilesystemStore(...)
+                                                    ...
+                                                    $S.Options = $O
+                                            - pattern: $S = $CTOR
+                                            - focus-metavariable: $CTOR
+                                      - pattern-either:
+                                          # Secure not set on store.Options.
+                                          - patterns:
+                                              - pattern-either:
+                                                  - pattern: sessions.NewCookieStore(...)
+                                                  - pattern: sessions.NewFilesystemStore(...)
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-either:
+                                                        - pattern-inside: |
+                                                            $S = sessions.NewCookieStore(...)
+                                                            ...
+                                                            $S.Options.Secure = $SV
+                                                        - pattern-inside: |
+                                                            $S = sessions.NewFilesystemStore(...)
+                                                            ...
+                                                            $S.Options.Secure = $SV
+                                                    - pattern: $S = $CTOR
+                                                    - focus-metavariable: $CTOR
+                                          # HttpOnly not set on store.Options.
+                                          - patterns:
+                                              - pattern-either:
+                                                  - pattern: sessions.NewCookieStore(...)
+                                                  - pattern: sessions.NewFilesystemStore(...)
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-either:
+                                                        - pattern-inside: |
+                                                            $S = sessions.NewCookieStore(...)
+                                                            ...
+                                                            $S.Options.HttpOnly = $HV
+                                                        - pattern-inside: |
+                                                            $S = sessions.NewFilesystemStore(...)
+                                                            ...
+                                                            $S.Options.HttpOnly = $HV
+                                                    - pattern: $S = $CTOR
+                                                    - focus-metavariable: $CTOR
+                                  # Explicit field assignment to false on store.Options / session.Options.
+                                  - patterns:
+                                      - pattern-either:
+                                          - pattern: $X.Options.Secure = false
+                                          - pattern: $X.Options.HttpOnly = false
+                                      - pattern-not-inside: |
+                                          $X.Options.MaxAge = -1
+                                          ...
+                                      - pattern-not-inside: |
+                                          $X.Options.Secure = false
+                                          ...
+                                          $X.Options.MaxAge = -1
+                                      - pattern-not-inside: |
+                                          $X.Options.HttpOnly = false
+                                          ...
+                                          $X.Options.MaxAge = -1
+                          # gin-contrib/sessions/cookie store without store.Options(...).
+                          - patterns:
+                              - pattern-inside: |
+                                  import "github.com/gin-contrib/sessions/cookie"
+                                  ...
+                              - pattern: cookie.NewStore(...)
+                              - pattern-not:
+                                  patterns:
+                                    - pattern-inside: |
+                                        $S = cookie.NewStore(...)
+                                        ...
+                                        $S.Options($O)
+                                    - pattern: $S = $CTOR
+                                    - focus-metavariable: $CTOR
+                          # gin-contrib/sessions/redis stores without store.Options(...).
+                          - patterns:
+                              - pattern-inside: |
+                                  import "github.com/gin-contrib/sessions/redis"
+                                  ...
+                              - pattern-either:
+                                  - pattern: redis.NewStore(...)
+                                  - pattern: redis.NewStoreWithDB(...)
+                                  - pattern: redis.NewStoreWithPool(...)
+                              - pattern-not:
+                                  patterns:
+                                    - pattern-either:
+                                        - pattern-inside: |
+                                            $S, $ERR = redis.NewStore(...)
+                                            ...
+                                            $S.Options($O)
+                                        - pattern-inside: |
+                                            $S, $ERR = redis.NewStoreWithDB(...)
+                                            ...
+                                            $S.Options($O)
+                                        - pattern-inside: |
+                                            $S, $ERR = redis.NewStoreWithPool(...)
+                                            ...
+                                            $S.Options($O)
+                                    - pattern: $S, $ERR = $CTOR
+                                    - focus-metavariable: $CTOR
+                          # gin-contrib/sessions/memstore store without store.Options(...).
+                          - patterns:
+                              - pattern-inside: |
+                                  import "github.com/gin-contrib/sessions/memstore"
+                                  ...
+                              - pattern: memstore.NewStore(...)
+                              - pattern-not:
+                                  patterns:
+                                    - pattern-inside: |
+                                        $S = memstore.NewStore(...)
+                                        ...
+                                        $S.Options($O)
+                                    - pattern: $S = $CTOR
+                                    - focus-metavariable: $CTOR

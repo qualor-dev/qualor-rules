@@ -23,7 +23,10 @@ Cookies set without the `Secure` flag, without the `HttpOnly` flag, or without b
   `var opts sessions.Options`) without both `Secure` and `HttpOnly`, explicit
   `store.Options.Secure = false` / `HttpOnly = false` (or on `session.Options` / an options
   variable), and `sessions.NewCookieStore` / `sessions.NewFilesystemStore` whose `Options` are not
-  configured with both flags.
+  configured with both flags;
+- `gin-contrib/sessions` `sessions.Options` passed to `store.Options(...)` or `session.Options(...)`
+  (or built in a variable) without both `Secure` and `HttpOnly`, and `cookie.NewStore`,
+  `redis.NewStore*`, or `memstore.NewStore` without a `store.Options(...)` call.
 
 Cookies that are being deleted (`MaxAge: -1`, or an expiry at the Unix epoch) are not reported.
 Test files (`*_test.go`) are skipped.
@@ -86,8 +89,9 @@ func newSessionToken() string { return "generated" }
 
 <!-- begin: how-to-fix -->
 - For a session id, a token or other sensitive data, set both flags: `Secure: true, HttpOnly: true`
-  on the `http.Cookie` or `gorilla/sessions` `Options` (or `store.Options.Secure = true` and
-  `store.Options.HttpOnly = true`), or `secure` and `httpOnly` `true` in Gin's `SetCookie`.
+  on the `http.Cookie`, `gorilla/sessions` `Options` (or `store.Options.Secure = true` and
+  `store.Options.HttpOnly = true`), or `gin-contrib/sessions` `store.Options(sessions.Options{...})`,
+  or `secure` and `httpOnly` `true` in Gin's `SetCookie`.
 - Consider `SameSite: http.SameSiteLaxMode` (or `Strict`) as well.
 - If the cookie holds nothing sensitive and scripts must read it, the code can stay as it is.
 <!-- end: how-to-fix -->
@@ -98,6 +102,7 @@ func newSessionToken() string { return "generated" }
 - Gin
 - Echo
 - gorilla/sessions
+- gin-contrib/sessions
 
 ## Known limits
 
@@ -115,9 +120,13 @@ func newSessionToken() string { return "generated" }
   and one of them leaves a flag out, calls of the other are reported too.
 - A cookie deleted with another negative `MaxAge` than `-1`, or with an expiry in the past other
   than the epoch, is reported.
-- In a file that imports `github.com/gorilla/sessions`, another package whose path ends in
-  `sessions` imported under an alias, or an unrelated struct's `.Options.Secure = false` /
-  `.Options.HttpOnly = false`, is reported.
+- Other `gin-contrib/sessions` store backends (such as `postgres`, `gorm`, `memcached`, `mongo`)
+  are not flagged on `NewStore` alone when `store.Options(...)` is never called; any
+  `store.Options(sessions.Options{...})` call is still checked.
+- In a file that imports `github.com/gorilla/sessions` or `github.com/gin-contrib/sessions`,
+  another package whose path ends in `sessions` imported under an alias, or (with
+  `gorilla/sessions`) an unrelated struct's `.Options.Secure = false` / `.Options.HttpOnly = false`,
+  is reported.
 <!-- end: known-limits -->
 
 ## References
@@ -140,6 +149,11 @@ func newSessionToken() string { return "generated" }
 - <https://pkg.go.dev/github.com/gorilla/sessions#NewCookieStore>
 - <https://pkg.go.dev/github.com/gorilla/sessions#NewFilesystemStore>
 - <https://github.com/gorilla/sessions/blob/main/store.go>
+- <https://pkg.go.dev/github.com/gin-contrib/sessions>
+- <https://pkg.go.dev/github.com/gin-contrib/sessions#Options>
+- <https://pkg.go.dev/github.com/gin-contrib/sessions/cookie>
+- <https://pkg.go.dev/github.com/gin-contrib/sessions/redis>
+- <https://pkg.go.dev/github.com/gin-contrib/sessions/memstore>
 
 ## Tests
 
