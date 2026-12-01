@@ -1,6 +1,6 @@
 {
   "name": "qualor-rules",
-  "version": "2026.10.7",
+  "version": "2026.12.0",
   "private": true,
   "description": "Qualor's rules: security rules for OpenGrep and code-quality rules for ast-grep. Source-available under PolyForm Shield 1.0.0, not open source.",
   "license": "SEE LICENSE IN LICENSE",
