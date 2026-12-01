@@ -6,7 +6,7 @@ the in-scope frameworks; their findings should be few and mostly true. The **rec
 deliberately vulnerable applications: `npm run measure` scores the OWASP Benchmark per category
 and counts findings on the others (design spec §8.4, `MEASUREMENTS.md`).
 
-Each project is pinned to a full commit SHA (checked with `git ls-remote` on 2026-10-04; the csharp rows on 2026-10-13; jenkins, keycloak, zulip, saleor, ghost and excalidraw on 2026-11-29) and its
+Each project is pinned to a full commit SHA (checked with `git ls-remote` on 2026-10-04; the csharp rows on 2026-10-13; jenkins, keycloak, zulip, saleor, ghost and excalidraw on 2026-11-29; immich, logto, kafbat-kafka-ui, gatus and nugetgallery on 2026-12-01) and its
 licence is the one its licence file states ("none": no licence file, so all rights are reserved).
 
 **Never copy code from these projects into this repository**, whatever their licence: not into a
@@ -23,6 +23,8 @@ Exception (6B-C# ruling C6): the C# sink inventory may read a finding's call cha
 | js | fastify-demo | https://github.com/fastify/demo | 5cd560125b3c2f0d42192bc7f493e8e3b9e75e52 | MIT | fastify 5, knex, mysql2 (typescript) | noise |
 | js | ghost | https://github.com/TryGhost/Ghost | a6a9ba9806af97a3e4b0e46e6b425d7560b19411 | MIT | express, knex, ember admin (javascript, large; added for the code-quality probes) | noise |
 | js | excalidraw | https://github.com/excalidraw/excalidraw | a0d99e7191a5a0c6c08268c7a3742a36bb5c0fe6 | MIT | react, vite (typescript and tsx, large; added for the code-quality probes) | noise |
+| js | immich | https://github.com/immich-app/immich | 284ab3db715374bbe0fa55737392f2dcb90c3120 | AGPL-3.0 | nestjs 12, pg, jose (server/ nestjs application) | noise |
+| js | logto | https://github.com/logto-io/logto | 7770887ceb1fc0c953457849ce5422a3ef0fc14d | MPL-2.0 | koa 3, koa-router, @koa/cors, jose | noise |
 | python | djangoproject-com | https://github.com/django/djangoproject.com | 911575b3d8a6e3fb48d116ce6f42cdbcd7dae4bc | BSD-3-Clause | django 6.1 | noise |
 | python | microblog | https://github.com/miguelgrinberg/microblog | a975ef64864354867c88e0ed3a17ba7d17dca752 | MIT | flask 3, flask-sqlalchemy | noise |
 | python | full-stack-fastapi | https://github.com/fastapi/full-stack-fastapi-template | 1762adac607a1b29cfc4da129557780beea71616 | MIT | fastapi, sqlmodel (backend/) | noise |
@@ -34,14 +36,17 @@ Exception (6B-C# ruling C6): the C# sink inventory may read a finding's call cha
 | java | quarkus-quickstarts | https://github.com/quarkusio/quarkus-quickstarts | e289a82f369c3e7e2f1f38b2e7e15ee5e7a233fe | Apache-2.0 | jakarta rest (quarkus rest), hibernate orm/panache (many small apps) | noise |
 | java | jenkins | https://github.com/jenkinsci/jenkins | 239387890dbf43ae63671456f7689692dd367a76 | MIT | stapler, servlet, jelly (large; added for the code-quality probes) | noise |
 | java | keycloak | https://github.com/keycloak/keycloak | 94ec569eb1fb59aa79f5a2dbd5d55621c9436717 | Apache-2.0 | quarkus, jakarta rest, hibernate orm (large; added for the code-quality probes) | noise |
+| java | kafbat-kafka-ui | https://github.com/kafbat/kafka-ui | ce0a7b244bbce542c4c0660db45a05b6e7e7ca28 | Apache-2.0 | spring boot 4, spring webflux, webclient, spring security webflux | noise |
 | go | gin-realworld | https://github.com/gothinkster/golang-gin-realworld-example-app | 626c372d259472148d93303f74aa9b9a1cdcef24 | MIT | gin 1.10, gorm 1.25 | noise |
 | go | echo-realworld | https://github.com/xesina/golang-echo-realworld-example-app | e578590b51e93440c5bdfdb5a98578679c0ee383 | MIT | echo v4, jinzhu/gorm v1 | noise |
 | go | gitea | https://github.com/go-gitea/gitea | a9ac8c0afdb82068f7f242826bbe28c8e921df99 | MIT | net/http, chi v5, xorm (large) | noise |
+| go | gatus | https://github.com/TwiN/gatus | f0a4245b229c45d323e715a5f49e0e95b97d6994 | Apache-2.0 | fiber v2, net/http | noise |
 | csharp | eshop | https://github.com/dotnet/eShop | dc7ea499cd356924fb6689b3702964a5869dbae9 | MIT | asp.net core minimal apis, ef core, .net 10 | noise |
 | csharp | eshop-on-web | https://github.com/dotnet-architecture/eShopOnWeb | 4da8212117e87d808d4bbc7da6286fd2147ce606 | MIT | asp.net core 8 mvc, razor pages, web api, ef core (archived, last commit 2025-01-13) | noise |
 | csharp | orchardcore | https://github.com/OrchardCMS/OrchardCore | 8970bfce61bee5b3b07efdac26ae8a039d05dc26 | BSD-3-Clause | asp.net core mvc, razor pages, minimal apis (large) | noise |
 | csharp | jellyfin | https://github.com/jellyfin/jellyfin | 61f9a9df23a46175de2b8bac0a6da47f807cafd0 | GPL-2.0 | asp.net core web api controllers, ef core, .net 10 | noise |
 | csharp | nopcommerce | https://github.com/nopSolutions/nopCommerce | b82cabdcd1f57ea1d97592b639150ecafbecb46f | nopCommerce Public License 4.0 | asp.net core mvc, razor views, linq2db (large) | noise |
+| csharp | nugetgallery | https://github.com/NuGet/NuGetGallery | 398327faf4c70c63331ef6eaf3dcddabc6c8ecda | Apache-2.0 | asp.net mvc 5, system.web, ef6 | noise |
 | js | juice-shop | https://github.com/juice-shop/juice-shop | 1618a611b173b4bf114028e6e02549950606e29d | MIT | express, sequelize, angular (deliberately vulnerable) | recall |
 | js | nodegoat | https://github.com/OWASP/NodeGoat | c5cb68a7084e4ae7dcc60e6a98768720a81841e8 | Apache-2.0 | express, mongodb (deliberately vulnerable) | recall |
 | python | pygoat | https://github.com/adeyosemanputra/pygoat | 19d17cc8874861142b330636d068bbde54e86b85 | MIT | django (deliberately vulnerable) | recall |
