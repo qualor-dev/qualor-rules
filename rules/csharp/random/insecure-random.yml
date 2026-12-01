@@ -1,0 +1,60 @@
+rules:
+  - id: csharp.insecure-random
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      System.Random is a non-cryptographic pseudorandom number generator whose output can be
+      predicted ("Don't use the Random class to generate random numbers for cryptography; use
+      RandomNumberGenerator instead", Microsoft docs). Review this use: non-security tasks such as
+      shuffling, simulations, or jitter are fine, while tokens, keys, nonces, passwords, session
+      IDs, or verification codes require System.Security.Cryptography.RandomNumberGenerator
+      (GetBytes, GetInt32, Fill, GetHexString, or GetString).
+    metadata:
+      title: Non-cryptographic random number generator System.Random (C#)
+      quality: security
+      cwe: ['CWE-330', 'CWE-338']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [stdlib]
+      sources:
+        - https://cwe.mitre.org/data/definitions/330.html
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.random
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.randomnumbergenerator
+      since: 2026.12.1
+    # A hotspot: every creation of System.Random and every access to Random.Shared is reported for
+    # a person to review, including non-security uses such as UI shuffling or backoff jitter. Test
+    # code is skipped (COVERAGE.md "Test code").
+    # Both short (`Random`) and qualified (`System.Random`) patterns are listed so files relying on
+    # .NET implicit global usings (without an explicit `using System;`) are covered too.
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - Target-typed `new()` (`Random rng = new();`) and reflection-based creation
+    #   (`Activator.CreateInstance<Random>()`) are missed by the OpenGrep rule (`todoruleid:`).
+    # - A class named `Random` from another namespace constructed without qualification after
+    #   importing that namespace is matched by OpenGrep (the Roslyn engine checks `System.Random`
+    #   by type; no test line).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    pattern-either:
+      - pattern: new Random(...)
+      - pattern: new System.Random(...)
+      - pattern: Random.Shared
+      - pattern: System.Random.Shared

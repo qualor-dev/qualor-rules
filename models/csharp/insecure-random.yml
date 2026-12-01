@@ -1,0 +1,18 @@
+# The engine's model of csharp.insecure-random (format v1, models/README.md): the misuse checks of
+# rules/csharp/random/insecure-random.yml with types in place of names.
+#
+# Sources (learn.microsoft.com): dotnet/api/system.random,
+# system.security.cryptography.randomnumbergenerator;
+# cheatsheetseries.owasp.org Cryptographic_Storage_Cheat_Sheet.
+#
+# Differences from the OpenGrep rule:
+# - Matches `System.Random..ctor` and `System.Random.Shared` strictly by semantic type, so target-typed
+#   `Random r = new();` is caught and an unqualified custom `Random` class in another namespace stays quiet.
+rule: csharp.insecure-random
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: System.Random..ctor
+    - property-get: System.Random.Shared
