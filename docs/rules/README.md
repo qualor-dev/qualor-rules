@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 78 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 79 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -35,6 +35,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:js/template-injection`](js/template-injection.md) | Template built from HTTP request data (Node.js) | Issue | High | [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) |
 | [`qualor:js/tls-verification-disabled`](js/tls-verification-disabled.md) | TLS certificate verification disabled (Node.js) | Issue | High | [CWE-295](https://cwe.mitre.org/data/definitions/295.html) |
 | [`qualor:js/unsafe-yaml-schema`](js/unsafe-yaml-schema.md) | YAML deserialization with executable JavaScript schema (Node.js) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
+| [`qualor:js/weak-cipher`](js/weak-cipher.md) | Weak symmetric cipher or ECB mode (Node.js) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
 | [`qualor:js/xss`](js/xss.md) | HTML response built from HTTP request data (Node.js) | Issue | High | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:js/xxe`](js/xxe.md) | XML parser configured to resolve external entities (Node.js) | Issue | High | [CWE-611](https://cwe.mitre.org/data/definitions/611.html), [CWE-776](https://cwe.mitre.org/data/definitions/776.html) |
 

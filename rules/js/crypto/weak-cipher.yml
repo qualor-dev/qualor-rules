@@ -1,0 +1,172 @@
+rules:
+  - id: js.weak-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      This symmetric cipher or mode is weak (`crypto.createCipher()` / `crypto.createDecipher()`,
+      which use an unsalted MD5 key derivation and static IV and were removed in Node.js 22, or
+      `createCipheriv()` / `createDecipheriv()` with DES, 3DES, RC2, RC4, Blowfish, IDEA, CAST5,
+      or ECB mode). Broken ciphers and ECB mode leak plaintext structure or can be cracked directly.
+      Use `crypto.createCipheriv()` with an authenticated cipher such as `'aes-256-gcm'`,
+      `'aes-128-gcm'`, or `'chacha20-poly1305'` and a unique random IV per encryption.
+    metadata:
+      title: Weak symmetric cipher or ECB mode (Node.js)
+      quality: security
+      cwe: ['CWE-327']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: medium
+      confidence: high
+      frameworks: [node-crypto]
+      sources:
+        - https://cwe.mitre.org/data/definitions/327.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+        - https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options
+        - https://nodejs.org/api/deprecations.html#dep0106-cryptocreatecipher-and-cryptocreatedecipher
+      since: 2026.12.1
+    # Definite misuse on Node.js `crypto` / `node:crypto` (test code skipped, COVERAGE.md "Test code"):
+    # - `createCipher()` and `createDecipher()` (DEP0106: weak unsalted MD5 KDF + static IV;
+    #   removed in Node.js 22) regardless of the algorithm name.
+    # - `createCipheriv()` and `createDecipheriv()` with broken algorithms (DES, 3DES/DES-EDE,
+    #   DESX, RC2, RC4, Blowfish/BF, IDEA, CAST5) or any `*-ecb` mode (case-insensitive, literals
+    #   and propagated constants).
+    # Strong ciphers (`aes-256-gcm`, `aes-128-gcm`, `chacha20-poly1305`, `aes-256-cbc`,
+    # `aes-128-ctr`), Web Crypto `subtle.encrypt`, dynamic config values, and look-alike libraries
+    # stay quiet.
+    # Known limits (each has a `todoruleid:` line in the test file):
+    # - An algorithm name chosen at runtime (ternary, helper return, or configuration default) is
+    #   not followed (`todoruleid:`).
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    patterns:
+      - pattern-regex: (?s)\A.*\bcrypto\b.*\z
+      - pattern-either:
+          # DEP0106: createCipher / createDecipher via 'crypto' (require, destructured, ESM named/ns).
+          - pattern: crypto.createCipher(...)
+          - pattern: crypto.createDecipher(...)
+          # Inline require('crypto' | 'node:crypto').createCipher / createDecipher.
+          - patterns:
+              - pattern-either:
+                  - pattern: require($M).createCipher(...)
+                  - pattern: require($M).createDecipher(...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^["'`]?(?:node:)?crypto["'`]?$
+          # Module object for 'node:crypto' or ES default import for 'crypto'.
+          - patterns:
+              - pattern-either: &dep0106-member-calls
+                  - pattern: $MOD.createCipher(...)
+                  - pattern: $MOD.createDecipher(...)
+              - pattern-not:
+                  patterns:
+                    - pattern-either: *dep0106-member-calls
+                    - pattern-not-inside:
+                        pattern-either: &crypto-mod-imports
+                          - pattern-inside: |
+                              $MOD = require('node:crypto');
+                              ...
+                          - pattern-inside: |
+                              import $MOD from 'crypto';
+                              ...
+                          - pattern-inside: |
+                              import $MOD from 'node:crypto';
+                              ...
+                          - pattern-inside: |
+                              import * as $MOD from 'node:crypto';
+                              ...
+          # Named or renamed/destructured createCipher / createDecipher from 'node:crypto'.
+          - patterns:
+              - pattern-either: &dep0106-named-calls
+                  - pattern: createCipher(...)
+                  - pattern: createDecipher(...)
+              - pattern-not:
+                  patterns:
+                    - pattern-either: *dep0106-named-calls
+                    - pattern-not-inside:
+                        pattern-either:
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., createCipher, ...} from 'node:crypto';
+                                  ...
+                              - pattern-inside: createCipher(...)
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., createDecipher, ...} from 'node:crypto';
+                                  ...
+                              - pattern-inside: createDecipher(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import {..., createCipher as $CC, ...} from 'node:crypto';
+                      ...
+                  - pattern-inside: |
+                      import {..., createDecipher as $CC, ...} from 'node:crypto';
+                      ...
+              - pattern: $CC(...)
+
+          # createCipheriv / createDecipheriv with a broken algorithm or ECB mode.
+          - patterns:
+              - pattern-either:
+                  - pattern: crypto.createCipheriv("$ALG", ...)
+                  - pattern: crypto.createDecipheriv("$ALG", ...)
+              - metavariable-regex:
+                  metavariable: $ALG
+                  regex: &weak-cipher-re (?i)^(?:des(?:3|x)?(?:-.*)?|rc2.*|rc4.*|bf(?:-.*)?|blowfish|idea(?:-.*)?|cast5?(?:-.*)?|.+?-ecb)$
+          - patterns:
+              - pattern-either:
+                  - pattern: require($M).createCipheriv("$ALG", ...)
+                  - pattern: require($M).createDecipheriv("$ALG", ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^["'`]?(?:node:)?crypto["'`]?$
+              - metavariable-regex:
+                  metavariable: $ALG
+                  regex: *weak-cipher-re
+          - patterns:
+              - pattern-either: &iv-member-calls
+                  - pattern: $MOD.createCipheriv("$ALG", ...)
+                  - pattern: $MOD.createDecipheriv("$ALG", ...)
+              - metavariable-regex:
+                  metavariable: $ALG
+                  regex: *weak-cipher-re
+              - pattern-not:
+                  patterns:
+                    - pattern-either: *iv-member-calls
+                    - pattern-not-inside:
+                        pattern-either: *crypto-mod-imports
+          - patterns:
+              - pattern-either: &iv-named-calls
+                  - pattern: createCipheriv("$ALG", ...)
+                  - pattern: createDecipheriv("$ALG", ...)
+              - metavariable-regex:
+                  metavariable: $ALG
+                  regex: *weak-cipher-re
+              - pattern-not:
+                  patterns:
+                    - pattern-either: *iv-named-calls
+                    - pattern-not-inside:
+                        pattern-either:
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., createCipheriv, ...} from 'node:crypto';
+                                  ...
+                              - pattern-inside: createCipheriv("$ALG", ...)
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., createDecipheriv, ...} from 'node:crypto';
+                                  ...
+                              - pattern-inside: createDecipheriv("$ALG", ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import {..., createCipheriv as $CIV, ...} from 'node:crypto';
+                      ...
+                  - pattern-inside: |
+                      import {..., createDecipheriv as $CIV, ...} from 'node:crypto';
+                      ...
+              - pattern: $CIV("$ALG", ...)
+              - metavariable-regex:
+                  metavariable: $ALG
+                  regex: *weak-cipher-re
