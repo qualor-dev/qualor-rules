@@ -1,0 +1,95 @@
+rules:
+  - id: go.insecure-random
+    languages: [go]
+    severity: INFO
+    message: >-
+      `math/rand` and `math/rand/v2` produce predictable pseudo-random numbers ("should not be used
+      for security-sensitive work", Go docs). Review this use: jitter, sampling, shuffles and
+      simulations are fine; session tokens, password reset codes, nonces, keys and secrets need
+      `crypto/rand`.
+    metadata:
+      title: Non-cryptographic randomness from math/rand (Go)
+      quality: security
+      cwe: ['CWE-330', 'CWE-338']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [math/rand, math/rand/v2]
+      sources:
+        - https://cwe.mitre.org/data/definitions/330.html
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://pkg.go.dev/math/rand
+        - https://pkg.go.dev/math/rand/v2
+        - https://pkg.go.dev/crypto/rand
+      since: 2026.12.1
+    # A hotspot: every call to math/rand or math/rand/v2 is reported for a person to review,
+    # including jitter and sampling. Test code (*_test.go) is excluded.
+    # Known limits (each has a `todo` line in the test file):
+    # - A local variable that shadows the package name (`rand := ...; rand.Intn(10)`) is taken
+    #   for the math/rand package (`todook:`).
+    # - When a file imports both `crypto/rand` and `math/rand` under explicit aliases (neither
+    #   unaliased), an aliased `crypto/rand.Read` call can be reported alongside `math/rand.Read`.
+    paths:
+      exclude: ['*_test.go']
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import "math/rand"
+              ...
+          - pattern-inside: |
+              import "math/rand/v2"
+              ...
+      - pattern-either:
+          # Shared across math/rand and math/rand/v2.
+          - pattern: rand.Int()
+          - pattern: rand.Uint32()
+          - pattern: rand.Uint64()
+          - pattern: rand.Float32()
+          - pattern: rand.Float64()
+          - pattern: rand.ExpFloat64()
+          - pattern: rand.NormFloat64()
+          - pattern: rand.Perm(...)
+          - pattern: rand.Shuffle(...)
+          - pattern: rand.New(...)
+          - pattern: '($R : *rand.Rand).$M(...)'
+          # math/rand (Go 1.x) only.
+          - pattern: rand.Intn(...)
+          - pattern: rand.Int31()
+          - pattern: rand.Int31n(...)
+          - pattern: rand.Int63()
+          - pattern: rand.Int63n(...)
+          - patterns:
+              - pattern: rand.NewSource(...)
+              - pattern-not-inside: rand.New(...)
+          # math/rand/v2 (Go 1.22+) only.
+          - pattern: rand.IntN(...)
+          - pattern: rand.Int32()
+          - pattern: rand.Int32N(...)
+          - pattern: rand.Int64()
+          - pattern: rand.Int64N(...)
+          - pattern: rand.Uint()
+          - pattern: rand.UintN(...)
+          - pattern: rand.Uint32N(...)
+          - pattern: rand.Uint64N(...)
+          - pattern: rand.N(...)
+          - patterns:
+              - pattern: rand.NewPCG(...)
+              - pattern-not-inside: rand.New(...)
+          - patterns:
+              - pattern: rand.NewChaCha8(...)
+              - pattern-not-inside: rand.New(...)
+          # math/rand.Read shares its name and arity with crypto/rand.Read. Match only `rand.Read`
+          # when math/rand is imported unaliased, and only an aliased `<pkg>.Read` when math/rand
+          # is imported under an alias (so crypto/rand.Read stays clean in the same file).
+          - patterns:
+              - pattern: rand.Read(...)
+              - pattern-regex: '(?s)\A.*\n[ \t]*(?:import[ \t]+)?"math/rand".*\z'
+              - pattern-regex: '\brand\.Read\s*\('
+          - patterns:
+              - pattern: rand.Read(...)
+              - pattern-regex: '(?s)\A.*\n[ \t]*(?:import[ \t]+)?(?!import\b)[A-Za-z_][A-Za-z0-9_]*[ \t]+"math/rand".*\z'
+              - pattern-regex: '\b(?!rand\b)[A-Za-z_][A-Za-z0-9_]*\.Read\s*\('

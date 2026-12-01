@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 69 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 72 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -82,7 +82,10 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | Rule | Title | Kind | Severity | CWE |
 |---|---|---|---|---|
 | [`qualor:go/command-injection`](go/command-injection.md) | OS command built from HTTP request data (Go) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
+| [`qualor:go/cors-credentials`](go/cors-credentials.md) | Permissive CORS origin with credentials allowed (Go) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
 | [`qualor:go/insecure-cookie`](go/insecure-cookie.md) | Cookie without Secure or HttpOnly (Go) | Hotspot | Low | [CWE-614](https://cwe.mitre.org/data/definitions/614.html), [CWE-1004](https://cwe.mitre.org/data/definitions/1004.html) |
+| [`qualor:go/insecure-random`](go/insecure-random.md) | Non-cryptographic randomness from math/rand (Go) | Hotspot | Low | [CWE-330](https://cwe.mitre.org/data/definitions/330.html), [CWE-338](https://cwe.mitre.org/data/definitions/338.html) |
+| [`qualor:go/jwt-unverified`](go/jwt-unverified.md) | JWT signature not verified (Go) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
 | [`qualor:go/open-redirect`](go/open-redirect.md) | Redirect to a URL from HTTP request data (Go) | Issue | Medium | [CWE-601](https://cwe.mitre.org/data/definitions/601.html) |
 | [`qualor:go/path-traversal`](go/path-traversal.md) | File path built from HTTP request data (Go) | Issue | High | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) |
 | [`qualor:go/sql-injection`](go/sql-injection.md) | SQL query built from HTTP request data (Go) | Issue | High | [CWE-89](https://cwe.mitre.org/data/definitions/89.html) |
