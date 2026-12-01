@@ -76,7 +76,8 @@ def load_settings(raw: str) -> dict:
 
 <!-- begin: known-limits -->
 - A custom subclass of an unsafe PyYAML loader (`class Custom(yaml.UnsafeLoader)`) is not followed.
-- Keyword arguments unpacked from a dictionary (`yaml.load(text, **opts)`) are not read.
+- Positional or keyword arguments unpacked via `*args` or `**opts` (`yaml.load(text, **opts)`,
+  `yaml.load(*args)`) are not read.
 - Direct instantiation of an unsafe loader class (`yaml.Loader(text).get_data()`) is not reported.
 - Test code (`test_*.py`, `*_test.py`, `conftest.py`, `tests.py`, `tests/`, `test/`) is not
   scanned.

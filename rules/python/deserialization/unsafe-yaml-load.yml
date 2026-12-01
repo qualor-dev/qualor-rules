@@ -32,75 +32,106 @@ rules:
     # CUnsafeLoader, FullLoader, CFullLoader) and omitted Loader= (which defaulted to an unsafe
     # loader before PyYAML 6.0) construct Python objects from YAML tags. Safe loaders (SafeLoader,
     # CSafeLoader, BaseLoader, CBaseLoader), custom SafeLoader subclasses, safe_load/safe_load_all,
-    # and ruamel.yaml safe mode are not reported.
+    # ruamel.yaml (including a local variable named `yaml = YAML(...)`), and parameters named `yaml`
+    # are not reported.
     # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
     # Django's tests.py, and tests/ or test/ directories.
     # Known limits (each has a `todo` line in the test file):
     # - A custom subclass of an unsafe PyYAML loader (`class Custom(yaml.UnsafeLoader)`) is not
     #   followed (`todoruleid:`).
-    # - Keyword arguments unpacked from a dict (`yaml.load(text, **opts)`) are not read
-    #   (`todoruleid:`).
+    # - Positional or keyword arguments unpacked via `*args` or `**opts` (`yaml.load(text, **opts)`,
+    #   `yaml.load(*args)`) are not read (`todoruleid:` for `**opts`, `ok:` for `*args`).
     # - Direct instantiation of an unsafe loader class (`yaml.Loader(text).get_data()`) is not
     #   reported (`todoruleid:`).
     paths:
       exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
-    pattern-either:
-      - pattern: yaml.unsafe_load(...)
-      - pattern: yaml.unsafe_load_all(...)
-      - pattern: yaml.full_load(...)
-      - pattern: yaml.full_load_all(...)
-      - patterns:
-          - pattern-either:
-              - pattern: yaml.load($DATA)
-              - pattern: yaml.load_all($DATA)
-              - pattern: yaml.load(stream=$DATA)
-              - pattern: yaml.load_all(stream=$DATA)
-          - pattern-not: yaml.load(**$OPTS)
-          - pattern-not: yaml.load_all(**$OPTS)
-      - patterns:
-          - pattern-either:
-              - pattern: yaml.load($DATA, $LOADER)
-              - pattern: yaml.load(..., Loader=$LOADER, ...)
-              - pattern: yaml.load_all($DATA, $LOADER)
-              - pattern: yaml.load_all(..., Loader=$LOADER, ...)
-          - metavariable-pattern:
-              metavariable: $LOADER
-              pattern-either:
-                - pattern: yaml.Loader
-                - pattern: yaml.CLoader
-                - pattern: yaml.UnsafeLoader
-                - pattern: yaml.CUnsafeLoader
-                - pattern: yaml.FullLoader
-                - pattern: yaml.CFullLoader
-                - pattern: yaml.loader.Loader
-                - pattern: yaml.loader.UnsafeLoader
-                - pattern: yaml.loader.FullLoader
-                - pattern: yaml.cyaml.CLoader
-                - pattern: yaml.cyaml.CUnsafeLoader
-                - pattern: yaml.cyaml.CFullLoader
-                - pattern: None
-      - patterns:
-          - pattern-either:
-              - pattern-inside: |
-                  $LOADER = yaml.Loader
-                  ...
-              - pattern-inside: |
-                  $LOADER = yaml.CLoader
-                  ...
-              - pattern-inside: |
-                  $LOADER = yaml.UnsafeLoader
-                  ...
-              - pattern-inside: |
-                  $LOADER = yaml.CUnsafeLoader
-                  ...
-              - pattern-inside: |
-                  $LOADER = yaml.FullLoader
-                  ...
-              - pattern-inside: |
-                  $LOADER = yaml.CFullLoader
-                  ...
-          - pattern-either:
-              - pattern: yaml.load($DATA, $LOADER)
-              - pattern: yaml.load(..., Loader=$LOADER, ...)
-              - pattern: yaml.load_all($DATA, $LOADER)
-              - pattern: yaml.load_all(..., Loader=$LOADER, ...)
+    patterns:
+      - pattern-inside: |
+          import yaml
+          ...
+      - pattern-not-inside: |
+          yaml = $LOCAL
+          ...
+      - pattern-not-inside: |
+          def $FN(..., yaml, ...):
+              ...
+      - pattern-either:
+          - pattern: yaml.unsafe_load(...)
+          - pattern: yaml.unsafe_load_all(...)
+          - pattern: yaml.full_load(...)
+          - pattern: yaml.full_load_all(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: yaml.load($DATA)
+                  - pattern: yaml.load_all($DATA)
+                  - pattern: yaml.load(stream=$DATA)
+                  - pattern: yaml.load_all(stream=$DATA)
+              - pattern-not: yaml.load(**$OPTS)
+              - pattern-not: yaml.load_all(**$OPTS)
+              - pattern-not: yaml.load(*$ARGS)
+              - pattern-not: yaml.load_all(*$ARGS)
+          - patterns:
+              - pattern-either:
+                  - pattern: yaml.load($DATA, $LOADER)
+                  - pattern: yaml.load(..., Loader=$LOADER, ...)
+                  - pattern: yaml.load_all($DATA, $LOADER)
+                  - pattern: yaml.load_all(..., Loader=$LOADER, ...)
+              - metavariable-pattern:
+                  metavariable: $LOADER
+                  pattern-either:
+                    - pattern: yaml.Loader
+                    - pattern: yaml.CLoader
+                    - pattern: yaml.UnsafeLoader
+                    - pattern: yaml.CUnsafeLoader
+                    - pattern: yaml.FullLoader
+                    - pattern: yaml.CFullLoader
+                    - pattern: yaml.loader.Loader
+                    - pattern: yaml.loader.UnsafeLoader
+                    - pattern: yaml.loader.FullLoader
+                    - pattern: yaml.cyaml.CLoader
+                    - pattern: yaml.cyaml.CUnsafeLoader
+                    - pattern: yaml.cyaml.CFullLoader
+                    - pattern: None
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $LOADER = yaml.Loader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.CLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.UnsafeLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.CUnsafeLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.FullLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.CFullLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.loader.Loader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.loader.UnsafeLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.loader.FullLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.cyaml.CLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.cyaml.CUnsafeLoader
+                      ...
+                  - pattern-inside: |
+                      $LOADER = yaml.cyaml.CFullLoader
+                      ...
+              - pattern-either:
+                  - pattern: yaml.load($DATA, $LOADER)
+                  - pattern: yaml.load(..., Loader=$LOADER, ...)
+                  - pattern: yaml.load_all($DATA, $LOADER)
+                  - pattern: yaml.load_all(..., Loader=$LOADER, ...)

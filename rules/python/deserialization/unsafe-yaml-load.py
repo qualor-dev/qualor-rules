@@ -161,7 +161,25 @@ def load_imported_and_submodules(text):
     l6 = yaml.CFullLoader
     # ruleid: python.unsafe-yaml-load
     n6 = yaml.load(text, Loader=l6)
-    return a, b, c, d, e, f, g, h, i, j, k, m, n1, n2, n3, n4, n5, n6
+    l7 = yaml_loader.Loader
+    # ruleid: python.unsafe-yaml-load
+    n7 = yaml.load(text, Loader=l7)
+    l8 = yaml_loader.UnsafeLoader
+    # ruleid: python.unsafe-yaml-load
+    n8 = yaml.load(text, l8)
+    l9 = yaml_loader.FullLoader
+    # ruleid: python.unsafe-yaml-load
+    n9 = yaml.load(text, Loader=l9)
+    l10 = yaml_cyaml.CLoader
+    # ruleid: python.unsafe-yaml-load
+    n10 = list(yaml.load_all(text, Loader=l10))
+    l11 = yaml_cyaml.CUnsafeLoader
+    # ruleid: python.unsafe-yaml-load
+    n11 = list(yaml.load_all(text, l11))
+    l12 = yaml_cyaml.CFullLoader
+    # ruleid: python.unsafe-yaml-load
+    n12 = yaml.load(text, Loader=l12)
+    return a, b, c, d, e, f, g, h, i, j, k, m, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12
 
 
 # Unsafe: C-accelerated unsafe loader fallback aliased to a local name.
@@ -264,6 +282,31 @@ def load_lookalikes(text, fh):
     return a, b, c, d, e
 
 
+# Safe: canonical ruamel.yaml variable named `yaml` and parameter named `yaml`.
+def load_ruamel_named_yaml_safe(raw):
+    from ruamel.yaml import YAML
+
+    yaml = YAML(typ="safe")
+    # ok: python.unsafe-yaml-load
+    a = yaml.load(raw)
+    # ok: python.unsafe-yaml-load
+    b = list(yaml.load_all(raw))
+    return a, b
+
+
+def load_ruamel_named_yaml_default(raw):
+    from ruamel.yaml import YAML
+
+    yaml = YAML()
+    # ok: python.unsafe-yaml-load
+    return yaml.load(raw)
+
+
+def load_param_named_yaml(yaml, raw):
+    # ok: python.unsafe-yaml-load
+    return yaml.load(raw)
+
+
 # Known limits: custom subclass of an unsafe loader is not followed.
 class CustomUnsafeLoader(yaml.UnsafeLoader):
     pass
@@ -274,7 +317,7 @@ def load_custom_unsafe(text):
     return yaml.load(text, Loader=CustomUnsafeLoader)
 
 
-# Known limits: options unpacked from a dict are not read.
+# Known limits: arguments unpacked via *args or **kwargs are not read.
 def load_unpacked_kwargs(text):
     opts = {"Loader": yaml.UnsafeLoader}
     # todoruleid: python.unsafe-yaml-load
@@ -284,7 +327,12 @@ def load_unpacked_kwargs(text):
     b = yaml.load(**all_opts)
     # ok: python.unsafe-yaml-load
     b2 = list(yaml.load_all(**all_opts))
-    return a, b, b2
+    safe_args = (text, yaml.SafeLoader)
+    # ok: python.unsafe-yaml-load
+    c = yaml.load(*safe_args)
+    # ok: python.unsafe-yaml-load
+    c2 = list(yaml.load_all(*safe_args))
+    return a, b, b2, c, c2
 
 
 # Known limits: direct instantiation of an unsafe loader class is not reported.
