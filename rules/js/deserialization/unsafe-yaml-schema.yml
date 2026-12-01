@@ -1,0 +1,195 @@
+rules:
+  - id: js.unsafe-yaml-schema
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      This YAML loader enables JavaScript function deserialization (`DEFAULT_FULL_SCHEMA`,
+      `js-yaml-js-types` `.all`/`.function`, or a custom `!!js/function` tag). Parsing untrusted
+      YAML with executable JavaScript tags allows arbitrary code execution (CWE-502). Use the safe
+      default `yaml.load()` in js-yaml v4/v5 (`DEFAULT_SCHEMA` / `CORE_SCHEMA`), `JSON_SCHEMA`, or
+      `FAILSAFE_SCHEMA`, and remove executable function tags.
+    metadata:
+      title: YAML deserialization with executable JavaScript schema (Node.js)
+      quality: security
+      cwe: ['CWE-502']
+      owasp: ['A08:2025', 'A08:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [js-yaml, js-yaml-js-types]
+      sources:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/
+        - https://top10.owasp.org/2021/A08_2021-Software_and_Data_Integrity_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+        - https://github.com/nodeca/js-yaml#readme
+        - https://github.com/nodeca/js-yaml/blob/4.1.0/migrate_v3_to_v4.md
+        - https://github.com/nodeca/js-yaml-js-types#readme
+        - https://github.com/nodeca/js-yaml/blob/master/docs/custom_tags.md
+      since: 2026.12.1
+    # Definite misuse on js-yaml and js-yaml-js-types:
+    # - Explicit `DEFAULT_FULL_SCHEMA` (js-yaml v3) passed as a loader schema or used to build a
+    #   schema (`extend`, `Schema.create`), excluding serialization (`dump`, `safeDump`).
+    # - Schemas extended with `js-yaml-js-types` (`.all`, `.function`, or `js-yaml-js-types/function`)
+    #   via `.extend(...)` (js-yaml v4) or `.withTags(...)` (js-yaml v5); non-executable types
+    #   (`.regexp`, `.undefined`) stay quiet.
+    # - Custom `!!js/function` or `tag:yaml.org,2002:js/function` tags defined with `js-yaml`'s
+    #   `new Type(...)` or `defineScalarTag(...)`.
+    # Bare `yaml.load(x)` is NOT reported: in js-yaml v4 (`DEFAULT_SCHEMA`) and v5 (`CORE_SCHEMA`),
+    # `load()` is safe by default. Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todoruleid:` line in the test file):
+    # - Bare `yaml.load(x)` in legacy js-yaml v3 (where `load()` defaulted to `DEFAULT_FULL_SCHEMA`)
+    #   cannot be distinguished statically from safe js-yaml v4/v5 `load()` without reading
+    #   `package.json`.
+    # - A custom tag under a different name (such as `!eval`) whose `construct`/`resolve` handler
+    #   evaluates JavaScript directly is not reported by this rule.
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    pattern-either:
+      # Branch 1: explicit DEFAULT_FULL_SCHEMA from js-yaml (member access, bare import, or alias).
+      - patterns:
+          - pattern-regex: (?s)\A.*\bDEFAULT_FULL_SCHEMA\b.*\z
+          - pattern-either: &full-schema-uses
+              - pattern: '{..., schema: $SCH, ...}'
+              - pattern: $SCH.extend(...)
+              - pattern: $YAML.Schema.create(..., <... $SCH ...>, ...)
+          - pattern-not-inside: $D.dump(...)
+          - pattern-not-inside: $D.safeDump(...)
+          - pattern-not:
+              patterns:
+                - pattern-either: *full-schema-uses
+                - pattern-not-inside:
+                    pattern-either:
+                      - patterns:
+                          - pattern-either: &js-yaml-mod-imports
+                              - pattern-inside: |
+                                  $YM = require('js-yaml');
+                                  ...
+                              - pattern-inside: |
+                                  import $YM from 'js-yaml';
+                                  ...
+                              - pattern-inside: |
+                                  import * as $YM from 'js-yaml';
+                                  ...
+                          - pattern-either:
+                              - pattern-inside: '{..., schema: $YM.DEFAULT_FULL_SCHEMA, ...}'
+                              - pattern-inside: $YM.DEFAULT_FULL_SCHEMA.extend(...)
+                              - pattern-inside: $YM.Schema.create(..., <... $YM.DEFAULT_FULL_SCHEMA ...>, ...)
+                      - pattern-inside: '{..., schema: require("js-yaml").DEFAULT_FULL_SCHEMA, ...}'
+                      - patterns:
+                          - pattern-inside: |
+                              import {..., DEFAULT_FULL_SCHEMA as $FULL, ...} from 'js-yaml';
+                              ...
+                          - pattern-either:
+                              - pattern-inside: '{..., schema: $FULL, ...}'
+                              - pattern-inside: $FULL.extend(...)
+                              - pattern-inside: $YSC.Schema.create(..., <... $FULL ...>, ...)
+                      - patterns:
+                          - pattern-inside: |
+                              import {..., DEFAULT_FULL_SCHEMA, ...} from 'js-yaml';
+                              ...
+                          - pattern-either:
+                              - pattern-inside: '{..., schema: DEFAULT_FULL_SCHEMA, ...}'
+                              - pattern-inside: DEFAULT_FULL_SCHEMA.extend(...)
+                              - pattern-inside: $YSC.Schema.create(..., <... DEFAULT_FULL_SCHEMA ...>, ...)
+
+      # Branch 2: schemas extended with js-yaml-js-types (.all, .function, or js-yaml-js-types/function).
+      - patterns:
+          - pattern-regex: (?s)\A.*js-yaml-js-types.*\z
+          - pattern-either: &schema-extend-calls
+              - pattern: $BASE.extend($TYPES)
+              - pattern: $BASE.withTags($TYPES)
+          - pattern-not:
+              patterns:
+                - pattern-either: *schema-extend-calls
+                - pattern-not-inside:
+                    pattern-either:
+                      # Namespace / default / require import of js-yaml-js-types (.all or .function).
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $JT = require('js-yaml-js-types');
+                                  ...
+                              - pattern-inside: |
+                                  import $JT from 'js-yaml-js-types';
+                                  ...
+                              - pattern-inside: |
+                                  import * as $JT from 'js-yaml-js-types';
+                                  ...
+                          - pattern-either:
+                              - pattern-inside: $BASE.extend(<... $JT.all ...>)
+                              - pattern-inside: $BASE.extend(<... $JT.function ...>)
+                              - pattern-inside: $BASE.withTags(<... $JT.all ...>)
+                              - pattern-inside: $BASE.withTags(<... $JT.function ...>)
+                      # Inline require('js-yaml-js-types').all / .function / js-yaml-js-types/function.
+                      - pattern-inside: $BASE.extend(<... require('js-yaml-js-types').all ...>)
+                      - pattern-inside: $BASE.extend(<... require('js-yaml-js-types').function ...>)
+                      - pattern-inside: $BASE.extend(<... require('js-yaml-js-types/function') ...>)
+                      - pattern-inside: $BASE.withTags(<... require('js-yaml-js-types/function') ...>)
+                      # Destructured require or renamed ES import of all or function, or direct /function import.
+                      - patterns:
+                          - pattern-either:
+                              - patterns:
+                                  - pattern-inside: |
+                                      import {..., $EXPORT as $JTVAR, ...} from 'js-yaml-js-types';
+                                      ...
+                                  - metavariable-regex:
+                                      metavariable: $EXPORT
+                                      regex: ^(?:all|function)$
+                              - pattern-inside: |
+                                  $JTVAR = require('js-yaml-js-types/function');
+                                  ...
+                              - pattern-inside: |
+                                  import $JTVAR from 'js-yaml-js-types/function';
+                                  ...
+                          - pattern-either:
+                              - pattern-inside: $BASE.extend(<... $JTVAR ...>)
+                              - pattern-inside: $BASE.withTags(<... $JTVAR ...>)
+                      - patterns:
+                          - pattern-inside: |
+                              import {..., all, ...} from 'js-yaml-js-types';
+                              ...
+                          - pattern-either:
+                              - pattern-inside: $BASE.extend(<... all ...>)
+                              - pattern-inside: $BASE.withTags(<... all ...>)
+
+      # Branch 3: custom !!js/function or tag:yaml.org,2002:js/function tags via js-yaml Type / defineScalarTag.
+      - patterns:
+          - pattern-regex: (?s)\A.*js/function.*\z
+          - pattern-either: &custom-fn-tag-calls
+              - pattern: new $TY($TAG, ...)
+              - pattern: $DS($TAG, ...)
+          - pattern-not:
+              patterns:
+                - pattern-either: *custom-fn-tag-calls
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          - patterns:
+                              - pattern-either: *js-yaml-mod-imports
+                              - pattern-either:
+                                  - pattern-inside: new $YM.Type($TAG, ...)
+                                  - pattern-inside: $YM.defineScalarTag($TAG, ...)
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., Type as $TY, ...} from 'js-yaml';
+                                  ...
+                              - pattern-inside: new $TY($TAG, ...)
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., Type, ...} from 'js-yaml';
+                                  ...
+                              - pattern-inside: new Type($TAG, ...)
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., defineScalarTag as $DS, ...} from 'js-yaml';
+                                  ...
+                              - pattern-inside: $DS($TAG, ...)
+                          - patterns:
+                              - pattern-inside: |
+                                  import {..., defineScalarTag, ...} from 'js-yaml';
+                                  ...
+                              - pattern-inside: defineScalarTag($TAG, ...)
+                      - metavariable-regex:
+                          metavariable: $TAG
+                          regex: ^["'`]?(?:!!|tag:yaml\.org,2002:)js/function["'`]?$
