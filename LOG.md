@@ -24,6 +24,18 @@ Entry format:
   branches left behind.
 ```
 
+## 2026-12-01: security rules wave and 6 new frameworks (in progress)
+
+- **Request:** implement Point 1 of the post-0.18 core-analysis roadmap on isolated branch `feat/security-wave` (leaving `main` at `22f414df` untouched for Qualor 0.18 / pack `2026.12.0`): (1A) all doc-gated `candidate:` security rules and targeted maintenance candidates from `COVERAGE.md` across all 5 languages (59 new rules + 11 topic items; `header-injection` and `java.template-injection#spring-view-names` dropped as N/A); (1B) 6 newly approved frameworks — NestJS, Koa, Browser DOM (`js.dom-xss` + `js.code-injection#browser`), Spring WebFlux, Go Fiber (v2 & v3), and Classic ASP.NET (`System.Web`, MVC 5, Web API 2). New rules use `since: 2026.12.1` (to be renumbered by `/release-pack` if released in a later month).
+- **Plan:** Wave 1 (misuse, hotspot, zip-slip, non-request-taint) → Wave 2 (6 new frameworks across shared source blocks + Roslyn `sources.yml`) → Wave 3 (request-taint rules + remaining topic rows) → Wave 4 (`npm run measure` + full gates). Batches of ≤ 4 rows per worktree under `E:/Personal/qualor/worktrees/qualor-rules-<lang>-20261201-<k>`.
+- **Progress:**
+  - Doc gate completed for all 5 languages (`2a6c3057`): 121 rows added to `BACKLOG.md`, 5 new noise projects pinned in `REFERENCE.md` (`immich`, `logto`, `kafbat-kafka-ui`, `gatus`, `nugetgallery`).
+- **Done:** (in progress)
+- **Blocked:** none.
+- **Backlog:** +121 rows added from `COVERAGE.md`; header-injection (all 5 languages) and `java.template-injection#spring-view-names` recorded as N/A.
+- **Measurement:** pending Wave 4.
+- **Notes:** isolated on branch `feat/security-wave` in `E:\Personal\qualor\worktrees\qualor-rules-sec-wave`; `main` untouched.
+
 ## 2026-12-02: release 2026.12.0 (`/release-pack`)
 
 - **Request:** the maintainer asked for the Qualor 0.18.0 release ("Погнали делать релиз", 2026-12-01), which ships the VS Code extension together with every ast-grep quality rule in one release (D8); this pack carries those rules.

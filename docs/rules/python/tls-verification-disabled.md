@@ -111,7 +111,7 @@ def fetch_status():
 - `botocore`
 - `elasticsearch`
 - `opensearch-py`
-- `pymongo`
+- PyMongo
 - `motor`
 - `redis-py`
 - `hvac`

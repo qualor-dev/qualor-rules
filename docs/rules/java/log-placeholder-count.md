@@ -61,8 +61,8 @@ public final class Shipping {
 
 ## Frameworks and APIs covered
 
-- `slf4j`
-- `log4j`
+- SLF4J
+- Apache Log4j 2
 
 ## Known limits
 
