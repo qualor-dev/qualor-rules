@@ -105,6 +105,10 @@ func Subject(raw string, pubKey *rsa.PublicKey) (string, error) {
   no local type for the rule to bind to and is not reported.
 - A boolean variable set to `false` and passed to `jwx`'s `WithVerify(v)` is not followed; only
   the literal `false` is.
+- A local slice variable holding `"none"` passed to `jwt.WithValidMethods(methods)` is not
+  followed; only slice literals are.
+- Conditional verification after `ParseUnverified` (`if shouldVerify { jwt.Parse(...) }`) in the
+  same function is treated as verifying that token.
 - `ParseUnverified` on a token whose signature is checked inside a separate helper function is
   still reported; verification is recognised when `Parse` or `ParseWithClaims` is called in the
   same function.

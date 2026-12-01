@@ -33,12 +33,16 @@ rules:
     # `WithValidate(false)` only disable claim checks (such as exp/nbf) while keeping signature
     # verification, so they are not reported. Pre-parsing with `ParseUnverified`, `ParseInsecure`
     # or `WithVerify(false)` is not reported when the same token variable is verified in the same
-    # function.
+    # function (before or after).
     # Known limits (each has a `todo` line in the test file):
     # - A `*jwt.Parser` returned by another function (`p := makeParser(); p.ParseUnverified(...)`)
     #   has no local type to bind to (`todoruleid:`).
     # - A boolean variable holding `false` passed to `jwx`'s `WithVerify(v)` is not followed
     #   (`todoruleid:`).
+    # - A local slice variable containing `"none"` passed to `jwt.WithValidMethods(methods)` is
+    #   not followed (`todoruleid:`).
+    # - A conditional `jwt.Parse` call after `ParseUnverified` (`if shouldVerify { jwt.Parse(...) }`)
+    #   in the same function suppresses `ParseUnverified` on the same token (`todoruleid:`).
     # - `ParseUnverified` on a token whose signature is verified in a separate helper function
     #   rather than directly in the same function is still reported (`todook:`).
     paths:
@@ -60,7 +64,7 @@ rules:
                   import "github.com/dgrijalva/jwt-go"
                   ...
           - pattern-either:
-              # ParseUnverified without verifying the same token in the same function.
+              # ParseUnverified without verifying the same token via golang-jwt in the same function.
               - patterns:
                   - pattern-either:
                       - pattern: jwt.NewParser(...).ParseUnverified($TOK, ...)
@@ -73,31 +77,67 @@ rules:
                               ...
                           - pattern: $P.ParseUnverified($TOK, ...)
                   - pattern-not-inside:
-                      patterns:
-                        - pattern-either:
-                            - pattern: |
-                                $P1.ParseUnverified($TOK, ...)
-                                ...
-                                $P2.$VFN($TOK, ...)
-                            - pattern: |
-                                if $A, $B, $E := $P1.ParseUnverified($TOK, ...); $C {
-                                  ...
-                                }
-                                ...
-                                $P2.$VFN($TOK, ...)
-                            - pattern: |
-                                $P2.$VFN($TOK, ...)
-                                ...
-                                $P1.ParseUnverified($TOK, ...)
-                            - pattern: |
-                                if $D, $E2 := $P2.$VFN($TOK, ...); $C2 {
-                                  ...
-                                }
-                                ...
-                                $P1.ParseUnverified($TOK, ...)
-                        - metavariable-regex:
-                            metavariable: $VFN
-                            regex: ^(Parse|ParseWithClaims)$
+                      pattern-either:
+                        - pattern: |
+                            $P1.ParseUnverified($TOK, ...)
+                            ...
+                            jwt.Parse($TOK, $KF, ...)
+                        - pattern: |
+                            $P1.ParseUnverified($TOK, ...)
+                            ...
+                            jwt.ParseWithClaims($TOK, $CL, $KF, ...)
+                        - pattern: |
+                            $P1.ParseUnverified($TOK, ...)
+                            ...
+                            $P1.Parse($TOK, $KF, ...)
+                        - pattern: |
+                            $P1.ParseUnverified($TOK, ...)
+                            ...
+                            $P1.ParseWithClaims($TOK, $CL, $KF, ...)
+                        - pattern: |
+                            if $A, $B, $E := $P1.ParseUnverified($TOK, ...); $C {
+                              ...
+                            }
+                            ...
+                            jwt.Parse($TOK, $KF, ...)
+                        - pattern: |
+                            if $A, $B, $E := $P1.ParseUnverified($TOK, ...); $C {
+                              ...
+                            }
+                            ...
+                            jwt.ParseWithClaims($TOK, $CL, $KF, ...)
+                        - pattern: |
+                            if $A, $B, $E := $P1.ParseUnverified($TOK, ...); $C {
+                              ...
+                            }
+                            ...
+                            $P1.Parse($TOK, $KF, ...)
+                        - pattern: |
+                            if $A, $B, $E := $P1.ParseUnverified($TOK, ...); $C {
+                              ...
+                            }
+                            ...
+                            $P1.ParseWithClaims($TOK, $CL, $KF, ...)
+                        - pattern: |
+                            jwt.Parse($TOK, $KF, ...)
+                            ...
+                            $P1.ParseUnverified($TOK, ...)
+                        - pattern: |
+                            jwt.ParseWithClaims($TOK, $CL, $KF, ...)
+                            ...
+                            $P1.ParseUnverified($TOK, ...)
+                        - pattern: |
+                            if $D, $E2 := jwt.Parse($TOK, $KF, ...); $C2 {
+                              ...
+                            }
+                            ...
+                            $P1.ParseUnverified($TOK, ...)
+                        - pattern: |
+                            if $D, $E2 := jwt.ParseWithClaims($TOK, $CL, $KF, ...); $C2 {
+                              ...
+                            }
+                            ...
+                            $P1.ParseUnverified($TOK, ...)
               # Enabling the unsigned "none" algorithm.
               - pattern: jwt.UnsafeAllowNoneSignatureType
               - pattern: jwt.New(jwt.SigningMethodNone)
@@ -106,6 +146,17 @@ rules:
               - pattern: jwt.WithValidMethods([]string{..., jwt.SigningMethodNone.Alg(), ...})
               - pattern: 'jwt.Parser{..., ValidMethods: []string{..., "none", ...}, ...}'
               - pattern: 'jwt.Parser{..., ValidMethods: []string{..., jwt.SigningMethodNone.Alg(), ...}, ...}'
+              - pattern: '($P : *jwt.Parser).ValidMethods = []string{..., "none", ...}'
+              - pattern: '($P : jwt.Parser).ValidMethods = []string{..., "none", ...}'
+              - pattern: '($P : *jwt.Parser).ValidMethods = []string{..., jwt.SigningMethodNone.Alg(), ...}'
+              - pattern: '($P : jwt.Parser).ValidMethods = []string{..., jwt.SigningMethodNone.Alg(), ...}'
+              - patterns:
+                  - pattern-inside: |
+                      $P = jwt.NewParser(...)
+                      ...
+                  - pattern-either:
+                      - pattern: '$P.ValidMethods = []string{..., "none", ...}'
+                      - pattern: '$P.ValidMethods = []string{..., jwt.SigningMethodNone.Alg(), ...}'
       # lestrrat-go/jwx (v2, v3, v1).
       - patterns:
           - pattern-either:
@@ -134,6 +185,16 @@ rules:
                                 }
                                 ...
                                 jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                            - pattern: |
+                                jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                                ...
+                                jwt.$JPARSE($TOK, ..., jwt.WithVerify(false), ...)
+                            - pattern: |
+                                if $A, $E := jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...); $C {
+                                  ...
+                                }
+                                ...
+                                jwt.$JPARSE($TOK, ..., jwt.WithVerify(false), ...)
                         - metavariable-regex:
                             metavariable: $JOPT
                             regex: ^(WithKey|WithKeySet|WithKeyProvider)$
@@ -152,6 +213,16 @@ rules:
                                 }
                                 ...
                                 jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                            - pattern: |
+                                jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...)
+                                ...
+                                jwt.ParseInsecure($TOK, ...)
+                            - pattern: |
+                                if $A, $E := jwt.$JVERIFY($TOK, ..., jwt.$JOPT(...), ...); $C {
+                                  ...
+                                }
+                                ...
+                                jwt.ParseInsecure($TOK, ...)
                         - metavariable-regex:
                             metavariable: $JOPT
                             regex: ^(WithKey|WithKeySet|WithKeyProvider)$

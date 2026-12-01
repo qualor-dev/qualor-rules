@@ -3,6 +3,8 @@ package auth
 import (
 	"crypto/rsa"
 	"errors"
+	"net/url"
+	"time"
 
 	dgjwt "github.com/dgrijalva/jwt-go"
 	jwtv3 "github.com/golang-jwt/jwt"
@@ -24,7 +26,9 @@ type CustomClaims struct {
 	jwt.RegisteredClaims
 }
 
-type localParser struct{}
+type localParser struct {
+	ValidMethods []string
+}
 
 func (localParser) ParseUnverified(raw string, claims any) (any, []string, error) {
 	return nil, nil, nil
@@ -149,9 +153,23 @@ func UnverifiedFollowedByNonVerifyCall(raw string) (*jwt.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Passing raw to a non-verification method does not verify the signature.
+	// Passing raw to an unrelated Parse (url.Parse, time.Parse) does not verify the JWT signature.
+	_, _ = url.Parse(raw)
+	_, _ = time.Parse(time.RFC3339, raw)
 	_, _ = tokens.Audit(raw)
 	return tok, nil
+}
+
+func UnverifiedAfterConditionalVerify(raw string, key []byte, shouldVerify bool) (*jwt.Token, error) {
+	if shouldVerify {
+		// ok: go.jwt-unverified
+		_, _ = jwt.Parse(raw, func(t *jwt.Token) (any, error) { return key, nil })
+	}
+	claims := jwt.MapClaims{}
+	// Conditional verification before ParseUnverified does not guarantee raw was verified.
+	// ruleid: go.jwt-unverified
+	tok, _, err := jwt.NewParser().ParseUnverified(raw, claims)
+	return tok, err
 }
 
 func UnverifiedInElseBranch(raw string, verify bool, key []byte) (*jwt.Token, error) {
@@ -226,6 +244,48 @@ func ParserStructValidMethodsNone(raw string, key []byte) (*jwtv4.Token, error) 
 func ParserStructValidMethodsNoneAlg(raw string, key []byte) (*jwtv4.Token, error) {
 	// ruleid: go.jwt-unverified
 	p := jwtv4.Parser{ValidMethods: []string{jwtv4.SigningMethodNone.Alg()}}
+	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
+}
+
+func ParserAssignValidMethodsNonePtr(raw string, key []byte) (*jwtv4.Token, error) {
+	p := &jwtv4.Parser{}
+	// ruleid: go.jwt-unverified
+	p.ValidMethods = []string{"HS256", "none"}
+	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
+}
+
+func ParserAssignValidMethodsNoneVal(raw string, key []byte) (*jwtv4.Token, error) {
+	var p jwtv4.Parser
+	// ruleid: go.jwt-unverified
+	p.ValidMethods = []string{"none"}
+	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
+}
+
+func ParserAssignValidMethodsNoneAlgPtr(raw string, key []byte) (*jwtv4.Token, error) {
+	p := &jwtv4.Parser{}
+	// ruleid: go.jwt-unverified
+	p.ValidMethods = []string{jwtv4.SigningMethodNone.Alg()}
+	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
+}
+
+func ParserAssignValidMethodsNoneAlgVal(raw string, key []byte) (*jwtv4.Token, error) {
+	var p jwtv4.Parser
+	// ruleid: go.jwt-unverified
+	p.ValidMethods = []string{jwtv4.SigningMethodNone.Alg()}
+	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
+}
+
+func ParserAssignValidMethodsNewParser(raw string, key []byte) (*jwtv4.Token, error) {
+	p := jwtv4.NewParser()
+	// ruleid: go.jwt-unverified
+	p.ValidMethods = []string{"none"}
+	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
+}
+
+func ParserAssignValidMethodsNewParserAlg(raw string, key []byte) (*jwtv4.Token, error) {
+	p := jwtv4.NewParser()
+	// ruleid: go.jwt-unverified
+	p.ValidMethods = []string{jwtv4.SigningMethodNone.Alg()}
 	return p.Parse(raw, func(t *jwtv4.Token) (any, error) { return key, nil })
 }
 
@@ -471,6 +531,112 @@ func JwxV2PreParseWithVerifyFalseDirectThenVerify(raw []byte, pubKey *rsa.Public
 	return jwxv2.Parse(raw, jwxv2.WithKey(jwa2.RS256, pubKey))
 }
 
+func PreParseIfThenJwtParse(raw string, key []byte) (*jwt.Token, error) {
+	claims := jwt.MapClaims{}
+	// ok: go.jwt-unverified
+	if _, _, err := jwt.NewParser().ParseUnverified(raw, claims); err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return jwt.Parse(raw, func(t *jwt.Token) (any, error) { return key, nil })
+}
+
+func PreParseDirectParserThenParse(raw string, key []byte) (*jwt.Token, error) {
+	p := jwt.NewParser()
+	claims := jwt.MapClaims{}
+	// ok: go.jwt-unverified
+	_, _, err := p.ParseUnverified(raw, claims)
+	if err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return p.Parse(raw, func(t *jwt.Token) (any, error) { return key, nil })
+}
+
+func PreParseDirectParserThenParseWithClaims(raw string, key []byte) (*jwt.Token, error) {
+	p := jwt.NewParser()
+	claims := jwt.MapClaims{}
+	// ok: go.jwt-unverified
+	_, _, err := p.ParseUnverified(raw, claims)
+	if err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return p.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) { return key, nil })
+}
+
+func PreParseIfParserThenParseWithClaims(raw string, key []byte) (*jwt.Token, error) {
+	p := jwt.NewParser()
+	claims := jwt.MapClaims{}
+	// ok: go.jwt-unverified
+	if _, _, err := p.ParseUnverified(raw, claims); err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return p.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) { return key, nil })
+}
+
+func VerifyDirectWithClaimsThenExtract(raw string, key []byte) (*jwt.Token, error) {
+	claims := jwt.MapClaims{}
+	// ok: go.jwt-unverified
+	_, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) { return key, nil })
+	if err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	tok, _, err := jwt.NewParser().ParseUnverified(raw, claims)
+	return tok, err
+}
+
+func VerifyIfWithClaimsThenExtract(raw string, key []byte) (*jwt.Token, error) {
+	claims := jwt.MapClaims{}
+	// ok: go.jwt-unverified
+	if _, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) { return key, nil }); err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	tok, _, err := jwt.NewParser().ParseUnverified(raw, claims)
+	return tok, err
+}
+
+func JwxV2VerifyDirectThenParseInsecure(raw []byte, pubKey *rsa.PublicKey) (jwxv2.Token, error) {
+	// ok: go.jwt-unverified
+	_, err := jwxv2.Parse(raw, jwxv2.WithKey(jwa2.RS256, pubKey))
+	if err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return jwxv2.ParseInsecure(raw)
+}
+
+func JwxV2VerifyIfThenParseInsecure(raw []byte, ks jwk.Set) (jwxv2.Token, error) {
+	// ok: go.jwt-unverified
+	if _, err := jwxv2.Parse(raw, jwxv2.WithKeySet(ks)); err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return jwxv2.ParseInsecure(raw)
+}
+
+func JwxV2VerifyDirectThenWithVerifyFalse(raw []byte, pubKey *rsa.PublicKey) (jwxv2.Token, error) {
+	// ok: go.jwt-unverified
+	_, err := jwxv2.Parse(raw, jwxv2.WithKey(jwa2.RS256, pubKey))
+	if err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return jwxv2.Parse(raw, jwxv2.WithVerify(false))
+}
+
+func JwxV2VerifyIfThenWithVerifyFalse(raw []byte, ks jwk.Set) (jwxv2.Token, error) {
+	// ok: go.jwt-unverified
+	if _, err := jwxv2.Parse(raw, jwxv2.WithKeySet(ks)); err != nil {
+		return nil, err
+	}
+	// ok: go.jwt-unverified
+	return jwxv2.Parse(raw, jwxv2.WithVerify(false))
+}
+
 func JwxV2PreParseWithVerifyFalseThenVerify(raw []byte, ks jwk.Set) (jwxv2.Token, error) {
 	// ok: go.jwt-unverified
 	if _, err := jwxv2.Parse(raw, jwxv2.WithVerify(false)); err != nil {
@@ -482,6 +648,8 @@ func JwxV2PreParseWithVerifyFalseThenVerify(raw []byte, ks jwk.Set) (jwxv2.Token
 
 func LookAlikes(raw []byte, s string) {
 	var lp localParser
+	// ok: go.jwt-unverified
+	lp.ValidMethods = []string{"none"}
 	// ok: go.jwt-unverified
 	_, _, _ = lp.ParseUnverified(s, nil)
 	// ok: go.jwt-unverified
@@ -511,4 +679,25 @@ func KnownLimits(raw string, rawBytes []byte, key []byte) error {
 	// todook: go.jwt-unverified
 	_, _, err := jwt.NewParser().ParseUnverified(raw, claims)
 	return err
+}
+
+func KnownLimitSliceVar(raw string, key []byte) (*jwt.Token, error) {
+	// A local slice variable passed to WithValidMethods is not followed.
+	methods := []string{"HS256", "none"}
+	// todoruleid: go.jwt-unverified
+	return jwt.Parse(raw, func(t *jwt.Token) (any, error) { return key, nil }, jwt.WithValidMethods(methods))
+}
+
+func KnownLimitConditionalVerifyAfter(raw string, key []byte, shouldVerify bool) (*jwt.Token, error) {
+	claims := jwt.MapClaims{}
+	// A conditional jwt.Parse call later in the same function matches the same-function exclusion.
+	// todoruleid: go.jwt-unverified
+	tok, _, err := jwt.NewParser().ParseUnverified(raw, claims)
+	if err != nil {
+		return nil, err
+	}
+	if shouldVerify {
+		_, _ = jwt.Parse(raw, func(t *jwt.Token) (any, error) { return key, nil })
+	}
+	return tok, nil
 }
