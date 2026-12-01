@@ -1,0 +1,257 @@
+rules:
+  - id: js.xxe
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      This XML parser enables external entity substitution, DTD loading, or lifted parser limits
+      (`noent`, `replaceEntities`, `dtdload`, `dtdvalid`, `validateEntities`, or the corresponding
+      `XMLParseFlags` values in `libxmljs` / `libxmljs2`). Parsing untrusted XML with these options
+      allows an attacker to read local files, reach internal hosts (SSRF), or exhaust memory via
+      entity expansion. Keep the safe defaults (`parseXml(xml)` without entity/DTD options), or
+      explicitly disable them (`{ noent: false, dtdload: false, nonet: true }`).
+    metadata:
+      title: XML parser configured to resolve external entities (Node.js)
+      quality: security
+      cwe: ['CWE-611', 'CWE-776']
+      owasp: ['A02:2025', 'A05:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [libxmljs, libxmljs2]
+      sources:
+        - https://cwe.mitre.org/data/definitions/611.html
+        - https://cwe.mitre.org/data/definitions/776.html
+        - https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/
+        - https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html#libxml2
+        - https://github.com/libxmljs/libxmljs#readme
+        - https://github.com/marudor/libxmljs2#readme
+      since: 2026.12.1
+    # Definite misuse on explicit unsafe options of libxmljs and libxmljs2 only: their defaults do
+    # not substitute external entities or load external DTDs (`flags: []`). Test code is skipped
+    # (COVERAGE.md "Test code").
+    # Reported options: `noent: true`, `replaceEntities: true`, `dtdload: true`, `dtdvalid: true`,
+    # `validateEntities: true`, and `XMLParseFlags` values `XML_PARSE_NOENT`, `XML_PARSE_DTDLOAD`,
+    # `XML_PARSE_DTDVALID`, `XML_PARSE_HUGE` passed to `parseXml`, `parseXmlString`, `parseXmlAsync`
+    # or `parseSchema` (inline, via a local options variable, mutated on that variable, merged with
+    # `Object.assign`, or via a local flags array). Values from configuration or parameters stay
+    # quiet; pure-JS parsers (`fast-xml-parser`, `xml2js`) and look-alike helpers stay quiet.
+    # OpenGrep resolves CommonJS `require('libxmljs')` / destructuring and ES namespace / named /
+    # renamed imports directly to `libxmljs.$FN` and `libxmljs2.$FN`; ES default imports (`import
+    # lx from 'libxmljs'`) and inline `require('libxmljs').$FN(...)` have their own context forms.
+    # Known limits (each has a `todoruleid:` line in the test file):
+    # - Options spread into the call (`{ ...SHARED_UNSAFE }`) or built in another module are not
+    #   followed.
+    # - Options built in a variable first and passed to an inline `require('libxmljs').parseXml(...)`
+    #   are not followed (options written in the call are).
+    # - Raw numeric bitmask values passed in `flags` (e.g. `[2]`) instead of `XMLParseFlags`
+    #   constants are not followed.
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    pattern-either:
+      # Branch 1: unsafe boolean options in an object literal (inline, variable, or Object.assign).
+      - patterns:
+          - pattern-either: &unsafe-opt-obj
+              - pattern: '{..., noent: true, ...}'
+              - pattern: '{..., replaceEntities: true, ...}'
+              - pattern: '{..., dtdload: true, ...}'
+              - pattern: '{..., dtdvalid: true, ...}'
+              - pattern: '{..., validateEntities: true, ...}'
+          - pattern-not:
+              patterns:
+                - pattern-either: *unsafe-opt-obj
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          # Direct / resolved calls on libxmljs and libxmljs2 (covers require,
+                          # destructured require, ES namespace/named/renamed imports).
+                          - pattern-inside: libxmljs.$FN(...)
+                          - pattern-inside: libxmljs2.$FN(...)
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $OPTS = {..., $KEY: true, ...};
+                                      ...
+                                      <... libxmljs.$FN(..., $OPTS, ...) ...>;
+                                  - pattern-inside: |
+                                      $OPTS = {..., $KEY: true, ...};
+                                      ...
+                                      <... libxmljs2.$FN(..., $OPTS, ...) ...>;
+                              - pattern-inside: $OPTS = {...}
+                              - metavariable-regex:
+                                  metavariable: $KEY
+                                  regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities)$
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      Object.assign($OPTS, ..., {...}, ...);
+                                      ...
+                                      <... libxmljs.$FN(..., $OPTS, ...) ...>;
+                                  - pattern-inside: |
+                                      Object.assign($OPTS, ..., {...}, ...);
+                                      ...
+                                      <... libxmljs2.$FN(..., $OPTS, ...) ...>;
+                              - pattern-inside: Object.assign($OPTS, ...)
+                          # Inline require('libxmljs').parseXml(...), options in place.
+                          - patterns:
+                              - pattern-inside: require($M).$FN(...)
+                              - metavariable-regex:
+                                  metavariable: $M
+                                  regex: ^["'`]?libxmljs2?["'`]?$
+                          # ES default import under any name (`import lx from 'libxmljs'`).
+                          - patterns:
+                              - pattern-inside: |
+                                  import $MOD from $M;
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $M
+                                  regex: ^["'`]?libxmljs2?["'`]?$
+                              - pattern-either:
+                                  - pattern-inside: $MOD.$FN(...)
+                                  - patterns:
+                                      - pattern-inside: |
+                                          $OPTS = {..., $KEY: true, ...};
+                                          ...
+                                          <... $MOD.$FN(..., $OPTS, ...) ...>;
+                                      - pattern-inside: $OPTS = {...}
+                                      - metavariable-regex:
+                                          metavariable: $KEY
+                                          regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities)$
+                                  - patterns:
+                                      - pattern-inside: |
+                                          Object.assign($OPTS, ..., {...}, ...);
+                                          ...
+                                          <... $MOD.$FN(..., $OPTS, ...) ...>;
+                                      - pattern-inside: Object.assign($OPTS, ...)
+                      - metavariable-regex:
+                          metavariable: $FN
+                          regex: ^(?:parseXml|parseXmlString|parseXmlAsync|parseSchema)$
+
+      # Branch 2: unsafe boolean option assigned to a property before the parse call.
+      - patterns:
+          - pattern-either: &unsafe-opt-assign
+              - pattern: $OPTS.noent = true
+              - pattern: $OPTS.replaceEntities = true
+              - pattern: $OPTS.dtdload = true
+              - pattern: $OPTS.dtdvalid = true
+              - pattern: $OPTS.validateEntities = true
+          - pattern-not:
+              patterns:
+                - pattern-either: *unsafe-opt-assign
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $OPTS.$KEY = true;
+                              ...
+                              <... libxmljs.$FN(..., $OPTS, ...) ...>;
+                          - pattern-inside: |
+                              $OPTS.$KEY = true;
+                              ...
+                              <... libxmljs2.$FN(..., $OPTS, ...) ...>;
+                          - patterns:
+                              - pattern-inside: |
+                                  import $MOD from $M;
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $M
+                                  regex: ^["'`]?libxmljs2?["'`]?$
+                              - pattern-inside: |
+                                  $OPTS.$KEY = true;
+                                  ...
+                                  <... $MOD.$FN(..., $OPTS, ...) ...>;
+                      - metavariable-regex:
+                          metavariable: $FN
+                          regex: ^(?:parseXml|parseXmlString|parseXmlAsync|parseSchema)$
+                      - metavariable-regex:
+                          metavariable: $KEY
+                          regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities)$
+
+      # Branch 3: XMLParseFlags values in an options object `{ flags: ... }` (inline or in a variable).
+      - patterns:
+          - pattern-either: &unsafe-flag-obj
+              - pattern: '{..., flags: <... $PF.XML_PARSE_NOENT ...>, ...}'
+              - pattern: '{..., flags: <... $PF.XML_PARSE_DTDLOAD ...>, ...}'
+              - pattern: '{..., flags: <... $PF.XML_PARSE_DTDVALID ...>, ...}'
+              - pattern: '{..., flags: <... $PF.XML_PARSE_HUGE ...>, ...}'
+          - pattern-not:
+              patterns:
+                - pattern-either: *unsafe-flag-obj
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: libxmljs.$FN(...)
+                          - pattern-inside: libxmljs2.$FN(...)
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $OPTS = {..., flags: $FL, ...};
+                                      ...
+                                      <... libxmljs.$FN(..., $OPTS, ...) ...>;
+                                  - pattern-inside: |
+                                      $OPTS = {..., flags: $FL, ...};
+                                      ...
+                                      <... libxmljs2.$FN(..., $OPTS, ...) ...>;
+                              - pattern-inside: $OPTS = {...}
+                          - patterns:
+                              - pattern-inside: require($M).$FN(...)
+                              - metavariable-regex:
+                                  metavariable: $M
+                                  regex: ^["'`]?libxmljs2?["'`]?$
+                          - patterns:
+                              - pattern-inside: |
+                                  import $MOD from $M;
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $M
+                                  regex: ^["'`]?libxmljs2?["'`]?$
+                              - pattern-either:
+                                  - pattern-inside: $MOD.$FN(...)
+                                  - patterns:
+                                      - pattern-inside: |
+                                          $OPTS = {..., flags: $FL, ...};
+                                          ...
+                                          <... $MOD.$FN(..., $OPTS, ...) ...>;
+                                      - pattern-inside: $OPTS = {...}
+                      - metavariable-regex:
+                          metavariable: $FN
+                          regex: ^(?:parseXml|parseXmlString|parseXmlAsync|parseSchema)$
+
+      # Branch 4: XMLParseFlags array/value built in a variable first and passed via `{ flags: $FL }`.
+      - patterns:
+          - pattern-either: &unsafe-flag-var
+              - pattern: $FL = <... $PF.XML_PARSE_NOENT ...>
+              - pattern: $FL = <... $PF.XML_PARSE_DTDLOAD ...>
+              - pattern: $FL = <... $PF.XML_PARSE_DTDVALID ...>
+              - pattern: $FL = <... $PF.XML_PARSE_HUGE ...>
+          - pattern-not:
+              patterns:
+                - pattern-either: *unsafe-flag-var
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $FL = <... $PF.$FLAGNAME ...>;
+                              ...
+                              <... libxmljs.$FN(..., {..., flags: $FL, ...}, ...) ...>;
+                          - pattern-inside: |
+                              $FL = <... $PF.$FLAGNAME ...>;
+                              ...
+                              <... libxmljs2.$FN(..., {..., flags: $FL, ...}, ...) ...>;
+                          - patterns:
+                              - pattern-inside: |
+                                  import $MOD from $M;
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $M
+                                  regex: ^["'`]?libxmljs2?["'`]?$
+                              - pattern-inside: |
+                                  $FL = <... $PF.$FLAGNAME ...>;
+                                  ...
+                                  <... $MOD.$FN(..., {..., flags: $FL, ...}, ...) ...>;
+                      - metavariable-regex:
+                          metavariable: $FN
+                          regex: ^(?:parseXml|parseXmlString|parseXmlAsync|parseSchema)$
+                      - metavariable-regex:
+                          metavariable: $FLAGNAME
+                          regex: ^(?:XML_PARSE_NOENT|XML_PARSE_DTDLOAD|XML_PARSE_DTDVALID|XML_PARSE_HUGE)$
