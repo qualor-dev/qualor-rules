@@ -158,6 +158,7 @@ export const FRAMEWORKS = Object.freeze({
   jjwt: 'JJWT (io.jsonwebtoken)',
   jndi: 'JNDI (javax.naming.directory)',
   jose: 'jose',
+  joserfc: 'joserfc',
   jpa: 'Jakarta Persistence (JPA)',
   'js-yaml': 'js-yaml',
   'js-yaml-js-types': 'js-yaml-js-types',

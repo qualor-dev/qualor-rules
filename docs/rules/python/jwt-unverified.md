@@ -81,7 +81,7 @@ def load_claims(token: str, public_key: str) -> dict:
 - PyJWT
 - python-jose
 - Authlib
-- `joserfc`
+- joserfc
 
 ## Known limits
 

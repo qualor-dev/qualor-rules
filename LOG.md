@@ -32,6 +32,7 @@ Entry format:
   - Doc gate completed for all 5 languages (`2a6c3057`): 121 rows added to `BACKLOG.md`, 5 new noise projects pinned in `REFERENCE.md` (`immich`, `logto`, `kafbat-kafka-ui`, `gatus`, `nugetgallery`).
   - `csharp-engine-prep` (`86097730`): merged `--ff-only`; added `own-sources-only`, `constant:`, `non-constant-args:`, `outside-if:`, `with-call:`, `attributes:` and custom `message:` to Roslyn engine (890/890 `dotnet test`, `test:docker` green).
   - `go-w1-1` (`go.jwt-unverified`, `go.cors-credentials`, `go.insecure-random`): APPROVED in round 2; merged `038a478d..0c58d838`. Probes: `go.jwt-unverified` 0 across all projects; `go.cors-credentials` 0 noise, `govwa` 1 (1 TP); `go.insecure-random` `gitea` 8 (8 TP, 0 FP), `gatus` 2 (2 TP, 0 FP); all `qualor-cc` 0.
+  - `py-w1-1` (`python.unsafe-yaml-load`, `python.jwt-unverified`, `python.weak-cipher`, `python.cors-credentials`): APPROVED in round 2; merged `8c5a6c5a..f51fd696`. Probes: `python.unsafe-yaml-load` 0 noise, `pygoat` 2 (2 TP); `python.jwt-unverified` `saleor` 1 (1 TP, 0 FP), others 0; `python.weak-cipher` 0; `python.cors-credentials` 0; all `qualor-cc` 0.
 - **Done:** (in progress)
 - **Blocked:** none.
 - **Backlog:** +121 rows added from `COVERAGE.md`; header-injection (all 5 languages) and `java.template-injection#spring-view-names` recorded as N/A.
