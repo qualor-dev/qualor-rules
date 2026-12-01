@@ -33,7 +33,7 @@ rules:
     # Definite misuse: disabling signature verification or enabling the "none" algorithm in PyJWT,
     # python-jose, Authlib, or joserfc. Disabling only non-signature claim checks (such as
     # verify_exp=False) and header-only inspection (get_unverified_header / get_unverified_headers)
-    # are not reported.
+    # are not reported. PyJWT patterns require a `jwt` import and ignore local/parameter shadowing.
     # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
     # Django's tests.py, and tests/ or test/ directories.
     # Known limits (each has a `todo` line in the test file):
@@ -44,46 +44,164 @@ rules:
     paths:
       exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
     pattern-either:
-      # Direct calls that disable verification or use "none".
+      # PyJWT: gated on importing `jwt` and excluding local/parameter shadowing of `jwt`.
+      - patterns:
+          - pattern-inside: |
+              import jwt
+              ...
+          - pattern-not-inside: |
+              jwt = $LOCAL
+              ...
+          - pattern-not-inside: |
+              def $FN(..., jwt, ...):
+                  ...
+          - pattern-either:
+              - pattern: jwt.decode(..., verify=False, ...)
+              - pattern: jwt.api_jwt.decode(..., verify=False, ...)
+              - pattern: jwt.PyJWT(...).decode(..., verify=False, ...)
+              - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: 'jwt.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: 'jwt.api_jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: 'jwt.api_jwt.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: 'jwt.PyJWT(...).decode(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: 'jwt.PyJWT(...).decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: jwt.decode(..., options=dict(..., verify_signature=False, ...), ...)
+              - pattern: jwt.decode_complete(..., options=dict(..., verify_signature=False, ...), ...)
+              - pattern: 'jwt.encode(..., algorithm="=~/^none$/i", ...)'
+              - pattern: 'jwt.encode($P, $K, "=~/^none$/i", ...)'
+              # Options dict built in a variable with verify_signature=False.
+              - patterns:
+                  - pattern-either:
+                      - pattern: jwt.decode(..., options=$OPTS, ...)
+                      - pattern: jwt.decode_complete(..., options=$OPTS, ...)
+                      - pattern: jwt.api_jwt.decode(..., options=$OPTS, ...)
+                      - pattern: jwt.api_jwt.decode_complete(..., options=$OPTS, ...)
+                      - pattern: jwt.PyJWT(...).decode(..., options=$OPTS, ...)
+                      - pattern: jwt.PyJWT(...).decode_complete(..., options=$OPTS, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $FN(..., options=$OPTS, ...)
+                        - pattern-not-inside: |
+                            $OPTS = {..., "verify_signature": False, ...}
+                            ...
+                        - pattern-not-inside: |
+                            $OPTS = dict(..., verify_signature=False, ...)
+                            ...
+                        - pattern-not-inside: |
+                            $OPTS["verify_signature"] = False
+                            ...
+              # Inline algorithms containing "none" (case-insensitive, allowing variables/comments).
+              - patterns:
+                  - pattern-either:
+                      - pattern: jwt.decode(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.decode($T, $K, $ALGS, ...)
+                      - pattern: jwt.decode_complete(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.api_jwt.decode(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.api_jwt.decode_complete(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.PyJWT(...).decode(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.PyJWT(...).decode_complete(..., algorithms=$ALGS, ...)
+                  - metavariable-regex: &none-algs
+                      metavariable: $ALGS
+                      regex: ^(?s)\s*(?:["'][Nn][Oo][Nn][Ee]["']|[\[\(\{](?:\s|#[^\n]*)*(?:(?:["'][^"'\\]*["']|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)(?:\s|#[^\n]*)*,(?:\s|#[^\n]*)*)*["'][Nn][Oo][Nn][Ee]["'](?:\s|#[^\n]*)*(?:,(?:\s|#[^\n]*)*(?:["'][^"'\\]*["']|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)(?:\s|#[^\n]*)*)*,?(?:\s|#[^\n]*)*[\]\)\}])\s*$
+              # Algorithm list/tuple/set assigned to a local variable before the call.
+              - patterns:
+                  - pattern-either:
+                      - pattern: jwt.decode(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.decode_complete(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.api_jwt.decode(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.api_jwt.decode_complete(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.PyJWT(...).decode(..., algorithms=$ALGS, ...)
+                      - pattern: jwt.PyJWT(...).decode_complete(..., algorithms=$ALGS, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $FN(..., algorithms=$ALGS, ...)
+                        - pattern-not-inside: |
+                            $ALGS = [..., "=~/^none$/i", ...]
+                            ...
+                        - pattern-not-inside: |
+                            $ALGS = (..., "=~/^none$/i", ...)
+                            ...
+                        - pattern-not-inside: |
+                            $ALGS = {..., "=~/^none$/i", ...}
+                            ...
+              # PyJWT instance assigned to a local variable.
+              - patterns:
+                  - pattern-inside: |
+                      $J = jwt.PyJWT(...)
+                      ...
+                  - pattern-either:
+                      - pattern: $J.decode(..., verify=False, ...)
+                      - pattern: '$J.decode(..., options={..., "verify_signature": False, ...}, ...)'
+                      - pattern: '$J.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+                      - pattern: $J.decode(..., options=dict(..., verify_signature=False, ...), ...)
+                      - pattern: $J.decode_complete(..., options=dict(..., verify_signature=False, ...), ...)
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $J.decode(..., options=$OPTS, ...)
+                              - pattern: $J.decode_complete(..., options=$OPTS, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $J.$M(..., options=$OPTS, ...)
+                                - pattern-not-inside: |
+                                    $OPTS = {..., "verify_signature": False, ...}
+                                    ...
+                                - pattern-not-inside: |
+                                    $OPTS = dict(..., verify_signature=False, ...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $OPTS["verify_signature"] = False
+                                    ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $J.decode(..., algorithms=$ALGS, ...)
+                              - pattern: $J.decode_complete(..., algorithms=$ALGS, ...)
+                          - metavariable-regex: *none-algs
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $J.decode(..., algorithms=$ALGS, ...)
+                              - pattern: $J.decode_complete(..., algorithms=$ALGS, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $J.$M(..., algorithms=$ALGS, ...)
+                                - pattern-not-inside: |
+                                    $ALGS = [..., "=~/^none$/i", ...]
+                                    ...
+                                - pattern-not-inside: |
+                                    $ALGS = (..., "=~/^none$/i", ...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $ALGS = {..., "=~/^none$/i", ...}
+                                    ...
+      # python-jose, Authlib, and joserfc direct calls.
       - pattern: jose.jwt.get_unverified_claims(...)
-      - pattern: jwt.decode(..., verify=False, ...)
-      - pattern: jwt.api_jwt.decode(..., verify=False, ...)
-      - pattern: jwt.PyJWT(...).decode(..., verify=False, ...)
-      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
-      - pattern: 'jwt.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
-      - pattern: 'jwt.api_jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
-      - pattern: 'jwt.api_jwt.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
-      - pattern: 'jwt.PyJWT(...).decode(..., options={..., "verify_signature": False, ...}, ...)'
-      - pattern: 'jwt.PyJWT(...).decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
       - pattern: 'jose.jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
-      - pattern: 'jwt.encode(..., algorithm="=~/^none$/i", ...)'
+      - pattern: jose.jwt.decode(..., options=dict(..., verify_signature=False, ...), ...)
       - pattern: 'jose.jwt.encode(..., algorithm="=~/^none$/i", ...)'
+      - pattern: 'jose.jwt.encode($P, $K, "=~/^none$/i", ...)'
       - pattern: 'authlib.jose.jwt.encode({..., "alg": "=~/^none$/i", ...}, ...)'
       - pattern: 'joserfc.jwt.encode({..., "alg": "=~/^none$/i", ...}, ...)'
       - pattern: 'joserfc.jws.serialize_compact({..., "alg": "=~/^none$/i", ...}, ...)'
-      # Options dict built in a variable with verify_signature=False.
+      # python-jose options dict in a local variable.
+      - patterns:
+          - pattern: jose.jwt.decode(..., options=$OPTS, ...)
+          - pattern-not:
+              patterns:
+                - pattern: jose.jwt.decode(..., options=$OPTS, ...)
+                - pattern-not-inside: |
+                    $OPTS = {..., "verify_signature": False, ...}
+                    ...
+                - pattern-not-inside: |
+                    $OPTS = dict(..., verify_signature=False, ...)
+                    ...
+                - pattern-not-inside: |
+                    $OPTS["verify_signature"] = False
+                    ...
+      # python-jose, Authlib, and joserfc inline algorithms containing "none".
       - patterns:
           - pattern-either:
-              - pattern-inside: |
-                  $OPTS = {..., "verify_signature": False, ...}
-                  ...
-              - pattern-inside: |
-                  $OPTS["verify_signature"] = False
-                  ...
-          - pattern-either:
-              - pattern: jwt.decode(..., options=$OPTS, ...)
-              - pattern: jwt.decode_complete(..., options=$OPTS, ...)
-              - pattern: jose.jwt.decode(..., options=$OPTS, ...)
-      # Inline algorithms containing "none" (case-insensitive).
-      - patterns:
-          - pattern-either:
-              - pattern: jwt.decode(..., algorithms=$ALGS, ...)
-              - pattern: jwt.decode($T, $K, $ALGS, ...)
-              - pattern: jwt.decode_complete(..., algorithms=$ALGS, ...)
-              - pattern: jwt.api_jwt.decode(..., algorithms=$ALGS, ...)
-              - pattern: jwt.PyJWT(...).decode(..., algorithms=$ALGS, ...)
               - pattern: jose.jwt.decode(..., algorithms=$ALGS, ...)
               - pattern: jose.jwt.decode($T, $K, $ALGS, ...)
+              - pattern: jose.jws.verify(..., algorithms=$ALGS, ...)
               - pattern: authlib.jose.JsonWebToken($ALGS, ...)
               - pattern: authlib.jose.JsonWebToken(..., algorithms=$ALGS, ...)
               - pattern: authlib.jose.JsonWebSignature($ALGS, ...)
@@ -91,26 +209,30 @@ rules:
               - pattern: joserfc.jwt.decode(..., algorithms=$ALGS, ...)
               - pattern: joserfc.jws.JWSRegistry(..., algorithms=$ALGS, ...)
               - pattern: joserfc.jws.deserialize_compact(..., algorithms=$ALGS, ...)
-          - metavariable-regex:
-              metavariable: $ALGS
-              regex: ^(?s)\s*(?:["'][Nn][Oo][Nn][Ee]["']|[\[\(\{](?:\s*["'][^"']*["']\s*,)*\s*["'][Nn][Oo][Nn][Ee]["'](?:\s*,\s*["'][^"']*["'])*\s*,?\s*[\]\)\}])\s*$
-      # Algorithm list assigned to a local variable before the call.
+          - metavariable-regex: *none-algs
+      # python-jose, Authlib, and joserfc algorithms assigned to a local variable.
       - patterns:
-          - pattern-inside: |
-              $ALGS = [..., "=~/^none$/i", ...]
-              ...
           - pattern-either:
-              - pattern: jwt.decode(..., algorithms=$ALGS, ...)
               - pattern: jose.jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: jose.jws.verify(..., algorithms=$ALGS, ...)
               - pattern: authlib.jose.JsonWebToken($ALGS, ...)
+              - pattern: authlib.jose.JsonWebToken(..., algorithms=$ALGS, ...)
+              - pattern: authlib.jose.JsonWebSignature($ALGS, ...)
+              - pattern: authlib.jose.JsonWebSignature(..., algorithms=$ALGS, ...)
               - pattern: joserfc.jwt.decode(..., algorithms=$ALGS, ...)
-      # PyJWT instance assigned to a local variable.
-      - patterns:
-          - pattern-inside: |
-              $J = jwt.PyJWT(...)
-              ...
-          - pattern-either:
-              - pattern: $J.decode(..., verify=False, ...)
-              - pattern: '$J.decode(..., options={..., "verify_signature": False, ...}, ...)'
-              - pattern: '$J.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
-              - pattern: '$J.decode(..., algorithms=[..., "=~/^none$/i", ...], ...)'
+              - pattern: joserfc.jws.JWSRegistry(..., algorithms=$ALGS, ...)
+              - pattern: joserfc.jws.deserialize_compact(..., algorithms=$ALGS, ...)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $FN(..., $ALGS, ...)
+                    - pattern: $FN(..., algorithms=$ALGS, ...)
+                - pattern-not-inside: |
+                    $ALGS = [..., "=~/^none$/i", ...]
+                    ...
+                - pattern-not-inside: |
+                    $ALGS = (..., "=~/^none$/i", ...)
+                    ...
+                - pattern-not-inside: |
+                    $ALGS = {..., "=~/^none$/i", ...}
+                    ...

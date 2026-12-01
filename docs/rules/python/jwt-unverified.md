@@ -12,16 +12,19 @@ JWT decoding, encoding, or configuration calls that disable signature verificati
 unsigned `"none"` algorithm:
 
 - PyJWT `jwt.decode()`, `jwt.decode_complete()`, `jwt.api_jwt.decode*()`, and `PyJWT.decode*()`
-  with `options={"verify_signature": False}` (inline or via a local variable), legacy
-  `verify=False`, or `"none"` (case-insensitive) in `algorithms`; and `jwt.encode()` with
-  `algorithm="none"`;
+  with `options={"verify_signature": False}` or `dict(verify_signature=False)` (inline or via a
+  local variable), legacy `verify=False`, or `"none"` (case-insensitive) in `algorithms` (inline
+  list/tuple/set or via a local variable); and `jwt.encode()` with `algorithm="none"` (keyword or
+  positional);
 - `python-jose` `jose.jwt.get_unverified_claims()`, `jose.jwt.decode()` with
-  `options={"verify_signature": False}` or `"none"` in `algorithms`, and `jose.jwt.encode()` with
-  `algorithm="none"`;
-- Authlib `JsonWebToken` / `JsonWebSignature` instantiated with `"none"` in `algorithms`, and
-  `authlib.jose.jwt.encode()` with `{"alg": "none"}`;
+  `options={"verify_signature": False}` / `dict(verify_signature=False)` or `"none"` in
+  `algorithms`, `jose.jws.verify()` with `"none"` in `algorithms`, and `jose.jwt.encode()` with
+  `algorithm="none"` (keyword or positional);
+- Authlib `JsonWebToken` / `JsonWebSignature` instantiated with `"none"` in `algorithms` (inline or
+  via a local variable), and `authlib.jose.jwt.encode()` with `{"alg": "none"}`;
 - `joserfc` `jwt.decode()`, `jws.JWSRegistry()`, and `jws.deserialize_compact()` with `"none"` in
-  `algorithms`, and `jwt.encode()` / `jws.serialize_compact()` with `{"alg": "none"}`.
+  `algorithms` (inline or via a local variable), and `jwt.encode()` / `jws.serialize_compact()`
+  with `{"alg": "none"}`.
 
 Decoding with an explicit safe algorithm list, inspecting headers only with
 `get_unverified_header()` / `get_unverified_headers()`, and turning off only non-signature checks
