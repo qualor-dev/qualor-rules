@@ -69,6 +69,7 @@ sinks:                           # a taint rule needs at least one
                                  # optional on any sink: the finding's message (below)
 sources:                         # optional: the rule's own sources (below)
   - property-get: Microsoft.AspNetCore.Http.HttpRequest.Host
+own-sources-only: true           # optional (taint rules only; requires sources:): ignore shared HTTP sources
 sanitizers:                      # optional: the member's result is clean
   - method: System.Int32.Parse
 guards:                          # optional: the checked argument is clean on the branch where the
@@ -85,8 +86,13 @@ reports a serializer built for a type the request names). Like the taint rules, 
   `sources.yml`'s `members`. What they read is request data for this rule only: clean for every other rule, so it is
   reported only where it reaches this rule's sinks (joined with other request data, that data still counts for every
   rule). With `receiver: T.P`, only a read whose receiver is a read of property P of T in place
-  (`Request.PathBase.Value`, not a PathString held in a variable first). A rule's own sources do not make a body an
-  implicit entry point (EntryPoints reads `sources.yml` only).
+  (`Request.PathBase.Value`, not a PathString held in a variable first). By default, a rule's own sources do not make
+  a body an implicit entry point (`EntryPoints` reads `sources.yml` only).
+- `own-sources-only: true` (a taint rule; requires non-empty `sources:`): shared HTTP request sources (`sources.yml`)
+  are clean for this rule — only taint originating from this rule's own `sources:` triggers findings (e.g.
+  `ZipArchiveEntry.FullName` for `csharp.zip-slip`, without duplicating `csharp.path-traversal` on HTTP parameters).
+  Any unit that reads one of the rule's `sources:` is treated as an implicit entry point (like shared request reads),
+  so non-controller helpers are analysed; guards and sanitizers clean the taint as usual.
 - `message:` on a sink: the finding's SARIF message, `<rule id>: <message>`, instead of the rule's generic one, where the
   generic one would mislead (a DataTable filter is reported under csharp.sql-injection, a request-chosen type under a
   misuse rule).
@@ -624,6 +630,15 @@ misuse:
   calls:                         # optional: a call of the method (a read of the property) is a finding
     - method: System.Runtime.Serialization.Formatters.Binary.BinaryFormatter.Deserialize*
     - property-get: System.Net.Http.HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+    - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Raw
+      non-constant-args: [0]     # optional (method/ctor): skip when all listed parameter ordinals are constants
+      message: "renders unencoded HTML"   # optional custom finding message
+    - method: Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions.UseDeveloperExceptionPage
+      outside-if: [Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment]
+                                 # optional: skip when guarded by an `if` / early-return calling one of these
+    - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyOrigin
+      with-call: [Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials]
+                                 # optional: report only when one of these is also called on the same receiver/chain
   enum-values:                   # optional: a constant of the enum written to a field or property
     - type: Newtonsoft.Json.TypeNameHandling
       safe: [None]               # the enum members that are no finding
@@ -638,6 +653,17 @@ misuse:
     - method: System.Net.Security.SslStream..ctor
       args: [2]                  # a method's or constructor's arguments (parameter ordinals)
       accepts-all: true          # a callback that accepts all (below)
+    - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.RequireSignedTokens
+      constant: false            # a compile-time constant (bool, string or int)
+      message: "disables signature verification"   # optional custom message
+  attributes:                    # optional: an attribute applied to a class, method, property, parameter, ...
+    - type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute
+    - type: System.Web.Http.Cors.EnableCorsAttribute
+      args:
+        - { arg: 0, constant: "*" }       # positional constructor arg: `constant:` or `matches:` regex
+      named:
+        SupportsCredentials: true         # every named argument must be present with this constant value
+      message: "enables wildcard CORS with credentials"
   accepts-all-methods: System.Net.Security.SslPolicyErrors   # optional (below)
 ```
 
@@ -648,7 +674,17 @@ misuse:
   nearest directory above the file that holds `.git`.
 - `calls`: `method:` (a constructor too: `T..ctor`) or `property-get:` entries, matched as in "Matching" (by the
   receiver's type, wherever the object comes from). Reported at the member's name (`.Deserialize`), a constructor at
-  its `new`.
+  its `new`. Optional predicates and `message:`:
+  - `non-constant-args: [0, ...]` (`method:` / `..ctor` only): skip reporting when every listed parameter ordinal is a
+    compile-time constant (literals, `const`s, `null`, locals assigned only constants); non-constant or `dynamic`
+    arguments are reported.
+  - `outside-if: [Type.Method, ...]`: skip reporting when the call is inside a branch guarded by one of these methods
+    (the true branch of `if (M())`, the `else` branch of `if (!M())`, a single-assignment bool local holding `M()`, or
+    after an early-return/throw guard `if (!M()) return;` in the same block or top-level statements).
+  - `with-call: [Type.Method, ...]`: report only when the same enclosing body invokes one of these methods on the same
+    receiver object or fluent call chain (e.g. `policy.AllowAnyOrigin().AllowCredentials()` or separate statements on
+    the same variable/parameter; separate objects do not match).
+  - `message: "..."`: optional custom finding message (used as the SARIF result message and appended to the path step).
 - `enum-values`: a constant of the enum type (its value: a member, a `const`, a cast number) that is none of the
   `safe` members, written to a field or property of that type (or Nullable of it): an assignment, an object
   initializer, an attribute's named argument (`[JsonProperty(TypeNameHandling = ...)]`), a field or property
@@ -660,12 +696,14 @@ misuse:
   - `created: [T, ...]`: the value may be a creation of one of these types (exactly the type: any constructor, with
     or without an object initializer and parentheses);
   - `accepts-all: true`: the value may be a lambda or anonymous method that accepts all (below). A method group is
-    not (its declaration is, under `accepts-all-methods`).
+    not (its declaration is, under `accepts-all-methods`);
+  - `constant: <value>`: the value may be a compile-time constant equal to `<value>` (boolean `true`/`false`, string,
+    or integer; `params` array and collection-expression elements are inspected too).
 
   The value "may be" what it is directly, through conversions, both branches of `?:` and `??`, a delegate creation's
-  target, and a local's values: its initializer and the values assigned to it anywhere in the body (flow-insensitive),
-  unless it is also written another way (`ref`, `out`, a compound assignment, `++`, a deconstruction). A parameter, a
-  field or a call's result is not followed.
+  target, array/collection elements, and a local's values: its initializer and the values assigned to it anywhere in the
+  body (flow-insensitive), unless it is also written another way (`ref`, `out`, a compound assignment, `++`, a
+  deconstruction). A parameter, a field or a call's result is not followed.
 
   For a `property-set:` only: `with: { property: P, values: [...] }` holds when the object written to has its
   property P set, anywhere in the same body (flow-insensitive), to a value that may be one of these enum members
@@ -673,6 +711,14 @@ misuse:
   for the conditional sinks' `property:` (a variable assigned exactly one object creation is that object; an object
   initializer's object is the created one). `at: object`: an assignment in an object initializer is reported at the
   object's `new`; otherwise a value is reported at the assignment (or the argument).
+  On any `values:` entry (method or property-set): `outside-if: [Type.Method, ...]` and `with-call: [Type.Method, ...]`
+  work as on `calls:`; `message: "..."` replaces the default description and sets the SARIF result message.
+- `attributes`: matches any attribute whose semantic `AttributeClass` is `type` or derives from it (on classes,
+  methods, properties, parameters, fields, or assemblies). Optional `args:` lists positional constructor constraints
+  (`{ arg: N, constant: <val> }` or `{ arg: N, matches: '<regex>' }`; named constructor parameters and `params`
+  arguments are resolved by ordinal); optional `named:` requires every listed named property/field argument to be
+  present with that constant value; optional `message: "..."` sets the finding message. Reported at the attribute
+  syntax node.
 - `accepts-all-methods: T`: a method or local function with a parameter of type T that returns bool and accepts all,
   reported at its name (where it is declared, whether or not it is wired in).
 

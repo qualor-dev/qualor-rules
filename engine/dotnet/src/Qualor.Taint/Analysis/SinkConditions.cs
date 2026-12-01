@@ -302,13 +302,17 @@ internal sealed class BodyFacts
     private readonly Dictionary<string, string> _union = new(StringComparer.Ordinal);
     private readonly List<(string Key, string Property, IOperation Value)> _properties = new();
     private readonly List<(string Key, IOperation Value)> _adds = new();
+    private readonly List<IInvocationOperation> _invocations = new();
     private readonly Dictionary<ILocalSymbol, List<IOperation>> _locals = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, List<string>> _aliases = new(StringComparer.Ordinal);
     private readonly HashSet<ILocalSymbol> _otherWrites = new(SymbolEqualityComparer.Default);
     private readonly List<(ILocalSymbol Local, IInvocationOperation Start)> _started = new();
 
-    public BodyFacts(IOperation root)
+    public BodyFacts(IOperation root) : this(new[] { root }) { }
+
+    public BodyFacts(IEnumerable<IOperation> roots)
     {
+        foreach (var root in roots)
         foreach (var op in root.DescendantsAndSelf())
         {
             switch (op)
@@ -335,9 +339,11 @@ internal sealed class BodyFacts
                     foreach (var a in creation.Arguments)
                         if (a.Parameter != null && a.ArgumentKind != ArgumentKind.DefaultValue) _properties.Add((key, a.Parameter.Name, a.Value));
                     break;
-                case IInvocationOperation { TargetMethod: { Name: "Add", IsStatic: false }, Instance: { } instance, Arguments.Length: 1 } add
-                    when Key(instance) is { } collection:
-                    _adds.Add((collection, add.Arguments[0].Value));
+                case IInvocationOperation invocation:
+                    _invocations.Add(invocation);
+                    if (invocation is { TargetMethod: { Name: "Add", IsStatic: false }, Instance: { } instance, Arguments.Length: 1 } add
+                        && Key(instance) is { } collection)
+                        _adds.Add((collection, add.Arguments[0].Value));
                     break;
                 case ILocalReferenceOperation local when WrittenOtherwise(local):
                     _otherWrites.Add(local.Local);
@@ -489,6 +495,12 @@ internal sealed class BodyFacts
         return _properties.Where(p => string.Equals(p.Property, property, StringComparison.OrdinalIgnoreCase) && Canonical(p.Key) == canonical)
             .SelectMany(p => Constants(p.Value));
     }
+
+    /// All invocations in the body (in tree order), used by misuse `with-call:` checks.
+    public IReadOnlyList<IInvocationOperation> Invocations => _invocations;
+
+    /// The canonical representative of an access path key after alias unioning.
+    public string CanonicalKey(string key) => Canonical(key);
 
     /// The arguments of the Adds to the collection `key`, in source order.
     public List<IOperation> Adds(string key)

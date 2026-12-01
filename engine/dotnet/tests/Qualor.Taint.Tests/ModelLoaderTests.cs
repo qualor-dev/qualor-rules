@@ -101,7 +101,7 @@ public sealed class ModelLoaderTests : TempDirs
         {
             new MemberPattern("System.Runtime.Serialization.Formatters.Binary.BinaryFormatter", "Deserialize", true, MemberKind.Method),
             new MemberPattern("System.Net.Http.HttpClientHandler", "DangerousAcceptAnyServerCertificateValidator", false, MemberKind.PropertyGet),
-        }, m.Calls);
+        }, m.Calls.Select(c => c.Member));
         var e = Assert.Single(m.EnumValues);
         Assert.Equal("Newtonsoft.Json.TypeNameHandling", e.Type);
         Assert.Equal(new[] { "None" }, e.Safe);
@@ -381,6 +381,159 @@ public sealed class ModelLoaderTests : TempDirs
         File.Delete(Path.Combine(dir, "propagators.yml"));
         var e = Assert.Throws<ModelException>(() => ModelLoader.Load(dir));
         Assert.Equal(Path.Combine(dir, "propagators.yml"), e.File);
+    }
+
+    [Fact]
+    public void Own_sources_only_and_extended_misuse_models_are_read()
+    {
+        var dir = WriteModels(
+            ("zip-slip.yml", """
+                rule: csharp.zip-slip
+                kind: taint
+                own-sources-only: true
+                sources:
+                  - property-get: System.IO.Compression.ZipArchiveEntry.FullName
+                sinks:
+                  - method: System.IO.Compression.ZipFileExtensions.ExtractToFile
+                    args: [1]
+                """),
+            ("sql-injection.yml", """
+                rule: csharp.sql-injection
+                kind: taint
+                own-sources-only: false
+                sinks:
+                  - method: System.Data.Common.DbCommand.CommandText
+                    args: [0]
+                """),
+            ("cors-credentials.yml", """
+                rule: csharp.cors-credentials
+                kind: misuse
+                misuse:
+                  test-code: ['tests/']
+                  calls:
+                    - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Raw
+                      non-constant-args: [0]
+                      message: "renders unencoded HTML"
+                    - method: Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions.UseDeveloperExceptionPage
+                      outside-if:
+                        - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+                      message: "enables developer exception page"
+                    - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyOrigin
+                      with-call:
+                        - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                      message: "allows any origin with credentials"
+                  values:
+                    - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.RequireSignedTokens
+                      constant: false
+                      outside-if:
+                        - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+                      message: "disables signature verification"
+                    - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.WithOrigins
+                      args: [0]
+                      constant: "*"
+                      with-call:
+                        - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                      message: "allows wildcard origin with credentials"
+                    - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.SetIsOriginAllowed
+                      args: [0]
+                      accepts-all: true
+                      with-call:
+                        - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                      message: "allows every origin with credentials"
+                  attributes:
+                    - type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute
+                    - type: System.Web.Http.Cors.EnableCorsAttribute
+                      args:
+                        - { arg: 0, constant: "*" }
+                        - { arg: 1, matches: '^\*$' }
+                      named:
+                        SupportsCredentials: true
+                      message: "enables wildcard CORS with credentials"
+                """));
+
+        var models = ModelLoader.Load(dir);
+
+        var zip = models.Rules.Single(r => r.RuleId == "csharp.zip-slip");
+        Assert.Equal(RuleKind.Taint, zip.Kind);
+        Assert.True(zip.OwnSourcesOnly);
+        Assert.False(models.Rules.Single(r => r.RuleId == "csharp.sql-injection").OwnSourcesOnly);
+
+        var cors = models.Rules.Single(r => r.RuleId == "csharp.cors-credentials");
+        Assert.Equal(RuleKind.Misuse, cors.Kind);
+        var m = cors.Misuse!;
+        Assert.Equal(3, m.Calls.Count);
+        Assert.Equal(new[] { 0 }, m.Calls[0].NonConstantArgs);
+        Assert.Equal("renders unencoded HTML", m.Calls[0].Message);
+        Assert.Equal("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", Assert.Single(m.Calls[1].OutsideIf).ToString());
+        Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Calls[2].WithCall).ToString());
+
+        Assert.Equal(3, m.Values.Count);
+        Assert.Equal(false, m.Values[0].Constant);
+        Assert.Equal(new[] { "Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment" }, m.Values[0].OutsideIf.Select(p => p.ToString()));
+        Assert.Equal("disables signature verification", m.Values[0].Message);
+        Assert.Equal("*", m.Values[1].Constant);
+        Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Values[1].WithCall).ToString());
+        Assert.True(m.Values[2].AcceptsAll);
+        Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Values[2].WithCall).ToString());
+
+        Assert.Equal(2, m.Attributes.Count);
+        Assert.Equal("Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute", m.Attributes[0].Type);
+        Assert.Empty(m.Attributes[0].Args);
+        Assert.Empty(m.Attributes[0].Named);
+        Assert.Null(m.Attributes[0].Message);
+        Assert.Equal("System.Web.Http.Cors.EnableCorsAttribute", m.Attributes[1].Type);
+        Assert.Equal(2, m.Attributes[1].Args.Count);
+        Assert.Equal((0, (object?)"*"), (m.Attributes[1].Args[0].Arg, m.Attributes[1].Args[0].Constant));
+        Assert.Equal(1, m.Attributes[1].Args[1].Arg);
+        Assert.Matches(m.Attributes[1].Args[1].Matches!, "*");
+        Assert.Equal(true, m.Attributes[1].Named["SupportsCredentials"]);
+        Assert.Equal("enables wildcard CORS with credentials", m.Attributes[1].Message);
+    }
+
+    [Theory]
+    [InlineData("rule: csharp.zip-slip\nkind: taint\nown-sources-only: true\nsinks:\n  - method: A.B\n    args: [0]\n", 3, "sources")]
+    [InlineData("rule: csharp.zip-slip\nkind: taint\nown-sources-only: maybe\nsources:\n  - property-get: A.B\nsinks:\n  - method: A.C\n    args: [0]\n", 3, "true or false")]
+    [InlineData("rule: csharp.zip-slip\nkind: misuse\nown-sources-only: true\nmisuse:\n  test-code: []\n", 3, "taint")]
+    public void Invalid_own_sources_only_throws_with_its_line(string text, int line, string fragment)
+    {
+        var dir = WriteModels(("zip-slip.yml", text));
+
+        var e = Assert.Throws<ModelException>(() => ModelLoader.Load(dir));
+
+        Assert.Equal(line, e.Line);
+        Assert.Contains(fragment, e.Message);
+    }
+
+    [Theory]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      created: [C]\n      constant: false\n", 6, "created or accepts-all")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      constant: [a]\n", 7, "constant")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      constant:\n", 7, "constant")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      constant: false\n      with-call: []\n", 8, "with-call")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      constant: false\n      with-call: [A..ctor]\n", 8, "methods")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - property-get: A.B\n      non-constant-args: [0]\n", 7, "non-constant-args")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      non-constant-args: []\n", 7, "non-constant-args")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      non-constant-args: [0, 0]\n", 7, "non-constant-args")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if: []\n", 7, "outside-if")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if: [A..ctor]\n", 7, "methods")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      with-call: []\n", 7, "with-call")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      with-call: [A..ctor]\n", 7, "methods")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - message: \"x\"\n", 6, "type")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      args: []\n", 7, "args")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      args:\n        - { arg: 0 }\n", 8, "constant or matches")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      args:\n        - { arg: 0, constant: \"*\", matches: \"x\" }\n", 8, "constant or matches")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      args:\n        - { arg: 0, matches: \"(\" }\n", 8, "regular expression")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      named: {}\n", 7, "named")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      named: [a]\n", 7, "named")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      named:\n        1bad: true\n", 8, "not a name")]
+    [InlineData("misuse:\n  test-code: []\n  attributes:\n    - type: A.B\n      named:\n        Ok: [a]\n", 8, "constant")]
+    public void An_invalid_extended_misuse_model_throws_with_its_line(string misuse, int line, string fragment)
+    {
+        var dir = WriteModels(("xxe.yml", "rule: csharp.xxe\nkind: misuse\n" + misuse));
+
+        var e = Assert.Throws<ModelException>(() => ModelLoader.Load(dir));
+
+        Assert.Equal(line, e.Line);
+        Assert.Contains(fragment, e.Message);
     }
 
     /// A copy of the shipped models with the given files written over (or added).

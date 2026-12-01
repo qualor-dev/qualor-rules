@@ -447,7 +447,7 @@ internal sealed class SummaryComputer
                     if (_ctx.Sources.IsSourceParameter(p))
                     {
                         var location = p.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None;
-                        value = TaintValue.Source(location, $"request data enters here: parameter '{p.Name}' of {_ctx.Name(method)}").ScopedTo(run.WriteReach);
+                        value = _ctx.SharedSource(location, $"request data enters here: parameter '{p.Name}' of {_ctx.Name(method)}").ScopedTo(run.WriteReach);
                     }
                     if (body.IsLambda)
                     {

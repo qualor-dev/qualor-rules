@@ -56,6 +56,60 @@ public class ModelNameResolutionTests
         Assert.True(HasMember(compilation, command, new MemberPattern("System.Data.Common.DbCommand", ".ctor", false, MemberKind.Constructor)));
     }
 
+    [Fact]
+    public void Extended_misuse_names_are_included_in_resolution_checks()
+    {
+        var baseModels = ModelLoader.Load(ModelsDir);
+        var synthetic = baseModels with
+        {
+            Rules = new[]
+            {
+                new RuleModel("csharp.test-misuse", RuleKind.Misuse, Array.Empty<SinkModel>(), Array.Empty<MemberPattern>(), Array.Empty<GuardModel>(),
+                    new MisuseModel(Array.Empty<string>())
+                    {
+                        Calls = new[]
+                        {
+                            new CallCheck(new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowAnyOrigin", false, MemberKind.Method))
+                            {
+                                OutsideIf = new[] { new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsDevelopment", false, MemberKind.Method) },
+                                WithCall = new[] { new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowCredentials", false, MemberKind.Method) },
+                            },
+                        },
+                        Values = new[]
+                        {
+                            new ValueCheck(new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "WithOrigins", false, MemberKind.Method), new[] { 0 })
+                            {
+                                Constant = "*",
+                                OutsideIf = new[] { new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsStaging", false, MemberKind.Method) },
+                                WithCall = new[] { new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowAnyHeader", false, MemberKind.Method) },
+                            },
+                        },
+                        Attributes = new[]
+                        {
+                            new AttributeCheck("Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute"),
+                        },
+                    }),
+            },
+        };
+
+        var types = TypeNames(synthetic).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        var members = Members(synthetic).Select(x => x.Pattern.ToString()).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains("Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute", types);
+        Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", types);
+        Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", members);
+        Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsStaging", members);
+        Assert.Contains("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", members);
+        Assert.Contains("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyHeader", members);
+
+        var compilation = CSharpCompilation.Create("ModelNames", references: FixtureReferences.All);
+        Assert.NotNull(Resolve(compilation, "Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute"));
+        Assert.True(HasMember(compilation, Resolve(compilation, "Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions")!,
+            new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsDevelopment", false, MemberKind.Method)));
+        Assert.True(HasMember(compilation, Resolve(compilation, "Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder")!,
+            new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowCredentials", false, MemberKind.Method)));
+    }
+
     // GetTypeByMetadataName gives null for a name two references both define (Npgsql bundles System.Text.EncodingExtensions
     // next to System.Memory), so the first of all definitions is taken.
     private static INamedTypeSymbol? Resolve(Compilation compilation, string name)
@@ -112,6 +166,7 @@ public class ModelNameResolutionTests
             {
                 foreach (var e in misuse.EnumValues) yield return (e.Type, rule.RuleId + " enum-values");
                 foreach (var n in misuse.Values.SelectMany(v => v.Created)) yield return (n, rule.RuleId + " values created");
+                foreach (var a in misuse.Attributes) yield return (a.Type, rule.RuleId + " attributes");
                 if (misuse.AcceptsAllMethods != null) yield return (misuse.AcceptsAllMethods, rule.RuleId + " accepts-all-methods");
             }
         }
@@ -147,8 +202,18 @@ public class ModelNameResolutionTests
             foreach (var c in rule.Guards.SelectMany(g => g.When).Where(c => c.Member != null)) yield return (c.Member!, rule.RuleId + " guards assigned-from");
             if (rule.Misuse is { } misuse)
             {
-                foreach (var p in misuse.Calls) yield return (p, rule.RuleId + " calls");
-                foreach (var v in misuse.Values) yield return (v.Member, rule.RuleId + " values");
+                foreach (var c in misuse.Calls)
+                {
+                    yield return (c.Member, rule.RuleId + " calls");
+                    foreach (var o in c.OutsideIf) yield return (o, rule.RuleId + " calls outside-if");
+                    foreach (var w in c.WithCall) yield return (w, rule.RuleId + " calls with-call");
+                }
+                foreach (var v in misuse.Values)
+                {
+                    yield return (v.Member, rule.RuleId + " values");
+                    foreach (var o in v.OutsideIf) yield return (o, rule.RuleId + " values outside-if");
+                    foreach (var w in v.WithCall) yield return (w, rule.RuleId + " values with-call");
+                }
             }
         }
     }

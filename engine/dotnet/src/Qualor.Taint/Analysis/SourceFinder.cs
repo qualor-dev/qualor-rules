@@ -34,11 +34,15 @@ internal sealed class SourceFinder
     private readonly Dictionary<ITypeSymbol, bool> _stringOrCollectionCache = new(SymbolEqualityComparer.Default);
 
     private readonly MemberTable<(string Rule, RuleSource Source)> _ruleSources = new();
+    private readonly HashSet<string> _ownSourcesOnlyRules = new(StringComparer.Ordinal);
 
     public SourceFinder(SourceModel model, IEnumerable<RuleModel> rules)
     {
         foreach (var rule in rules)
+        {
+            if (rule.OwnSourcesOnly) _ownSourcesOnlyRules.Add(rule.RuleId);
             foreach (var s in rule.Sources) _ruleSources.Add(s.Member, (rule.RuleId, s));
+        }
         _model = model;
         static HashSet<string> Set(IEnumerable<string> items) => new(items, StringComparer.Ordinal);
         var types = model.ParameterTypes;
@@ -78,7 +82,7 @@ internal sealed class SourceFinder
 
     /// The rules whose own source (a rule's `sources:`, Task 29) a call or property read is: the member matches and, with a
     /// `receiver:`, the read's receiver is a read of that property in place. Rule-own sources do not make a body an entry
-    /// point (EntryPoints reads the shared ones only).
+    /// point unless the rule sets `own-sources-only: true` (IsOwnSourcesOnlySource).
     public IReadOnlyCollection<string> RuleSourceOf(ISymbol member, Access access, IOperation? instance)
     {
         if (_ruleSources.IsEmpty) return Array.Empty<string>();
@@ -92,6 +96,16 @@ internal sealed class SourceFinder
             (rules ??= new List<string>()).Add(rule);
         }
         return (IReadOnlyCollection<string>?)rules ?? Array.Empty<string>();
+    }
+
+    /// Whether a call or property read is a rule-own source of an `own-sources-only: true` rule (EntryPoints.Scan
+    /// treats units reading one as implicit entry points, as for shared request sources).
+    public bool IsOwnSourcesOnlySource(ISymbol member, Access access, IOperation? instance)
+    {
+        if (_ownSourcesOnlyRules.Count == 0) return false;
+        foreach (var rule in RuleSourceOf(member, access, instance))
+            if (_ownSourcesOnlyRules.Contains(rule)) return true;
+        return false;
     }
 
     // ---- Minimal API handlers ----

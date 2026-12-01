@@ -22,6 +22,7 @@ internal sealed class AnalysisContext
         foreach (var p in models.Propagators) Propagators.Add(p.Member, p);
         UnmodelledPasses = models.UnmodelledExternal == "string-or-collection-return";
         RuleIds = models.Rules.Select(r => r.RuleId).ToArray();
+        OwnSourcesOnlyRules = models.Rules.Where(r => r.OwnSourcesOnly).Select(r => r.RuleId).ToArray();
         KnownTexts = models.KnownTexts;
         Validation = new ModelValidation(models.Sources.Validation, models.Rules, RuleIds);
     }
@@ -40,6 +41,13 @@ internal sealed class AnalysisContext
 
     /// Every rule id of the models.
     public string[] RuleIds { get; }
+
+    /// Taint rules with `own-sources-only: true`: shared HTTP sources (`sources.yml`) are clean for them.
+    public string[] OwnSourcesOnlyRules { get; }
+
+    /// Request data from a shared source (`sources.yml`): clean for `own-sources-only: true` rules.
+    public TaintValue SharedSource(Location location, string message) =>
+        TaintValue.Source(location, message).CleanedFor(OwnSourcesOnlyRules);
 
     /// The text of external static string members (`known-text:`, Task 29), by `Type.Member`.
     public IReadOnlyDictionary<string, string> KnownTexts { get; }
@@ -147,12 +155,12 @@ internal sealed class AnalysisContext
     }
 
     /// A misuse rule's finding at `at` (in source), its one path step saying what was found there.
-    public void ReportMisuse(string rule, Location at, string message)
+    public void ReportMisuse(string rule, Location at, string message, string? findingMessage = null)
     {
         if (at.SourceTree is not { } tree) return;
         var key = (rule, tree, at.SourceSpan);
         if (_findings.ContainsKey(key)) return;
-        _findings[key] = new Finding(rule, at, new[] { new PathStep(at, message) }, Array.Empty<Location>());
+        _findings[key] = new Finding(rule, at, new[] { new PathStep(at, message) }, Array.Empty<Location>()) { Message = findingMessage };
     }
 
     /// A member's short name for path messages (`SqlCommand.SqlCommand(string, SqlConnection)`), cached.
@@ -1547,9 +1555,9 @@ internal sealed partial class MethodAnalyzer
         var property = operation.Property;
         var result = TaintValue.Clean;
         if (_ctx.Sources.SourceMember(property, Access.Get) != null)
-            result = TaintValue.Source(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(property)}").ScopedTo(_body.WriteReach);
+            result = _ctx.SharedSource(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(property)}").ScopedTo(_body.WriteReach);
         if (_ctx.Sources.IsBoundProperty(property))
-            result = result.Join(TaintValue.Source(operation.Syntax.GetLocation(), $"request data enters here: bound property {_ctx.Name(property)}").ScopedTo(_body.WriteReach));
+            result = result.Join(_ctx.SharedSource(operation.Syntax.GetLocation(), $"request data enters here: bound property {_ctx.Name(property)}").ScopedTo(_body.WriteReach));
         var ownSource = RuleSource(property, Access.Get, operation.Instance, operation);
 
         var receiver = Value(operation.Instance, state);
@@ -1845,7 +1853,7 @@ internal sealed partial class MethodAnalyzer
 
         var result = TaintValue.Clean;
         if (_ctx.Sources.SourceMember(method, Access.Call) != null)
-            result = TaintValue.Source(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(method)}").ScopedTo(_body.WriteReach);
+            result = _ctx.SharedSource(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(method)}").ScopedTo(_body.WriteReach);
         var ownSource = RuleSource(method, Access.Call, instance, operation);
         var sourced = result;
 
@@ -2191,7 +2199,7 @@ internal sealed partial class MethodAnalyzer
         foreach (var i in inputs)
         {
             if (i.Ordinal != 0 || i.RefKind == RefKind.Out) continue;
-            var bound = TaintValue.Source(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(method)}").ScopedTo(_body.WriteReach);
+            var bound = _ctx.SharedSource(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(method)}").ScopedTo(_body.WriteReach);
             Write(i.Operation, bound, state);
             if (i.Value.Objects is not { IsEmpty: false } objects || StaticType(i.Operation) is not INamedTypeSymbol type) continue;
             for (var t = type; t != null && SymbolKeys.InSource(t); t = t.BaseType)

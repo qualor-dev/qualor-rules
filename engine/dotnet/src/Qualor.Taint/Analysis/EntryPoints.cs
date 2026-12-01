@@ -216,12 +216,16 @@ internal sealed class EntryPoints
                     (localFunctions ??= new Dictionary<IMethodSymbol, ILocalFunctionOperation>(SymbolEqualityComparer.Default))[local.Symbol] = local;
                     break;
                 case IInvocationOperation invocation:
-                    if (_sources.SourceMember(invocation.TargetMethod, Access.Call) != null) (requestReads ??= new List<TextSpan>()).Add(op.Syntax.Span);
+                    if (_sources.SourceMember(invocation.TargetMethod, Access.Call) != null
+                        || _sources.IsOwnSourcesOnlySource(invocation.TargetMethod, Access.Call, invocation.Instance))
+                        (requestReads ??= new List<TextSpan>()).Add(op.Syntax.Span);
                     if (invocation.TargetMethod is { Name: "CreateTagHelper", TypeArguments: [INamedTypeSymbol tagHelper] }) _tagHelpers.Add((unit, tagHelper));
                     RendersView(unit, type, invocation);
                     break;
                 case IPropertyReferenceOperation property:
-                    if (_sources.SourceMember(property.Property, Access.Get) != null || _sources.IsBoundProperty(property.Property))
+                    if (_sources.SourceMember(property.Property, Access.Get) != null
+                        || _sources.IsBoundProperty(property.Property)
+                        || _sources.IsOwnSourcesOnlySource(property.Property, Access.Get, property.Instance))
                         (requestReads ??= new List<TextSpan>()).Add(op.Syntax.Span);
                     break;
                 case IObjectCreationOperation { Constructor: { IsImplicitlyDeclared: true } implicitConstructor }:

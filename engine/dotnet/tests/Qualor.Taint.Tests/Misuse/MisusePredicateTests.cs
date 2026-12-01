@@ -1,0 +1,599 @@
+using System.Text;
+using Qualor.Taint.Tests.Intraprocedural;
+using static Qualor.Taint.Tests.Misuse.MisuseSnippet;
+
+namespace Qualor.Taint.Tests.Misuse;
+
+/// Tests for the extended `kind: misuse` capabilities:
+/// - `values:` with `constant:`, `with-call:`, and `message:`;
+/// - `calls:` with `non-constant-args:`, `outside-if:`, `with-call:`, and `message:` (methods, ctors, Razor views);
+/// - `attributes:` with `type:`, `args:` (`constant:` / `matches:`), `named:`, and `message:`.
+public sealed class MisusePredicateTests : TempDirs
+{
+    private AnalysisResult AnalyzeWith(string ruleFileName, string ruleYaml, string code, string path = "Snippet.cs")
+    {
+        var dir = TempDir();
+        foreach (var f in Directory.GetFiles(ModelLoaderTests.ShippedModels(), "*.yml"))
+            File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
+        File.WriteAllText(Path.Combine(dir, ruleFileName), ruleYaml, new UTF8Encoding(false));
+        var models = ModelLoader.Load(dir);
+        var result = new TaintEngine(models, Snippet.Options).Analyze(Compile(code, path), CancellationToken.None);
+        if (result.Stats.FailedMethods > 0) throw new InvalidOperationException("failed bodies: " + string.Join("; ", result.Stats.FirstErrors));
+        return result;
+    }
+
+    private static IReadOnlyList<int> LinesFor(AnalysisResult result, string rule, string path = "Snippet.cs") =>
+        result.Findings
+            .Where(f => f.RuleId == rule && f.Sink.SourceTree!.FilePath == path)
+            .Select(f => f.Sink.GetLineSpan().StartLinePosition.Line + 1)
+            .OrderBy(l => l)
+            .ToList();
+
+    [Fact]
+    public void Value_constant_check_follows_locals_conditionals_coalesce_and_uses_optional_message()
+    {
+        const string yaml = """
+            rule: csharp.jwt-unverified
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              values:
+                - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.RequireSignedTokens
+                  constant: false
+                  message: "disables signature requirement"
+                - property-set: Microsoft.AspNetCore.Http.CookieOptions.Secure
+                  constant: false
+                  at: object
+            """;
+
+        const string code = """
+            using Microsoft.AspNetCore.Http;
+            using Microsoft.IdentityModel.Tokens;
+
+            public class SecurityConfig
+            {
+                private const bool Disabled = false;
+
+                public TokenValidationParameters Direct() => new TokenValidationParameters { RequireSignedTokens = false }; /*sink*/
+                public void Assigned(TokenValidationParameters p) { p.RequireSignedTokens = false; } /*sink*/
+                public void FromLocal(TokenValidationParameters p) { var v = false; p.RequireSignedTokens = v; } /*sink*/
+                public void FromConst(TokenValidationParameters p) { p.RequireSignedTokens = Disabled; } /*sink*/
+                public void FromNegated(TokenValidationParameters p) { p.RequireSignedTokens = !true; } /*sink*/
+                public void FromTernary(TokenValidationParameters p, bool dev) { p.RequireSignedTokens = dev ? false : true; } /*sink*/
+                public void FromCoalesce(TokenValidationParameters p, bool? opt) { p.RequireSignedTokens = opt ?? false; } /*sink*/
+                public void Safe(TokenValidationParameters p, bool flag)
+                {
+                    p.RequireSignedTokens = true;
+                    p.RequireSignedTokens = flag;
+                }
+                public CookieOptions InsecureCookie() => new CookieOptions /*sink*/
+                {
+                    HttpOnly = true,
+                    Secure = false,
+                };
+                public CookieOptions SafeCookie() => new CookieOptions { Secure = true };
+            }
+            """;
+
+        var result = AnalyzeWith("jwt-unverified.yml", yaml, code);
+
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.jwt-unverified"));
+        var withCustom = result.Findings.First(f => f.Sink.GetLineSpan().StartLinePosition.Line + 1 == Snippet.Marked(code)[0]);
+        Assert.Equal("disables signature requirement", withCustom.Message);
+        Assert.Contains("disables signature requirement", withCustom.Path[0].Message);
+
+        var withDefault = result.Findings.Last();
+        Assert.Null(withDefault.Message);
+        Assert.Contains("false", withDefault.Path[0].Message);
+    }
+
+    [Fact]
+    public void Call_non_constant_args_checks_methods_constructors_dynamic_and_razor_views()
+    {
+        const string yaml = """
+            rule: csharp.razor-raw-html
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Raw
+                  non-constant-args: [0]
+                  message: "renders unencoded HTML"
+                - method: Microsoft.AspNetCore.Html.HtmlString..ctor
+                  non-constant-args: [0]
+                  message: "constructs raw HtmlString"
+            """;
+
+        const string code = """
+            using Microsoft.AspNetCore.Html;
+            using Microsoft.AspNetCore.Mvc.Rendering;
+
+            public class ViewRenderer
+            {
+                private const string Banner = "<b>Welcome</b>";
+
+                public void Cases(IHtmlHelper html, string bio, bool cond, dynamic bag)
+                {
+                    html.Raw("<b>ok</b>");
+                    html.Raw("<b>" + "ok" + "</b>");
+                    html.Raw(Banner);
+                    html.Raw((string?)null);
+                    var fixedHtml = "<i>hi</i>";
+                    html.Raw(fixedHtml);
+
+                    html.Raw(bio); /*sink*/
+                    html.Raw($"<b>{bio}</b>"); /*sink*/
+                    html.Raw(cond ? "<b>ok</b>" : bio); /*sink*/
+                    html.Raw(bag.Bio); /*sink*/
+
+                    _ = new HtmlString("<b>ok</b>");
+                    _ = new HtmlString(bio); /*sink*/
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("razor-raw-html.yml", yaml, code);
+
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.razor-raw-html"));
+        Assert.All(result.Findings.Where(f => f.RuleId == "csharp.razor-raw-html"), f =>
+        {
+            Assert.NotNull(f.Message);
+            Assert.Contains(f.Message!, f.Path[0].Message);
+        });
+
+        // Razor-compiled view with #line directives mapping back to .cshtml
+        const string razorGenerated = """
+            using Microsoft.AspNetCore.Mvc.Rendering;
+
+            public class ProfileVm { public string Bio { get; set; } = ""; }
+
+            internal sealed class Views_Profile_Show : global::Microsoft.AspNetCore.Mvc.Razor.RazorPage<ProfileVm>
+            {
+                public override global::System.Threading.Tasks.Task ExecuteAsync()
+                {
+            #line (4,2)-(4,24) 6 "/src/App/Views/Profile/Show.cshtml"
+            Write(Html.Raw("<b>ok</b>")
+            #line default
+            #line hidden
+                    );
+            #line (8,2)-(8,21) 6 "/src/App/Views/Profile/Show.cshtml"
+            Write(Html.Raw(Model.Bio)
+            #line default
+            #line hidden
+                    );
+                    return global::System.Threading.Tasks.Task.CompletedTask;
+                }
+                public IHtmlHelper<ProfileVm> Html { get; set; } = default!;
+            }
+            """;
+
+        var razorResult = AnalyzeWith("razor-raw-html.yml", yaml, razorGenerated, "/src/App/obj/Views_Profile_Show_cshtml.g.cs");
+        var finding = Assert.Single(razorResult.Findings, f => f.RuleId == "csharp.razor-raw-html");
+        Assert.Equal("/src/App/Views/Profile/Show.cshtml", finding.SinkSpan.Path);
+        Assert.Equal(8, finding.SinkSpan.StartLinePosition.Line + 1);
+        Assert.Equal("renders unencoded HTML", finding.Message);
+    }
+
+    [Fact]
+    public void Call_outside_if_respects_if_branches_early_returns_throws_and_top_level_statements()
+    {
+        const string yaml = """
+            rule: csharp.debug-enabled
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions.UseDeveloperExceptionPage
+                  outside-if:
+                    - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+                  message: "developer exception page enabled outside Development"
+            """;
+
+        const string code = """
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.Hosting;
+
+            public class Startup
+            {
+                public void Unguarded(IApplicationBuilder app)
+                {
+                    app.UseDeveloperExceptionPage(); /*sink*/
+                }
+
+                public void GuardedIfBlock(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (env.IsDevelopment())
+                    {
+                        app.UseDeveloperExceptionPage();
+                    }
+                }
+
+                public void GuardedSingleStatement(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (env.IsDevelopment())
+                        app.UseDeveloperExceptionPage();
+                }
+
+                public void GuardedAndCondition(IApplicationBuilder app, IHostEnvironment env, bool flag)
+                {
+                    if (env.IsDevelopment() && flag)
+                    {
+                        app.UseDeveloperExceptionPage();
+                    }
+                }
+
+                public void GuardedEarlyReturn(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (!env.IsDevelopment()) return;
+                    app.UseDeveloperExceptionPage();
+                }
+
+                public void GuardedEarlyThrow(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (!env.IsDevelopment())
+                    {
+                        throw new InvalidOperationException();
+                    }
+                    app.UseDeveloperExceptionPage();
+                }
+
+                public void GuardedElseBranch(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (!env.IsDevelopment())
+                    {
+                        app.UseHsts();
+                    }
+                    else
+                    {
+                        app.UseDeveloperExceptionPage();
+                    }
+                }
+
+                public void GuardedBoolLocal(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    var isDev = env.IsDevelopment();
+                    if (isDev)
+                    {
+                        app.UseDeveloperExceptionPage();
+                    }
+                }
+
+                public void InvertedGuardReports(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (!env.IsDevelopment())
+                    {
+                        app.UseDeveloperExceptionPage(); /*sink*/
+                    }
+                }
+
+                public void NonExitingIfReports(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (!env.IsDevelopment())
+                    {
+                        app.UseHsts();
+                    }
+                    app.UseDeveloperExceptionPage(); /*sink*/
+                }
+
+                public void OrConditionReports(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (env.IsDevelopment() || env.IsStaging())
+                    {
+                        app.UseDeveloperExceptionPage(); /*sink*/
+                    }
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("debug-enabled.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.debug-enabled"));
+
+        // Top-level Program.cs: early return guard vs unguarded call
+        const string topLevelGuarded = """
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.Hosting;
+            var builder = WebApplication.CreateBuilder(args);
+            var app = builder.Build();
+            if (!app.Environment.IsDevelopment()) return;
+            app.UseDeveloperExceptionPage();
+            """;
+        Assert.Empty(LinesFor(AnalyzeWith("debug-enabled.yml", yaml, topLevelGuarded, "Program.cs"), "csharp.debug-enabled", "Program.cs"));
+
+        const string topLevelGuardedLocal = """
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.Hosting;
+            var builder = WebApplication.CreateBuilder(args);
+            var app = builder.Build();
+            var isDev = app.Environment.IsDevelopment();
+            if (isDev)
+            {
+                app.UseDeveloperExceptionPage();
+            }
+            """;
+        Assert.Empty(LinesFor(AnalyzeWith("debug-enabled.yml", yaml, topLevelGuardedLocal, "Program.cs"), "csharp.debug-enabled", "Program.cs"));
+
+        const string topLevelUnguarded = """
+            using Microsoft.AspNetCore.Builder;
+            var builder = WebApplication.CreateBuilder(args);
+            var app = builder.Build();
+            app.UseDeveloperExceptionPage(); /*sink*/
+            """;
+        Assert.Equal(Snippet.Marked(topLevelUnguarded), LinesFor(AnalyzeWith("debug-enabled.yml", yaml, topLevelUnguarded, "Program.cs"), "csharp.debug-enabled", "Program.cs"));
+
+        // ValueCheck also supports outside-if: (e.g. EnableDetailedErrors = true outside Development)
+        const string valueOutsideIfYaml = """
+            rule: csharp.debug-enabled
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              values:
+                - property-set: Demo.DebugOptions.EnableDetailedErrors
+                  constant: true
+                  outside-if:
+                    - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+                  message: "detailed errors enabled outside Development"
+            """;
+        const string valueOutsideIfCode = """
+            using Microsoft.Extensions.Hosting;
+
+            namespace Demo
+            {
+                public class DebugOptions { public bool EnableDetailedErrors { get; set; } }
+
+                public class Config
+                {
+                    public void Configure(DebugOptions o, IHostEnvironment env)
+                    {
+                        if (env.IsDevelopment())
+                        {
+                            o.EnableDetailedErrors = true;
+                        }
+                        o.EnableDetailedErrors = true; /*sink*/
+                    }
+                }
+            }
+            """;
+        Assert.Equal(Snippet.Marked(valueOutsideIfCode), LinesFor(AnalyzeWith("debug-enabled.yml", valueOutsideIfYaml, valueOutsideIfCode), "csharp.debug-enabled"));
+    }
+
+    [Fact]
+    public void With_call_matches_fluent_chains_and_same_receiver_statements_for_calls_and_values()
+    {
+        const string yaml = """
+            rule: csharp.cors-credentials
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyOrigin
+                  with-call:
+                    - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                  message: "allows any origin with credentials"
+              values:
+                - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.SetIsOriginAllowed
+                  args: [0]
+                  accepts-all: true
+                  with-call:
+                    - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                  message: "a callback accepting every origin"
+                - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.WithOrigins
+                  args: [0]
+                  constant: "*"
+                  with-call:
+                    - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                  message: "wildcard origin with credentials"
+            """;
+
+        const string code = """
+            using Microsoft.AspNetCore.Cors.Infrastructure;
+
+            public class CorsSetup
+            {
+                private static CorsPolicyBuilder GetBuilder() => new();
+
+                public void BadCases(CorsPolicyBuilder policy)
+                {
+                    policy.AllowAnyOrigin().AllowCredentials(); /*sink*/
+                    policy.AllowCredentials().AllowAnyOrigin(); /*sink*/
+                    policy.AllowAnyOrigin().AllowAnyHeader().AllowCredentials(); /*sink*/
+                    new CorsPolicyBuilder().AllowAnyOrigin().AllowCredentials(); /*sink*/
+                    GetBuilder().AllowAnyOrigin().AllowCredentials(); /*sink*/
+                    policy.SetIsOriginAllowed(_ => true).AllowCredentials(); /*sink*/
+                    policy.WithOrigins("*").AllowCredentials(); /*sink*/
+                    policy.WithOrigins("https://a.com", "*").AllowCredentials(); /*sink*/
+                }
+
+                public void BadSeparateStatements(CorsPolicyBuilder policy)
+                {
+                    policy.AllowAnyOrigin(); /*sink*/
+                    policy.AllowCredentials();
+                }
+
+                public void BadReverseStatements(CorsPolicyBuilder policy)
+                {
+                    policy.AllowCredentials();
+                    policy.SetIsOriginAllowed(origin => true); /*sink*/
+                }
+
+                public void BadLocalFluent()
+                {
+                    var b = new CorsPolicyBuilder().AllowAnyOrigin(); /*sink*/
+                    b.AllowCredentials();
+                }
+
+                public void BadLocalFromParam(CorsPolicyBuilder policy)
+                {
+                    var p = policy.AllowAnyOrigin(); /*sink*/
+                    p.AllowCredentials();
+                }
+
+                public void SafeCases(CorsOptions options)
+                {
+                    var a = new CorsPolicyBuilder();
+                    a.AllowAnyOrigin();
+                    var b = new CorsPolicyBuilder();
+                    b.AllowCredentials();
+
+                    options.AddPolicy("open", p => p.AllowAnyOrigin());
+                    options.AddPolicy("cred", p => p.WithOrigins("https://trusted.example").AllowCredentials());
+                    options.AddPolicy("checked", p => p.SetIsOriginAllowed(o => o == "https://trusted.example").AllowCredentials());
+
+                    GetBuilder().AllowAnyOrigin();
+                    GetBuilder().AllowCredentials();
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("cors-credentials.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.cors-credentials"));
+
+        // Separate top-level statements in Program.cs share the same BodyFacts
+        const string topLevelCors = """
+            using Microsoft.AspNetCore.Cors.Infrastructure;
+            var policy = new CorsPolicyBuilder();
+            policy.AllowAnyOrigin(); /*sink*/
+            policy.AllowCredentials();
+            """;
+        Assert.Equal(Snippet.Marked(topLevelCors), LinesFor(AnalyzeWith("cors-credentials.yml", yaml, topLevelCors, "Program.cs"), "csharp.cors-credentials", "Program.cs"));
+    }
+
+    [Fact]
+    public void Attributes_check_matches_exact_derived_positional_args_regex_and_named_args()
+    {
+        const string yaml = """
+            rule: csharp.csrf-disabled
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              attributes:
+                - type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute
+                  message: "disables antiforgery validation"
+                - type: System.Web.Http.Cors.EnableCorsAttribute
+                  args:
+                    - { arg: 0, constant: "*" }
+                  named:
+                    SupportsCredentials: true
+                  message: "enables wildcard CORS with credentials"
+                - type: System.Web.Http.Cors.EnableCorsAttribute
+                  args:
+                    - { arg: 0, matches: '(^|,)\s*\*\s*(,|$)' }
+                  named:
+                    SupportsCredentials: true
+                  message: "enables wildcard list CORS with credentials"
+            """;
+
+        const string code = """
+            using Microsoft.AspNetCore.Mvc;
+            using System.Web.Http.Cors;
+
+            namespace System.Web.Http.Cors
+            {
+                [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+                public class EnableCorsAttribute : Attribute
+                {
+                    public EnableCorsAttribute(string origins, string headers, string methods) { }
+                    public bool SupportsCredentials { get; set; }
+                }
+            }
+
+            public class CustomIgnoreTokenAttribute : IgnoreAntiforgeryTokenAttribute { }
+
+            [IgnoreAntiforgeryToken] /*sink*/
+            public class UnsafeController : ControllerBase
+            {
+                private const string Any = "*";
+
+                [HttpPost]
+                [IgnoreAntiforgeryTokenAttribute] /*sink*/
+                public void PostRaw() { }
+
+                [CustomIgnoreToken] /*sink*/
+                public void PostDerived() { }
+
+                [EnableCors("*", "*", "*", SupportsCredentials = true)] /*sink*/
+                public void CorsWildcard() { }
+
+                [EnableCors(origins: Any, headers: "*", methods: "*", SupportsCredentials = true)] /*sink*/
+                public void CorsNamedParam() { }
+
+                [EnableCors("https://a.com, *", "*", "*", SupportsCredentials = true)] /*sink*/
+                public void CorsRegexList() { }
+
+                [EnableCors("https://a.com", "*", "*", SupportsCredentials = true)]
+                public void CorsSafeOrigin() { }
+
+                [EnableCors("*", "*", "*", SupportsCredentials = false)]
+                public void CorsNoCredentialsFlag() { }
+
+                [EnableCors("*", "*", "*")]
+                public void CorsDefaultNoCredentials() { }
+            }
+            """;
+
+        var result = AnalyzeWith("csrf-disabled.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.csrf-disabled"));
+        Assert.All(result.Findings.Where(f => f.RuleId == "csharp.csrf-disabled"), f =>
+        {
+            Assert.NotNull(f.Message);
+            Assert.Contains(f.Message!, f.Path[0].Message);
+        });
+    }
+
+    [Fact]
+    public void Attributes_match_on_properties_and_parameters_and_property_set_value_supports_with_call()
+    {
+        const string yaml = """
+            rule: csharp.cors-credentials
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              values:
+                - property-set: Demo.PolicyConfig.AllowAnyOrigin
+                  constant: true
+                  with-call:
+                    - Demo.PolicyConfig.EnableCredentials
+                  at: object
+                  message: "enables wildcard origin with credentials"
+              attributes:
+                - type: Demo.SkipCheckAttribute
+            """;
+
+        const string code = """
+            namespace Demo
+            {
+                [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+                public class SkipCheckAttribute : Attribute { }
+
+                public class PolicyConfig
+                {
+                    public bool AllowAnyOrigin { get; set; }
+                    public PolicyConfig EnableCredentials() => this;
+                }
+
+                public class Usage
+                {
+                    [SkipCheck] /*sink*/
+                    public string Prop { get; set; } = "";
+
+                    public void Action([SkipCheck] string p) /*sink*/
+                    {
+                        new PolicyConfig { AllowAnyOrigin = true }.EnableCredentials(); /*sink*/
+
+                        var cfg = new PolicyConfig /*sink*/
+                        {
+                            AllowAnyOrigin = true,
+                        };
+                        cfg.EnableCredentials();
+
+                        var safe = new PolicyConfig { AllowAnyOrigin = true };
+                        var other = new PolicyConfig();
+                        other.EnableCredentials();
+                    }
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("cors-credentials.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.cors-credentials"));
+    }
+}

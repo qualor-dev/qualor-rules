@@ -35,6 +35,7 @@ internal sealed class MisuseChecks
     private readonly HashSet<string> _createdNames = new(StringComparer.Ordinal);
     private readonly List<string> _enumNames = new();
     private readonly bool _ctorCalls;
+    private readonly bool _hasAttributes;
     private readonly HashSet<string> _parameterTypeNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _relative = new(StringComparer.Ordinal);
     private readonly List<string> _errors = new();
@@ -44,7 +45,7 @@ internal sealed class MisuseChecks
         _rules = rules.Where(r => r.Kind == RuleKind.Misuse && r.Misuse != null).ToList();
         foreach (var m in _rules.Select(r => r.Misuse!))
         {
-            foreach (var p in m.Calls.Concat(m.Values.Select(v => v.Member)))
+            foreach (var p in m.Calls.Select(c => c.Member).Concat(m.Values.Select(v => v.Member)))
             {
                 switch (p.Kind)
                 {
@@ -57,7 +58,8 @@ internal sealed class MisuseChecks
                         break;
                 }
             }
-            _ctorCalls |= m.Calls.Any(p => p.Kind == MemberKind.Constructor);
+            _ctorCalls |= m.Calls.Any(c => c.Member.Kind == MemberKind.Constructor);
+            _hasAttributes |= m.Attributes.Count > 0;
             foreach (var e in m.EnumValues) _enumNames.Add(SimpleName(e.Type));
             if (m.AcceptsAllMethods != null) _parameterTypeNames.Add(SimpleName(m.AcceptsAllMethods));
         }
@@ -175,7 +177,9 @@ internal sealed class MisuseChecks
                 switch (node)
                 {
                     case InvocationExpressionSyntax invocation when RightmostName(invocation.Expression) is { } name && _owner.Invoked(name):
-                        if (Bound(invocation) is IInvocationOperation call) Invocation(call, invocation);
+                        var bound = Bound(invocation);
+                        if (bound is IInvocationOperation call) Invocation(call, invocation);
+                        else if (bound is IDynamicInvocationOperation dynamicCall) DynamicInvocation(dynamicCall, invocation);
                         break;
                     case BaseObjectCreationExpressionSyntax creation when Created(creation):
                         Creation(Bound(creation), creation);
@@ -193,6 +197,9 @@ internal sealed class MisuseChecks
                         && !(identifier.Parent is MemberAccessExpressionSyntax m && m.Name == identifier)
                         && identifier.Parent is not (MemberBindingExpressionSyntax or NameEqualsSyntax or QualifiedNameSyntax):
                         Read(identifier, identifier);
+                        break;
+                    case AttributeSyntax attribute when _owner._hasAttributes:
+                        Attribute(attribute);
                         break;
                     case AttributeArgumentSyntax { NameEquals: { } nameEquals } argument when _owner.MentionsEnum(argument) || MentionsAlias(argument):
                         EnumValue(nameEquals.Name, argument.Expression, argument);
@@ -239,15 +246,43 @@ internal sealed class MisuseChecks
         private void Invocation(IInvocationOperation call, InvocationExpressionSyntax syntax)
         {
             var at = (RightmostNameNode(syntax.Expression) ?? syntax).GetLocation();
+            var receiver = CallReceiver(call);
             foreach (var rule in _rules)
             {
                 var m = rule.Misuse!;
-                foreach (var p in m.Calls)
-                    if (p.Kind == MemberKind.Method && SymbolMatch.Matches(p, call.TargetMethod))
-                        Report(rule, at, $"calls {_ctx.Name(call.TargetMethod)}");
+                foreach (var c in m.Calls)
+                {
+                    if (c.Member.Kind != MemberKind.Method || !SymbolMatch.Matches(c.Member, call.TargetMethod)) continue;
+                    if (!CallPredicatesHold(c, call, syntax, receiver)) continue;
+                    var desc = $"calls {_ctx.Name(call.TargetMethod)}";
+                    Report(rule, at, c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                }
                 foreach (var v in m.Values)
                     if (v.Member.Kind == MemberKind.Method && SymbolMatch.Matches(v.Member, call.TargetMethod))
-                        Arguments(rule, v, call, call.TargetMethod);
+                        Arguments(rule, v, call, call.TargetMethod, receiver);
+            }
+        }
+
+        // calls: of late-bound dynamic invocations (e.g. `Html.Raw(ViewBag.Bio)`).
+        private void DynamicInvocation(IDynamicInvocationOperation call, InvocationExpressionSyntax syntax)
+        {
+            var candidates = Model.GetSymbolInfo(syntax, _ct).CandidateSymbols.OfType<IMethodSymbol>().ToList();
+            if (candidates.Count == 0) return;
+            var at = (RightmostNameNode(syntax.Expression) ?? syntax).GetLocation();
+            var receiver = (call.Operation as IMemberReferenceOperation)?.Instance;
+            foreach (var rule in _rules)
+            {
+                foreach (var c in rule.Misuse!.Calls)
+                {
+                    if (c.Member.Kind != MemberKind.Method) continue;
+                    var match = candidates.FirstOrDefault(m => SymbolMatch.Matches(c.Member, m));
+                    if (match == null) continue;
+                    if (c.NonConstantArgs.Count > 0 && AllDynamicArgsConstant(call, c.NonConstantArgs)) continue;
+                    if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, call, c.OutsideIf)) continue;
+                    if (c.WithCall.Count > 0 && !HasWithCall(call, receiver, c.WithCall)) continue;
+                    var desc = $"calls {_ctx.Name(match)}";
+                    Report(rule, at, c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                }
             }
         }
 
@@ -267,29 +302,35 @@ internal sealed class MisuseChecks
                 switch (op)
                 {
                     case IObjectCreationOperation { Constructor: { } ctor } created:
-                        foreach (var p in m.Calls)
-                            if (p.Kind == MemberKind.Constructor && SymbolMatch.Matches(p, ctor)) Report(rule, syntax.GetLocation(), $"creates {_ctx.Name(ctor.ContainingType)}");
+                        foreach (var c in m.Calls)
+                        {
+                            if (c.Member.Kind != MemberKind.Constructor || !SymbolMatch.Matches(c.Member, ctor)) continue;
+                            if (!CallPredicatesHold(c, created, syntax, created)) continue;
+                            var desc = $"creates {_ctx.Name(ctor.ContainingType)}";
+                            Report(rule, syntax.GetLocation(), c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                        }
                         foreach (var v in m.Values)
-                            if (v.Member.Kind == MemberKind.Constructor && SymbolMatch.Matches(v.Member, ctor)) Arguments(rule, v, created, ctor);
+                            if (v.Member.Kind == MemberKind.Constructor && SymbolMatch.Matches(v.Member, ctor))
+                                Arguments(rule, v, created, ctor, created);
                         break;
                     case IDelegateCreationOperation { Type: { } type } d when syntax.ArgumentList is { Arguments.Count: 1 } list:
                         foreach (var v in m.Values)
                         {
                             if (v.Member.Kind == MemberKind.Constructor && SymbolMatch.MetadataName(type) == v.Member.TypeName && v.Args.Contains(0))
-                                Value(rule, v, d.Target, null, list.Arguments[0].GetLocation(), $"given to new {_ctx.Name(type)}(...)");
+                                Value(rule, v, d.Target, d, null, list.Arguments[0].GetLocation(), $"given to new {_ctx.Name(type)}(...)");
                         }
                         break;
                 }
             }
         }
 
-        private void Arguments(RuleModel rule, ValueCheck check, IOperation call, IMethodSymbol member)
+        private void Arguments(RuleModel rule, ValueCheck check, IOperation call, IMethodSymbol member, IOperation? receiver)
         {
             foreach (var ordinal in check.Args)
             {
                 if (SinkConditions.ArgumentValue(call, ordinal) is not { } value) continue;
                 var argument = value.Parent is IArgumentOperation a ? a.Syntax : value.Syntax;
-                Value(rule, check, value, null, argument.GetLocation(), $"given to {_ctx.Name(member)}");
+                Value(rule, check, value, call, receiver, argument.GetLocation(), $"given to {_ctx.Name(member)}");
             }
         }
 
@@ -314,13 +355,13 @@ internal sealed class MisuseChecks
                             }
                         }
                     }
-                    Value(rule, v, assignment.Value, target, at.GetLocation(), $"assigned to {_ctx.Name(target.Property)}");
+                    Value(rule, v, assignment.Value, assignment, target.Instance, at.GetLocation(), $"assigned to {_ctx.Name(target.Property)}");
                 }
             }
         }
 
-        /// A value check at one site: the value (the object written to for `with` / `without`) and where to report.
-        private void Value(RuleModel rule, ValueCheck check, IOperation value, IPropertyReferenceOperation? target, Location at, string where)
+        /// A value check at one site: the value (and receiver object for `with` / `without` / `with-call`) and where to report.
+        private void Value(RuleModel rule, ValueCheck check, IOperation value, IOperation site, IOperation? receiver, Location at, string where)
         {
             var facts = Facts(value);
             string? what = null;
@@ -328,23 +369,361 @@ internal sealed class MisuseChecks
             {
                 if (check.AcceptsAll && candidate is IAnonymousFunctionOperation fn && AcceptsAll(fn.Body))
                 {
-                    what = "a certificate callback that accepts every certificate";
+                    what = check.Message ?? "a certificate callback that accepts every certificate";
                     break;
                 }
                 if (check.Created.Count > 0 && candidate is IObjectCreationOperation { Type: { } type } && check.Created.Contains(SymbolMatch.MetadataName(type)))
                 {
-                    what = $"new {_ctx.Name(type)}";
+                    what = check.Message ?? $"new {_ctx.Name(type)}";
+                    break;
+                }
+                if (check.Constant != null && Equals(Constant(candidate), check.Constant))
+                {
+                    what = check.Message ?? FormatConstant(check.Constant);
                     break;
                 }
             }
             if (what == null) return;
             if (check.With != null || check.Without != null)
             {
-                var key = target == null ? null : facts.Key(target.Instance);
+                var key = receiver == null ? null : facts.Key(receiver);
                 if (check.With != null && (key == null || !SetTo(facts, key, check.With))) return;
                 if (check.Without != null && key != null && SetTo(facts, key, check.Without)) return;
             }
-            Report(rule, at, $"{what} {where}" + (check.With != null ? $" with {check.With.Property} {string.Join(" or ", check.With.Values)}" : ""));
+            if (check.OutsideIf.Count > 0 && IsGuardedByIf(site.Syntax, site, check.OutsideIf)) return;
+            if (check.WithCall.Count > 0 && !HasWithCall(site, receiver, check.WithCall)) return;
+            Report(rule, at, $"{what} {where}" + (check.With != null ? $" with {check.With.Property} {string.Join(" or ", check.With.Values)}" : ""), check.Message);
+        }
+
+        private static string FormatConstant(object constant) => constant switch
+        {
+            bool b => b ? "true" : "false",
+            string s => $"\"{s}\"",
+            _ => Convert.ToString(constant, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+        };
+
+        // ---- Call predicates (`non-constant-args`, `outside-if`, `with-call`) ----
+
+        private bool CallPredicatesHold(CallCheck check, IOperation op, SyntaxNode syntax, IOperation? receiver)
+        {
+            if (check.NonConstantArgs.Count > 0 && AllArgsConstant(op, check.NonConstantArgs)) return false;
+            if (check.OutsideIf.Count > 0 && IsGuardedByIf(syntax, op, check.OutsideIf)) return false;
+            if (check.WithCall.Count > 0 && !HasWithCall(op, receiver, check.WithCall)) return false;
+            return true;
+        }
+
+        private bool AllArgsConstant(IOperation call, IReadOnlyList<int> ordinals)
+        {
+            BodyFacts? facts = null;
+            foreach (var ordinal in ordinals)
+            {
+                var arg = SinkConditions.ArgumentValue(call, ordinal);
+                if (arg == null) continue;
+                facts ??= Facts(call);
+                var candidates = Candidates(arg, facts, 0).ToList();
+                if (candidates.Count == 0 || !candidates.All(HasConstantValue)) return false;
+            }
+            return true;
+        }
+
+        private bool AllDynamicArgsConstant(IDynamicInvocationOperation call, IReadOnlyList<int> ordinals)
+        {
+            BodyFacts? facts = null;
+            foreach (var ordinal in ordinals)
+            {
+                if (ordinal >= call.Arguments.Length) continue;
+                facts ??= Facts(call);
+                var candidates = Candidates(call.Arguments[ordinal], facts, 0).ToList();
+                if (candidates.Count == 0 || !candidates.All(HasConstantValue)) return false;
+            }
+            return true;
+        }
+
+        private static bool HasConstantValue(IOperation? op)
+        {
+            for (; op != null; op = (op as IConversionOperation)?.Operand)
+                if (op.ConstantValue.HasValue) return true;
+            return false;
+        }
+
+        /// Whether `syntax` is inside a branch guarded by a call to one of `methods` (true branch of `if (M())`,
+        /// else branch of `if (!M())`, or after an early-exit guard `if (!M()) return/throw;` in the same block or
+        /// top-level statements).
+        private bool IsGuardedByIf(SyntaxNode syntax, IOperation op, IReadOnlyList<MemberPattern> methods)
+        {
+            BodyFacts? facts = null;
+            BodyFacts GetFacts() => facts ??= Facts(op);
+            for (SyntaxNode child = syntax, parent = syntax.Parent!; parent != null; child = parent, parent = parent.Parent!)
+            {
+                switch (parent)
+                {
+                    case BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or BaseTypeDeclarationSyntax:
+                        return false;
+                    case IfStatementSyntax ifStmt:
+                        if (ifStmt.Statement == child && ConditionGuarantees(ifStmt.Condition, true, methods, GetFacts)) return true;
+                        if (ifStmt.Else == child && ConditionGuarantees(ifStmt.Condition, false, methods, GetFacts)) return true;
+                        break;
+                    case ConditionalExpressionSyntax conditional:
+                        if (conditional.WhenTrue == child && ConditionGuarantees(conditional.Condition, true, methods, GetFacts)) return true;
+                        if (conditional.WhenFalse == child && ConditionGuarantees(conditional.Condition, false, methods, GetFacts)) return true;
+                        break;
+                    case BlockSyntax block when child is StatementSyntax stmt:
+                        if (HasEarlyExitGuard(block.Statements, block.Statements.IndexOf(stmt), methods, GetFacts)) return true;
+                        break;
+                    case SwitchSectionSyntax section when child is StatementSyntax stmt:
+                        if (HasEarlyExitGuard(section.Statements, section.Statements.IndexOf(stmt), methods, GetFacts)) return true;
+                        break;
+                    case CompilationUnitSyntax unit when child is GlobalStatementSyntax globalStmt:
+                        var idx = unit.Members.IndexOf(globalStmt);
+                        for (var k = idx - 1; k >= 0; k--)
+                            if (unit.Members[k] is GlobalStatementSyntax { Statement: IfStatementSyntax guard } && GuardProtectsFollowing(guard, methods, GetFacts))
+                                return true;
+                        return false;
+                }
+            }
+            return false;
+        }
+
+        private bool HasEarlyExitGuard(SyntaxList<StatementSyntax> statements, int index, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts)
+        {
+            for (var k = index - 1; k >= 0; k--)
+                if (statements[k] is IfStatementSyntax guard && GuardProtectsFollowing(guard, methods, getFacts))
+                    return true;
+            return false;
+        }
+
+        private bool GuardProtectsFollowing(IfStatementSyntax guard, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts)
+        {
+            if (AlwaysExits(guard.Statement) && ConditionGuarantees(guard.Condition, false, methods, getFacts)) return true;
+            if (guard.Else != null && AlwaysExits(guard.Else.Statement) && ConditionGuarantees(guard.Condition, true, methods, getFacts)) return true;
+            return false;
+        }
+
+        private static bool AlwaysExits(StatementSyntax statement) => statement switch
+        {
+            ReturnStatementSyntax or ThrowStatementSyntax or BreakStatementSyntax or ContinueStatementSyntax => true,
+            BlockSyntax block => block.Statements.Any(AlwaysExits),
+            IfStatementSyntax ifStmt => ifStmt.Else != null && AlwaysExits(ifStmt.Statement) && AlwaysExits(ifStmt.Else.Statement),
+            _ => false,
+        };
+
+        private bool ConditionGuarantees(ExpressionSyntax condition, bool expected, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts) =>
+            Model.GetOperation(condition, _ct) is { } op && OperationGuarantees(op, expected, methods, getFacts, 0);
+
+        /// Whether `op` evaluating to `expected` guarantees that one of `methods` returned `true`.
+        private static bool OperationGuarantees(IOperation op, bool expected, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts, int depth)
+        {
+            if (depth > 16) return false;
+            while (op is IConversionOperation c) op = c.Operand;
+            switch (op)
+            {
+                case IInvocationOperation call:
+                    return expected && methods.Any(p => SymbolMatch.Matches(p, call.TargetMethod));
+                case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not:
+                    return OperationGuarantees(not.Operand, !expected, methods, getFacts, depth + 1);
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd } and:
+                    return expected
+                        ? OperationGuarantees(and.LeftOperand, true, methods, getFacts, depth + 1)
+                            || OperationGuarantees(and.RightOperand, true, methods, getFacts, depth + 1)
+                        : OperationGuarantees(and.LeftOperand, false, methods, getFacts, depth + 1)
+                            && OperationGuarantees(and.RightOperand, false, methods, getFacts, depth + 1);
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } or:
+                    return expected
+                        ? OperationGuarantees(or.LeftOperand, true, methods, getFacts, depth + 1)
+                            && OperationGuarantees(or.RightOperand, true, methods, getFacts, depth + 1)
+                        : OperationGuarantees(or.LeftOperand, false, methods, getFacts, depth + 1)
+                            || OperationGuarantees(or.RightOperand, false, methods, getFacts, depth + 1);
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } eq:
+                {
+                    var isEq = eq.OperatorKind == BinaryOperatorKind.Equals;
+                    if (Constant(eq.RightOperand) is bool r) return OperationGuarantees(eq.LeftOperand, (isEq ? r : !r) == expected, methods, getFacts, depth + 1);
+                    if (Constant(eq.LeftOperand) is bool l) return OperationGuarantees(eq.RightOperand, (isEq ? l : !l) == expected, methods, getFacts, depth + 1);
+                    return false;
+                }
+                case IIsPatternOperation { Pattern: IConstantPatternOperation { Value: { } val } } isPat when Constant(val) is bool b:
+                    return OperationGuarantees(isPat.Value, b == expected, methods, getFacts, depth + 1);
+                case ILocalReferenceOperation local when getFacts().LocalValues(local.Local) is [var single]:
+                    return OperationGuarantees(single, expected, methods, getFacts, depth + 1);
+                default:
+                    return false;
+            }
+        }
+
+        /// Whether the enclosing body invokes one of `companions` on the same receiver object or fluent chain as `site`.
+        private bool HasWithCall(IOperation site, IOperation? receiver, IReadOnlyList<MemberPattern> companions)
+        {
+            if (receiver == null) return false;
+            var facts = Facts(site);
+            var targetKey = ReceiverKey(receiver, facts);
+            if (targetKey == null) return false;
+            foreach (var inv in facts.Invocations)
+            {
+                if (ReferenceEquals(inv, site)) continue;
+                if (!companions.Any(p => SymbolMatch.Matches(p, inv.TargetMethod))) continue;
+                if (ReceiverKey(CallReceiver(inv), facts) == targetKey) return true;
+            }
+            return false;
+        }
+
+        private static IOperation? CallReceiver(IInvocationOperation inv) =>
+            inv.Instance ?? (inv.TargetMethod.IsExtensionMethod ? SinkConditions.ArgumentValue(inv, 0) : null);
+
+        /// Unwraps fluent chained calls (`a.M1().M2()`) back to the chain's root receiver expression.
+        private static IOperation? FluentRoot(IOperation? op)
+        {
+            for (var depth = 0; depth < 32; depth++)
+            {
+                op = SinkConditions.Unwrap(op);
+                if (op is IInvocationOperation inv && CallReceiver(inv) is { } next && FluentCompatible(inv.Type, next.Type))
+                {
+                    op = next;
+                    continue;
+                }
+                return op;
+            }
+            return op;
+        }
+
+        private static bool FluentCompatible(ITypeSymbol? ret, ITypeSymbol? recv)
+        {
+            if (ret == null || recv == null) return false;
+            if (ret.SpecialType == SpecialType.System_Object || recv.SpecialType == SpecialType.System_Object) return false;
+            return AssignableTo(ret, recv) || AssignableTo(recv, ret);
+        }
+
+        private static bool AssignableTo(ITypeSymbol from, ITypeSymbol to)
+        {
+            for (var t = from; t != null; t = t.BaseType)
+                if (SymbolEqualityComparer.Default.Equals(t, to)) return true;
+            return from.AllInterfaces.Any(i => SymbolEqualityComparer.Default.Equals(i, to));
+        }
+
+        /// Canonical receiver identity for `with-call:`, following fluent chains and single-assignment locals.
+        private static string? ReceiverKey(IOperation? op, BodyFacts facts, int depth = 0)
+        {
+            if (op == null || depth > 16) return null;
+            op = FluentRoot(op);
+            if (op == null) return null;
+            if (op is ILocalReferenceOperation local && facts.LocalValues(local.Local) is [var only])
+            {
+                var unwrapped = SinkConditions.Unwrap(only);
+                if (unwrapped is IInvocationOperation inv && CallReceiver(inv) is { } next && FluentCompatible(inv.Type, next.Type))
+                    return ReceiverKey(next, facts, depth + 1);
+                if (unwrapped is ILocalReferenceOperation or IParameterReferenceOperation)
+                    return ReceiverKey(unwrapped, facts, depth + 1);
+            }
+            if (facts.Key(op) is { } key) return facts.CanonicalKey(key);
+            return "E" + op.Syntax.SpanStart.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // ---- Attributes (`attributes:`) ----
+
+        private void Attribute(AttributeSyntax attr)
+        {
+            var ctor = Model.GetSymbolInfo(attr, _ct).Symbol as IMethodSymbol;
+            var attrClass = ctor?.ContainingType ?? Model.GetTypeInfo(attr, _ct).Type as INamedTypeSymbol;
+            if (attrClass == null) return;
+            foreach (var rule in _rules)
+            {
+                foreach (var check in rule.Misuse!.Attributes)
+                {
+                    if (!DerivesOrEquals(attrClass, check.Type)) continue;
+                    if (!AttributeMatches(attr, ctor, check)) continue;
+                    var desc = $"applies {_ctx.Name(attrClass)}";
+                    Report(rule, attr.GetLocation(), check.Message != null ? $"{desc}: {check.Message}" : desc, check.Message);
+                }
+            }
+        }
+
+        private static bool DerivesOrEquals(INamedTypeSymbol type, string metadataName)
+        {
+            for (INamedTypeSymbol? t = type; t != null; t = t.BaseType)
+                if (SymbolMatch.MetadataName(t) == metadataName) return true;
+            return false;
+        }
+
+        private bool AttributeMatches(AttributeSyntax attr, IMethodSymbol? ctor, AttributeCheck check)
+        {
+            if (check.Args.Count == 0 && check.Named.Count == 0) return true;
+            var positional = new Dictionary<int, List<ExpressionSyntax>>();
+            var named = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
+            if (attr.ArgumentList != null)
+            {
+                var posIndex = 0;
+                foreach (var arg in attr.ArgumentList.Arguments)
+                {
+                    if (arg.NameEquals != null)
+                    {
+                        named[arg.NameEquals.Name.Identifier.ValueText] = arg.Expression;
+                    }
+                    else if (arg.NameColon != null)
+                    {
+                        var name = arg.NameColon.Name.Identifier.ValueText;
+                        var param = ctor?.Parameters.FirstOrDefault(p => p.Name == name);
+                        if (param != null) AddPos(positional, param.Ordinal, arg.Expression);
+                    }
+                    else
+                    {
+                        var ordinal = ctor != null && ctor.Parameters.Length > 0 && ctor.Parameters[^1].IsParams && posIndex >= ctor.Parameters.Length - 1
+                            ? ctor.Parameters.Length - 1
+                            : posIndex;
+                        AddPos(positional, ordinal, arg.Expression);
+                        posIndex++;
+                    }
+                }
+            }
+            foreach (var argCheck in check.Args)
+            {
+                var values = new List<object?>();
+                if (positional.TryGetValue(argCheck.Arg, out var exprs))
+                {
+                    foreach (var expr in exprs) CollectAttributeConstants(expr, values);
+                }
+                else if (ctor != null && argCheck.Arg < ctor.Parameters.Length && ctor.Parameters[argCheck.Arg].HasExplicitDefaultValue)
+                {
+                    values.Add(ctor.Parameters[argCheck.Arg].ExplicitDefaultValue);
+                }
+                else
+                {
+                    return false;
+                }
+                var matched = argCheck.Constant != null
+                    ? values.Any(v => Equals(v, argCheck.Constant))
+                    : values.Any(v => v is string s && argCheck.Matches!.IsMatch(s));
+                if (!matched) return false;
+            }
+            foreach (var (name, expected) in check.Named)
+            {
+                if (!named.TryGetValue(name, out var expr)) return false;
+                var cv = Model.GetConstantValue(expr, _ct);
+                if (!cv.HasValue || !Equals(cv.Value, expected)) return false;
+            }
+            return true;
+
+            static void AddPos(Dictionary<int, List<ExpressionSyntax>> map, int ordinal, ExpressionSyntax expr)
+            {
+                if (!map.TryGetValue(ordinal, out var list)) map[ordinal] = list = new List<ExpressionSyntax>(1);
+                list.Add(expr);
+            }
+        }
+
+        private void CollectAttributeConstants(ExpressionSyntax expr, List<object?> into)
+        {
+            switch (expr)
+            {
+                case ArrayCreationExpressionSyntax { Initializer: { } init }:
+                    foreach (var e in init.Expressions) CollectAttributeConstants(e, into);
+                    return;
+                case ImplicitArrayCreationExpressionSyntax { Initializer: { } init }:
+                    foreach (var e in init.Expressions) CollectAttributeConstants(e, into);
+                    return;
+                case CollectionExpressionSyntax collection:
+                    foreach (var e in collection.Elements)
+                        if (e is ExpressionElementSyntax ee) CollectAttributeConstants(ee.Expression, into);
+                    return;
+            }
+            var cv = Model.GetConstantValue(expr, _ct);
+            if (cv.HasValue) into.Add(cv.Value);
         }
 
         /// Whether the object `key` has its property set to one of the enum members anywhere in the body.
@@ -391,6 +770,14 @@ internal sealed class MisuseChecks
                     foreach (var value in values)
                         foreach (var v in Candidates(value, facts, depth + 1)) yield return v;
                     break;
+                case IArrayCreationOperation { Initializer: { } init }:
+                    foreach (var element in init.ElementValues)
+                        foreach (var v in Candidates(element, facts, depth + 1)) yield return v;
+                    break;
+                case ICollectionExpressionOperation collection:
+                    foreach (var element in collection.Elements)
+                        foreach (var v in Candidates(element, facts, depth + 1)) yield return v;
+                    break;
                 default:
                     yield return op;
                     break;
@@ -401,6 +788,23 @@ internal sealed class MisuseChecks
         {
             var root = op;
             while (root.Parent != null) root = root.Parent;
+            var unit = root.Syntax switch
+            {
+                GlobalStatementSyntax { Parent: CompilationUnitSyntax u } => u,
+                { Parent: GlobalStatementSyntax { Parent: CompilationUnitSyntax u } } => u,
+                _ => null,
+            };
+            if (unit != null)
+            {
+                if (!_facts.TryGetValue(unit, out var unitFacts))
+                {
+                    var ops = unit.Members.OfType<GlobalStatementSyntax>()
+                        .Select(g => Model.GetOperation(g.Statement, _ct))
+                        .Where(o => o != null)!;
+                    _facts[unit] = unitFacts = new BodyFacts(ops!);
+                }
+                return unitFacts;
+            }
             if (!_facts.TryGetValue(root.Syntax, out var facts)) _facts[root.Syntax] = facts = new BodyFacts(root);
             return facts;
         }
@@ -411,9 +815,14 @@ internal sealed class MisuseChecks
             if (Bound(syntax) is not IPropertyReferenceOperation read) return;
             if (read.Parent is IAssignmentOperation assignment && assignment.Target == read && assignment is not ICompoundAssignmentOperation) return;
             foreach (var rule in _rules)
-                foreach (var p in rule.Misuse!.Calls)
-                    if (p.Kind == MemberKind.PropertyGet && SymbolMatch.Matches(p, read.Property))
-                        Report(rule, name.GetLocation(), $"reads {_ctx.Name(read.Property)}");
+                foreach (var c in rule.Misuse!.Calls)
+                {
+                    if (c.Member.Kind != MemberKind.PropertyGet || !SymbolMatch.Matches(c.Member, read.Property)) continue;
+                    if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, read, c.OutsideIf)) continue;
+                    if (c.WithCall.Count > 0 && !HasWithCall(read, read.Instance, c.WithCall)) continue;
+                    var desc = $"reads {_ctx.Name(read.Property)}";
+                    Report(rule, name.GetLocation(), c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                }
         }
 
         // enum-values: the written member (a property or field, by its symbol or the name that binds to it) and the value.
@@ -505,6 +914,7 @@ internal sealed class MisuseChecks
             };
         }
 
-        private void Report(RuleModel rule, Location at, string message) => _ctx.ReportMisuse(rule.RuleId, at, message);
+        private void Report(RuleModel rule, Location at, string message, string? findingMessage = null) =>
+            _ctx.ReportMisuse(rule.RuleId, at, message, findingMessage);
     }
 }

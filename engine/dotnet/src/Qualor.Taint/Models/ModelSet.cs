@@ -120,27 +120,62 @@ public sealed record GuardCondition(GuardConditionKind Kind)
 }
 
 /// A misuse rule's checks (models/README.md, `misuse:`). TestCode: the globs of the files the rule skips (its OpenGrep
-/// rule's `paths: exclude`). Calls: members whose call (a method or constructor) or read (property-get) is a finding.
-/// EnumValues: enum constants that are findings where written to a field or property. Values: what a value given to a
-/// member must be to be a finding. AcceptsAllMethods: the parameter type of the callbacks whose declaration is a finding
-/// when every return is `true`.
+/// rule's `paths: exclude`). Calls: members whose call (a method or constructor) or read (property-get) is a finding,
+/// optionally gated by predicates. EnumValues: enum constants that are findings where written to a field or property.
+/// Values: what a value given to a member must be to be a finding. Attributes: attributes applied to declarations.
+/// AcceptsAllMethods: the parameter type of the callbacks whose declaration is a finding when every return is `true`.
 public sealed record MisuseModel(IReadOnlyList<string> TestCode)
 {
-    public IReadOnlyList<MemberPattern> Calls { get; init; } = Array.Empty<MemberPattern>();
+    public IReadOnlyList<CallCheck> Calls { get; init; } = Array.Empty<CallCheck>();
 
     public IReadOnlyList<EnumValueCheck> EnumValues { get; init; } = Array.Empty<EnumValueCheck>();
 
     public IReadOnlyList<ValueCheck> Values { get; init; } = Array.Empty<ValueCheck>();
 
+    public IReadOnlyList<AttributeCheck> Attributes { get; init; } = Array.Empty<AttributeCheck>();
+
     public string? AcceptsAllMethods { get; init; }
 }
+
+/// `calls:` a call of Member (method or constructor) or a read of Member (property-get) is a finding, optionally
+/// gated by NonConstantArgs (skip when every listed parameter ordinal is a compile-time constant), OutsideIf (skip when
+/// guarded by a call to one of these methods), and WithCall (report only when one of these methods is invoked on the
+/// same receiver object or fluent chain in the enclosing body).
+public sealed record CallCheck(MemberPattern Member)
+{
+    public IReadOnlyList<int> NonConstantArgs { get; init; } = Array.Empty<int>();
+
+    public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
+
+    public IReadOnlyList<MemberPattern> WithCall { get; init; } = Array.Empty<MemberPattern>();
+
+    public string? Message { get; init; }
+}
+
+/// `attributes:` an attribute of Type (or a class derived from it) applied to any declaration, optionally constrained by
+/// positional constructor arguments (Args) and named property/field arguments (Named).
+public sealed record AttributeCheck(string Type)
+{
+    public IReadOnlyList<AttributeArgCheck> Args { get; init; } = Array.Empty<AttributeArgCheck>();
+
+    public IReadOnlyDictionary<string, object> Named { get; init; } = new Dictionary<string, object>(StringComparer.Ordinal);
+
+    public string? Message { get; init; }
+}
+
+/// One positional argument constraint on an attribute (`args:`): constructor parameter ordinal Arg matches compile-time
+/// Constant (bool, string or int) or Matches regex.
+public sealed record AttributeArgCheck(int Arg, object? Constant, System.Text.RegularExpressions.Regex? Matches);
 
 /// `enum-values:` a constant of the enum Type, other than its members named in Safe, written to a field or property.
 public sealed record EnumValueCheck(string Type, IReadOnlyList<string> Safe);
 
 /// `values:` the value given to Member (a property set: the assigned value; a method or constructor: the arguments at
-/// Args) is a finding when it is a creation of one of Created, or (AcceptsAll) a callback whose every return is `true`;
-/// With / Without: the object written to has (never has) the property set to one of the values in the same body.
+/// Args) is a finding when it is a creation of one of Created, (AcceptsAll) a callback whose every return is `true`, or
+/// (Constant) a compile-time constant equal to Constant (bool, string or int);
+/// With / Without: the object written to has (never has) the property set to one of the values in the same body;
+/// OutsideIf: skip when guarded by a call to one of these methods;
+/// WithCall: one of these methods is invoked on the same receiver object or fluent chain in the enclosing body;
 /// AtObject: an assignment in an object initializer is reported at the object's creation.
 public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
 {
@@ -148,11 +183,19 @@ public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
 
     public bool AcceptsAll { get; init; }
 
+    public object? Constant { get; init; }
+
     public PropertyValues? With { get; init; }
 
     public PropertyValues? Without { get; init; }
 
+    public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
+
+    public IReadOnlyList<MemberPattern> WithCall { get; init; } = Array.Empty<MemberPattern>();
+
     public bool AtObject { get; init; }
+
+    public string? Message { get; init; }
 }
 
 /// A property of the object a value check writes to, and the names of the enum members it is compared with.
@@ -197,6 +240,10 @@ public sealed record RuleModel(
 
     /// The rule's own sources (`sources:`, Task 29): request data for this rule only (clean for every other rule).
     public IReadOnlyList<RuleSource> Sources { get; init; } = Array.Empty<RuleSource>();
+
+    /// `own-sources-only: true` (a taint rule): shared HTTP request sources (`sources.yml`) do not trigger this rule;
+    /// only taint from this rule's own `sources:` does, and units reading them are implicit entry points.
+    public bool OwnSourcesOnly { get; init; }
 
     /// `validation: metacharacters:` (Task 31, decision R-12): a .NET regular expression character class of the
     /// characters a value needs to inject into this rule's sinks; a validated value whose [RegularExpression] admits none

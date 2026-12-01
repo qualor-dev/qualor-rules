@@ -217,7 +217,7 @@ public static class ModelLoader
 
     private static RuleModel ReadRule(Doc doc, string expectedId)
     {
-        var top = doc.Fields(doc.Root, "rule", "kind", "sources", "sinks", "sanitizers", "guards", "misuse", "validation");
+        var top = doc.Fields(doc.Root, "rule", "kind", "own-sources-only", "sources", "sinks", "sanitizers", "guards", "misuse", "validation");
         var idNode = top.Required("rule");
         var id = doc.String(idNode);
         if (id != expectedId) throw doc.Error(idNode, $"rule must be {expectedId} (the file's name)");
@@ -228,6 +228,13 @@ public static class ModelLoader
             "misuse" => RuleKind.Misuse,
             _ => throw doc.Error(kindNode, "kind must be taint or misuse"),
         };
+
+        var ownSourcesOnly = false;
+        if (top.Optional("own-sources-only") is { } osoNode)
+        {
+            if (kind != RuleKind.Taint) throw doc.Error(osoNode, "own-sources-only belongs to a taint rule");
+            ownSourcesOnly = doc.Bool(osoNode);
+        }
 
         var sinks = new List<SinkModel>();
         var sinksNode = kind == RuleKind.Taint ? top.Required("sinks") : top.Optional("sinks");
@@ -358,6 +365,8 @@ public static class ModelLoader
             }
             if (ruleSources.Count == 0) throw doc.Error(srcNode, "sources must not be empty");
         }
+        if (ownSourcesOnly && ruleSources.Count == 0)
+            throw doc.Error(top.Required("own-sources-only"), "own-sources-only: true requires sources: (at least one)");
 
         var guards = new List<GuardModel>();
         if (top.Optional("guards") is { } gn)
@@ -410,21 +419,47 @@ public static class ModelLoader
             ValidationNever = top.Optional("validation") is YamlScalarNode never
                 && (doc.String(never) == "never" ? true : throw doc.Error(never, "validation is never or a mapping with metacharacters")),
             Sources = ruleSources,
+            OwnSourcesOnly = ownSourcesOnly,
         };
     }
 
     private static readonly Regex SimpleName = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant);
 
     /// A misuse rule's `misuse:` mapping (models/README.md): `test-code` (required), `calls`, `enum-values`, `values`,
-    /// `accepts-all-methods`.
+    /// `attributes`, `accepts-all-methods`.
     private static MisuseModel ReadMisuse(Doc doc, YamlNode node)
     {
-        var f = doc.Fields(node, "test-code", "calls", "enum-values", "values", "accepts-all-methods");
+        var f = doc.Fields(node, "test-code", "calls", "enum-values", "values", "attributes", "accepts-all-methods");
         var testCode = doc.Sequence(f.Required("test-code")).Select(doc.String).ToList();
 
-        var calls = new List<MemberPattern>();
+        var calls = new List<CallCheck>();
         if (f.Optional("calls") is { } cn)
-            foreach (var item in doc.Sequence(cn)) calls.Add(doc.Member(item, new[] { "method", "property-get" }).Pattern);
+        {
+            foreach (var item in doc.Sequence(cn))
+            {
+                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "non-constant-args", "outside-if", "with-call", "message");
+                IReadOnlyList<int> nonConstantArgs = Array.Empty<int>();
+                if (c.Optional("non-constant-args") is { } ncaNode)
+                {
+                    if (pattern.Kind == MemberKind.PropertyGet)
+                        throw doc.Error(ncaNode, "non-constant-args belongs to a method call check");
+                    var ordinals = doc.Sequence(ncaNode).Select(n => doc.Ordinal(n, "non-constant-args")).ToList();
+                    if (ordinals.Count == 0 || ordinals.Distinct().Count() != ordinals.Count)
+                        throw doc.Error(ncaNode, "non-constant-args must be distinct parameter ordinals, at least one");
+                    nonConstantArgs = ordinals;
+                }
+                var outsideIf = c.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
+                var withCall = c.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
+                var message = c.Optional("message") is { } msgNode ? doc.String(msgNode) : null;
+                calls.Add(new CallCheck(pattern)
+                {
+                    NonConstantArgs = nonConstantArgs,
+                    OutsideIf = outsideIf,
+                    WithCall = withCall,
+                    Message = message,
+                });
+            }
+        }
 
         var enums = new List<EnumValueCheck>();
         if (f.Optional("enum-values") is { } en)
@@ -441,8 +476,9 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(vn))
             {
-                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "with", "without", "at");
-                if ((v.Optional("created") == null) == (v.Optional("accepts-all") == null)) throw doc.Error(item, "a value check names created or accepts-all (one of them)");
+                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "constant", "with", "without", "outside-if", "with-call", "at", "message");
+                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0);
+                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or constant (one of them)");
                 IReadOnlyList<int> args = Array.Empty<int>();
                 if (pattern.Kind == MemberKind.PropertySet)
                 {
@@ -458,20 +494,67 @@ public static class ModelLoader
                         if (v.Optional(key) is { } extra) throw doc.Error(extra, $"{key} belongs to a property-set value check (the object written to)");
                 }
                 var acceptsAll = v.Optional("accepts-all") is { } aa && (doc.Bool(aa) ? true : throw doc.Error(aa, "accepts-all: true, or leave it out"));
+                var constant = v.Optional("constant") is { } constNode ? doc.Constant(constNode) : null;
+                var outsideIf = v.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
+                var withCall = v.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
                 var atObject = false;
                 if (v.Optional("at") is { } at)
                 {
                     if (doc.String(at) != "object") throw doc.Error(at, "at must be object (or left out: the assignment)");
                     atObject = true;
                 }
+                var message = v.Optional("message") is { } msgNode ? doc.String(msgNode) : null;
                 values.Add(new ValueCheck(pattern, args)
                 {
                     Created = v.Optional("created") is { } c ? doc.Types(c) : Array.Empty<string>(),
                     AcceptsAll = acceptsAll,
+                    Constant = constant,
                     With = v.Optional("with") is { } w ? ReadPropertyValues(doc, w) : null,
                     Without = v.Optional("without") is { } wo ? ReadPropertyValues(doc, wo) : null,
+                    OutsideIf = outsideIf,
+                    WithCall = withCall,
                     AtObject = atObject,
+                    Message = message,
                 });
+            }
+        }
+
+        var attributes = new List<AttributeCheck>();
+        if (f.Optional("attributes") is { } an)
+        {
+            foreach (var item in doc.Sequence(an))
+            {
+                var a = doc.Fields(item, "type", "args", "named", "message");
+                var type = doc.Type(a.Required("type"));
+                var argChecks = new List<AttributeArgCheck>();
+                if (a.Optional("args") is { } argsNode)
+                {
+                    foreach (var elem in doc.Sequence(argsNode))
+                    {
+                        var e = doc.Fields(elem, "arg", "constant", "matches");
+                        var ordinal = doc.Ordinal(e.Required("arg"), "arg");
+                        if ((e.Optional("constant") == null) == (e.Optional("matches") == null))
+                            throw doc.Error(elem, "an attribute arg check names constant or matches (one of them)");
+                        argChecks.Add(new AttributeArgCheck(
+                            ordinal,
+                            e.Optional("constant") is { } cNode ? doc.Constant(cNode) : null,
+                            e.Optional("matches") is { } mNode ? doc.Regex(mNode) : null));
+                    }
+                    if (argChecks.Count == 0) throw doc.Error(argsNode, "args must not be empty");
+                }
+                var named = new Dictionary<string, object>(StringComparer.Ordinal);
+                if (a.Optional("named") is { } namedNode)
+                {
+                    if (namedNode is not YamlMappingNode map) throw doc.Error(namedNode, "named must be a mapping");
+                    if (map.Children.Count == 0) throw doc.Error(namedNode, "named must not be empty");
+                    foreach (var (k, v) in map.Children)
+                    {
+                        var name = doc.Name(k);
+                        if (!named.TryAdd(name, doc.Constant(v))) throw doc.Error(k, $"duplicate named argument {name}");
+                    }
+                }
+                var message = a.Optional("message") is { } msgNode ? doc.String(msgNode) : null;
+                attributes.Add(new AttributeCheck(type) { Args = argChecks, Named = named, Message = message });
             }
         }
 
@@ -480,8 +563,23 @@ public static class ModelLoader
             Calls = calls,
             EnumValues = enums,
             Values = values,
+            Attributes = attributes,
             AcceptsAllMethods = f.Optional("accepts-all-methods") is { } am ? doc.Type(am) : null,
         };
+    }
+
+    /// A non-empty list of method patterns (`outside-if:`, `with-call:`).
+    private static IReadOnlyList<MemberPattern> ReadMethodPatterns(Doc doc, YamlNode node, string key)
+    {
+        var list = new List<MemberPattern>();
+        foreach (var item in doc.Sequence(node))
+        {
+            var pattern = doc.Pattern(item, MemberKind.Method);
+            if (pattern.Kind != MemberKind.Method) throw doc.Error(item, $"{key} names methods");
+            list.Add(pattern);
+        }
+        if (list.Count == 0) throw doc.Error(node, $"{key} must not be empty");
+        return list;
     }
 
     /// `{ property: P, values: [V, ...] }`: a property name and enum member names.
@@ -751,6 +849,23 @@ public static class ModelLoader
             "false" => false,
             var s => throw Error(node, $"{KeyHint(node)}{s}: expected true or false"),
         };
+
+        /// A compile-time constant (`constant:` / `named:`): plain `true`/`false` as bool, plain integer as int,
+        /// or a string (quoted, including empty, or non-null plain).
+        public object Constant(YamlNode node)
+        {
+            if (node is not YamlScalarNode scalar) throw Error(node, "constant must be a boolean or string");
+            if (scalar.Style == ScalarStyle.Plain)
+            {
+                if (string.IsNullOrEmpty(scalar.Value) || scalar.Value is "null" or "~")
+                    throw Error(node, "constant must be a boolean or string");
+                if (scalar.Value == "true") return true;
+                if (scalar.Value == "false") return false;
+                if (int.TryParse(scalar.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var i)) return i;
+                return scalar.Value;
+            }
+            return scalar.Value ?? throw Error(node, "constant must be a boolean or string");
+        }
 
         public int Ordinal(YamlNode node, string key) =>
             node is YamlScalarNode { Style: ScalarStyle.Plain, Value: { } v }
