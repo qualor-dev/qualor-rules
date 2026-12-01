@@ -1,0 +1,173 @@
+rules:
+  - id: java.jwt-unverified
+    languages: [java]
+    severity: ERROR
+    message: >-
+      This code accepts or decodes a JWT without verifying its cryptographic signature (CWE-347).
+      An attacker can forge arbitrary claims or strip the signature using alg:none. Verify every
+      incoming token with a trusted key and a fixed algorithm: use JJWT parseSignedClaims or
+      parseSignedContent (or parse(token).accept(Jws.CLAIMS)), Auth0 JWT.require(alg).build().verify(token),
+      or Nimbus SignedJWT.verify(verifier) / JWTProcessor.process.
+    metadata:
+      title: JWT signature verification disabled or skipped (Java)
+      quality: security
+      cwe: ['CWE-347']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [jjwt, java-jwt, nimbus-jose-jwt]
+      sources:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+        - https://www.rfc-editor.org/rfc/rfc7518.html#section-8.5
+        - https://github.com/jwtk/jjwt
+        - https://github.com/auth0/java-jwt
+        - https://connect2id.com/products/nimbus-jose-jwt
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Test code is out of scope, as in java.tls-verification-disabled and java.weak-cipher.
+    # Known limits (each has a `todo` line in the test file):
+    # - Auth0 JWT.decode / decodeJwt in a helper method whose caller verifies the token is still
+    #   reported (`todook:`).
+    # - Nimbus SignedJWT.verify(verifier) assigned to a local variable that is never checked is not
+    #   distinguished from a checked verification (`todoruleid:`).
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    pattern-either:
+      # JJWT: explicitly enabling unsecured JWTs on JwtParserBuilder.
+      - pattern: (io.jsonwebtoken.JwtParserBuilder $B).unsecured()
+      - pattern: io.jsonwebtoken.Jwts.parser(). ... .unsecured()
+      # JJWT: unsecured parsing methods (0.12.x parseUnsecured*, 0.11.x parse*Jwt).
+      - pattern: (io.jsonwebtoken.JwtParser $P).parseUnsecuredClaims(...)
+      - pattern: (io.jsonwebtoken.JwtParser $P).parseUnsecuredContent(...)
+      - pattern: (io.jsonwebtoken.JwtParser $P).parseClaimsJwt(...)
+      - pattern: (io.jsonwebtoken.JwtParser $P).parseContentJwt(...)
+      - pattern: io.jsonwebtoken.Jwts.parser(). ... .parseUnsecuredClaims(...)
+      - pattern: io.jsonwebtoken.Jwts.parser(). ... .parseUnsecuredContent(...)
+      - pattern: io.jsonwebtoken.Jwts.parser(). ... .parseClaimsJwt(...)
+      - pattern: io.jsonwebtoken.Jwts.parser(). ... .parseContentJwt(...)
+      - pattern: io.jsonwebtoken.Jwts.parserBuilder(). ... .parseClaimsJwt(...)
+      - pattern: io.jsonwebtoken.Jwts.parserBuilder(). ... .parseContentJwt(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $P.parseUnsecuredClaims(...)
+              - pattern: $P.parseUnsecuredContent(...)
+              - pattern: $P.parseClaimsJwt(...)
+              - pattern: $P.parseContentJwt(...)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $P.parseUnsecuredClaims(...)
+                    - pattern: $P.parseUnsecuredContent(...)
+                    - pattern: $P.parseClaimsJwt(...)
+                    - pattern: $P.parseContentJwt(...)
+                - pattern-not-inside: |
+                    $P = io.jsonwebtoken.Jwts.parser(). ... .build();
+                    ...
+                - pattern-not-inside: |
+                    $P = io.jsonwebtoken.Jwts.parserBuilder(). ... .build();
+                    ...
+      # JJWT: generic parse(token) without .accept(Jws.*) or .accept(Jwe.*).
+      - patterns:
+          - pattern-either:
+              - pattern: (io.jsonwebtoken.JwtParser $P).parse($TOKEN)
+              - pattern: io.jsonwebtoken.Jwts.parser(). ... .parse($TOKEN)
+              - pattern: io.jsonwebtoken.Jwts.parserBuilder(). ... .parse($TOKEN)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $P = io.jsonwebtoken.Jwts.parser(). ... .build();
+                          ...
+                      - pattern-inside: |
+                          $P = io.jsonwebtoken.Jwts.parserBuilder(). ... .build();
+                          ...
+                  - pattern: $P.parse($TOKEN)
+          - pattern-not-inside: $CALL.accept(io.jsonwebtoken.Jws.$V)
+          - pattern-not-inside: $CALL.accept(io.jsonwebtoken.Jwe.$V)
+          - pattern-not-inside: |
+              $JWT = $CALL;
+              ...
+              $JWT.accept(io.jsonwebtoken.Jws.$V);
+          - pattern-not-inside: |
+              $JWT = $CALL;
+              ...
+              $JWT.accept(io.jsonwebtoken.Jwe.$V);
+      # Auth0 java-jwt: Algorithm.none() disables signature verification.
+      - pattern: com.auth0.jwt.algorithms.Algorithm.none()
+      # Auth0 java-jwt: JWT.decode / decodeJwt without verify(...) in the same method.
+      - patterns:
+          - pattern-either:
+              - pattern: com.auth0.jwt.JWT.decode($TOKEN)
+              - pattern: (com.auth0.jwt.JWT $J).decodeJwt($TOKEN)
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $V.verify(...);
+                ...
+              }
+      # Nimbus JOSE+JWT: PlainJWT is unsecured (alg: none).
+      - pattern: com.nimbusds.jwt.PlainJWT.parse($TOKEN)
+      # Nimbus JOSE+JWT: SignedJWT.parse whose claims/payload are read without verify(...) in the same method.
+      - patterns:
+          - pattern-either:
+              - pattern: com.nimbusds.jwt.SignedJWT.parse($TOKEN).getJWTClaimsSet()
+              - pattern: com.nimbusds.jwt.SignedJWT.parse($TOKEN).getPayload()
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if ($V.verify(...)) { ... }
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (!$V.verify(...)) { ... }
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $V.verify(...);
+                ...
+              }
+      - patterns:
+          - pattern-inside: |
+              $JWT = com.nimbusds.jwt.SignedJWT.parse($TOKEN);
+              ...
+          - pattern-either:
+              - pattern: $JWT.getJWTClaimsSet()
+              - pattern: $JWT.getPayload()
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if ($JWT.verify(...)) { ... }
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                if (!$JWT.verify(...)) { ... }
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...) {
+                ...
+                $OK = $JWT.verify(...);
+                ...
+              }
