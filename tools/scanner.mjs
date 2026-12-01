@@ -484,7 +484,10 @@ export function scanScript(args, targets, cache) {
  */
 export function scanTargets(args, targets, cache, out) {
   const lines = scanScript(args, targets, cache);
-  const status = docker(['run', '--rm', '--name', `qr-probe-${process.pid}`, '-e', 'HOME=/tmp', ...GIT_SAFE, '-v', `${root}:/src:ro`, '-v', `${cache}:/cache:ro`, '-v', `${out}:/out`, '--entrypoint', 'sh', image, '-c', lines.join('\n')]);
+  // The script goes in a file: passed with -c, its excludes pushed docker's command line past
+  // Windows' 32 767 characters (ENAMETOOLONG, "docker exited null").
+  writeFileSync(path.join(out, 'scan.sh'), `${lines.join('\n')}\n`);
+  const status = docker(['run', '--rm', '--name', `qr-probe-${process.pid}`, '-e', 'HOME=/tmp', ...GIT_SAFE, '-v', `${root}:/src:ro`, '-v', `${cache}:/cache:ro`, '-v', `${out}:/out`, '--entrypoint', 'sh', image, '/out/scan.sh']);
   if (status !== 0) throw new Error(`docker exited ${status}`);
 }
 
