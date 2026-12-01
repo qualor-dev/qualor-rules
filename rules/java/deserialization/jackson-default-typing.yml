@@ -1,0 +1,128 @@
+rules:
+  - id: java.jackson-default-typing
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Unrestricted polymorphic deserialization lets an attacker name arbitrary classes in the
+      serialized payload, leading to remote code execution (CWE-502). Avoid Jackson's deprecated
+      enableDefaultTyping, LaissezFaireSubTypeValidator, and @JsonTypeInfo(use = CLASS /
+      MINIMAL_CLASS), as well as SnakeYAML's 1.x zero-argument Constructor() and allow-all
+      TagInspector. Use @JsonTypeInfo(use = JsonTypeInfo.Id.NAME) with @JsonSubTypes or an
+      allow-list BasicPolymorphicTypeValidator in Jackson, and SafeConstructor or an allow-list
+      TagInspector in SnakeYAML.
+    metadata:
+      title: Unrestricted polymorphic deserialization in Jackson or SnakeYAML (Java)
+      quality: security
+      cwe: ['CWE-502']
+      owasp: ['A08:2025', 'A08:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [jackson, snakeyaml]
+      sources:
+        - https://cwe.mitre.org/data/definitions/502.html
+        - https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/
+        - https://top10.owasp.org/2021/A08_2021-Software_and_Data_Integrity_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+        - https://github.com/FasterXML/jackson-databind/blob/2.18/src/main/java/com/fasterxml/jackson/databind/ObjectMapper.java
+        - https://github.com/FasterXML/jackson-databind/blob/2.18/src/main/java/com/fasterxml/jackson/databind/jsontype/impl/LaissezFaireSubTypeValidator.java
+        - https://github.com/FasterXML/jackson-databind/blob/2.18/src/main/java/com/fasterxml/jackson/databind/jsontype/BasicPolymorphicTypeValidator.java
+        - https://github.com/FasterXML/jackson-annotations/blob/2.18/src/main/java/com/fasterxml/jackson/annotation/JsonTypeInfo.java
+        - https://github.com/snakeyaml/snakeyaml/blob/master/src/main/java/org/yaml/snakeyaml/Yaml.java
+        - https://github.com/snakeyaml/snakeyaml/blob/master/src/main/java/org/yaml/snakeyaml/LoaderOptions.java
+        - https://github.com/snakeyaml/snakeyaml/blob/master/src/main/java/org/yaml/snakeyaml/inspector/UnTrustedTagInspector.java
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Test code is out of scope, as in java.tls-verification-disabled and java.weak-cipher.
+    # Known limits (each has a `todo` line in the test file):
+    # - A PolymorphicTypeValidator or TagInspector returned by a helper method is not followed
+    #   across calls (`todoruleid:`).
+    # - Bare `new Yaml()` is not reported: SnakeYAML 2.0+ defaults LoaderOptions.tagInspector to
+    #   UnTrustedTagInspector (safe by default), and source alone does not distinguish SnakeYAML
+    #   1.x from 2.x.
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    pattern-either:
+      # Jackson: deprecated enableDefaultTyping and enableDefaultTypingAsProperty.
+      - pattern: (com.fasterxml.jackson.databind.ObjectMapper $M).enableDefaultTyping(...)
+      - pattern: (com.fasterxml.jackson.databind.ObjectMapper $M).enableDefaultTypingAsProperty(...)
+      - pattern: (com.fasterxml.jackson.databind.json.JsonMapper $M).enableDefaultTyping(...)
+      - pattern: (com.fasterxml.jackson.databind.json.JsonMapper $M).enableDefaultTypingAsProperty(...)
+      # Jackson: LaissezFaireSubTypeValidator disables polymorphic subtype validation.
+      - pattern: $M.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator.instance, ...)
+      - pattern: $M.activateDefaultTyping(new com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator(), ...)
+      - pattern: $M.activateDefaultTypingAsProperty(com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator.instance, ...)
+      - pattern: $M.activateDefaultTypingAsProperty(new com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator(), ...)
+      - pattern: $M.setPolymorphicTypeValidator(com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator.instance)
+      - pattern: $M.setPolymorphicTypeValidator(new com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator())
+      - pattern: $M.polymorphicTypeValidator(com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator.instance)
+      - pattern: $M.polymorphicTypeValidator(new com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator())
+      - patterns:
+          - pattern-either:
+              - pattern: $M.activateDefaultTyping($PTV, ...)
+              - pattern: $M.activateDefaultTypingAsProperty($PTV, ...)
+              - pattern: $M.setPolymorphicTypeValidator($PTV)
+              - pattern: $M.polymorphicTypeValidator($PTV)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $M.activateDefaultTyping($PTV, ...)
+                    - pattern: $M.activateDefaultTypingAsProperty($PTV, ...)
+                    - pattern: $M.setPolymorphicTypeValidator($PTV)
+                    - pattern: $M.polymorphicTypeValidator($PTV)
+                - pattern-not-inside: |
+                    $PTV = com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator.instance;
+                    ...
+                - pattern-not-inside: |
+                    $PTV = new com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator();
+                    ...
+      # Jackson: @JsonTypeInfo with CLASS or MINIMAL_CLASS resolves class names from the payload.
+      - pattern: '@com.fasterxml.jackson.annotation.JsonTypeInfo(..., use = com.fasterxml.jackson.annotation.JsonTypeInfo.Id.CLASS, ...)'
+      - pattern: '@com.fasterxml.jackson.annotation.JsonTypeInfo(..., use = com.fasterxml.jackson.annotation.JsonTypeInfo.Id.MINIMAL_CLASS, ...)'
+      # SnakeYAML 1.x: zero-argument Constructor() (removed in 2.0) permits arbitrary global tags.
+      - pattern: new org.yaml.snakeyaml.constructor.Constructor()
+      # SnakeYAML 2.x: allow-all TagInspector (expression lambda).
+      # Focus on $TRUE so `tag -> true` and `tag -> { return true; }` report on the same token.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.yaml.snakeyaml.LoaderOptions $OPTS).setTagInspector($TAG -> $TRUE)
+              - pattern: org.yaml.snakeyaml.inspector.TagInspector $TI = $TAG -> $TRUE;
+          - metavariable-regex:
+              metavariable: $TRUE
+              regex: ^true$
+          - focus-metavariable: $TRUE
+      # SnakeYAML 2.x: allow-all TagInspector (block lambda or isGlobalTagAllowed returning true unconditionally).
+      - patterns:
+          - pattern: return $TRUE;
+          - metavariable-regex:
+              metavariable: $TRUE
+              regex: ^true$
+          - pattern-either:
+              - pattern-inside: |
+                  boolean isGlobalTagAllowed(org.yaml.snakeyaml.nodes.Tag $TAG) { ... }
+              - pattern-inside: |
+                  (org.yaml.snakeyaml.LoaderOptions $OPTS).setTagInspector($TAG -> { ... })
+          - pattern-not-inside: |
+              if ($C) $STMT;
+          - pattern-not-inside: |
+              boolean isGlobalTagAllowed(...) { ... return false; ... }
+          - pattern-not-inside: |
+              boolean isGlobalTagAllowed(...) { ... throw $E; ... }
+          - pattern-not-inside: |
+              $TAG -> { ... return false; ... }
+          - pattern-not-inside: |
+              $TAG -> { ... throw $E; ... }
+          - focus-metavariable: $TRUE
