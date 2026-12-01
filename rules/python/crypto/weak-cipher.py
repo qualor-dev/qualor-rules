@@ -130,7 +130,9 @@ def pycryptodome_crypto_weak(key, iv):
     ecb_mode = CryptoAES.MODE_ECB
     # ruleid: python.weak-cipher
     c9 = CryptoAES.new(key, ecb_mode)
-    return c1, c2, c3, c4, c5, c6, c7, c8, c9
+    # ruleid: python.weak-cipher
+    c10 = CryptoAES.new(key, mode=ecb_mode)
+    return c1, c2, c3, c4, c5, c6, c7, c8, c9, c10
 
 
 # Unsafe: PyCryptodome (Cryptodome.Cipher) weak ciphers and MODE_ECB.
@@ -152,7 +154,9 @@ def pycryptodome_dome_weak(key, iv):
     ecb_mode = DomeAES.MODE_ECB
     # ruleid: python.weak-cipher
     c8 = DomeAES.new(key, ecb_mode)
-    return c1, c2, c3, c4, c5, c6, c7, c8
+    # ruleid: python.weak-cipher
+    c9 = DomeAES.new(key, mode=ecb_mode)
+    return c1, c2, c3, c4, c5, c6, c7, c8, c9
 
 
 # Safe: AES with GCM/CBC/CTR, ChaCha20Poly1305, Fernet, and validation checks.

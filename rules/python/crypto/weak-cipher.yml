@@ -81,4 +81,6 @@ rules:
                   ...
           - pattern-either:
               - pattern: Crypto.Cipher.$CIPHER.new(..., $MODE, ...)
+              - pattern: Crypto.Cipher.$CIPHER.new(..., mode=$MODE, ...)
               - pattern: Cryptodome.Cipher.$CIPHER.new(..., $MODE, ...)
+              - pattern: Cryptodome.Cipher.$CIPHER.new(..., mode=$MODE, ...)
