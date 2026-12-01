@@ -8,13 +8,13 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-Explicit parser options on `libxmljs` and `libxmljs2` (`parseXml`, `parseXmlString`, `parseXmlAsync`,
-and `parseSchema`) that turn on entity substitution, DTD loading, DTD validation, or lifted parser
-limits:
+Explicit parser options on `libxmljs` and `libxmljs2` (`parseXml`, `parseXmlString`,
+`parseXmlAsync`, and `parseSchema`) that turn on entity substitution, DTD loading, DTD validation,
+or lifted parser limits:
 
-- boolean options set to `true`: `noent`, `replaceEntities`, `dtdload`, `dtdvalid`, or
-  `validateEntities`, written inline, in a local options object, assigned on it, or merged with
-  `Object.assign`;
+- boolean options set to `true`: `noent`, `replaceEntities`, `dtdload`, `dtdvalid`,
+  `validateEntities`, or `huge`, written inline, in a local options object, assigned on it, or
+  merged with `Object.assign`;
 - `XMLParseFlags` values `XML_PARSE_NOENT`, `XML_PARSE_DTDLOAD`, `XML_PARSE_DTDVALID`, or
   `XML_PARSE_HUGE` passed in `flags` (inline or through a local variable).
 
@@ -64,7 +64,7 @@ module.exports = { parseInvoice };
 
 <!-- begin: how-to-fix -->
 - Remove `noent: true`, `replaceEntities: true`, `dtdload: true`, `dtdvalid: true`,
-  `validateEntities: true`, and the corresponding `XMLParseFlags` values.
+  `validateEntities: true`, `huge: true`, and the corresponding `XMLParseFlags` values.
 - Rely on the safe defaults (`libxmljs.parseXml(xml)`) or pass
   `{ noent: false, dtdload: false, nonet: true }`.
 - If you do not need libxml2 features, use a pure-JavaScript XML parser that does not load external

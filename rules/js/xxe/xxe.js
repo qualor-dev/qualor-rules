@@ -26,6 +26,8 @@ function unsafeInline(xml, xsd) {
   // ruleid: js.xxe
   libxmljs.parseXml(xml, { validateEntities: true });
   // ruleid: js.xxe
+  libxmljs.parseXml(xml, { huge: true });
+  // ruleid: js.xxe
   libxmljs2.parseXml(xml, { noent: true, nonet: true });
   // ruleid: js.xxe
   libxmljs2.parseXmlString(xml, { dtdload: true, noblanks: true });
@@ -97,6 +99,11 @@ async function unsafeOptionVariables(xml) {
   mut5.validateEntities = true;
   libxmljs.parseXml(xml, mut5);
 
+  const mut6 = {};
+  // ruleid: js.xxe
+  mut6.huge = true;
+  libxmljs.parseXml(xml, mut6);
+
   const merged = { nonet: true };
   // ruleid: js.xxe
   Object.assign(merged, { validateEntities: true });
@@ -144,6 +151,10 @@ function unsafeFlags(xml) {
   // ruleid: js.xxe
   const flagList4 = [libxmljs.XMLParseFlags.XML_PARSE_HUGE];
   libxmljs.parseXml(xml, { flags: flagList4 });
+
+  // ruleid: js.xxe
+  const singleFlag = XMLParseFlags.XML_PARSE_NOENT;
+  libxmljs.parseXml(xml, { flags: [singleFlag] });
 }
 
 // Safe usage: defaults, explicit disabling, safe flags, dynamic config, pure-JS parsers, look-alikes.
@@ -189,6 +200,8 @@ async function safeUsage(xml, xsd, config) {
   customXml.parseXml(xml, { dtdvalid: true });
   // ok: js.xxe
   customXml.parseXml(xml, { validateEntities: true });
+  // ok: js.xxe
+  customXml.parseXml(xml, { huge: true });
 
   const om1 = {};
   // ok: js.xxe
@@ -210,6 +223,10 @@ async function safeUsage(xml, xsd, config) {
   // ok: js.xxe
   om5.validateEntities = true;
   customXml.parseXml(xml, om5);
+  const om6 = {};
+  // ok: js.xxe
+  om6.huge = true;
+  customXml.parseXml(xml, om6);
 
   // ok: js.xxe
   customXml.parseXml(xml, { flags: [customXml.Flags.XML_PARSE_NOENT] });

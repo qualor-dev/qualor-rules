@@ -4,11 +4,11 @@ rules:
     severity: ERROR
     message: >-
       This XML parser enables external entity substitution, DTD loading, or lifted parser limits
-      (`noent`, `replaceEntities`, `dtdload`, `dtdvalid`, `validateEntities`, or the corresponding
-      `XMLParseFlags` values in `libxmljs` / `libxmljs2`). Parsing untrusted XML with these options
-      allows an attacker to read local files, reach internal hosts (SSRF), or exhaust memory via
-      entity expansion. Keep the safe defaults (`parseXml(xml)` without entity/DTD options), or
-      explicitly disable them (`{ noent: false, dtdload: false, nonet: true }`).
+      (`noent`, `replaceEntities`, `dtdload`, `dtdvalid`, `validateEntities`, `huge`, or the
+      corresponding `XMLParseFlags` values in `libxmljs` / `libxmljs2`). Parsing untrusted XML with
+      these options allows an attacker to read local files, reach internal hosts (SSRF), or exhaust
+      memory via entity expansion. Keep the safe defaults (`parseXml(xml)` without entity/DTD
+      options), or explicitly disable them (`{ noent: false, dtdload: false, nonet: true }`).
     metadata:
       title: XML parser configured to resolve external entities (Node.js)
       quality: security
@@ -31,10 +31,10 @@ rules:
     # not substitute external entities or load external DTDs (`flags: []`). Test code is skipped
     # (COVERAGE.md "Test code").
     # Reported options: `noent: true`, `replaceEntities: true`, `dtdload: true`, `dtdvalid: true`,
-    # `validateEntities: true`, and `XMLParseFlags` values `XML_PARSE_NOENT`, `XML_PARSE_DTDLOAD`,
-    # `XML_PARSE_DTDVALID`, `XML_PARSE_HUGE` passed to `parseXml`, `parseXmlString`, `parseXmlAsync`
-    # or `parseSchema` (inline, via a local options variable, mutated on that variable, merged with
-    # `Object.assign`, or via a local flags array). Values from configuration or parameters stay
+    # `validateEntities: true`, `huge: true`, and `XMLParseFlags` values `XML_PARSE_NOENT`,
+    # `XML_PARSE_DTDLOAD`, `XML_PARSE_DTDVALID`, `XML_PARSE_HUGE` passed to `parseXml`,
+    # `parseXmlString`, `parseXmlAsync` or `parseSchema` (inline, via a local options variable,
+    # mutated on that variable, merged with `Object.assign`, or via a local flags array/variable). Values from configuration or parameters stay
     # quiet; pure-JS parsers (`fast-xml-parser`, `xml2js`) and look-alike helpers stay quiet.
     # OpenGrep resolves CommonJS `require('libxmljs')` / destructuring and ES namespace / named /
     # renamed imports directly to `libxmljs.$FN` and `libxmljs2.$FN`; ES default imports (`import
@@ -57,6 +57,7 @@ rules:
               - pattern: '{..., dtdload: true, ...}'
               - pattern: '{..., dtdvalid: true, ...}'
               - pattern: '{..., validateEntities: true, ...}'
+              - pattern: '{..., huge: true, ...}'
           - pattern-not:
               patterns:
                 - pattern-either: *unsafe-opt-obj
@@ -80,7 +81,7 @@ rules:
                               - pattern-inside: $OPTS = {...}
                               - metavariable-regex:
                                   metavariable: $KEY
-                                  regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities)$
+                                  regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities|huge)$
                           - patterns:
                               - pattern-either:
                                   - pattern-inside: |
@@ -116,7 +117,7 @@ rules:
                                       - pattern-inside: $OPTS = {...}
                                       - metavariable-regex:
                                           metavariable: $KEY
-                                          regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities)$
+                                          regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities|huge)$
                                   - patterns:
                                       - pattern-inside: |
                                           Object.assign($OPTS, ..., {...}, ...);
@@ -135,6 +136,7 @@ rules:
               - pattern: $OPTS.dtdload = true
               - pattern: $OPTS.dtdvalid = true
               - pattern: $OPTS.validateEntities = true
+              - pattern: $OPTS.huge = true
           - pattern-not:
               patterns:
                 - pattern-either: *unsafe-opt-assign
@@ -165,7 +167,7 @@ rules:
                           regex: ^(?:parseXml|parseXmlString|parseXmlAsync|parseSchema)$
                       - metavariable-regex:
                           metavariable: $KEY
-                          regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities)$
+                          regex: ^(?:noent|replaceEntities|dtdload|dtdvalid|validateEntities|huge)$
 
       # Branch 3: XMLParseFlags values in an options object `{ flags: ... }` (inline or in a variable).
       - patterns:
@@ -233,11 +235,11 @@ rules:
                           - pattern-inside: |
                               $FL = <... $PF.$FLAGNAME ...>;
                               ...
-                              <... libxmljs.$FN(..., {..., flags: $FL, ...}, ...) ...>;
+                              <... libxmljs.$FN(..., {..., flags: <... $FL ...>, ...}, ...) ...>;
                           - pattern-inside: |
                               $FL = <... $PF.$FLAGNAME ...>;
                               ...
-                              <... libxmljs2.$FN(..., {..., flags: $FL, ...}, ...) ...>;
+                              <... libxmljs2.$FN(..., {..., flags: <... $FL ...>, ...}, ...) ...>;
                           - patterns:
                               - pattern-inside: |
                                   import $MOD from $M;
@@ -248,7 +250,7 @@ rules:
                               - pattern-inside: |
                                   $FL = <... $PF.$FLAGNAME ...>;
                                   ...
-                                  <... $MOD.$FN(..., {..., flags: $FL, ...}, ...) ...>;
+                                  <... $MOD.$FN(..., {..., flags: <... $FL ...>, ...}, ...) ...>;
                       - metavariable-regex:
                           metavariable: $FN
                           regex: ^(?:parseXml|parseXmlString|parseXmlAsync|parseSchema)$
