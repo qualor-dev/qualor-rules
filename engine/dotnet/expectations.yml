@@ -100,6 +100,8 @@ must-find:
   # Weak cipher: enum cast and target-typed new() (OpenGrep Known limits; engine resolves enum casts and types).
   - { rule: csharp.weak-cipher, line: 223, why: "alg.Mode = (CipherMode)2: engine checks enum constant values" }
   - { rule: csharp.weak-cipher, line: 227, why: "DESCryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
+  # Weak hash: target-typed new() (OpenGrep Known limit; engine matches constructor calls by type).
+  - { rule: csharp.weak-hash, line: 130, why: "MD5CryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -211,3 +213,5 @@ unresolved-model-names:
   - { name: "Duende.IdentityServer.Services.IIdentityServerInteractionService", reason: "Duende IdentityServer (commercial licence) is not a fixture reference; the open-redirect shim declares the interface the fixture uses" }
   - { name: "System.Text.RegularExpressions.Regex.EnumerateSplits [Method]", reason: "added in .NET 9; the fixture references are .NET 8 (a project on .NET 9 or later has it)" }
   - { name: "Microsoft.AspNetCore.Http.HttpResults.RedirectHttpResult.IsLocalUrl [Method]", reason: "public from ASP.NET Core 10; the fixture references are ASP.NET Core 8 (Task 33's tests declare the type in the snippet)" }
+  - { name: "System.Security.Cryptography.MD5Cng", reason: ".NET Framework only (System.Core); the weak-hash shim declares it" }
+  - { name: "System.Security.Cryptography.SHA1Cng", reason: ".NET Framework only (System.Core); the weak-hash shim declares it" }

@@ -1,0 +1,77 @@
+rules:
+  - id: csharp.weak-hash
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      MD5 and SHA-1 are broken cryptographic hash functions with practical collision attacks.
+      Review this use: a non-security checksum or cache key is acceptable, while password hashing,
+      digital signatures, tokens, and tamper-detection checks require SHA-256, SHA-384, SHA-512,
+      or SHA3-256 (and passwords require a dedicated password hasher such as PBKDF2, Argon2, or
+      scrypt).
+    metadata:
+      title: Weak hash algorithm MD5 or SHA-1 (C#)
+      quality: security
+      cwe: ['CWE-328']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [system-security-cryptography]
+      sources:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.md5
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.sha1
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.hashalgorithm.create
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.incrementalhash.createhash
+        - https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.hashalgorithmname
+      since: 2026.12.1
+    # A hotspot: every call of MD5 or SHA-1 is reported for a person to review, checksums and cache
+    # keys too. HMAC classes (HMACSHA1, HMACMD5) are excluded. Test code is skipped (COVERAGE.md
+    # "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - Target-typed `new()` for concrete providers (`MD5CryptoServiceProvider p = new()`) and
+    #   non-constant algorithm names passed to HashAlgorithm.Create(name) or
+    #   IncrementalHash.CreateHash(name) are missed by the OpenGrep rule (`todoruleid:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    pattern-either:
+      # MD5 static factory, one-shot hash methods, and concrete provider classes.
+      - pattern: System.Security.Cryptography.MD5.Create(...)
+      - pattern: System.Security.Cryptography.MD5.HashData(...)
+      - pattern: System.Security.Cryptography.MD5.HashDataAsync(...)
+      - pattern: System.Security.Cryptography.MD5.TryHashData(...)
+      - pattern: new System.Security.Cryptography.MD5CryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.MD5Cng(...)
+      # SHA-1 static factory, one-shot hash methods, and concrete provider classes.
+      - pattern: System.Security.Cryptography.SHA1.Create(...)
+      - pattern: System.Security.Cryptography.SHA1.HashData(...)
+      - pattern: System.Security.Cryptography.SHA1.HashDataAsync(...)
+      - pattern: System.Security.Cryptography.SHA1.TryHashData(...)
+      - pattern: new System.Security.Cryptography.SHA1CryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.SHA1Managed(...)
+      - pattern: new System.Security.Cryptography.SHA1Cng(...)
+      # HashAlgorithm.Create(string) naming MD5 or SHA-1 (case-insensitive).
+      - patterns:
+          - pattern: System.Security.Cryptography.HashAlgorithm.Create("$ALG")
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^(System\.Security\.Cryptography\.)?(MD5(CryptoServiceProvider|Cng)?|SHA-?1(CryptoServiceProvider|Managed|Cng)?|SHA)$
+      # IncrementalHash.CreateHash with MD5 or SHA-1.
+      - pattern: System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.MD5)
+      - pattern: System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA1)

@@ -1,0 +1,84 @@
+# The engine's model of csharp.weak-hash (format v1, models/README.md): the misuse checks of
+# rules/csharp/crypto/weak-hash.yml with types in place of names.
+#
+# Sources (learn.microsoft.com): dotnet/api/system.security.cryptography.md5,
+# system.security.cryptography.sha1, system.security.cryptography.hashalgorithm.create,
+# system.security.cryptography.incrementalhash.createhash, system.security.cryptography.hashalgorithmname;
+# cheatsheetseries.owasp.org Cryptographic_Storage_Cheat_Sheet.
+#
+# Differences from the OpenGrep rule:
+# - Constructor calls match target-typed `new()` as well as explicit `new T()`.
+# - `HashAlgorithmName` is a readonly struct (not an enum), so `property-get:` on `HashAlgorithmName.MD5`
+#   and `HashAlgorithmName.SHA1` reports reads of those properties (covering `IncrementalHash.CreateHash`
+#   as well as other APIs taking `HashAlgorithmName`, such as signing or PBKDF2 with MD5/SHA-1; comparisons
+#   reading the property are also reported by the engine).
+# - `values` with `constant:` on `HashAlgorithm.Create(string)` checks exact string constants (canonical
+#   and lowercase spellings are listed; arbitrary mixed casing is caught by OpenGrep's regex, while a local
+#   or `const` holding a listed name is followed by the engine).
+rule: csharp.weak-hash
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: System.Security.Cryptography.MD5.Create
+    - method: System.Security.Cryptography.MD5.HashData
+    - method: System.Security.Cryptography.MD5.HashDataAsync
+    - method: System.Security.Cryptography.MD5.TryHashData
+    - method: System.Security.Cryptography.MD5CryptoServiceProvider..ctor
+    - method: System.Security.Cryptography.MD5Cng..ctor
+    - method: System.Security.Cryptography.SHA1.Create
+    - method: System.Security.Cryptography.SHA1.HashData
+    - method: System.Security.Cryptography.SHA1.HashDataAsync
+    - method: System.Security.Cryptography.SHA1.TryHashData
+    - method: System.Security.Cryptography.SHA1CryptoServiceProvider..ctor
+    - method: System.Security.Cryptography.SHA1Managed..ctor
+    - method: System.Security.Cryptography.SHA1Cng..ctor
+    - property-get: System.Security.Cryptography.HashAlgorithmName.MD5
+    - property-get: System.Security.Cryptography.HashAlgorithmName.SHA1
+  values:
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "MD5"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "md5"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "SHA1"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "sha1"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "SHA-1"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "sha-1"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "SHA"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "sha"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.MD5"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.MD5CryptoServiceProvider"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.MD5Cng"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.SHA1"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.SHA1CryptoServiceProvider"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.SHA1Managed"
+    - method: System.Security.Cryptography.HashAlgorithm.Create
+      args: [0]
+      constant: "System.Security.Cryptography.SHA1Cng"
