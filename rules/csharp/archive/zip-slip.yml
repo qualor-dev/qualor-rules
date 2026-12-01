@@ -1,0 +1,192 @@
+rules:
+  - id: csharp.zip-slip
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      An archive entry name (ZipArchiveEntry.FullName) reaches a file or directory extraction path
+      without validating that the resolved path stays inside the destination directory ("zip
+      slip"). A crafted entry named `../evil` or rooted at `/etc/...` writes outside the target
+      folder. Use ZipFile.ExtractToDirectory or ZipArchive.ExtractToDirectory (which check entry
+      paths by default), keep only the file name with Path.GetFileName(entry.FullName), or resolve
+      with Path.GetFullPath and verify it starts with the destination directory plus a trailing
+      directory separator before extracting.
+    metadata:
+      title: Archive entry name used as an extraction path (C#)
+      quality: security
+      cwe: ['CWE-22']
+      owasp: ['A01:2025', 'A01:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [system-io-compression, system-io]
+      sources:
+        - https://cwe.mitre.org/data/definitions/22.html
+        - https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/
+        - https://top10.owasp.org/2021/A01_2021-Broken_Access_Control/
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchiveentry.fullname
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfileextensions.extracttofile
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfile.extracttodirectory
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchive.extracttodirectory
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.path.getfullpath
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.path.getfilename
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.file
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory
+      since: 2026.12.1
+    # Taint from ZipArchiveEntry.FullName only (not HTTP request sources, which are handled by
+    # csharp.path-traversal). ZipFile.ExtractToDirectory and ZipArchive.ExtractToDirectory guard
+    # against directory traversal by default and throw IOException, so they are safe.
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - Taint is followed within one file (OpenGrep's --taint-intrafile), not across files,
+    #   fields, or expression-bodied helpers (`todoruleid:`).
+    # - A separator check (`name.Contains('/') || name.Contains('\\')`), an interpolated trailing
+    #   separator (`$"{root}{Path.DirectorySeparatorChar}"`), and an inline `GetFullPath` check
+    #   whose path is recomputed at the sink are not recognised as sanitizers (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    pattern-sources:
+      # Explicitly typed ZipArchiveEntry (parameter, local, field, or typed foreach variable).
+      - pattern: (System.IO.Compression.ZipArchiveEntry $E).FullName
+      # Implicitly typed `var` entry iterated from a ZipArchive's Entries collection (single
+      # positive pattern with an exclusion for everything outside the known archive bindings,
+      # keeping OpenGrep's prefilter small).
+      - patterns:
+          - pattern-regex: (?s)\A.*\b(ZipArchive|ZipFile)\b.*\z
+          - pattern: $E.FullName
+          - pattern-not:
+              patterns:
+                - pattern: $E.FullName
+                - pattern-not:
+                    patterns:
+                      - pattern: $E.FullName
+                      - pattern-either:
+                          - pattern-inside: |
+                              foreach (var $E in (System.IO.Compression.ZipArchive $A).Entries) { ... }
+                          - pattern-inside: |
+                              using var $A = System.IO.Compression.ZipFile.OpenRead(...);
+                              ...
+                              foreach (var $E in $A.Entries) { ... }
+                          - pattern-inside: |
+                              using (var $A = System.IO.Compression.ZipFile.Open(...)) {
+                                ...
+                                foreach (var $E in $A.Entries) { ... }
+                              }
+    pattern-sanitizers:
+      # Keeping only the final file name segment strips any directory components and root.
+      - pattern-either:
+          - pattern: Path.GetFileName(...)
+          - pattern: Path.GetFileNameWithoutExtension(...)
+          - pattern: Path.GetExtension(...)
+          - pattern: System.IO.Path.GetFileName(...)
+          - pattern: System.IO.Path.GetFileNameWithoutExtension(...)
+          - pattern: System.IO.Path.GetExtension(...)
+      # Containment guard with early exit (throw, continue, return) after Path.GetFullPath(...),
+      # checking that the resolved path starts with a prefix ending in a directory separator.
+      - patterns:
+          - pattern-inside: |
+              var $FULL = Path.GetFullPath(...);
+              ...
+          - pattern-either:
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) continue;
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) return ...;
+                  ...
+          - metavariable-pattern:
+              metavariable: $PREFIX
+              patterns:
+                - pattern-either:
+                    - pattern: '"=~/[\\/]$/"'
+                    - pattern: $BASE + Path.DirectorySeparatorChar
+          - pattern-not-inside: |
+              if (!$FULL.StartsWith(...)) { ... }
+          - pattern: $FULL
+      # Containment guard with early exit where the separator-terminated prefix is held in a local
+      # (including disjunctions `a || !full.StartsWith(prefix) || b` that continue on failure).
+      - patterns:
+          - pattern-inside: |
+              var $PREFIX = $BASE + Path.DirectorySeparatorChar;
+              ...
+          - pattern-inside: |
+              var $FULL = Path.GetFullPath(...);
+              ...
+          - pattern-either:
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) continue;
+                  ...
+              - pattern-inside: |
+                  if ($C1 || !$FULL.StartsWith($PREFIX, ...)) continue;
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...) || $C2) continue;
+                  ...
+              - pattern-inside: |
+                  if ($C1 || !$FULL.StartsWith($PREFIX, ...) || $C2) continue;
+                  ...
+          - pattern-not-inside: |
+              if (<... !$FULL.StartsWith(...) ...>) { ... }
+          - pattern: $FULL
+      # Positive containment branch (without an else) after Path.GetFullPath(...).
+      - patterns:
+          - pattern-inside: |
+              var $FULL = Path.GetFullPath(...);
+              ...
+              if ($FULL.StartsWith($PREFIX, ...)) {
+                ...
+              }
+          - pattern-not-inside: |
+              if ($FULL.StartsWith($PREFIX, ...)) {
+                ...
+              } else {
+                ...
+              }
+          - metavariable-pattern:
+              metavariable: $PREFIX
+              patterns:
+                - pattern-either:
+                    - pattern: '"=~/[\\/]$/"'
+                    - pattern: $BASE + Path.DirectorySeparatorChar
+          - pattern: $FULL
+    pattern-sinks:
+      - patterns:
+          - pattern-regex: (?s)\A.*\b(ExtractToFile|File|Directory|FileStream)\b.*\z
+          - pattern-either:
+              # ZipFileExtensions.ExtractToFile (extension method or static call).
+              - patterns:
+                  - pattern-either:
+                      - pattern: $ENTRY.ExtractToFile($PATH, ...)
+                      - pattern: System.IO.Compression.ZipFileExtensions.ExtractToFile($ENTRY, $PATH, ...)
+                  - focus-metavariable: $PATH
+              # System.IO.File write and creation sinks.
+              - patterns:
+                  - pattern-either:
+                      - pattern: File.$FILEOP($PATH, ...)
+                      - pattern: System.IO.File.$FILEOP($PATH, ...)
+                  - metavariable-regex:
+                      metavariable: $FILEOP
+                      regex: ^(Create|CreateText|OpenWrite|Open|WriteAllBytes|WriteAllBytesAsync|WriteAllText|WriteAllTextAsync|WriteAllLines|WriteAllLinesAsync|AppendAllText|AppendAllTextAsync|AppendAllLines|AppendAllLinesAsync|AppendText)$
+                  - focus-metavariable: $PATH
+              # FileStream and Directory.CreateDirectory sinks.
+              - patterns:
+                  - pattern-either:
+                      - pattern: new FileStream($PATH, ...)
+                      - pattern: new System.IO.FileStream($PATH, ...)
+                      - pattern: Directory.CreateDirectory($PATH)
+                      - pattern: System.IO.Directory.CreateDirectory($PATH)
+                  - focus-metavariable: $PATH

@@ -343,7 +343,7 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Equal("SuppressModelStateInvalidFilter", v.SuppressOption);
         Assert.Equal("System.ComponentModel.DataAnnotations.RegularExpressionAttribute", v.RegularExpression);
         var taint = models.Rules.Where(r => r.Kind == RuleKind.Taint).ToList();
-        Assert.Equal(9, taint.Count);
+        Assert.Equal(10, taint.Count);
         // Ruling R-E34: command-injection is never cleaned by validation; the other eight name their metacharacters.
         var command = taint.Single(r => r.RuleId == "csharp.command-injection");
         Assert.True(command.ValidationNever);

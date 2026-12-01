@@ -1,0 +1,60 @@
+# The engine's model of csharp.zip-slip (format v1, models/README.md): the archive entry source,
+# extraction sinks, sanitizers, and containment guard of rules/csharp/archive/zip-slip.yml with
+# types in place of names. Uses `own-sources-only: true` so shared HTTP request sources (sources.yml)
+# stay clean for this rule (they belong to csharp.path-traversal), and any method reading
+# ZipArchiveEntry.FullName becomes an implicit entry point.
+#
+# Sources (learn.microsoft.com): dotnet/api/system.io.compression.ziparchiveentry.fullname,
+# system.io.compression.zipfileextensions.extracttofile, system.io.compression.zipfile.extracttodirectory,
+# system.io.compression.ziparchive.extracttodirectory, system.io.path.getfullpath,
+# system.io.path.getfilename, system.io.file, system.io.filestream.-ctor,
+# system.io.directory.createdirectory.
+#
+# Differences from the OpenGrep rule:
+# - Follows archive entry taint across methods, expression-bodied helpers, and fields.
+# - The containment guard recognises interpolated trailing separators, prefix locals/conditionals
+#   (`Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar`), positive
+#   `if` branches, and separator checks (`Contains('/') || Contains('\\')`) on the CFG.
+rule: csharp.zip-slip
+kind: taint
+own-sources-only: true
+sources:
+  - property-get: System.IO.Compression.ZipArchiveEntry.FullName
+sinks:
+  # ZipFileExtensions.ExtractToFile(this ZipArchiveEntry source, string destinationFileName[, bool overwrite])
+  - method: System.IO.Compression.ZipFileExtensions.ExtractToFile
+    args: [1]
+  # System.IO.File write and creation sinks (not File.Exists).
+  - method: System.IO.File.Create*
+    args: [0]
+  - method: System.IO.File.OpenWrite
+    args: [0]
+  - method: System.IO.File.Open
+    args: [0]
+  - method: System.IO.File.WriteAll*
+    args: [0]
+  - method: System.IO.File.AppendAll*
+    args: [0]
+  - method: System.IO.File.AppendText
+    args: [0]
+  # FileStream constructor (string path overloads only) and Directory.CreateDirectory.
+  - method: System.IO.FileStream..ctor
+    args: [0]
+    param-types: [System.String]
+  - method: System.IO.Directory.CreateDirectory
+    args: [0]
+sanitizers:
+  - method: System.IO.Path.GetFileName
+  - method: System.IO.Path.GetFileNameWithoutExtension
+  - method: System.IO.Path.GetExtension
+guards:
+  - method: System.String.StartsWith
+    arg: this
+    clean-when: true
+    when:
+      - assigned-from: System.IO.Path.GetFullPath
+      - arg: 0
+        text: '[^\\/:][\\/]$'
+# Same path metacharacters as csharp.path-traversal: directory separators, drive colon, and controls.
+validation:
+  metacharacters: '[/\\:\p{Cc}]'
