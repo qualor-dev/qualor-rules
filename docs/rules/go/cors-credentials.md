@@ -14,9 +14,10 @@
 CORS middleware configurations and manual response headers that enable credentials together with a
 wildcard origin (`*`), an always-true origin callback, or a reflected request `Origin` header:
 
-- `rs/cors`: `cors.Options` with `AllowCredentials: true` and `AllowedOrigins` containing `"*"`,
-  omitted `AllowedOrigins` (which defaults to `["*"]`), or an inline `AllowOriginFunc` /
-  `AllowOriginRequestFunc` that unconditionally returns `true`.
+- `rs/cors`: `cors.Options` (including zero-value and mutated structs) with
+  `AllowCredentials: true` and `AllowedOrigins` containing `"*"`, omitted `AllowedOrigins` (which
+  defaults to `["*"]`), or an inline `AllowOriginFunc`, `AllowOriginRequestFunc` or
+  `AllowOriginVaryRequestFunc` that unconditionally returns `true`.
 - `gin-contrib/cors`: `cors.Config` (or a mutated `cors.DefaultConfig()`) with
   `AllowCredentials: true` and `AllowAllOrigins: true`, `AllowOrigins` containing `"*"`, or an
   inline `AllowOriginFunc` / `AllowOriginWithContextFunc` returning `true`.
@@ -24,11 +25,13 @@ wildcard origin (`*`), an always-true origin callback, or a reflected request `O
   `AllowCredentials: true` with `AllowOrigins` containing `"*"`, omitted `AllowOrigins` (or
   `DefaultCORSConfig`), or an inline `AllowOriginFunc` / `UnsafeAllowOriginFunc` always returning
   `true`.
-- Fiber v2 and v3 (`cors.Config`): `AllowCredentials: true` with wildcard `AllowOrigins`, omitted
-  `AllowOrigins`, or an inline `AllowOriginsFunc` unconditionally returning `true`.
-- Manual response headers (`net/http`, Gin, Echo, Fiber): `Access-Control-Allow-Credentials: true`
-  paired with `Access-Control-Allow-Origin: *` or with the request's `Origin` header reflected
-  without an allow-list check.
+- Fiber v2 and v3 (`cors.Config` and `cors.ConfigDefault`): `AllowCredentials: true` with wildcard
+  `AllowOrigins` (including comma-separated lists containing `*`), omitted `AllowOrigins`, or an
+  inline `AllowOriginsFunc` unconditionally returning `true`.
+- Manual response headers (`net/http`, Gin, Echo, Fiber, case-insensitive header names):
+  `Access-Control-Allow-Credentials: true` paired in either order with
+  `Access-Control-Allow-Origin: *` or with the request's `Origin` header reflected without an
+  allow-list check.
 
 Test files (`*_test.go`) are skipped.
 <!-- end: what-it-finds -->
