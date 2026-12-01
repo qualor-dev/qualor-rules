@@ -1,0 +1,116 @@
+rules:
+  - id: python.jwt-unverified
+    languages: [python]
+    severity: ERROR
+    message: >-
+      This JWT operation skips signature verification (`verify_signature: False`, legacy
+      `verify=False`, `get_unverified_claims()`, or enabling the `"none"` algorithm). Anyone can
+      forge or alter claims in the token and impersonate another user. Verify the signature with a
+      trusted key and an explicit list of strong algorithms such as `algorithms=["RS256"]` or
+      `algorithms=["ES256"]`; use `get_unverified_header()` only when you need `kid` to look up the
+      verification key before verifying.
+    metadata:
+      title: JWT signature verification disabled or "none" algorithm allowed (Python)
+      quality: security
+      cwe: ['CWE-347']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [pyjwt, python-jose, authlib, joserfc]
+      sources:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://pyjwt.readthedocs.io/en/stable/api.html
+        - https://python-jose.readthedocs.io/en/latest/jwt/api.html
+        - https://docs.authlib.org/en/latest/jose/jwt.html
+        - https://jose.authlib.org/en/dev/guide/jwt/
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Definite misuse: disabling signature verification or enabling the "none" algorithm in PyJWT,
+    # python-jose, Authlib, or joserfc. Disabling only non-signature claim checks (such as
+    # verify_exp=False) and header-only inspection (get_unverified_header / get_unverified_headers)
+    # are not reported.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - Keyword arguments unpacked from a dict (`jwt.decode(token, **kwargs)`) are not read
+    #   (`todoruleid:`).
+    # - An algorithm list mutated after creation (`algs.append("none")`) is not followed
+    #   (`todoruleid:`).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    pattern-either:
+      # Direct calls that disable verification or use "none".
+      - pattern: jose.jwt.get_unverified_claims(...)
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: jwt.api_jwt.decode(..., verify=False, ...)
+      - pattern: jwt.PyJWT(...).decode(..., verify=False, ...)
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.api_jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.api_jwt.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.PyJWT(...).decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.PyJWT(...).decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jose.jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.encode(..., algorithm="=~/^none$/i", ...)'
+      - pattern: 'jose.jwt.encode(..., algorithm="=~/^none$/i", ...)'
+      - pattern: 'authlib.jose.jwt.encode({..., "alg": "=~/^none$/i", ...}, ...)'
+      - pattern: 'joserfc.jwt.encode({..., "alg": "=~/^none$/i", ...}, ...)'
+      - pattern: 'joserfc.jws.serialize_compact({..., "alg": "=~/^none$/i", ...}, ...)'
+      # Options dict built in a variable with verify_signature=False.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $OPTS = {..., "verify_signature": False, ...}
+                  ...
+              - pattern-inside: |
+                  $OPTS["verify_signature"] = False
+                  ...
+          - pattern-either:
+              - pattern: jwt.decode(..., options=$OPTS, ...)
+              - pattern: jwt.decode_complete(..., options=$OPTS, ...)
+              - pattern: jose.jwt.decode(..., options=$OPTS, ...)
+      # Inline algorithms containing "none" (case-insensitive).
+      - patterns:
+          - pattern-either:
+              - pattern: jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: jwt.decode($T, $K, $ALGS, ...)
+              - pattern: jwt.decode_complete(..., algorithms=$ALGS, ...)
+              - pattern: jwt.api_jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: jwt.PyJWT(...).decode(..., algorithms=$ALGS, ...)
+              - pattern: jose.jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: jose.jwt.decode($T, $K, $ALGS, ...)
+              - pattern: authlib.jose.JsonWebToken($ALGS, ...)
+              - pattern: authlib.jose.JsonWebToken(..., algorithms=$ALGS, ...)
+              - pattern: authlib.jose.JsonWebSignature($ALGS, ...)
+              - pattern: authlib.jose.JsonWebSignature(..., algorithms=$ALGS, ...)
+              - pattern: joserfc.jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: joserfc.jws.JWSRegistry(..., algorithms=$ALGS, ...)
+              - pattern: joserfc.jws.deserialize_compact(..., algorithms=$ALGS, ...)
+          - metavariable-regex:
+              metavariable: $ALGS
+              regex: ^(?s)\s*(?:["'][Nn][Oo][Nn][Ee]["']|[\[\(\{](?:\s*["'][^"']*["']\s*,)*\s*["'][Nn][Oo][Nn][Ee]["'](?:\s*,\s*["'][^"']*["'])*\s*,?\s*[\]\)\}])\s*$
+      # Algorithm list assigned to a local variable before the call.
+      - patterns:
+          - pattern-inside: |
+              $ALGS = [..., "=~/^none$/i", ...]
+              ...
+          - pattern-either:
+              - pattern: jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: jose.jwt.decode(..., algorithms=$ALGS, ...)
+              - pattern: authlib.jose.JsonWebToken($ALGS, ...)
+              - pattern: joserfc.jwt.decode(..., algorithms=$ALGS, ...)
+      # PyJWT instance assigned to a local variable.
+      - patterns:
+          - pattern-inside: |
+              $J = jwt.PyJWT(...)
+              ...
+          - pattern-either:
+              - pattern: $J.decode(..., verify=False, ...)
+              - pattern: '$J.decode(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: '$J.decode_complete(..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: '$J.decode(..., algorithms=[..., "=~/^none$/i", ...], ...)'
