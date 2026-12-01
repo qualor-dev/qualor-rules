@@ -1,7 +1,16 @@
 const jwt = require('jsonwebtoken');
 const { verify, decode } = require('jsonwebtoken');
 const jose = require('jose');
-const { UnsecuredJWT, EmbeddedJWK, jwtVerify, compactVerify, decodeJwt, decodeProtectedHeader } = require('jose');
+const {
+  UnsecuredJWT,
+  EmbeddedJWK,
+  jwtVerify,
+  compactVerify,
+  flattenedVerify,
+  generalVerify,
+  decodeJwt,
+  decodeProtectedHeader,
+} = require('jose');
 const other = require('./other-jwt');
 
 // jsonwebtoken: verify() explicitly allowing 'none' algorithm.
@@ -61,7 +70,7 @@ const unsafeDecodeArrow = (token) => {
 };
 
 // jose: UnsecuredJWT.decode, EmbeddedJWK, and decodeJwt without jwtVerify/compactVerify.
-async function unsafeJose(token) {
+async function unsafeJose(token, jws) {
   // ruleid: js.jwt-unverified
   jose.UnsecuredJWT.decode(token);
   // ruleid: js.jwt-unverified
@@ -74,6 +83,14 @@ async function unsafeJose(token) {
   await jose.compactVerify(token, jose.EmbeddedJWK);
   // ruleid: js.jwt-unverified
   await compactVerify(token, EmbeddedJWK);
+  // ruleid: js.jwt-unverified
+  await jose.flattenedVerify(jws, jose.EmbeddedJWK);
+  // ruleid: js.jwt-unverified
+  await flattenedVerify(jws, EmbeddedJWK);
+  // ruleid: js.jwt-unverified
+  await jose.generalVerify(jws, jose.EmbeddedJWK);
+  // ruleid: js.jwt-unverified
+  await generalVerify(jws, EmbeddedJWK);
 }
 
 function unsafeJoseDecode(token) {
@@ -141,7 +158,7 @@ const topLevelJwtCallbacks = [
   },
 ];
 
-async function safeJose(token, jwks, pubKey) {
+async function safeJose(token, jws, jwks, pubKey) {
   // ok: js.jwt-unverified
   const header = decodeProtectedHeader(token);
   // ok: js.jwt-unverified
@@ -150,7 +167,11 @@ async function safeJose(token, jwks, pubKey) {
   const verified = await jwtVerify(token, jwks, { algorithms: ['RS256'] });
   // ok: js.jwt-unverified
   const compact = await compactVerify(token, pubKey);
-  return [header, h2, verified, compact];
+  // ok: js.jwt-unverified
+  const flattened = await flattenedVerify(jws, pubKey);
+  // ok: js.jwt-unverified
+  const general = await generalVerify(jws, pubKey);
+  return [header, h2, verified, compact, flattened, general];
 }
 
 async function safeJoseDecodeThenVerify(token, resolver) {
@@ -168,11 +189,19 @@ async function safeJoseDecodeThenCompactVerify(token, resolver) {
 }
 
 // Pre-verification tenant/issuer/kid routing lookup before handing the token to a verifier helper.
-async function safeRoutingLookupBeforeVerifier(idToken, verifyHelper, keyLookup) {
+async function safeRoutingLookupBeforeVerifier(idToken, verifyHelper) {
   // ok: js.jwt-unverified
   const meta = decodeJwt(idToken);
   const opts = { issuer: `https://login.example.com/${meta.tid}` };
-  return await verifyHelper(idToken, opts);
+  const verified = await verifyHelper(idToken, opts);
+  return verified;
+}
+
+function safeRoutingLookupSyncReturn(idToken, verifyHelper) {
+  // ok: js.jwt-unverified
+  const meta = jose.decodeJwt(idToken);
+  const issuer = meta.iss;
+  return verifyHelper(idToken, issuer);
 }
 
 function safeJwtRoutingLookupBeforeVerifier(token, verifyHelper) {
@@ -182,21 +211,104 @@ function safeJwtRoutingLookupBeforeVerifier(token, verifyHelper) {
   return verifyHelper(token, keyId);
 }
 
-// Returning the decoded claims after reading routing metadata is still unverified misuse.
-function unsafeReturnAfterRoutingRead(token, auditFn) {
+async function safeJwtRoutingLookupAwait(token, verifyHelper) {
+  // ok: js.jwt-unverified
+  const parsed = jwt.decode(token);
+  const issuer = parsed.iss;
+  const verified = await verifyHelper(token, issuer);
+  return verified;
+}
+
+// Bypasses of the routing heuristic MUST still be reported:
+// 1) returning the decoded object;
+// 2) reading any non-routing property (e.g. claims.role, decoded.payload.isAdmin);
+// 3) storing the decoded object onto a property or local variable;
+// 4) passing the token to a logger/audit helper instead of a verifier.
+async function unsafeReturnAfterRoutingRead(token, verifyHelper) {
   // ruleid: js.jwt-unverified
   const claims = decodeJwt(token);
   const issuer = claims.iss;
-  auditFn(token, issuer);
+  await verifyHelper(token, issuer);
   return claims;
 }
 
-function unsafeJwtReturnAfterRoutingRead(token, auditFn) {
+async function unsafeJwtReturnAfterRoutingRead(token, verifyHelper) {
   // ruleid: js.jwt-unverified
   const parsed = jwt.decode(token, { complete: true });
   const hdr = parsed.header;
-  auditFn(token, hdr);
+  await verifyHelper(token, hdr);
   return parsed;
+}
+
+async function unsafeRoutingPlusRoleBypass(token, verifyHelper, auditLog) {
+  // ruleid: js.jwt-unverified
+  const claims = decodeJwt(token);
+  const tenant = claims.iss;
+  if (claims.role === 'admin') {
+    auditLog(token, tenant);
+    return { admin: true };
+  }
+  return await verifyHelper(token, tenant);
+}
+
+async function unsafeJwtRoutingPlusPayloadBypass(token, verifyHelper) {
+  // ruleid: js.jwt-unverified
+  const decoded = jwt.decode(token, { complete: true });
+  const kid = decoded.header.kid;
+  if (decoded.payload.isAdmin) {
+    return { admin: true };
+  }
+  return await verifyHelper(token, kid);
+}
+
+async function unsafeRoutingAssignReqUser(token, req, verifyHelper) {
+  // ruleid: js.jwt-unverified
+  const claims = decodeJwt(token);
+  const tenant = claims.iss;
+  req.user = claims;
+  return await verifyHelper(token, tenant);
+}
+
+async function unsafeJwtRoutingAssignVar(token, verifyHelper) {
+  // ruleid: js.jwt-unverified
+  const claims = jwt.decode(token);
+  const tenant = claims.iss;
+  const copy = claims;
+  const res = await verifyHelper(token, tenant);
+  return { res, copy };
+}
+
+async function unsafeRoutingOnlyAuditLog(token, auditLog) {
+  // ruleid: js.jwt-unverified
+  const claims = decodeJwt(token);
+  const tenant = claims.iss;
+  await auditLog(token, tenant);
+  return tenant;
+}
+
+async function unsafeJwtRoutingOnlyAuditLog(token, auditLog) {
+  // ruleid: js.jwt-unverified
+  const claims = jwt.decode(token);
+  const tenant = claims.iss;
+  await auditLog(token, tenant);
+  return tenant;
+}
+
+// Direct conditional return of unverified decode in a function that also calls verify().
+function unsafeConditionalDirectReturn(token, key, skipVerify) {
+  if (skipVerify) {
+    // ruleid: js.jwt-unverified
+    return jwt.decode(token);
+  }
+  return jwt.verify(token, key, { algorithms: ['RS256'] });
+}
+
+async function unsafeJoseConditionalDirectReturn(token, jwks, skipVerify) {
+  if (skipVerify) {
+    // ruleid: js.jwt-unverified
+    return jose.decodeJwt(token);
+  }
+  return await jose.jwtVerify(token, jwks);
 }
 
 // Top-level unnamed async arrow callbacks for jose.
@@ -228,6 +340,10 @@ async function safeLookAlikes(token, key) {
   // ok: js.jwt-unverified
   await other.compactVerify(token, other.EmbeddedJWK);
   // ok: js.jwt-unverified
+  await other.flattenedVerify(token, other.EmbeddedJWK);
+  // ok: js.jwt-unverified
+  await other.generalVerify(token, other.EmbeddedJWK);
+  // ok: js.jwt-unverified
   other.decodeJwt(token);
 
   // Local helpers shadowing jose names without subpath imports stay quiet.
@@ -256,13 +372,23 @@ function limitExternalOpts(token, key, externalOpts) {
   return jwt.verify(token, key, externalOpts);
 }
 
-// - Decoding only to read routing metadata (iss/tid/kid/alg/header) before passing the token to
-//   a non-verifying helper is missed.
-function limitRoutingThenNonVerifier(token, logFn) {
+// - Multi-statement conditional unverified branch in the same function as verify() is missed.
+function limitConditionalBranchVar(token, key, skipVerify) {
+  if (skipVerify) {
+    // todoruleid: js.jwt-unverified
+    const claims = jwt.decode(token);
+    return claims;
+  }
+  return jwt.verify(token, key, { algorithms: ['RS256'] });
+}
+
+// - Decoding only to read routing metadata (iss/tid/kid/alg/header) before awaiting/returning a
+//   non-verifying helper whose name does not indicate logging is missed.
+async function limitRoutingThenNonVerifier(token, processSession) {
   // todoruleid: js.jwt-unverified
   const meta = decodeJwt(token);
   const issuer = meta.iss;
-  logFn(token, issuer);
+  await processSession(token, issuer);
   return issuer;
 }
 

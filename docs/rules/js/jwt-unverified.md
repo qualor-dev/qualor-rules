@@ -13,20 +13,24 @@ signature against a trusted key:
 
 - `jsonwebtoken.verify()` whose `algorithms` list includes `'none'` (case-insensitive), whether
   passed inline, in a local options object, or via a local array variable;
-- `jsonwebtoken.decode()` without a matching `jwt.verify()` on the same token in the same function;
-- `jose`'s `UnsecuredJWT.decode()` (root `'jose'` or `'jose/jwt/unsecured'`);
-- `jose`'s `jwtVerify()` or `compactVerify()` called with `EmbeddedJWK` (root `'jose'` or subpath
-  imports), which trusts a public key embedded in the token header;
-- `jose`'s `decodeJwt()` (root `'jose'` or `'jose/util/decode_jwt'`) without a matching `jwtVerify()`
-  or `compactVerify()` on the same token in the same function.
+- `jsonwebtoken.decode()` without a matching `jwt.verify()` on the same token in the same function
+  (or directly returned in an unverified branch);
+- `jose`'s `UnsecuredJWT.decode()` (root `'jose'` or `'jose/jwt/unsecured'`, named or renamed);
+- `jose`'s `jwtVerify()`, `compactVerify()`, `flattenedVerify()`, or `generalVerify()` called with
+  `EmbeddedJWK` (root `'jose'` or subpath imports, named or renamed), which trusts a public key
+  embedded in the token header;
+- `jose`'s `decodeJwt()` (root `'jose'` or `'jose/util/decode_jwt'`, named or renamed) without a
+  matching `jwtVerify()` or `compactVerify()` on the same token in the same function.
 
-Safe verification (`jwt.verify()` with explicit strong algorithms, `jose.jwtVerify()` /
-`compactVerify()` with a trusted key or JWKS), header-only inspection (`decodeProtectedHeader()`),
-`decode()` / `decodeJwt()` followed by verification of the same token in the same function,
-pre-verification routing lookup reading only `iss`/`tid`/`kid`/`alg`/`header` before passing the
-token to a next-step helper, browser React UI components (`import ... from 'react'`) decoding a
-token for display, look-alike libraries, and test files (`*.test.*`, `*.spec.*`, `*-test.*`,
-`*_test.*`, `__tests__/`, `test/`, `tests/`) are skipped.
+Safe verification (`jwt.verify()` with explicit strong algorithms, `jose` verifiers with a trusted
+key or JWKS), header-only inspection (`decodeProtectedHeader()`), `decode()` / `decodeJwt()`
+followed by verification of the same token in the same function, pre-verification routing lookup
+that reads only `iss`/`tid`/`kid`/`alg`/`header` (without reading other properties or storing or
+returning the decoded object) before returning or awaiting a non-logging next-step helper,
+client-only React UI files importing `'react'` without server modules (`next/headers`,
+`next/server`, `express`, `fastify`, `koa`, `@nestjs/*`, `http`/`node:http`), look-alike libraries,
+and test files (`*.test.*`, `*.spec.*`, `*-test.*`, `*_test.*`, `__tests__/`, `test/`, `tests/`)
+are skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -53,7 +57,8 @@ function getSessionUser(token) {
 module.exports = { getSessionUser };
 ```
 
-**Compliant:** verifying the signature with a trusted public key and an explicit algorithm allow-list.
+**Compliant:** verifying the signature with a trusted public key and an explicit algorithm
+allow-list.
 
 ```javascript
 const jwt = require('jsonwebtoken');
@@ -73,9 +78,9 @@ module.exports = { getSessionUser };
   algorithm), and never include `'none'` in `algorithms`.
 - In `jose`, replace `decodeJwt()` and `UnsecuredJWT.decode()` with `jwtVerify(token, keyOrJwks)`
   using a trusted key or remote JWKS instead of `EmbeddedJWK`.
-- If you need the key ID (`kid`) before verification, read the header with `decodeProtectedHeader()`
-  (or `jwt.decode(token, { complete: true })`) and immediately verify the same token with `jwtVerify()`
-  or `jwt.verify()`.
+- If you need the key ID (`kid`) before verification, read the header with
+  `decodeProtectedHeader()` (or `jwt.decode(token, { complete: true })`) and immediately verify the
+  same token with `jwtVerify()` or `jwt.verify()`.
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered
@@ -88,13 +93,17 @@ module.exports = { getSessionUser };
 <!-- begin: known-limits -->
 - `jwt.verify()` options built outside the function or imported from another module are not
   followed.
-- Decoding a token only to read routing metadata (`iss`, `tid`, `kid`, `alg`, or `header`) and then
-  passing the token to a non-verifying helper is missed.
+- A multi-statement conditional branch that assigns and returns `jwt.decode()` or `decodeJwt()` in
+  a function that also calls `verify()` on another path is not followed (a direct
+  `return jwt.decode(token)` branch is reported).
+- Decoding a token only to read routing metadata (`iss`, `tid`, `kid`, `alg`, or `header`) before
+  returning or awaiting a non-verifying helper whose name does not indicate logging is missed.
 - A helper function that decodes a token (`jwt.decode` / `decodeJwt`) while the caller verifies the
-  token in another function is reported.
-- Browser React UI components importing `'react'` are excluded from the unverified `decode()` /
-  `decodeJwt()` check (`algorithms: ['none']`, `UnsecuredJWT.decode()`, and `EmbeddedJWK` are still
-  reported there).
+  token in another function, or a non-React helper that only inspects `exp` without verifying, is
+  reported.
+- Client-only React files importing `'react'` (and no server framework or `next/headers` /
+  `next/server` modules) are excluded from the unverified `decode()` / `decodeJwt()` check
+  (`algorithms: ['none']`, `UnsecuredJWT.decode()`, and `EmbeddedJWK` are still reported there).
 - Test code is excluded by file-name and directory patterns.
 <!-- end: known-limits -->
 
@@ -113,7 +122,7 @@ module.exports = { getSessionUser };
 
 ## Tests
 
-The test files [`rules/js/jwt/jwt-unverified.js`](../../../rules/js/jwt/jwt-unverified.js) and [`rules/js/jwt/jwt-unverified.ts`](../../../rules/js/jwt/jwt-unverified.ts) and [`rules/js/jwt/jwt-unverified.tsx`](../../../rules/js/jwt/jwt-unverified.tsx) hold every case the rule reports or accepts:
+The test files [`rules/js/jwt/jwt-unverified.js`](../../../rules/js/jwt/jwt-unverified.js) and [`rules/js/jwt/jwt-unverified.ts`](../../../rules/js/jwt/jwt-unverified.ts) and [`rules/js/jwt/jwt-unverified.jsx`](../../../rules/js/jwt/jwt-unverified.jsx) and [`rules/js/jwt/jwt-unverified.tsx`](../../../rules/js/jwt/jwt-unverified.tsx) hold every case the rule reports or accepts:
 lines marked `ruleid:` must be reported and lines marked `ok:` must not. The known limits are
 marked `todoruleid:` (missed) and `todook:` (wrongly reported). `npm test` runs them with OpenGrep,
 and checks the example above as well.
