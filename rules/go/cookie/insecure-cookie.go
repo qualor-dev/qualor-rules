@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gorilla/sessions"
 	"github.com/labstack/echo/v4"
 	echov5 "github.com/labstack/echo/v5"
 
+	othersessions "example.com/other/sessions"
 	"example.com/session/store"
 )
 
@@ -596,4 +598,431 @@ func GinLimits(c *gin.Context) {
 	c.SetCookieData(&http.Cookie{Name: "session", Expires: time.Now().Add(-time.Hour)})
 	// todook: go.insecure-cookie
 	c.SetCookie("session", "", -10, "/", "", false, false)
+}
+
+// gorilla/sessions: Options{Secure, HttpOnly}, NewCookieStore (HttpOnly defaults to false; Secure
+// also defaulted to false before v1.4), and NewFilesystemStore (both default to false).
+
+// ok: go.insecure-cookie
+var gorillaPkgSafe = sessions.NewCookieStore([]byte("auth-key"))
+
+// ok: go.insecure-cookie
+var gorillaPkgSafeFields = sessions.NewFilesystemStore("", []byte("auth-key"))
+
+// ruleid: go.insecure-cookie
+var gorillaPkgUnsafe = sessions.NewCookieStore([]byte("auth-key"))
+
+// ruleid: go.insecure-cookie
+var gorillaPkgHalfConfigured = sessions.NewCookieStore([]byte("auth-key"))
+
+func init() {
+	// ok: go.insecure-cookie
+	gorillaPkgSafe.Options = &sessions.Options{
+		Path:     "/",
+		MaxAge:   86400 * 7,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	}
+	gorillaPkgSafeFields.Options.Secure = true
+	gorillaPkgSafeFields.Options.HttpOnly = true
+	gorillaPkgHalfConfigured.Options.Secure = true
+}
+
+func GorillaOptionsUnsafe(key []byte, w http.ResponseWriter, r *http.Request) {
+	// ok: go.insecure-cookie
+	cs := sessions.NewCookieStore(key)
+	// ruleid: go.insecure-cookie
+	cs.Options = &sessions.Options{Path: "/", MaxAge: 86400 * 7}
+	// ruleid: go.insecure-cookie
+	cs.Options = &sessions.Options{Path: "/", HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	cs.Options = &sessions.Options{Path: "/", Secure: true, SameSite: http.SameSiteLaxMode}
+	// ruleid: go.insecure-cookie
+	cs.Options = &sessions.Options{Path: "/", Secure: false, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	cs.Options = &sessions.Options{Path: "/", Secure: true, HttpOnly: false}
+
+	sess, _ := cs.Get(r, "session-name")
+	// ruleid: go.insecure-cookie
+	sess.Options = &sessions.Options{Path: "/", MaxAge: 3600}
+	_ = sess.Save(r, w)
+
+	// Inside a store struct literal.
+	_ = &sessions.CookieStore{
+		// ruleid: go.insecure-cookie
+		Options: &sessions.Options{Path: "/", MaxAge: 3600},
+	}
+
+	// Options built in a variable first.
+	// ruleid: go.insecure-cookie
+	optsPtr := &sessions.Options{Path: "/", MaxAge: 3600}
+	cs.Options = optsPtr
+	// ruleid: go.insecure-cookie
+	optsVal := sessions.Options{Path: "/", HttpOnly: true}
+	cs.Options = &optsVal
+	// ruleid: go.insecure-cookie
+	optsOneFlag := &sessions.Options{Path: "/"}
+	optsOneFlag.Secure = true
+	cs.Options = optsOneFlag
+
+	// Partial field assignment on store.Options after literal.
+	// ok: go.insecure-cookie
+	csPartial := sessions.NewCookieStore(key)
+	// ruleid: go.insecure-cookie
+	csPartial.Options = &sessions.Options{Path: "/"}
+	csPartial.Options.HttpOnly = true
+
+	// new(sessions.Options) and var sessions.Options missing a flag.
+	// ruleid: go.insecure-cookie
+	optsNew := new(sessions.Options)
+	optsNew.Path = "/"
+	optsNew.HttpOnly = true
+	cs.Options = optsNew
+
+	// ruleid: go.insecure-cookie
+	var optsVar sessions.Options
+	optsVar.Path = "/"
+	optsVar.Secure = true
+	cs.Options = &optsVar
+
+	// ruleid: go.insecure-cookie
+	var optsVarNoSecure sessions.Options
+	optsVarNoSecure.Path = "/"
+	optsVarNoSecure.HttpOnly = true
+	cs.Options = &optsVarNoSecure
+}
+
+func gorillaUnsafeOptionsHelper() *sessions.Options {
+	// ruleid: go.insecure-cookie
+	return &sessions.Options{Path: "/", MaxAge: 3600}
+}
+
+func GorillaFieldAssignmentsUnsafe(key []byte, w http.ResponseWriter, r *http.Request, target *sessions.CookieStore) {
+	// ok: go.insecure-cookie
+	cs := sessions.NewCookieStore(key)
+	// ruleid: go.insecure-cookie
+	cs.Options.Secure = false
+	cs.Options.HttpOnly = true
+
+	// ok: go.insecure-cookie
+	fs := sessions.NewFilesystemStore("", key)
+	fs.Options.Secure = true
+	// ruleid: go.insecure-cookie
+	fs.Options.HttpOnly = false
+
+	sess, _ := target.Get(r, "session-name")
+	// ruleid: go.insecure-cookie
+	sess.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sess.Options.HttpOnly = false
+	_ = sess.Save(r, w)
+
+	// ok: go.insecure-cookie
+	optsPtr := &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	optsPtr.Secure = false
+	target.Options = optsPtr
+
+	// ok: go.insecure-cookie
+	optsVal := sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	optsVal.HttpOnly = false
+	target.Options = &optsVal
+
+	// ok: go.insecure-cookie
+	var optsVar sessions.Options
+	optsVar.Secure = true
+	optsVar.HttpOnly = true
+	// ruleid: go.insecure-cookie
+	optsVar.Secure = false
+	target.Options = &optsVar
+}
+
+func GorillaStoresUnsafe(key []byte) (*sessions.CookieStore, *sessions.FilesystemStore) {
+	// ruleid: go.insecure-cookie
+	s1 := sessions.NewCookieStore(key)
+	_ = s1
+
+	// ruleid: go.insecure-cookie
+	s2 := sessions.NewCookieStore(key)
+	s2.Options.Secure = true
+
+	// ruleid: go.insecure-cookie
+	s3 := sessions.NewCookieStore(key)
+	s3.Options.HttpOnly = true
+
+	// ruleid: go.insecure-cookie
+	f1 := sessions.NewFilesystemStore("", key)
+	_ = f1
+
+	// ruleid: go.insecure-cookie
+	f2 := sessions.NewFilesystemStore("/tmp", key)
+	f2.Options.Secure = true
+
+	// ruleid: go.insecure-cookie
+	f3 := sessions.NewFilesystemStore("/tmp", key)
+	f3.Options.HttpOnly = true
+
+	// ruleid: go.insecure-cookie
+	return sessions.NewCookieStore(key),
+		// ruleid: go.insecure-cookie
+		sessions.NewFilesystemStore("", key)
+}
+
+func GorillaMaybeLogout(w http.ResponseWriter, r *http.Request, cs *sessions.CookieStore, clear bool, action string) {
+	sess, _ := cs.Get(r, "session-name")
+	// Deletion on one path only leaves a live cookie on the other path.
+	// ruleid: go.insecure-cookie
+	opts := &sessions.Options{Path: "/"}
+	if clear {
+		opts.MaxAge = -1
+	}
+	sess.Options = opts
+	_ = sess.Save(r, w)
+
+	// ruleid: go.insecure-cookie
+	optsSw := &sessions.Options{Path: "/"}
+	switch action {
+	case "logout":
+		optsSw.MaxAge = -1
+	}
+	sess.Options = optsSw
+	_ = sess.Save(r, w)
+
+	// ruleid: go.insecure-cookie
+	optsSwMulti := &sessions.Options{Path: "/"}
+	switch action {
+	case "logout":
+		optsSwMulti.Path = "/"
+		optsSwMulti.MaxAge = -1
+	}
+	sess.Options = optsSwMulti
+	_ = sess.Save(r, w)
+
+	// ruleid: go.insecure-cookie
+	optsValIf := sessions.Options{Path: "/"}
+	if clear {
+		optsValIf.MaxAge = -1
+	}
+	sess.Options = &optsValIf
+
+	// ruleid: go.insecure-cookie
+	optsValSw := sessions.Options{Path: "/"}
+	switch action {
+	case "logout":
+		optsValSw.MaxAge = -1
+	}
+	sess.Options = &optsValSw
+
+	// ruleid: go.insecure-cookie
+	optsValSwMulti := sessions.Options{Path: "/"}
+	switch action {
+	case "logout":
+		optsValSwMulti.Path = "/"
+		optsValSwMulti.MaxAge = -1
+	}
+	sess.Options = &optsValSwMulti
+}
+
+func GorillaSafe(key []byte, w http.ResponseWriter, r *http.Request, customOpts *sessions.Options) {
+	// ok: go.insecure-cookie
+	cs1 := sessions.NewCookieStore(key)
+	// ok: go.insecure-cookie
+	cs1.Options = &sessions.Options{
+		Path:     "/",
+		MaxAge:   86400 * 7,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	}
+
+	// ok: go.insecure-cookie
+	cs2 := sessions.NewCookieStore(key)
+	cs2.Options.Secure = true
+	cs2.Options.HttpOnly = true
+
+	// ok: go.insecure-cookie
+	cs3 := sessions.NewCookieStore(key)
+	cs3.Options.HttpOnly = true
+	cs3.Options.Secure = cfg.SecureCookies
+
+	// ok: go.insecure-cookie
+	cs4 := sessions.NewCookieStore(key)
+	cs4.Options.Secure, cs4.Options.HttpOnly = true, true
+
+	// ok: go.insecure-cookie
+	cs5 := sessions.NewCookieStore(key)
+	cs5.Options.HttpOnly, cs5.Options.Secure = true, true
+
+	// ok: go.insecure-cookie
+	cs6 := sessions.NewCookieStore(key)
+	if r.TLS != nil {
+		cs6.Options.Secure = true
+	}
+	cs6.Options.HttpOnly = true
+
+	// ok: go.insecure-cookie
+	cs7 := sessions.NewCookieStore(key)
+	cs7.Options = customOpts
+
+	// ok: go.insecure-cookie
+	fs1 := sessions.NewFilesystemStore("", key)
+	// ok: go.insecure-cookie
+	fs1.Options = &sessions.Options{Path: "/", Secure: cfg.SecureCookies, HttpOnly: true}
+
+	// ok: go.insecure-cookie
+	fs2 := sessions.NewFilesystemStore("", key)
+	fs2.Options.Secure = true
+	fs2.Options.HttpOnly = true
+
+	// Flags set after literal on variable or on store.Options.
+	// ok: go.insecure-cookie
+	opts1 := &sessions.Options{Path: "/"}
+	opts1.Secure = true
+	opts1.HttpOnly = true
+	cs1.Options = opts1
+
+	// ok: go.insecure-cookie
+	opts2 := sessions.Options{Path: "/"}
+	opts2.HttpOnly = true
+	opts2.Secure = r.TLS != nil
+	cs1.Options = &opts2
+
+	// ok: go.insecure-cookie
+	opts3 := &sessions.Options{Path: "/"}
+	opts3.Secure, opts3.HttpOnly = true, true
+	cs1.Options = opts3
+
+	// ok: go.insecure-cookie
+	opts4 := &sessions.Options{Path: "/"}
+	opts4.HttpOnly, opts4.Secure = true, true
+	cs1.Options = opts4
+
+	// ok: go.insecure-cookie
+	csAfter1 := sessions.NewCookieStore(key)
+	// ok: go.insecure-cookie
+	csAfter1.Options = &sessions.Options{Path: "/"}
+	csAfter1.Options.Secure = true
+	csAfter1.Options.HttpOnly = true
+
+	// ok: go.insecure-cookie
+	csAfter2 := sessions.NewCookieStore(key)
+	// ok: go.insecure-cookie
+	csAfter2.Options = &sessions.Options{Path: "/", HttpOnly: true}
+	if r.TLS != nil {
+		csAfter2.Options.Secure = true
+	}
+
+	// ok: go.insecure-cookie
+	optsNew := new(sessions.Options)
+	optsNew.Secure = true
+	optsNew.HttpOnly = true
+	cs1.Options = optsNew
+
+	// ok: go.insecure-cookie
+	var optsVar sessions.Options
+	optsVar.Secure, optsVar.HttpOnly = true, true
+	cs1.Options = &optsVar
+
+	// Cookie deletion (MaxAge: -1).
+	sessSafe, _ := cs1.Get(r, "session-safe")
+	// ok: go.insecure-cookie
+	sessSafe.Options = &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	_ = sessSafe.Save(r, w)
+
+	sess, _ := cs1.Get(r, "session-name")
+	// ok: go.insecure-cookie
+	sess.Options = &sessions.Options{Path: "/", MaxAge: -1}
+	// ok: go.insecure-cookie
+	delOpts := &sessions.Options{Path: "/"}
+	delOpts.MaxAge = -1
+	sess.Options = delOpts
+	// ok: go.insecure-cookie
+	delOptsVal := sessions.Options{Path: "/"}
+	delOptsVal.MaxAge = -1
+	sess.Options = &delOptsVal
+	sessDelField, _ := cs1.Get(r, "session-del")
+	// ok: go.insecure-cookie
+	sessDelField.Options = &sessions.Options{Path: "/"}
+	sessDelField.Options.MaxAge = -1
+	// ok: go.insecure-cookie
+	delNew := new(sessions.Options)
+	delNew.MaxAge = -1
+	sess.Options = delNew
+	// ok: go.insecure-cookie
+	var delVar sessions.Options
+	delVar.MaxAge = -1
+	sess.Options = &delVar
+	sessDelFlag, _ := cs1.Get(r, "session-del-flag")
+	sessDelFlag.Options.MaxAge = -1
+	// ok: go.insecure-cookie
+	sessDelFlag.Options.Secure = false
+	// ok: go.insecure-cookie
+	sessDelFlag.Options.HttpOnly = false
+	_ = sessDelFlag.Save(r, w)
+
+	sessDelAfter1, _ := cs1.Get(r, "session-del-after-1")
+	// ok: go.insecure-cookie
+	sessDelAfter1.Options.Secure = false
+	sessDelAfter1.Options.MaxAge = -1
+	_ = sessDelAfter1.Save(r, w)
+
+	sessDelAfter2, _ := cs1.Get(r, "session-del-after-2")
+	// ok: go.insecure-cookie
+	sessDelAfter2.Options.HttpOnly = false
+	sessDelAfter2.Options.MaxAge = -1
+	_ = sessDelAfter2.Save(r, w)
+
+	// ok: go.insecure-cookie
+	delOptsFlag := &sessions.Options{Path: "/"}
+	delOptsFlag.MaxAge = -1
+	// ok: go.insecure-cookie
+	delOptsFlag.Secure = false
+	sess.Options = delOptsFlag
+
+	// Look-alikes of another package.
+	// ok: go.insecure-cookie
+	otherOpt := &store.Options{Path: "/"}
+	// ok: go.insecure-cookie
+	otherOpt.HttpOnly = false
+	// ok: go.insecure-cookie
+	_ = store.NewCookieStore(key)
+	// ok: go.insecure-cookie
+	_ = store.NewFilesystemStore("", key)
+}
+
+func hardenGorillaStore(s *sessions.CookieStore) {
+	s.Options.Secure = true
+	s.Options.HttpOnly = true
+}
+
+type unrelatedClient struct {
+	Options struct {
+		Secure   bool
+		HttpOnly bool
+	}
+}
+
+func GorillaLimits(key []byte, client *unrelatedClient) {
+	// A local variable holding false is taken as a decided value.
+	secure := false
+	// ok: go.insecure-cookie
+	cs := sessions.NewCookieStore(key)
+	// todoruleid: go.insecure-cookie
+	cs.Options = &sessions.Options{Path: "/", Secure: secure, HttpOnly: true}
+
+	// Store configured by a helper function is not followed.
+	// todook: go.insecure-cookie
+	csHelper := sessions.NewCookieStore(key)
+	hardenGorillaStore(csHelper)
+
+	// Another package whose last path segment is `sessions` in a file that also imports
+	// github.com/gorilla/sessions is taken for gorilla/sessions.
+	// todook: go.insecure-cookie
+	_ = &othersessions.Options{Path: "/"}
+
+	// An unrelated struct's .Options.Secure = false in a file that imports gorilla/sessions.
+	// todook: go.insecure-cookie
+	client.Options.Secure = false
 }

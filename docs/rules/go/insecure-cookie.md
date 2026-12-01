@@ -13,13 +13,20 @@
 <!-- begin: what-it-finds -->
 Cookies set without the `Secure` flag, without the `HttpOnly` flag, or without both:
 
-- an `http.Cookie` handed to `http.SetCookie` (also through Echo's `c.SetCookie`) whose `Secure`
-  or `HttpOnly` field is missing or `false`, built in the call, in a variable, or by a helper
-  function of the same file that returns the cookie (`http.SetCookie(w, newSessionCookie(token))`);
+- an `http.Cookie` handed to `http.SetCookie` (also through Gin's `c.SetCookieData` and Echo's
+  `c.SetCookie`) whose `Secure` or `HttpOnly` field is missing or `false`, built in the call, in a
+  variable, or by a helper function of the same file that returns the cookie
+  (`http.SetCookie(w, newSessionCookie(token))`);
 - Gin's `c.SetCookie(name, value, maxAge, path, domain, secure, httpOnly)` with `secure` or
-  `httpOnly` set to `false`.
+  `httpOnly` set to `false`;
+- `gorilla/sessions` `sessions.Options` literals (or `new(sessions.Options)` /
+  `var opts sessions.Options`) without both `Secure` and `HttpOnly`, explicit
+  `store.Options.Secure = false` / `HttpOnly = false` (or on `session.Options` / an options
+  variable), and `sessions.NewCookieStore` / `sessions.NewFilesystemStore` whose `Options` are not
+  configured with both flags.
 
 Cookies that are being deleted (`MaxAge: -1`, or an expiry at the Unix epoch) are not reported.
+Test files (`*_test.go`) are skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -79,7 +86,8 @@ func newSessionToken() string { return "generated" }
 
 <!-- begin: how-to-fix -->
 - For a session id, a token or other sensitive data, set both flags: `Secure: true, HttpOnly: true`
-  on the `http.Cookie`, or `secure` and `httpOnly` `true` in Gin's `SetCookie`.
+  on the `http.Cookie` or `gorilla/sessions` `Options` (or `store.Options.Secure = true` and
+  `store.Options.HttpOnly = true`), or `secure` and `httpOnly` `true` in Gin's `SetCookie`.
 - Consider `SameSite: http.SameSiteLaxMode` (or `Strict`) as well.
 - If the cookie holds nothing sensitive and scripts must read it, the code can stay as it is.
 <!-- end: how-to-fix -->
@@ -89,6 +97,7 @@ func newSessionToken() string { return "generated" }
 - `net/http`
 - Gin
 - Echo
+- gorilla/sessions
 
 ## Known limits
 
@@ -97,13 +106,18 @@ func newSessionToken() string { return "generated" }
   before returning it or returns the cookie together with an error, or passed in as a parameter,
   and `Set-Cookie` headers written by hand, are not checked.
 - Flags set on a variable after the literal are tracked only roughly: reusing one variable for a
-  second cookie, setting a flag between two calls, setting it inside a closure, or assigning
-  `false` later can hide an unsafe cookie.
-- Flags set by a helper function (`harden(c)`) are not seen, so such a cookie is reported.
+  second cookie, setting a flag between two calls, setting it inside a closure, assigning `false`
+  later on an `http.Cookie`, or passing a local variable holding `false`, can hide an unsafe
+  cookie.
+- Flags set by a helper function (`harden(c)` or `hardenStore(store)`) are not seen, so such a
+  cookie or store is reported.
 - Cookie helpers are recognised by name: if two types in the file have methods of the same name
   and one of them leaves a flag out, calls of the other are reported too.
 - A cookie deleted with another negative `MaxAge` than `-1`, or with an expiry in the past other
   than the epoch, is reported.
+- In a file that imports `github.com/gorilla/sessions`, another package whose path ends in
+  `sessions` imported under an alias, or an unrelated struct's `.Options.Secure = false` /
+  `.Options.HttpOnly = false`, is reported.
 <!-- end: known-limits -->
 
 ## References
@@ -121,6 +135,11 @@ func newSessionToken() string { return "generated" }
 - <https://pkg.go.dev/github.com/labstack/echo/v4#Context>
 - <https://pkg.go.dev/github.com/labstack/echo/v5>
 - <https://echo.labstack.com/guide/cookies/>
+- <https://pkg.go.dev/github.com/gorilla/sessions>
+- <https://pkg.go.dev/github.com/gorilla/sessions#Options>
+- <https://pkg.go.dev/github.com/gorilla/sessions#NewCookieStore>
+- <https://pkg.go.dev/github.com/gorilla/sessions#NewFilesystemStore>
+- <https://github.com/gorilla/sessions/blob/main/store.go>
 
 ## Tests
 
