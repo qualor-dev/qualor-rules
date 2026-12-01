@@ -24,6 +24,15 @@ Entry format:
   branches left behind.
 ```
 
+## 2026-12-02: release 2026.12.0 (`/release-pack`)
+
+- **Request:** the maintainer asked for the Qualor 0.18.0 release ("Погнали делать релиз", 2026-12-01), which ships the VS Code extension together with every ast-grep quality rule in one release (D8); this pack carries those rules.
+- **Done:** qualor-rules-2026.12.0.tar.gz, OpenGrep 1.30.0, manifest `taintIntrafile: true`; 69 security rules (63 issues, 6 hotspots), unchanged since 2026.10.7; 278 quality rules, ast-grep 0.51.3 (225 reliability, 53 maintainability; C# 93, Java 92, Python 34, JS/TS 34, Go 25), all new since 2026.10.7 (75369da5); two quality rows stay `blocked` (`csharp.marker-interface`, `csharp.async-suffix`). The C# engine and models unchanged.
+- **SHA-256:** CI's release build (SDK 8.0.425 on `ubuntu-24.04`) of this commit is the pin. Host double-build smoke test at 2925bbf7: twice identical, `4c933556…9524`.
+- **Measurement:** MEASUREMENTS.md 2026-12-01 (rules ca3de02e, all five languages, `--taint-intrafile`): juice-shop 22, nodegoat 5, pygoat 12, OWASP Benchmark TPR / FPR cmdi 91.3 / 24.0, ldapi 88.9 / 21.9, pathtraver 88.7 / 32.6, sqli 93.8 / 25.9, xpathi 93.3 / 15.0, xss 89.4 / 14.4 % (§8.4 met in all six covered categories), govwa 9, C# sets 8 / 1 / 7 / 2 / 0.
+- **Probe:** `npm run probe -- rules` with `qualor/scanner:0.17.0`: the 24 reference projects ran without failure. qualor-cc (main fa964925): 1 finding, `js.path-traversal` in `cli/src/scan/vulndb.test.ts:186`, the known false positive of backlog row `js.path-traversal#spread-field-taint` in a test file. Qualor gives the security rules main files only since 0.13.0, so no Qualor scan reports it (review.qualor.dev shows none). The maintainer chose to release with it (2026-12-02); the backlog row now also asks the probe to leave out qualor-cc's test files for the security rules.
+- **Notes:** gates: `npm run test:docker` and `npm run test:engine` green, `npm run measure -- --check`, `npm run check`. `ebc1665b` makes the probe run its scan script from a file: the long `sh -c` argument failed with ENAMETOOLONG ("docker exited null"). The probe took 3 h 40 min on this host (21:58 to 01:35) while other sessions' probes ran at the same time; a killed `npm run probe` leaves its `qr-probe-*` container running, so stop it by hand.
+
 ## 2026-11-30: release 2026.10.7 (`/release-pack`)
 
 - **Request:** the maintainer asked for the Qualor 0.17.1 performance patch release (issue #40) with a new rules pack optimizing OpenGrep prefilters on large JavaScript/TypeScript monorepos, 2026-11-30.
