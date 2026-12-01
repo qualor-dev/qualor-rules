@@ -1,0 +1,302 @@
+rules:
+  - id: js.jwt-unverified
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      This JSON Web Token is accepted without cryptographic signature verification (`algorithms`
+      including `'none'` in `jsonwebtoken.verify()`, `jose`'s `UnsecuredJWT.decode()` or
+      `EmbeddedJWK`, or `jwt.decode()`/`jose.decodeJwt()` without verifying the token). An attacker
+      can forge or modify claims such as user ID or roles without knowing the signing key. Verify
+      tokens with `jwt.verify()` using an explicit strong algorithm list (`algorithms: ['RS256']`)
+      or `jose.jwtVerify()` with a trusted key or JWKS; use `decodeProtectedHeader()` when only
+      reading the header before verification.
+    metadata:
+      title: JWT accepted without signature verification (Node.js)
+      quality: security
+      cwe: ['CWE-347']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [jsonwebtoken, jose]
+      sources:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+        - https://github.com/auth0/node-jsonwebtoken#readme
+        - https://github.com/panva/jose#readme
+        - https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md
+        - https://github.com/panva/jose/blob/main/docs/util/decode_jwt/functions/decodeJwt.md
+        - https://github.com/panva/jose/blob/main/docs/jwt/unsecured/classes/UnsecuredJWT.md
+        - https://github.com/panva/jose/blob/main/docs/jwk/embedded/functions/EmbeddedJWK.md
+      since: 2026.12.1
+    # Definite misuse on jsonwebtoken and jose (test code skipped, COVERAGE.md "Test code"):
+    # - jsonwebtoken: `verify()` with `'none'` (case-insensitive) in `algorithms` (inline, in a
+    #   local options object, or via a local array variable), and `decode(token)` without a matching
+    #   `verify(token, ...)` in the same function.
+    # - jose: `UnsecuredJWT.decode(...)`, `jwtVerify`/`compactVerify` with `EmbeddedJWK`, and
+    #   `decodeJwt(token)` without a matching `jwtVerify(token, ...)` or `compactVerify(token, ...)`
+    #   in the same function (both root `'jose'` and subpath `'jose/...'` imports).
+    # Safe usage: `jwt.verify()` with strong algorithms, `jose.jwtVerify()` / `compactVerify()` with
+    # a trusted key or JWKS, `decodeProtectedHeader()`, `decode()` / `decodeJwt()` followed by
+    # verification of the same token in the same function, pre-verification routing lookup that reads
+    # only `iss`/`tid`/`kid`/`alg`/`header` before passing the token to a next-step helper without
+    # returning the decoded claims, and browser React UI components (`import ... from 'react'`)
+    # decoding a token for display (`algorithms: ['none']`, `UnsecuredJWT.decode`, and `EmbeddedJWK`
+    # are still reported in React files).
+    # Known limits (each has a `todo` line in the test file):
+    # - `jwt.verify()` options built outside the function or imported from another module are not
+    #   followed (`todoruleid:`).
+    # - Decoding a token only to read `iss`/`tid`/`kid`/`alg`/`header` and then passing the token
+    #   to a non-verifying helper is missed (`todoruleid:`).
+    # - A helper function that decodes a token (`jwt.decode` / `decodeJwt`) while the caller
+    #   verifies the token in another function is reported (`todook:`).
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    pattern-either:
+      # Branch A: jsonwebtoken (`verify` allowing 'none', and `decode` without `verify` in the same function).
+      - patterns:
+          - pattern-regex: (?s)\A.*\bjsonwebtoken\b.*\z
+          - pattern-either:
+              # algorithms: [..., 'none', ...] inline or in a local $OPTS object.
+              - patterns:
+                  - pattern: '{..., algorithms: [..., $ALG, ...], ...}'
+                  - metavariable-regex:
+                      metavariable: $ALG
+                      regex: (?i)^["'`]?none["'`]?$
+                  - pattern-not:
+                      patterns:
+                        - pattern: '{..., algorithms: [..., $ALG, ...], ...}'
+                        - pattern-not-inside:
+                            pattern-either:
+                              - pattern-inside: jsonwebtoken.verify(...)
+                              - pattern-inside: require('jsonwebtoken').verify(...)
+                              - patterns:
+                                  - pattern-inside: |
+                                      $OPTS = {..., algorithms: [..., $ALG, ...], ...};
+                                      ...
+                                      <... jsonwebtoken.verify(..., $OPTS, ...) ...>;
+                                  - pattern-inside: $OPTS = {...}
+                              - patterns:
+                                  - pattern-inside: |
+                                      import $JWT from 'jsonwebtoken';
+                                      ...
+                                  - pattern-either:
+                                      - pattern-inside: $JWT.verify(...)
+                                      - patterns:
+                                          - pattern-inside: |
+                                              $OPTS = {..., algorithms: [..., $ALG, ...], ...};
+                                              ...
+                                              <... $JWT.verify(..., $OPTS, ...) ...>;
+                                          - pattern-inside: $OPTS = {...}
+              # Local algorithms array variable containing 'none' passed to verify().
+              - patterns:
+                  - pattern: $ALGS = [..., $ALG, ...]
+                  - metavariable-regex:
+                      metavariable: $ALG
+                      regex: (?i)^["'`]?none["'`]?$
+                  - pattern-not:
+                      patterns:
+                        - pattern: $ALGS = [..., $ALG, ...]
+                        - pattern-not-inside:
+                            pattern-either:
+                              - pattern-inside: |
+                                  $ALGS = [..., $ALG, ...];
+                                  ...
+                                  <... jsonwebtoken.verify(..., {..., algorithms: $ALGS, ...}, ...) ...>;
+                              - patterns:
+                                  - pattern-inside: |
+                                      import $JWT from 'jsonwebtoken';
+                                      ...
+                                  - pattern-inside: |
+                                      $ALGS = [..., $ALG, ...];
+                                      ...
+                                      <... $JWT.verify(..., {..., algorithms: $ALGS, ...}, ...) ...>;
+              # jsonwebtoken.decode(token) without verify(token, ...) in the same function.
+              - patterns:
+                  - pattern-either:
+                      - pattern: jsonwebtoken.decode($TOK, ...)
+                      - pattern: require('jsonwebtoken').decode($TOK, ...)
+                  - pattern-not-inside:
+                      pattern-regex: &react-file-re (?s)\A.*(?:from\s+['"]react['"]|require\(\s*['"]react['"]\s*\)).*\z
+                  - pattern-not-inside: |
+                      function $FN(...) {
+                        ...
+                        <... jsonwebtoken.verify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      (...) => {
+                        ...
+                        <... jsonwebtoken.verify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-inside: |
+                            $DEC = jsonwebtoken.decode($TOK, ...);
+                            ...
+                            <... $DEC.$ROUTING ...>;
+                            ...
+                            <... $NEXT($TOK, ...) ...>;
+                        - metavariable-regex:
+                            metavariable: $ROUTING
+                            regex: ^(?:iss|tid|kid|alg|header)$
+                        - pattern-not-inside: |
+                            $DEC = jsonwebtoken.decode($TOK, ...);
+                            ...
+                            return <... $DEC ...>;
+              # ES default import `import j from 'jsonwebtoken'; j.decode(token)` without `j.verify(token, ...)`.
+              - patterns:
+                  - pattern: $JWT.decode($TOK, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $JWT.decode($TOK, ...)
+                        - pattern-not-inside: |
+                            import $JWT from 'jsonwebtoken';
+                            ...
+                  - pattern-not-inside:
+                      pattern-regex: *react-file-re
+                  - pattern-not-inside: |
+                      function $FN(...) {
+                        ...
+                        <... $JWT.verify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      (...) => {
+                        ...
+                        <... $JWT.verify($TOK, ...) ...>
+                        ...
+                      }
+
+      # Branch B: jose (UnsecuredJWT.decode, EmbeddedJWK, and decodeJwt without verify in the same function).
+      - patterns:
+          - pattern-regex: (?s)\A.*\bjose\b.*\z
+          - pattern-either:
+              # Root 'jose' UnsecuredJWT.decode and EmbeddedJWK.
+              - pattern: jose.UnsecuredJWT.decode(...)
+              - pattern: jose.jwtVerify($TOK, jose.EmbeddedJWK, ...)
+              - pattern: jose.compactVerify($TOK, jose.EmbeddedJWK, ...)
+              # Subpath 'jose/jwt/unsecured' UnsecuredJWT.decode (named or renamed).
+              - patterns:
+                  - pattern: $UJWT.decode(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $UJWT.decode(...)
+                        - pattern-not-inside:
+                            pattern-either:
+                              - patterns:
+                                  - pattern-inside: |
+                                      import {..., UnsecuredJWT, ...} from 'jose/jwt/unsecured';
+                                      ...
+                                  - pattern-inside: UnsecuredJWT.decode(...)
+                              - patterns:
+                                  - pattern-inside: |
+                                      import {..., UnsecuredJWT as $UJWT, ...} from 'jose/jwt/unsecured';
+                                      ...
+                                  - pattern-inside: $UJWT.decode(...)
+              # Subpath 'jose/jwk/embedded' EmbeddedJWK with subpath jwtVerify / compactVerify.
+              - patterns:
+                  - pattern-either: &subpath-embedded-calls
+                      - pattern: jwtVerify($TOK, EmbeddedJWK, ...)
+                      - pattern: compactVerify($TOK, EmbeddedJWK, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either: *subpath-embedded-calls
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., EmbeddedJWK, ...} from 'jose/jwk/embedded';
+                                  ...
+                              - pattern-either:
+                                  - patterns:
+                                      - pattern-inside: |
+                                          import {..., jwtVerify, ...} from 'jose/jwt/verify';
+                                          ...
+                                      - pattern-inside: jwtVerify($TOK, EmbeddedJWK, ...)
+                                  - patterns:
+                                      - pattern-inside: |
+                                          import {..., compactVerify, ...} from 'jose/jws/compact/verify';
+                                          ...
+                                      - pattern-inside: compactVerify($TOK, EmbeddedJWK, ...)
+              # Root 'jose' decodeJwt(token) without jwtVerify/compactVerify in the same function.
+              - patterns:
+                  - pattern: jose.decodeJwt($TOK, ...)
+                  - pattern-not-inside:
+                      pattern-regex: *react-file-re
+                  - pattern-not-inside: |
+                      function $FN(...) {
+                        ...
+                        <... jose.jwtVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      function $FN(...) {
+                        ...
+                        <... jose.compactVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      (...) => {
+                        ...
+                        <... jose.jwtVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      (...) => {
+                        ...
+                        <... jose.compactVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-inside: |
+                            $DEC = jose.decodeJwt($TOK, ...);
+                            ...
+                            <... $DEC.$ROUTING ...>;
+                            ...
+                            <... $NEXT($TOK, ...) ...>;
+                        - metavariable-regex:
+                            metavariable: $ROUTING
+                            regex: ^(?:iss|tid|kid|alg|header)$
+                        - pattern-not-inside: |
+                            $DEC = jose.decodeJwt($TOK, ...);
+                            ...
+                            return <... $DEC ...>;
+              # Subpath 'jose/util/decode_jwt' decodeJwt(token) without verify in the same function.
+              - patterns:
+                  - pattern: decodeJwt($TOK, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: decodeJwt($TOK, ...)
+                        - pattern-not-inside: |
+                            import {..., decodeJwt, ...} from 'jose/util/decode_jwt';
+                            ...
+                  - pattern-not-inside:
+                      pattern-regex: *react-file-re
+                  - pattern-not-inside: |
+                      function $FN(...) {
+                        ...
+                        <... jwtVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      function $FN(...) {
+                        ...
+                        <... compactVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      (...) => {
+                        ...
+                        <... jwtVerify($TOK, ...) ...>
+                        ...
+                      }
+                  - pattern-not-inside: |
+                      (...) => {
+                        ...
+                        <... compactVerify($TOK, ...) ...>
+                        ...
+                      }
