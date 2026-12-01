@@ -18,6 +18,16 @@ function unsafeFullSchemaMod(doc, customType) {
   yaml.Schema.create([yaml.DEFAULT_FULL_SCHEMA], [customType]);
   // ruleid: js.unsafe-yaml-schema
   require('js-yaml').load(doc, { schema: require('js-yaml').DEFAULT_FULL_SCHEMA });
+  const schema = yaml.DEFAULT_FULL_SCHEMA;
+  // ruleid: js.unsafe-yaml-schema
+  yaml.load(doc, { schema });
+  const sch = yaml.DEFAULT_FULL_SCHEMA;
+  // ruleid: js.unsafe-yaml-schema
+  yaml.load(doc, { schema: sch });
+  // ruleid: js.unsafe-yaml-schema
+  const sharedOpts = { schema: yaml.DEFAULT_FULL_SCHEMA };
+  yaml.dump({ a: 1 }, sharedOpts);
+  yaml.load(doc, sharedOpts);
 }
 
 // Explicit DEFAULT_FULL_SCHEMA via destructured require (shorthand and renamed).
@@ -31,6 +41,12 @@ function unsafeFullSchemaDestructured(doc, customType) {
   FULL_SCHEMA.extend([customType]);
   // ruleid: js.unsafe-yaml-schema
   Schema.create([FULL_SCHEMA], [customType]);
+  const localFull = DEFAULT_FULL_SCHEMA;
+  // ruleid: js.unsafe-yaml-schema
+  load(doc, { schema: localFull });
+  const localAlias = FULL_SCHEMA;
+  // ruleid: js.unsafe-yaml-schema
+  load(doc, { schema: localAlias });
 }
 
 // Schemas extended with js-yaml-js-types via module object require and inline require.
@@ -53,12 +69,22 @@ function unsafeJsTypesMod(doc) {
   const s7 = yaml.DEFAULT_SCHEMA.extend(require('js-yaml-js-types/function'));
   // ruleid: js.unsafe-yaml-schema
   const s8 = yaml.CORE_SCHEMA.withTags(require('js-yaml-js-types/function'));
-  return [s1, s2, s3, s4, s5, s6, s7, s8].map((schema) => yaml.load(doc, { schema }));
+  // ruleid: js.unsafe-yaml-schema
+  const s9 = yaml.CORE_SCHEMA.withTags(require('js-yaml-js-types').all);
+  // ruleid: js.unsafe-yaml-schema
+  const s10 = yaml.CORE_SCHEMA.withTags(require('js-yaml-js-types').function);
+  // ruleid: js.unsafe-yaml-schema
+  const s11 = yaml.Schema.create([yaml.DEFAULT_SCHEMA], jsTypes.all);
+  // ruleid: js.unsafe-yaml-schema
+  const s12 = new yaml.Schema({ include: [yaml.DEFAULT_SCHEMA], explicit: jsTypes.all });
+  // ruleid: js.unsafe-yaml-schema
+  const s13 = new yaml.Schema({ include: [yaml.DEFAULT_SCHEMA], explicit: [jsTypes.function] });
+  return [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13].map((schema) => yaml.load(doc, { schema }));
 }
 
 // Schemas extended with js-yaml-js-types via destructured require and direct /function require.
-function unsafeJsTypesDestructured(doc) {
-  const { DEFAULT_SCHEMA, CORE_SCHEMA, load } = require('js-yaml');
+function unsafeJsTypesDestructured(doc, otherTypes) {
+  const { DEFAULT_SCHEMA, CORE_SCHEMA, Schema, load } = require('js-yaml');
   const { all: allJsTypes, function: jsFunctionType } = require('js-yaml-js-types');
   const jsFunctionDirect = require('js-yaml-js-types/function');
   // ruleid: js.unsafe-yaml-schema
@@ -69,19 +95,30 @@ function unsafeJsTypesDestructured(doc) {
   const s3 = CORE_SCHEMA.extend(jsFunctionDirect);
   // ruleid: js.unsafe-yaml-schema
   const s4 = CORE_SCHEMA.withTags(jsFunctionDirect);
-  return [s1, s2, s3, s4].map((schema) => load(doc, { schema }));
+  // ruleid: js.unsafe-yaml-schema
+  const s5 = Schema.create([DEFAULT_SCHEMA], allJsTypes);
+  // ruleid: js.unsafe-yaml-schema
+  const s6 = new Schema({ include: [DEFAULT_SCHEMA], explicit: [jsFunctionType] });
+  // ok: js.unsafe-yaml-schema
+  const safeOther = DEFAULT_SCHEMA.extend(otherTypes);
+  return [s1, s2, s3, s4, s5, s6, safeOther].map((schema) => load(doc, { schema }));
 }
 
 // Custom !!js/function / tag:yaml.org,2002:js/function tags (module require).
 function unsafeCustomTagMod(resolveFn) {
   const yaml = require('js-yaml');
+  const fnTag = 'tag:yaml.org,2002:js/function';
   // ruleid: js.unsafe-yaml-schema
   const t1 = new yaml.Type('tag:yaml.org,2002:js/function', { kind: 'scalar', construct: resolveFn });
   // ruleid: js.unsafe-yaml-schema
   const t2 = new yaml.Type('!!js/function', { kind: 'scalar', construct: resolveFn });
   // ruleid: js.unsafe-yaml-schema
   const t3 = yaml.defineScalarTag('tag:yaml.org,2002:js/function', { resolve: resolveFn });
-  return [t1, t2, t3];
+  // ruleid: js.unsafe-yaml-schema
+  const t4 = new yaml.Type(fnTag, { kind: 'scalar', construct: resolveFn });
+  // ruleid: js.unsafe-yaml-schema
+  const t5 = yaml.defineScalarTag(fnTag, { resolve: resolveFn });
+  return [t1, t2, t3, t4, t5];
 }
 
 // Custom !!js/function tags via destructured require.
@@ -121,12 +158,22 @@ function safeUsage(doc, data) {
   yaml.dump(data, { schema: yaml.DEFAULT_FULL_SCHEMA });
   // ok: js.unsafe-yaml-schema
   yaml.safeDump(data, { schema: yaml.DEFAULT_FULL_SCHEMA });
+  // ok: js.unsafe-yaml-schema
+  const dumpOpts = { schema: yaml.DEFAULT_FULL_SCHEMA };
+  yaml.dump(data, dumpOpts);
+  // ok: js.unsafe-yaml-schema
+  const safeDumpOpts = { schema: yaml.DEFAULT_FULL_SCHEMA };
+  yaml.safeDump(data, safeDumpOpts);
 
   // Non-executable types from js-yaml-js-types (regexp, undefined).
   // ok: js.unsafe-yaml-schema
   const reSchema = yaml.DEFAULT_SCHEMA.extend(jsTypes.regexp);
   // ok: js.unsafe-yaml-schema
   const undefSchema = yaml.DEFAULT_SCHEMA.extend([jsTypes.undefined]);
+  // ok: js.unsafe-yaml-schema
+  const safeV3Schema = yaml.Schema.create([yaml.DEFAULT_SCHEMA], [jsTypes.regexp]);
+  // ok: js.unsafe-yaml-schema
+  const safeNewSchema = new yaml.Schema({ include: [yaml.DEFAULT_SCHEMA], explicit: [jsTypes.undefined] });
 
   // Custom non-function tags.
   // ok: js.unsafe-yaml-schema
@@ -146,13 +193,15 @@ function safeUsage(doc, data) {
   // ok: js.unsafe-yaml-schema
   otherLib.Schema.create([otherLib.DEFAULT_FULL_SCHEMA], []);
   // ok: js.unsafe-yaml-schema
+  const otherSchema = new otherLib.Schema({ include: [otherLib.DEFAULT_SCHEMA], explicit: otherLib.all });
+  // ok: js.unsafe-yaml-schema
   otherLib.DEFAULT_SCHEMA.withTags(otherLib.customTypes);
   // ok: js.unsafe-yaml-schema
   const otherType = new otherLib.Type('!!js/function', { kind: 'scalar' });
   // ok: js.unsafe-yaml-schema
   const otherTag = otherLib.defineScalarTag('tag:yaml.org,2002:js/function', {});
 
-  return [reSchema, undefSchema, pointType, labelTag, parsed, otherType, otherTag];
+  return [reSchema, undefSchema, safeV3Schema, safeNewSchema, pointType, labelTag, parsed, otherSchema, otherType, otherTag];
 }
 
 // Known limits:

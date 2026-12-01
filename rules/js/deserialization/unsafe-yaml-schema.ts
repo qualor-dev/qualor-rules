@@ -29,6 +29,12 @@ export function unsafeEsImports(doc: string, customType: unknown) {
   yaml.Schema.create([DEFAULT_FULL_SCHEMA], [customType]);
   // ruleid: js.unsafe-yaml-schema
   load(doc, { schema: FULL });
+  const schema = yaml.DEFAULT_FULL_SCHEMA;
+  // ruleid: js.unsafe-yaml-schema
+  yaml.load(doc, { schema });
+  const localFull = DEFAULT_FULL_SCHEMA;
+  // ruleid: js.unsafe-yaml-schema
+  load(doc, { schema: localFull });
   // ruleid: js.unsafe-yaml-schema
   const s1 = DEFAULT_SCHEMA.extend(jsTypes.all);
   // ruleid: js.unsafe-yaml-schema
@@ -44,20 +50,25 @@ export function unsafeEsImports(doc: string, customType: unknown) {
   // ruleid: js.unsafe-yaml-schema
   const s7 = CORE_SCHEMA.withTags(jsFn);
   // ruleid: js.unsafe-yaml-schema
+  const s8 = yaml.Schema.create([DEFAULT_SCHEMA], jsTypes.all);
+  // ruleid: js.unsafe-yaml-schema
+  const s9 = new Schema({ include: [DEFAULT_SCHEMA], explicit: all });
+  const fnTag = 'tag:yaml.org,2002:js/function';
+  // ruleid: js.unsafe-yaml-schema
   const t1 = new yaml.Type('!!js/function', { kind: 'scalar' });
   // ruleid: js.unsafe-yaml-schema
   const t2 = new yamlNs.Type('tag:yaml.org,2002:js/function', { kind: 'scalar' });
   // ruleid: js.unsafe-yaml-schema
   const t3 = new Type('!!js/function', { kind: 'scalar' });
   // ruleid: js.unsafe-yaml-schema
-  const t4 = new YamlType('tag:yaml.org,2002:js/function', { kind: 'scalar' });
+  const t4 = new YamlType(fnTag, { kind: 'scalar' });
   // ruleid: js.unsafe-yaml-schema
   const t5 = yaml.defineScalarTag('tag:yaml.org,2002:js/function', { resolve: () => null });
   // ruleid: js.unsafe-yaml-schema
   const t6 = defineScalarTag('!!js/function', { resolve: () => null });
   // ruleid: js.unsafe-yaml-schema
-  const t7 = defTag('tag:yaml.org,2002:js/function', { resolve: () => null });
-  return [Schema, s1, s2, s3, s4, s5, s6, s7, t1, t2, t3, t4, t5, t6, t7];
+  const t7 = defTag(fnTag, { resolve: () => null });
+  return [Schema, s1, s2, s3, s4, s5, s6, s7, s8, s9, t1, t2, t3, t4, t5, t6, t7];
 }
 
 export function safeEsImports(doc: string, data: unknown) {

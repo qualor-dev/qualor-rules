@@ -11,18 +11,19 @@
 `js-yaml` configurations that re-enable deserialization of executable JavaScript functions
 (`!!js/function`):
 
-- explicit use of `DEFAULT_FULL_SCHEMA` (from `js-yaml` v3) in loader options, `.extend()`, or
-  `Schema.create()`;
-- schemas extended with `js-yaml-js-types` (`.all`, `.function`, or `js-yaml-js-types/function`)
-  via `.extend()` (`js-yaml` v4) or `.withTags()` (`js-yaml` v5);
+- explicit use of `DEFAULT_FULL_SCHEMA` (from `js-yaml` v3) in loader options (inline or via a
+  local variable), `.extend()`, or `Schema.create()`;
+- schemas extended or built with `js-yaml-js-types` (`.all`, `.function`, or
+  `js-yaml-js-types/function`) via `.extend()` (`js-yaml` v4), `.withTags()` (`js-yaml` v5),
+  `Schema.create()` (`js-yaml` v3), or `new Schema({ explicit: ... })` (`js-yaml` v3/v4);
 - custom `!!js/function` or `tag:yaml.org,2002:js/function` tags created with `js-yaml`'s
-  `new Type(...)` or `defineScalarTag(...)`.
+  `new Type(...)` or `defineScalarTag(...)` (literals or propagated string constants).
 
 Bare `yaml.load(text)` is not reported because `js-yaml` v4 (`DEFAULT_SCHEMA`) and v5
-(`CORE_SCHEMA`) are safe by default. Serialization (`dump` / `safeDump`), non-executable types from
-`js-yaml-js-types` (`.regexp`, `.undefined`), `eemeli/yaml`'s `parse()`, look-alike libraries, and
-test files (`*.test.*`, `*.spec.*`, `*-test.*`, `*_test.*`, `__tests__/`, `test/`, `tests/`) are
-skipped.
+(`CORE_SCHEMA`) are safe by default. Serialization (`dump` / `safeDump`, including options objects
+passed only to them), non-executable types from `js-yaml-js-types` (`.regexp`, `.undefined`),
+`eemeli/yaml`'s `parse()`, look-alike libraries, and test files (`*.test.*`, `*.spec.*`,
+`*-test.*`, `*_test.*`, `__tests__/`, `test/`, `tests/`) are skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
