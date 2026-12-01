@@ -14,13 +14,15 @@
 CORS middleware configurations that allow credentials (`Access-Control-Allow-Credentials: true`)
 alongside wildcard or catch-all origins:
 
-- Flask-CORS `CORS(app, supports_credentials=True)` or `cors.init_app(app, supports_credentials=True)`
-  without explicit non-wildcard `origins`, `resources`, or `app.config["CORS_ORIGINS"]` (because
-  Flask-CORS defaults to `origins="*"` and `send_wildcard=False`, which reflects every `Origin`
-  header), as well as explicit wildcard `origins` (`"*"`, `["*"]`, `".*"`, `re.compile(r"^.*$")`),
-  per-resource `resources` entries with wildcard or omitted origins, `@cross_origin(supports_credentials=True)`
-  with default or wildcard origins, and `app.config["CORS_SUPPORTS_CREDENTIALS"] = True` without
-  restricted `CORS_ORIGINS`;
+- Flask-CORS `CORS(app, supports_credentials=True)`, `CORS(supports_credentials=True)`, or
+  `cors.init_app(app, supports_credentials=True)` without explicit non-wildcard `origins`,
+  `resources`, or `app.config["CORS_ORIGINS"]` / `["CORS_RESOURCES"]` (because Flask-CORS defaults
+  to `origins="*"` and `send_wildcard=False`, which reflects every `Origin` header), as well as
+  explicit wildcard `origins` (`"*"`, `["*"]`, `".*"`, `re.compile(r"^.*$")`, inline or via a local
+  variable), string/list `resources` or per-resource `resources` entries with wildcard or omitted
+  origins (unless `"supports_credentials": False`), `@cross_origin(supports_credentials=True)` with
+  default or wildcard origins, and `app.config["CORS_SUPPORTS_CREDENTIALS"] = True` without
+  restricted `CORS_ORIGINS`, `CORS_RESOURCES`, or explicit `origins=`;
 - `django-cors-headers` settings with `CORS_ALLOW_CREDENTIALS = True` together with
   `CORS_ALLOW_ALL_ORIGINS = True` or the legacy `CORS_ORIGIN_ALLOW_ALL = True`;
 - Starlette and FastAPI `CORSMiddleware` (via `add_middleware`, `Middleware(...)`, or direct ASGI
@@ -34,7 +36,7 @@ without credentials are not reported. Test code is not scanned.
 ## Why it matters
 
 <!-- begin: why-it-matters -->
-When a server reflects any incoming `Origin` header alongside `Access-Control-Allow-Credentials: true`,
+When a server reflects any incoming `Origin` header with `Access-Control-Allow-Credentials: true`,
 any website a signed-in user visits can issue authenticated cross-origin requests with the user's
 cookies or credentials and read the responses (CWE-942). This effectively bypasses the browser
 Same-Origin Policy for authenticated endpoints.
