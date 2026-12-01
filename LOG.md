@@ -30,6 +30,7 @@ Entry format:
 - **Plan:** Wave 1 (misuse, hotspot, zip-slip, non-request-taint) → Wave 2 (6 new frameworks across shared source blocks + Roslyn `sources.yml`) → Wave 3 (request-taint rules + remaining topic rows) → Wave 4 (`npm run measure` + full gates). Batches of ≤ 4 rows per worktree under `E:/Personal/qualor/worktrees/qualor-rules-<lang>-20261201-<k>`.
 - **Progress:**
   - Doc gate completed for all 5 languages (`2a6c3057`): 121 rows added to `BACKLOG.md`, 5 new noise projects pinned in `REFERENCE.md` (`immich`, `logto`, `kafbat-kafka-ui`, `gatus`, `nugetgallery`).
+  - `csharp-engine-prep` (`86097730`): merged `--ff-only`; added `own-sources-only`, `constant:`, `non-constant-args:`, `outside-if:`, `with-call:`, `attributes:` and custom `message:` to Roslyn engine (890/890 `dotnet test`, `test:docker` green).
 - **Done:** (in progress)
 - **Blocked:** none.
 - **Backlog:** +121 rows added from `COVERAGE.md`; header-injection (all 5 languages) and `java.template-injection#spring-view-names` recorded as N/A.
