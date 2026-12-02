@@ -87,6 +87,8 @@ if __name__ == "__main__":
 <!-- begin: known-limits -->
 - Options unpacked from a dictionary (`app.run(**opts)`, `app.config.update(**cfg)`,
   `run_simple(..., **opts)`) are not read.
+- An imported `app` calling `app.run(debug=True)` or `app.config["DEBUG"] = True` in a module that
+  does not import `flask` (such as a standalone `run.py` entrypoint) is not recognised as Flask.
 - Bare `DEBUG = True` in a Django split-settings file that only imports another settings module
   (`from .base import *`) without assigning any other Django setting in that file is not matched.
 - Test code (`test_*.py`, `*_test.py`, `conftest.py`, `tests.py`, `tests/`, `test/`) is not

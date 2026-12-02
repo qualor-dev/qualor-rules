@@ -51,6 +51,24 @@ def flask_typed_and_current_app_unsafe(webapp: Flask):
     current_app.debug = True
     # ruleid: python.debug-enabled
     current_app.config["DEBUG"] = True
+    # ruleid: python.debug-enabled
+    current_app.config.update(DEBUG=True)
+    # ruleid: python.debug-enabled
+    current_app.config.update({"DEBUG": True})
+    # ruleid: python.debug-enabled
+    current_app.config.from_mapping(DEBUG=True)
+    # ruleid: python.debug-enabled
+    current_app.config.from_mapping({"DEBUG": True})
+    # ruleid: python.debug-enabled
+    current_app.config.setdefault("DEBUG", True)
+
+
+def flask_typed_param_named_app_unsafe(app: Flask):
+    # Typed `app: Flask` parameter is still reported even though untyped `app` params are excluded.
+    # ruleid: python.debug-enabled
+    app.run(debug=True)
+    # ruleid: python.debug-enabled
+    app.config["DEBUG"] = True
 
 
 def flask_imported_app_unsafe():
@@ -62,6 +80,18 @@ def flask_imported_app_unsafe():
     app.run(use_debugger=True)
     # ruleid: python.debug-enabled
     app.debug = True
+    # ruleid: python.debug-enabled
+    app.config["DEBUG"] = True
+    # ruleid: python.debug-enabled
+    app.config.update(DEBUG=True)
+    # ruleid: python.debug-enabled
+    app.config.update({"DEBUG": True})
+    # ruleid: python.debug-enabled
+    app.config.from_mapping(DEBUG=True)
+    # ruleid: python.debug-enabled
+    app.config.from_mapping({"DEBUG": True})
+    # ruleid: python.debug-enabled
+    app.config.setdefault("DEBUG", True)
 
 
 # --- Werkzeug run_simple(use_debugger=True) and DebuggedApplication: unsafe forms ---
@@ -163,6 +193,11 @@ class DevelopmentConfig(Config):
     DEBUG = True
 
 
+class TestingConfig:
+    # ruleid: python.debug-enabled
+    DEBUG = True
+
+
 class CustomSubConfig(Config):
     # ruleid: python.debug-enabled
     DEBUG = True
@@ -259,9 +294,47 @@ class MethodInsideConfig(Config):
 class CustomRunner:
     def __init__(self):
         self.debug = False
+        self.config = {}
 
     def run(self, debug=False, use_debugger=False):
         return debug or use_debugger
+
+    def configure(self):
+        # Non-Flask self.config must not be flagged.
+        # ok: python.debug-enabled
+        self.config["DEBUG"] = True
+        # ok: python.debug-enabled
+        self.config.update(DEBUG=True)
+        # ok: python.debug-enabled
+        self.config.update({"DEBUG": True})
+        # ok: python.debug-enabled
+        self.config.setdefault("DEBUG", True)
+
+
+class MappingConfig:
+    def from_mapping(self, *args, **kwargs):
+        return args, kwargs
+
+
+class NonFlaskService:
+    def __init__(self):
+        self.config = MappingConfig()
+
+    def configure(self):
+        # ok: python.debug-enabled
+        self.config.from_mapping(DEBUG=True)
+        # ok: python.debug-enabled
+        self.config.from_mapping({"DEBUG": True})
+
+
+def untyped_app_param_safe(app):
+    # Untyped parameter named `app` is not assumed to be a Flask app.
+    # ok: python.debug-enabled
+    app.run(debug=True)
+    # ok: python.debug-enabled
+    app.debug = True
+    # ok: python.debug-enabled
+    app.config["DEBUG"] = True
 
 
 def lookalike_safe():
@@ -272,6 +345,8 @@ def lookalike_safe():
     runner.run(use_debugger=True)
     # ok: python.debug-enabled
     runner.debug = True
+    # ok: python.debug-enabled
+    runner.config["DEBUG"] = True
 
     # Local `app` assigned a non-Flask object is not flagged.
     app = CustomRunner()
@@ -279,6 +354,8 @@ def lookalike_safe():
     app.run(debug=True)
     # ok: python.debug-enabled
     app.debug = True
+    # ok: python.debug-enabled
+    app.config["DEBUG"] = True
 
 
 # --- Known limits ---

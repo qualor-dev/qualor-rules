@@ -45,6 +45,8 @@ rules:
     # Known limits (each has a `todo` line in the test file):
     # - Options unpacked via **kwargs (`app.run(**opts)`, `app.config.update(**cfg)`,
     #   `run_simple(..., **opts)`) are not read (`todoruleid:`).
+    # - An imported `app` calling `app.run(debug=True)` or `app.config["DEBUG"] = True` in a module
+    #   that does not import `flask` (such as a thin `run.py` entrypoint) is not recognised as Flask.
     # - Bare `DEBUG = True` in a Django split-settings file that only imports another settings
     #   module (`from .base import *`) without any local Django setting assignment is not matched.
     paths:
@@ -54,46 +56,60 @@ rules:
     patterns:
       - pattern-regex: (?s)\A(?=.*?(?:\b(?:DEBUG|use_debugger|DebuggedApplication)\b|\bdebug\s*=)).*\z
       - pattern-either:
-          # Flask: app.run(debug=True), app.run(use_debugger=True), app.debug = True on a local or
-          # typed Flask instance.
+          # Flask: app.run(debug=True / use_debugger=True), app.debug = True, and app.config DEBUG
+          # mutations on a local or typed Flask instance.
           - patterns:
-              - pattern-either:
+              - pattern-either: &flask-app-debug
                   - pattern: $APP.run(..., debug=True, ...)
                   - pattern: $APP.run(..., use_debugger=True, ...)
                   - pattern: $APP.debug = True
+                  - pattern: '$APP.config["DEBUG"] = True'
+                  - pattern: $APP.config.update(..., DEBUG=True, ...)
+                  - pattern: '$APP.config.update(..., {..., "DEBUG": True, ...}, ...)'
+                  - pattern: $APP.config.from_mapping(..., DEBUG=True, ...)
+                  - pattern: '$APP.config.from_mapping(..., {..., "DEBUG": True, ...}, ...)'
+                  - pattern: '$APP.config.setdefault("DEBUG", True)'
               - pattern-not:
                   patterns:
-                    - pattern-either:
-                        - pattern: $APP.run(..., debug=True, ...)
-                        - pattern: $APP.run(..., use_debugger=True, ...)
-                        - pattern: $APP.debug = True
+                    - pattern-either: *flask-app-debug
                     - pattern-not-inside: |
                         $APP = flask.Flask(...)
                         ...
                     - pattern-not-inside: |
                         def $F(..., $APP: flask.Flask, ...):
                             ...
-          # Flask: inline Flask(...).run(debug=True / use_debugger=True) and current_app.debug = True.
+          # Flask: inline Flask(...).run(...) and current_app debug/config settings.
           - pattern: flask.Flask(...).run(..., debug=True, ...)
           - pattern: flask.Flask(...).run(..., use_debugger=True, ...)
           - pattern: flask.current_app.debug = True
-          # Flask: imported `app` calling app.run(debug=True / use_debugger=True) or app.debug = True
-          # (excluding local reassignments to non-Flask objects).
+          - pattern: 'flask.current_app.config["DEBUG"] = True'
+          - pattern: flask.current_app.config.update(..., DEBUG=True, ...)
+          - pattern: 'flask.current_app.config.update(..., {..., "DEBUG": True, ...}, ...)'
+          - pattern: flask.current_app.config.from_mapping(..., DEBUG=True, ...)
+          - pattern: 'flask.current_app.config.from_mapping(..., {..., "DEBUG": True, ...}, ...)'
+          - pattern: 'flask.current_app.config.setdefault("DEBUG", True)'
+          # Flask: imported `app` in a Flask module (excluding local reassignments and untyped `app`
+          # function parameters; typed `app: Flask` parameters are covered by the branch above).
           - patterns:
+              - pattern-inside: |
+                  import flask
+                  ...
               - pattern-either:
                   - pattern: app.run(..., debug=True, ...)
                   - pattern: app.run(..., use_debugger=True, ...)
                   - pattern: app.debug = True
+                  - pattern: 'app.config["DEBUG"] = True'
+                  - pattern: app.config.update(..., DEBUG=True, ...)
+                  - pattern: 'app.config.update(..., {..., "DEBUG": True, ...}, ...)'
+                  - pattern: app.config.from_mapping(..., DEBUG=True, ...)
+                  - pattern: 'app.config.from_mapping(..., {..., "DEBUG": True, ...}, ...)'
+                  - pattern: 'app.config.setdefault("DEBUG", True)'
               - pattern-not-inside: |
                   app = $OTHER
                   ...
-          # Flask: app.config["DEBUG"] = True, update, from_mapping, and setdefault.
-          - pattern: '$APP.config["DEBUG"] = True'
-          - pattern: $APP.config.update(..., DEBUG=True, ...)
-          - pattern: '$APP.config.update(..., {..., "DEBUG": True, ...}, ...)'
-          - pattern: $APP.config.from_mapping(..., DEBUG=True, ...)
-          - pattern: '$APP.config.from_mapping(..., {..., "DEBUG": True, ...}, ...)'
-          - pattern: '$APP.config.setdefault("DEBUG", True)'
+              - pattern-not-inside: |
+                  def $F(..., app, ...):
+                      ...
           # Werkzeug: run_simple(..., use_debugger=True) and DebuggedApplication(...).
           - pattern: werkzeug.serving.run_simple(..., use_debugger=True, ...)
           - pattern: werkzeug.debug.DebuggedApplication(...)
@@ -164,7 +180,7 @@ rules:
                                   ...
                           - metavariable-regex:
                               metavariable: $CLS
-                              regex: (?i)^(?:Base|Default|Dev|Development|Local|Staging|Prod|Production|App|Flask)?Config$
+                              regex: (?i)^(?:Base|Default|Dev|Development|Local|Staging|Prod|Production|Test|Testing|App|Flask)?Config$
                     - pattern-not-inside:
                         patterns:
                           - pattern-inside: |
