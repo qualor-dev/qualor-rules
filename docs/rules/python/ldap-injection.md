@@ -95,6 +95,11 @@ def lookup():
 - Mixing a filter-escaped value and a raw request value in the same filter string (or a DN-escaped
   value and a raw request value in the same DN) is missed because the escaper label propagates
   across the combined string.
+- Positional `.search()`, `.bind()`, and `.rebind()` calls without LDAP keyword arguments
+  (`search_base=`, `search_filter=`, `base=`, `filterstr=`, `who=`) or `ldap.SCOPE_*` require a
+  recognisable `ldap3.Connection`, `ldap.initialize()`, `ldap.open()`, or `LDAPObject` receiver so
+  non-LDAP `.search()` and `.bind()` calls stay quiet; an untyped connection returned from a helper
+  in another module is missed for positional calls.
 - `ldap3` and `python-ldap` sinks require a top-level import of `ldap3` or `ldap`; imports nested
   inside `try:` or `if TYPE_CHECKING:` are missed.
 - An allow-list is recognised only as a lookup in a module-level upper-case dict literal of

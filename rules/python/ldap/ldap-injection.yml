@@ -48,6 +48,12 @@ rules:
     # - Mixing a filter-escaped value and a raw tainted value in the same filter string (or a
     #   DN-escaped value and a raw value in the same DN string) is missed because the escaper
     #   label propagates across the combined expression (todoruleid).
+    # - Generic `.search()`, `.bind()`, and `.rebind()` calls without LDAP keyword arguments
+    #   (`search_base=`, `search_filter=`, `base=`, `filterstr=`, `who=`) or `ldap.SCOPE_*`
+    #   require a recognisable `ldap3.Connection` or `ldap.initialize()`/`ldap.open()`/`LDAPObject`
+    #   receiver so `re.compile(...).search()`, search-index `.search()`, and UI/socket
+    #   `.bind()` stay quiet; an untyped connection returned by a helper in another module is
+    #   missed for positional `.search()`/`.bind()` (todoruleid).
     # - An allow-list is recognised as a lookup in a module-level upper-case dict literal of
     #   literals that is never mutated; a membership check (`if x not in ALLOWED: return`) is not
     #   recognised (todook).
@@ -549,7 +555,25 @@ rules:
               - pattern: ldap.filter.filter_format($TPL, ...)
               - metavariable-regex:
                   metavariable: $TPL
-                  regex: ^[rRbBuU]{0,2}["']
+                  regex: ^[rRbBuU]{0,2}("(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*')$
+          - patterns:
+              - pattern-inside: |
+                  $TPL = $TPLLIT
+                  ...
+              - metavariable-regex:
+                  metavariable: $TPLLIT
+                  regex: ^[rRbBuU]{0,2}("(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*')$
+              - pattern-not-inside: |
+                  $TPL = $TPLLIT
+                  ...
+                  $TPL = $OTHER
+                  ...
+              - pattern-not-inside: |
+                  $TPL = $TPLLIT
+                  ...
+                  $TPL += $OTHER
+                  ...
+              - pattern: ldap.filter.filter_format($TPL, ...)
       - label: DN_ESC
         pattern-either:
           - pattern: ldap3.utils.dn.escape_rdn(...)
@@ -643,7 +667,8 @@ rules:
                         ...
     pattern-sinks:
       # LDAP search filter sinks (ldap3 and python-ldap): cleared only by FILTER_ESC (RFC 4515),
-      # never by DN_ESC (RFC 4514).
+      # never by DN_ESC (RFC 4514). Positional .search() is bound to recognisable LDAP receivers
+      # (or ldap.SCOPE_*) so compiled regex .search() and non-LDAP .search() stay quiet.
       - requires: __SOURCE__ and not FILTER_ESC
         patterns:
           - pattern-either:
@@ -652,7 +677,21 @@ rules:
                       import ldap3
                       ...
                   - pattern-either:
-                      - pattern: $C.search($BASE, $FILTER, ...)
+                      - patterns:
+                          - pattern: $C.search($BASE, $FILTER, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $C.search($BASE, $FILTER, ...)
+                                - pattern-not: ldap3.Connection(...).search($BASE, $FILTER, ...)
+                                - pattern-not-inside: |
+                                    $C = ldap3.Connection(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    with ldap3.Connection(...) as $C:
+                                      ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: ldap3.Connection, ...):
+                                      ...
                       - pattern: $C.search(..., search_filter=$FILTER, ...)
                       - pattern: $C.extend.standard.paged_search($BASE, $FILTER, ...)
                       - pattern: $C.extend.standard.paged_search(..., search_filter=$FILTER, ...)
@@ -661,7 +700,25 @@ rules:
                       import ldap
                       ...
                   - pattern-either:
-                      - pattern: $C.search($BASE, $SCOPE, $FILTER, ...)
+                      - patterns:
+                          - pattern: $C.search($BASE, $SCOPE, $FILTER, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $C.search($BASE, $SCOPE, $FILTER, ...)
+                                - pattern-not: $C.search($BASE, ldap.SCOPE_BASE, $FILTER, ...)
+                                - pattern-not: $C.search($BASE, ldap.SCOPE_ONELEVEL, $FILTER, ...)
+                                - pattern-not: $C.search($BASE, ldap.SCOPE_SUBTREE, $FILTER, ...)
+                                - pattern-not: ldap.initialize(...).search($BASE, $SCOPE, $FILTER, ...)
+                                - pattern-not: ldap.open(...).search($BASE, $SCOPE, $FILTER, ...)
+                                - pattern-not-inside: |
+                                    $C = ldap.initialize(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $C = ldap.open(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: ldap.ldapobject.LDAPObject, ...):
+                                      ...
                       - pattern: $C.search(..., filterstr=$FILTER, ...)
                       - pattern: $C.search_s($BASE, $SCOPE, $FILTER, ...)
                       - pattern: $C.search_s(..., filterstr=$FILTER, ...)
@@ -671,47 +728,99 @@ rules:
                       - pattern: $C.search_ext(..., filterstr=$FILTER, ...)
                       - pattern: $C.search_ext_s($BASE, $SCOPE, $FILTER, ...)
                       - pattern: $C.search_ext_s(..., filterstr=$FILTER, ...)
-          - pattern-not: re.search(...)
-          - pattern-not: regex.search(...)
           - focus-metavariable: $FILTER
-      # LDAP distinguished name (DN) sinks: search base DNs and bind user DNs in ldap3 and
-      # python-ldap. Cleared only by DN_ESC (RFC 4514), never by FILTER_ESC (RFC 4515).
+      # LDAP distinguished name (DN) sinks: split strictly between ldap3 (search, paged_search,
+      # Connection, rebind; NOT Connection.bind(), whose 1st arg is read_server_info bool) and
+      # python-ldap (search*, simple_bind*, bind*). Cleared only by DN_ESC (RFC 4514), never by
+      # FILTER_ESC (RFC 4515).
       - requires: __SOURCE__ and not DN_ESC
         patterns:
           - pattern-either:
-              - pattern-inside: |
-                  import ldap3
-                  ...
-              - pattern-inside: |
-                  import ldap
-                  ...
-          - pattern-either:
-              - pattern: $C.search($DN, $ARG2, ...)
-              - pattern: $C.search(..., search_base=$DN, ...)
-              - pattern: $C.extend.standard.paged_search($DN, $FILTER, ...)
-              - pattern: $C.extend.standard.paged_search(..., search_base=$DN, ...)
-              - pattern: ldap3.Connection($SRV, $DN, ...)
-              - pattern: ldap3.Connection(..., user=$DN, ...)
-              - pattern: $C.rebind($DN, ...)
-              - pattern: $C.rebind(..., user=$DN, ...)
-              - pattern: $C.search(..., base=$DN, ...)
-              - pattern: $C.search_s($DN, $SCOPE, ...)
-              - pattern: $C.search_s(..., base=$DN, ...)
-              - pattern: $C.search_st($DN, $SCOPE, ...)
-              - pattern: $C.search_st(..., base=$DN, ...)
-              - pattern: $C.search_ext($DN, $SCOPE, ...)
-              - pattern: $C.search_ext(..., base=$DN, ...)
-              - pattern: $C.search_ext_s($DN, $SCOPE, ...)
-              - pattern: $C.search_ext_s(..., base=$DN, ...)
-              - pattern: $C.simple_bind_s($DN, ...)
-              - pattern: $C.simple_bind_s(..., who=$DN, ...)
-              - pattern: $C.simple_bind($DN, ...)
-              - pattern: $C.simple_bind(..., who=$DN, ...)
-              - pattern: $C.bind_s($DN, ...)
-              - pattern: $C.bind_s(..., who=$DN, ...)
-              - pattern: $C.bind($DN, ...)
-              - pattern: $C.bind(..., who=$DN, ...)
-          - pattern-not: re.search(...)
-          - pattern-not: regex.search(...)
-          - pattern-not: $C.bind(($HOST, $PORT))
+              - patterns:
+                  - pattern-inside: |
+                      import ldap3
+                      ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $C.search($DN, $FILTER, ...)
+                              - pattern: $C.rebind($DN, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $C.search($DN, $FILTER, ...)
+                                    - pattern: $C.rebind($DN, ...)
+                                - pattern-not: ldap3.Connection(...).search($DN, $FILTER, ...)
+                                - pattern-not: ldap3.Connection(...).rebind($DN, ...)
+                                - pattern-not-inside: |
+                                    $C = ldap3.Connection(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    with ldap3.Connection(...) as $C:
+                                      ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: ldap3.Connection, ...):
+                                      ...
+                      - pattern: $C.search(..., search_base=$DN, ...)
+                      - pattern: $C.extend.standard.paged_search($DN, $FILTER, ...)
+                      - pattern: $C.extend.standard.paged_search(..., search_base=$DN, ...)
+                      - pattern: ldap3.Connection($SRV, $DN, ...)
+                      - pattern: ldap3.Connection(..., user=$DN, ...)
+                      - pattern: $C.rebind(..., user=$DN, ...)
+              - patterns:
+                  - pattern-inside: |
+                      import ldap
+                      ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $C.search($DN, $SCOPE, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $C.search($DN, $SCOPE, ...)
+                                - pattern-not: $C.search($DN, ldap.SCOPE_BASE, ...)
+                                - pattern-not: $C.search($DN, ldap.SCOPE_ONELEVEL, ...)
+                                - pattern-not: $C.search($DN, ldap.SCOPE_SUBTREE, ...)
+                                - pattern-not: ldap.initialize(...).search($DN, $SCOPE, ...)
+                                - pattern-not: ldap.open(...).search($DN, $SCOPE, ...)
+                                - pattern-not-inside: |
+                                    $C = ldap.initialize(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $C = ldap.open(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: ldap.ldapobject.LDAPObject, ...):
+                                      ...
+                      - patterns:
+                          - pattern: $C.bind($DN, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $C.bind($DN, ...)
+                                - pattern-not: ldap.initialize(...).bind($DN, ...)
+                                - pattern-not: ldap.open(...).bind($DN, ...)
+                                - pattern-not-inside: |
+                                    $C = ldap.initialize(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $C = ldap.open(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: ldap.ldapobject.LDAPObject, ...):
+                                      ...
+                      - pattern: $C.search(..., base=$DN, ...)
+                      - pattern: $C.search_s($DN, $SCOPE, ...)
+                      - pattern: $C.search_s(..., base=$DN, ...)
+                      - pattern: $C.search_st($DN, $SCOPE, ...)
+                      - pattern: $C.search_st(..., base=$DN, ...)
+                      - pattern: $C.search_ext($DN, $SCOPE, ...)
+                      - pattern: $C.search_ext(..., base=$DN, ...)
+                      - pattern: $C.search_ext_s($DN, $SCOPE, ...)
+                      - pattern: $C.search_ext_s(..., base=$DN, ...)
+                      - pattern: $C.simple_bind_s($DN, ...)
+                      - pattern: $C.simple_bind_s(..., who=$DN, ...)
+                      - pattern: $C.simple_bind($DN, ...)
+                      - pattern: $C.simple_bind(..., who=$DN, ...)
+                      - pattern: $C.bind_s($DN, ...)
+                      - pattern: $C.bind_s(..., who=$DN, ...)
+                      - pattern: $C.bind(..., who=$DN, ...)
           - focus-metavariable: $DN

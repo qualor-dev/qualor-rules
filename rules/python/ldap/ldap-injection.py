@@ -11,6 +11,7 @@ from flask import Flask, request
 import ldap
 import ldap.dn
 import ldap.filter
+from ldap.ldapobject import LDAPObject
 import ldap3
 from ldap3 import Connection, Server
 from ldap3.utils.conv import escape_filter_chars
@@ -24,6 +25,30 @@ api = FastAPI()
 server = Server("ldap://localhost")
 conn = Connection(server)
 ldap_conn = ldap.initialize("ldap://localhost")
+open_conn = ldap.open("localhost")
+
+FILTER_TPL = "(uid=%s)"
+
+
+def get_untyped_conn():
+    return conn
+
+
+class FakeIndex:
+    def search(self, query, limit):
+        return (query, limit)
+
+
+class FakeWidget:
+    def bind(self, event, callback):
+        return (event, callback)
+
+    def rebind(self, event):
+        return event
+
+
+def on_event():
+    return None
 
 ALLOWED_BASES = {
     "eng": "ou=eng,dc=example,dc=com",
@@ -62,6 +87,18 @@ def flask_ldap3_unsafe(dept):
     conn.rebind(f"cn={u},dc=example,dc=com", "secret")
     # ruleid: python.ldap-injection
     conn.rebind(user=f"cn={u},dc=example,dc=com", password="secret")
+    # Inline Connection(...) and context-manager `with Connection(...) as c:` receivers.
+    # ruleid: python.ldap-injection
+    Connection(server).search("dc=example,dc=com", f"(uid={u})")
+    # ruleid: python.ldap-injection
+    Connection(server).search(f"ou={ou},dc=example,dc=com", "(objectClass=*)")
+    # ruleid: python.ldap-injection
+    Connection(server).rebind(f"cn={u},dc=example,dc=com", "secret")
+    with Connection(server) as ctx_conn:
+        # ruleid: python.ldap-injection
+        ctx_conn.search("dc=example,dc=com", f"(uid={u})")
+        # ruleid: python.ldap-injection
+        ctx_conn.search(f"ou={ou},dc=example,dc=com", "(objectClass=*)")
     # Cross-escaper mistakes: filter escaper in DN and DN escaper in filter MUST be reported.
     # ruleid: python.ldap-injection
     conn.search(f"cn={escape_filter_chars(u)},dc=example,dc=com", "(objectClass=*)")
@@ -116,7 +153,29 @@ def flask_ldap3_safe(dept):
     conn.search("dc=example,dc=com", "(objectClass=*)", attributes=[u])
     # ok: python.ldap-injection
     c2 = Connection(server, user="cn=svc,dc=example,dc=com", password=u)
+    # In ldap3, Connection.bind() takes read_server_info (bool), NOT a DN.
+    # ok: python.ldap-injection
+    conn.bind(u)
     return str((c1, c2))
+
+
+def typed_ldap3_helper(c: Connection):
+    u = request.args["u"]
+    # ruleid: python.ldap-injection
+    c.search("dc=example,dc=com", f"(uid={u})")
+    # ruleid: python.ldap-injection
+    c.search(f"ou={u},dc=example,dc=com", "(objectClass=*)")
+
+
+def typed_pyldap_helper(c: LDAPObject):
+    u = request.args["u"]
+    scope = 2
+    # ruleid: python.ldap-injection
+    c.search("dc=example,dc=com", scope, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    c.search(f"ou={u},dc=example,dc=com", scope)
+    # ruleid: python.ldap-injection
+    c.bind(f"cn={u},dc=example,dc=com", "secret")
 
 
 # Flask + python-ldap: search, search_s, search_st, search_ext, search_ext_s, simple_bind*, bind*.
@@ -180,9 +239,64 @@ def flask_pyldap_unsafe():
     ldap_conn.bind(f"cn={u},dc=example,dc=com", "secret")
     # ruleid: python.ldap-injection
     ldap_conn.bind(who=f"cn={u},dc=example,dc=com", cred="secret")
-    # Tainted template passed to filter_format is NOT safe.
+    # Additional python-ldap receiver forms: ldap.open(), ldap.initialize() with variable scope,
+    # inline initialize/open, and SCOPE_* args.
+    scope_var = 2
+    # ruleid: python.ldap-injection
+    ldap_conn.search("dc=example,dc=com", scope_var, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    ldap_conn.search(f"ou={ou},dc=example,dc=com", scope_var)
+    # ruleid: python.ldap-injection
+    open_conn.search("dc=example,dc=com", scope_var, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    open_conn.search(f"ou={ou},dc=example,dc=com", scope_var)
+    # ruleid: python.ldap-injection
+    open_conn.bind(f"cn={u},dc=example,dc=com", "secret")
+    # ruleid: python.ldap-injection
+    ldap.initialize("ldap://localhost").search("dc=example,dc=com", scope_var, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    ldap.initialize("ldap://localhost").search(f"ou={ou},dc=example,dc=com", scope_var)
+    # ruleid: python.ldap-injection
+    ldap.initialize("ldap://localhost").bind(f"cn={u},dc=example,dc=com", "secret")
+    # ruleid: python.ldap-injection
+    ldap.open("localhost").search("dc=example,dc=com", scope_var, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    ldap.open("localhost").search(f"ou={ou},dc=example,dc=com", scope_var)
+    # ruleid: python.ldap-injection
+    ldap.open("localhost").bind(f"cn={u},dc=example,dc=com", "secret")
+    ext_conn = get_untyped_conn()
+    # ruleid: python.ldap-injection
+    ext_conn.search("dc=example,dc=com", ldap.SCOPE_BASE, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    ext_conn.search(f"ou={ou},dc=example,dc=com", ldap.SCOPE_BASE)
+    # ruleid: python.ldap-injection
+    ext_conn.search("dc=example,dc=com", ldap.SCOPE_ONELEVEL, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    ext_conn.search(f"ou={ou},dc=example,dc=com", ldap.SCOPE_ONELEVEL)
+    # ruleid: python.ldap-injection
+    ext_conn.search("dc=example,dc=com", ldap.SCOPE_SUBTREE, f"(uid={u})")
+    # ruleid: python.ldap-injection
+    ext_conn.search(f"ou={ou},dc=example,dc=com", ldap.SCOPE_SUBTREE)
+    # Tainted template passed to filter_format is NOT safe (direct, concat, %, .format, f-string,
+    # or mutated template variable).
     # ruleid: python.ldap-injection
     ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format(u, ["x"]))
+    # ruleid: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format("(ou=" + ou + ")(uid=%s)", [u]))
+    # ruleid: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format("(ou=%s)(uid=%%s)" % ou, [u]))
+    # ruleid: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format("(ou={})(uid=%s)".format(ou), [u]))
+    # ruleid: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format(f"(ou={ou})(uid=%s)", [u]))
+    dyn_tpl = "(uid=%s)"
+    dyn_tpl = f"(ou={ou})(uid=%s)"
+    # ruleid: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format(dyn_tpl, [u]))
+    dyn_tpl2 = "(uid=%s)"
+    dyn_tpl2 += f"(ou={ou})"
+    # ruleid: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format(dyn_tpl2, [u]))
     # Cross-escaper mistakes in python-ldap MUST be reported.
     # ruleid: python.ldap-injection
     ldap_conn.search_s(f"cn={ldap.filter.escape_filter_chars(u)},dc=example,dc=com", ldap.SCOPE_SUBTREE, "(objectClass=*)")
@@ -203,13 +317,17 @@ def flask_pyldap_safe():
     ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, f"(uid={ldap.filter.escape_filter_chars(u)})")
     # ok: python.ldap-injection
     ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format("(uid=%s)", [u]))
+    # Constant template variable with filter_format is safe for filters.
+    # ok: python.ldap-injection
+    ldap_conn.search_s("dc=example,dc=com", ldap.SCOPE_SUBTREE, ldap.filter.filter_format(FILTER_TPL, [u]))
     # ok: python.ldap-injection
     ldap_conn.search_s(f"cn={ldap.dn.escape_dn_chars(ou)},dc=example,dc=com", ldap.SCOPE_SUBTREE, "(objectClass=*)")
     # ok: python.ldap-injection
     ldap_conn.simple_bind_s(f"cn={ldap.dn.escape_dn_chars(u)},dc=example,dc=com", "secret")
     # ok: python.ldap-injection
     ldap_conn.simple_bind_s("cn=svc,dc=example,dc=com", u)
-    # Look-alikes in a file that also imports ldap/ldap3: re.search, regex.search and socket.bind.
+    # Look-alikes in a file that also imports ldap/ldap3: re.search, regex.search, compiled
+    # regex .search(u, pos), non-LDAP index.search(), UI widget.bind(), and socket.bind().
     # ok: python.ldap-injection
     m1 = re.search(r"^\w+$", u)
     # ok: python.ldap-injection
@@ -219,15 +337,28 @@ def flask_pyldap_safe():
     # ok: python.ldap-injection
     m2 = re.compile(r"^\w+$").search(u)
     # ok: python.ldap-injection
+    m2b = re.compile(r"^\w+$").search(u, 0)
+    pat = re.compile(r"^\w+$")
+    # ok: python.ldap-injection
+    m2c = pat.search(u, 0)
+    # ok: python.ldap-injection
     m3 = regex.search(r"^\w+$", u)
     # ok: python.ldap-injection
     m3b = regex.search(u, "text")
     # ok: python.ldap-injection
     m3c = regex.search(r"^\w+$", "text", u)
+    idx = FakeIndex()
+    # ok: python.ldap-injection
+    m4 = idx.search(u, 10)
+    widget = FakeWidget()
+    # ok: python.ldap-injection
+    m5 = widget.bind(u, on_event)
+    # ok: python.ldap-injection
+    m5b = widget.rebind(u)
     sock = socket.socket()
     # ok: python.ldap-injection
     sock.bind((u, 8080))
-    return str((m1, m1b, m1c, m2, m3, m3b, m3c))
+    return str((m1, m1b, m1c, m2, m2b, m2c, m3, m3b, m3c, m4, m5, m5b))
 
 
 # Django views and CBV.
@@ -318,4 +449,8 @@ def mixed_escaped_and_raw():
         return "bad", 400
     # todook: python.ldap-injection
     conn.search(f"ou={dept},dc=example,dc=com", "(objectClass=*)")
+    # Untyped helper-returned connection without LDAP keyword args or ldap.SCOPE_* is missed.
+    helper_conn = get_untyped_conn()
+    # todoruleid: python.ldap-injection
+    helper_conn.search("dc=example,dc=com", f"(uid={u})")
     return "ok"
