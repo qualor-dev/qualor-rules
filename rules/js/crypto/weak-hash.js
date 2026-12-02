@@ -70,7 +70,13 @@ async function unsafeWebCrypto(data) {
   const w6 = await subtle.digest('SHA-1', data);
   // ruleid: js.weak-hash
   const w7 = await subtle.digest({ name: 'SHA-1' }, data);
-  return [w1, w2, w3, w4, w5, w6, w7];
+  let { subtle: letSubtle } = globalThis.crypto;
+  // ruleid: js.weak-hash
+  const w8 = await letSubtle.digest('SHA-1', data);
+  const webSubtle = globalThis.crypto.subtle;
+  // ruleid: js.weak-hash
+  const w9 = await webSubtle.digest('SHA-1', data);
+  return [w1, w2, w3, w4, w5, w6, w7, w8, w9];
 }
 
 async function safeHashes(data, key, config) {

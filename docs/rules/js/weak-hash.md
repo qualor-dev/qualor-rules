@@ -18,8 +18,8 @@ cryptographic hash algorithm:
   `'sha-1'`, `'ripemd160'`, or `'rmd160'` (case-insensitive string literals and propagated
   constants);
 - `subtle.digest('SHA-1', ...)` and `subtle.digest({ name: 'SHA-1' }, ...)` via `crypto.subtle`,
-  `globalThis.crypto.subtle`, `window.crypto.subtle`, `webcrypto.subtle`, or destructured
-  `subtle`.
+  `globalThis.crypto.subtle`, `window.crypto.subtle`, `webcrypto.subtle`, or a destructured or
+  assigned `subtle` reference.
 
 `crypto.createHmac('sha1', ...)` and `crypto.createHmac('md5', ...)` are intentionally excluded
 (TOTP, webhook signatures, and legacy OAuth compatibility). Strong hash algorithms (`sha256`,

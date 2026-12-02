@@ -132,9 +132,14 @@ rules:
                   - pattern-not:
                       patterns:
                         - pattern-either: *subtle-bare-calls
-                        - pattern-not-inside: |
-                            const {..., subtle: $S, ...} = $C;
-                            ...
+                        - pattern-not-inside:
+                            pattern-either:
+                              - pattern-inside: |
+                                  var {..., subtle: $S, ...} = $C;
+                                  ...
+                              - pattern-inside: |
+                                  $S = $C.subtle;
+                                  ...
           - metavariable-regex:
               metavariable: $WALG
               regex: (?i)^sha-?1$
