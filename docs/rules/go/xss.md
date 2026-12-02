@@ -117,9 +117,13 @@ func Hello(w http.ResponseWriter, r *http.Request) {
   constants. Other constants (Gin's `binding.MIME*`, say) are not recognised, and the order of
   writes, which decides the type `net/http` sniffs, is not followed. Fiber's `c.SendString`,
   `c.Send`, `c.WriteString` and `c.Write` count only when the handler chains `c.Type` or sets an
-  HTML, SVG or XML content type earlier in the handler.
-- A `switch` allow-list on a variable counts as safe only when every `case` is a string literal and
-  the `default` branch returns in at most two statements.
+  HTML, SVG or XML content type earlier in the handler (and does not override it to a non-HTML
+  type afterwards).
+- A `switch` allow-list on a variable counts as safe (inside literal `case` branches and after the
+  switch) when every `case` is a string literal and `default` returns in at most two statements. A
+  `switch` with an init statement, a `default` with three or more statements before `return`, or a
+  variable reassigned before the `switch` is not recognised; a non-literal inside a `case` list of
+  four or more values is not checked.
 - A `text/template` is recognised by its import and must be assigned to a variable in the same
   function or package, be a parameter, or be a field reached through the method's receiver.
   Templates built and executed in one expression (`template.Must(...).Execute(...)`), built in
