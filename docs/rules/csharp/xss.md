@@ -8,27 +8,35 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) written
-into an HTML response without encoding:
+HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) and
+classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) written into an HTML response
+without encoding:
 
 - `Content(text, contentType)` of a controller or page, `Results.Content`, `Results.Text`,
   `TypedResults.Content` and `TypedResults.Text`, when the content type is HTML (`text/html`,
   `application/xhtml+xml` or `MediaTypeNames.Text.Html`);
 - a `ContentResult` whose `ContentType` is HTML;
-- raw HTML content: `new HtmlString(...)`, and `AppendHtml`, `AppendHtmlLine` and
+- raw HTML content: `new HtmlString(...)`, classic `new MvcHtmlString(...)`,
+  `MvcHtmlString.Create(...)`, `HtmlHelper.Raw(...)`, and `AppendHtml`, `AppendHtmlLine` and
   `SetHtmlContent` of an HTML content builder (`TagBuilder.InnerHtml`, a tag helper's output,
   `HtmlContentBuilder`);
-- `Response.WriteAsync(...)` after `Response.ContentType` is set to HTML in the same method.
+- `Response.WriteAsync(...)` after `Response.ContentType` is set to HTML in the same method, and
+  classic ASP.NET `Response.Write(...)` (`HttpResponse`/`HttpResponseBase`, whose `ContentType`
+  defaults to `text/html`) unless `ContentType` is set to a non-HTML MIME type.
 
-An error message that echoes a rejected value is reported too, also inside an allow-list check. Values
-encoded for HTML (`HtmlEncoder`, `WebUtility.HtmlEncode`) or for a URL (`UrlEncoder`,
+An error message that echoes a rejected value is reported too, also inside an allow-list check.
+Values encoded for HTML (`HtmlEncoder`, `WebUtility.HtmlEncode`, `HttpUtility.HtmlEncode`,
+`AntiXssEncoder.HtmlEncode`, `Server.HtmlEncode`, `Html.Encode`) or for a URL (`UrlEncoder`,
 `Uri.EscapeDataString`, `WebUtility.UrlEncode`) are not reported.
-Request data means the parameters of controller actions, Razor Pages handlers and Minimal API
-handlers (strings, string arrays, `StringValues`, forms, uploaded files, the body stream, and any
-parameter bound with `[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`, `[FromBody]` or
-`[AsParameters]`), `[BindProperty]` properties, and the request object itself (`Request.Query`,
-`Form`, `Headers`, `Cookies`, `RouteValues`, `Body`, ...). Numbers, booleans, GUIDs, dates and enums
-declared earlier in the file are not reported.
+Request data means the parameters of controller actions (ASP.NET Core, classic MVC 5
+`Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
+excepted), Razor Pages handlers and Minimal API handlers (strings, string arrays, `StringValues`,
+forms, uploaded files, the body stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`,
+`[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]`
+properties, and the request object itself (ASP.NET Core `Request.*`, classic ASP.NET `Request` /
+`HttpContext.Current.Request` / `HttpRequestBase`, `Request["key"]`, `Unvalidated.*`,
+`HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`). Numbers, booleans, GUIDs, dates
+and enums declared earlier in the file are not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -96,6 +104,7 @@ public class SearchController : ControllerBase
 - ASP.NET Core MVC and Web API
 - ASP.NET Core Minimal APIs
 - ASP.NET Core Razor Pages
+- Classic ASP.NET (System.Web, MVC 5, Web API 2)
 
 ## Known limits
 
@@ -152,6 +161,14 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.write>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.htmlstring>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.htmlhelper.raw>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.mvchtmlstring>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.security.antixss.antixssencoder.htmlencode>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpserverutility.htmlencode>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.content>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.contentresult>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.content>

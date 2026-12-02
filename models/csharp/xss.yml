@@ -119,6 +119,40 @@ sinks:
       - property: ContentType
         of: 0
         matches: '(?i)^\s*(text/html|application/xhtml\+xml)'
+  # Classic ASP.NET (System.Web, MVC 5): ContentType on HttpResponse(Base) defaults to text/html, so Write is an
+  # HTML sink unless ContentType is set to a non-HTML MIME type in the method. HtmlString, MvcHtmlString,
+  # HtmlHelper.Raw, Controller.Content and ContentResult mirror the ASP.NET Core sinks above.
+  # Sources (learn.microsoft.com): dotnet/api/system.web.httpresponse.write, system.web.htmlstring,
+  # system.web.mvc.mvchtmlstring, system.web.mvc.htmlhelper.raw, system.web.mvc.controller.content.
+  - method: System.Web.HttpResponse.Write
+    args: [0]
+    param-types: [System.String, System.Object, 'System.Char[]']
+    when:
+      - property: ContentType
+        unless: '(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+/[a-z0-9.+-]+'
+  - method: System.Web.HttpResponseBase.Write
+    args: [0]
+    param-types: [System.String, System.Object, 'System.Char[]']
+    when:
+      - property: ContentType
+        unless: '(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+/[a-z0-9.+-]+'
+  - method: System.Web.HtmlString..ctor
+    args: [0]
+  - method: System.Web.Mvc.MvcHtmlString..ctor
+    args: [0]
+  - method: System.Web.Mvc.MvcHtmlString.Create
+    args: [0]
+  - method: System.Web.Mvc.HtmlHelper.Raw
+    args: [0]
+  - method: System.Web.Mvc.Controller.Content
+    args: [0]
+    when:
+      - arg: 1
+        matches: '(?i)^\s*(text/html|application/xhtml\+xml)'
+  - property-set: System.Web.Mvc.ContentResult.Content
+    when:
+      - property: ContentType
+        matches: '(?i)^\s*(text/html|application/xhtml\+xml)'
 # Shared C# sanitizers (as in every taint model; see sql-injection.yml), the shared allow-lists, then the rule's own.
 sanitizers:
   - method: System.Int32.Parse
@@ -137,10 +171,14 @@ sanitizers:
   - method: System.Text.Encodings.Web.TextEncoder.Encode
   - method: System.Net.WebUtility.HtmlEncode
   - method: System.Web.HttpUtility.HtmlEncode
+  - method: System.Web.Security.AntiXss.AntiXssEncoder.HtmlEncode
+  - method: System.Web.HttpServerUtility.HtmlEncode
+  - method: System.Web.HttpServerUtilityBase.HtmlEncode
   - method: System.Net.WebUtility.UrlEncode
   - method: System.Uri.EscapeDataString
-  # A view's `Html.Encode(value)` returns the value HTML-encoded (IHtmlHelper.Encode(string), Encode(object)).
+  # A view's `Html.Encode(value)` returns the value HTML-encoded (IHtmlHelper.Encode, classic HtmlHelper.Encode).
   - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Encode
+  - method: System.Web.Mvc.HtmlHelper.Encode
   # The request's Path and PathBase are PathString values, whose text is escaped for a URI: '<', '>', '"' and spaces
   # are percent-encoded, so it cannot open a tag or leave text or a double-quoted attribute value. That text is what
   # its ToString() and ToUriComponent() return and what its implicit conversion to string gives (also when a

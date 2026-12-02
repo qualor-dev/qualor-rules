@@ -292,3 +292,5 @@ unresolved-model-names:
   - { name: "System.Web.HttpServerUtilityBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
   - { name: "System.Web.HttpResponse", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
   - { name: "System.Web.HttpResponseBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Mvc.Controller", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Mvc.ContentResult", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }

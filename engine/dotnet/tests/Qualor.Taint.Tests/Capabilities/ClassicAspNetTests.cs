@@ -207,4 +207,37 @@ public sealed class ClassicAspNetTests
             }
         }
         """, "csharp.ssrf");
+
+    [Fact]
+    public void External_classic_xss_sinks_content_type_and_sanitizers() => Expect("""
+        using System.Web;
+        using System.Web.Mvc;
+        using System.Web.Security.AntiXss;
+
+        public class RenderController : Controller
+        {
+            public HtmlHelper Html { get; set; }
+
+            public ActionResult Echo(string q)
+            {
+                Response.Write("<p>" + q + "</p>"); /*sink*/
+                Response.Write(Request.Path); /*sink*/
+                Html.Raw(q); /*sink*/
+                MvcHtmlString.Create(q); /*sink*/
+                new HtmlString(q); /*sink*/
+                Content("<p>" + q + "</p>", "text/html"); /*sink*/
+                Response.Write(AntiXssEncoder.HtmlEncode(q, false));
+                Response.Write(Server.HtmlEncode(q));
+                Response.Write(HttpUtility.HtmlEncode(q));
+                return View();
+            }
+
+            public ActionResult EchoPlain(string q)
+            {
+                Response.ContentType = "text/plain";
+                Response.Write(q);
+                return View();
+            }
+        }
+        """, "csharp.xss");
 }

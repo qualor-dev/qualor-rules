@@ -17,7 +17,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages]
+      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages, classic-aspnet]
       sources:
         - https://cwe.mitre.org/data/definitions/79.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
@@ -28,6 +28,14 @@ rules:
         - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers
         - https://learn.microsoft.com/en-us/aspnet/core/razor-pages/
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.write
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.htmlstring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.htmlhelper.raw
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.mvchtmlstring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.security.antixss.antixssencoder.htmlencode
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpserverutility.htmlencode
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.content
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.contentresult
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.content
@@ -108,6 +116,9 @@ rules:
               $RET $ACTION(..., [FromKeyedServices(...)] $T $P, ...) { ... }
           - pattern-not-inside: |
               [NonAction]
+              $RET $ACTION(...) { ... }
+          - pattern-not-inside: |
+              [ChildActionOnly]
               $RET $ACTION(...) { ... }
           - pattern-not-inside: |
               enum $T { ... }
@@ -210,7 +221,7 @@ rules:
               - pattern-inside: (..., [$FROM(...)] $T $P, ...) => { ... }
           - metavariable-regex:
               metavariable: $FROM
-              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|AsParameters)(Attribute)?$
+              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
           - pattern-not-inside: |
               enum $T { ... }
               ...
@@ -218,28 +229,55 @@ rules:
               metavariable: $T
               regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
           - pattern: $P
-      # The request: Request (a controller's or page's property), HttpContext.Request and
-      # context.Request, a parameter or variable of type HttpRequest, or a variable assigned one
-      # of them with var. Its query, form, headers, cookies, route values, path, raw query string
-      # and body, and what ReadFormAsync and ReadFromJsonAsync read from it.
+      # The request: Request (a controller's, API controller's or page's property),
+      # HttpContext.Request, HttpContext.Current.Request and context.Request, a parameter or
+      # variable of type HttpRequest or HttpRequestBase, or a variable assigned one of them with
+      # var. Covers ASP.NET Core (Query, Form, Headers, Cookies, RouteValues, Path, PathBase,
+      # QueryString, Body, BodyReader, ReadFormAsync, ReadFromJsonAsync), classic ASP.NET
+      # System.Web (Params, RawUrl, Url, PathInfo, FilePath, UserAgent, UserHostAddress,
+      # UserHostName, UrlReferrer, InputStream, Files, Unvalidated) and Web API 2
+      # ApiController.Request (RequestUri, Content).
       - patterns:
           - pattern-either:
               - pattern: Request.$REQPART
               - pattern: $CTX.Request.$REQPART
               - pattern: (HttpRequest $REQ).$REQPART
+              - pattern: (HttpRequestBase $REQ).$REQPART
               - patterns:
-                  - pattern-inside: |
-                      var $REQ = $CTX.Request;
-                      ...
-                  - pattern: $REQ.$REQPART
-              - patterns:
-                  - pattern-inside: |
-                      var $REQ = Request;
-                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $REQ = $CTX.Request;
+                          ...
+                      - pattern-inside: |
+                          var $REQ = Request;
+                          ...
                   - pattern: $REQ.$REQPART
           - metavariable-regex:
               metavariable: $REQPART
-              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?)$
+              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+      # Classic ASP.NET request indexer (Request["key"], HttpContext.Current.Request["key"],
+      # context.Request["key"], HttpRequest/HttpRequestBase, or a var copy of Request) and
+      # uploaded files (HttpPostedFile and HttpPostedFileBase in any method).
+      - pattern-either:
+          - pattern: Request[$REQKEY]
+          - pattern: $CTX.Request[$REQKEY]
+          - pattern: (HttpRequest $REQ)[$REQKEY]
+          - pattern: (HttpRequestBase $REQ)[$REQKEY]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      var $REQ = $CTX.Request;
+                      ...
+                  - pattern-inside: |
+                      var $REQ = Request;
+                      ...
+              - pattern: $REQ[$REQKEY]
+          - pattern: (HttpPostedFile $UPLOAD).FileName
+          - pattern: (HttpPostedFile $UPLOAD).InputStream
+          - pattern: (HttpPostedFile $UPLOAD).ContentType
+          - pattern: (HttpPostedFileBase $UPLOAD).FileName
+          - pattern: (HttpPostedFileBase $UPLOAD).InputStream
+          - pattern: (HttpPostedFileBase $UPLOAD).ContentType
       # (End of the shared C# source block; the items below are this rule's own.)
     pattern-propagators:
       # Shared C# propagators (up to the end comment): text added to a StringBuilder (also later
@@ -349,13 +387,27 @@ rules:
                   - pattern: $X
       # (End of the shared C# sanitizers; the items below are this rule's own.)
       # HTML encoding: HtmlEncoder (Default, Create(...) or an injected one) and the HtmlEncode
-      # helpers.
+      # helpers (WebUtility, HttpUtility, classic ASP.NET AntiXssEncoder, Server.HtmlEncode, and
+      # MVC 5 HtmlHelper.Encode). Exact on classic encoders so a sink inside the argument is still
+      # checked.
       - pattern-either:
           - pattern: HtmlEncoder.Default.Encode(...)
           - pattern: HtmlEncoder.Create(...).Encode(...)
           - pattern: (HtmlEncoder $ENCODER).Encode(...)
           - pattern: WebUtility.HtmlEncode(...)
           - pattern: HttpUtility.HtmlEncode(...)
+      - patterns:
+          - pattern-either:
+              - pattern: AntiXssEncoder.HtmlEncode(...)
+              - pattern: System.Web.Security.AntiXss.AntiXssEncoder.HtmlEncode(...)
+              - pattern: Server.HtmlEncode(...)
+              - pattern: $CTX.Server.HtmlEncode(...)
+              - pattern: (HttpServerUtility $SRV).HtmlEncode(...)
+              - pattern: (HttpServerUtilityBase $SRV).HtmlEncode(...)
+              - pattern: Html.Encode(...)
+              - pattern: (HtmlHelper $HELPER).Encode(...)
+              - pattern: (HtmlHelper<$T> $HELPER).Encode(...)
+        exact: true
       # URL encoding (UrlEncoder Default, Create(...) or injected, Uri.EscapeDataString,
       # WebUtility.UrlEncode) percent-encodes ' " < > & as well: a value encoded for a URL cannot
       # leave an attribute or start a tag.
@@ -365,12 +417,14 @@ rules:
           - pattern: (UrlEncoder $URLENCODER).Encode(...)
           - pattern: Uri.EscapeDataString(...)
           - pattern: WebUtility.UrlEncode(...)
-      # The request's Path and PathBase are PathString values, which turn into text escaped for a
-      # URI: '<', '>', '"' and spaces are percent-encoded, so they cannot open a tag or leave text or
-      # a double-quoted attribute. They are escaped for a URI, not for HTML: ' ( ) = ; & pass, so a
-      # single-quoted attribute or a script string is missed (Known limit). Their .Value is the
-      # unescaped path and stays request data.
+      # The request's Path and PathBase in ASP.NET Core are PathString values, which turn into text
+      # escaped for a URI: '<', '>', '"' and spaces are percent-encoded, so they cannot open a tag
+      # or leave text or a double-quoted attribute. In classic ASP.NET (System.Web), Request.Path
+      # is a plain string and stays request data.
       - patterns:
+          - pattern-not-inside: |
+              using System.Web;
+              ...
           - pattern-either:
               - pattern: $PATHREQ.Path
               - pattern: $PATHREQ.PathBase
@@ -381,9 +435,9 @@ rules:
           - pattern-not-inside: $PATHREQ.PathBase.Value
     pattern-sinks:
       # A file that names an HTML content type or an HTML content API: a whole-file anchor that
-      # gives OpenGrep's prefilter a regex, since Content, Text and WriteAsync are common words.
+      # gives OpenGrep's prefilter a regex, since Content, Text, Write and WriteAsync are common.
       - patterns:
-          - pattern-regex: (?si)\A.*(text/html|application/xhtml\+xml|MediaTypeNames\.Text\.Html|\bHtmlString\b|\bAppendHtml|\bSetHtmlContent\b).*\z
+          - pattern-regex: (?si)\A.*(text/html|application/xhtml\+xml|MediaTypeNames\.Text\.Html|\bHtmlString\b|\bMvcHtmlString\b|\bAppendHtml|\bSetHtmlContent\b|\bHtml\s*\.\s*Raw\b|\bHtmlHelper\b|\bResponse\s*\.\s*Write\b|\bHttpResponse(Base)?\b).*\z
           - pattern-either:
               # Results/TypedResults.Content and .Text with an HTML content type (text/html,
               # application/xhtml+xml, MediaTypeNames.Text.Html).
@@ -430,13 +484,21 @@ rules:
                                     ...
                                     $RESULT.ContentType = "=~/(?i)^\s*(text/html|application/xhtml\+xml)/";
                   - focus-metavariable: $HTML
-              # Raw HTML content: HtmlString, and AppendHtml/SetHtmlContent of an
-              # IHtmlContentBuilder (TagBuilder.InnerHtml, a tag helper's output,
-              # HtmlContentBuilder).
+              # Raw HTML content: HtmlString, classic MvcHtmlString and HtmlHelper.Raw, and
+              # AppendHtml/SetHtmlContent of an IHtmlContentBuilder (TagBuilder.InnerHtml, a tag
+              # helper's output, HtmlContentBuilder).
               - patterns:
                   - pattern-either:
                       - pattern: new HtmlString($HTML)
                       - pattern: new Microsoft.AspNetCore.Html.HtmlString($HTML)
+                      - pattern: new System.Web.HtmlString($HTML)
+                      - pattern: new MvcHtmlString($HTML)
+                      - pattern: new System.Web.Mvc.MvcHtmlString($HTML)
+                      - pattern: MvcHtmlString.Create($HTML)
+                      - pattern: System.Web.Mvc.MvcHtmlString.Create($HTML)
+                      - pattern: Html.Raw($HTML)
+                      - pattern: (HtmlHelper $HELPER).Raw($HTML)
+                      - pattern: (HtmlHelper<$T> $HELPER).Raw($HTML)
                       - pattern: $BUILDER.AppendHtml($HTML)
                       - pattern: $BUILDER.AppendHtmlLine($HTML)
                       - pattern: $BUILDER.SetHtmlContent($HTML)
@@ -451,4 +513,19 @@ rules:
                           $RESPONSE.ContentType = MediaTypeNames.Text.Html;
                           ...
                   - pattern: $RESPONSE.WriteAsync($HTML, ...)
+                  - focus-metavariable: $HTML
+              # Classic ASP.NET HttpResponse.Write: ContentType defaults to text/html, so Write is
+              # an HTML sink unless ContentType is set to a non-HTML MIME type in the method.
+              - patterns:
+                  - pattern-either:
+                      - pattern: Response.Write($HTML, ...)
+                      - pattern: $CTX.Response.Write($HTML, ...)
+                      - pattern: (HttpResponse $RESP).Write($HTML, ...)
+                      - pattern: (HttpResponseBase $RESP).Write($HTML, ...)
+                  - pattern-not-inside: |
+                      $ANYRESP.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                      ...
+                  - pattern-not-inside: |
+                      $ANYRESP.ContentType = MediaTypeNames.Text.Plain;
+                      ...
                   - focus-metavariable: $HTML
