@@ -68,8 +68,11 @@ def hello():
   `render_template_string(PAGE, name=value)`, `Template(PAGE).render(name=value)`, or
   `env.compile_expression("a + b")(a=value, b=1)`.
 - If users choose between templates or expressions, pick one from a fixed allow-list.
-- If users really must write templates, render them only in Jinja's `SandboxedEnvironment`, and
-  pass only the data they need: the sandbox still lets a template use much CPU and memory.
+- If users really must write templates, render them via `from_string()` only in Jinja's
+  `SandboxedEnvironment`, and pass only the data they need: the sandbox still lets a template use
+  much CPU and memory. Untrusted expressions passed to `compile_expression()` are still reported
+  even on `SandboxedEnvironment`; use a constant expression and pass request values as runtime
+  arguments instead.
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered

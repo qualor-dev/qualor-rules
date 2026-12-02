@@ -12,8 +12,10 @@ rules:
       expression constant and pass request values as context
       (`render_template_string(PAGE, name=value)`, `Template(PAGE).render(name=value)`, or
       `env.compile_expression("a + b")(a=value, b=1)`), pick the template from a fixed allow-list,
-      or render untrusted templates only in Jinja's SandboxedEnvironment (it still lets a template
-      use much CPU and memory, so pass it only the data it needs).
+      or render untrusted templates via `from_string()` only in Jinja's SandboxedEnvironment (it
+      still lets a template use much CPU and memory, so pass it only the data it needs). Untrusted
+      expressions passed to `compile_expression()` are still reported even on SandboxedEnvironment:
+      keep the expression constant and pass request values as runtime arguments.
     metadata:
       title: Template source built from HTTP request data (Python)
       quality: security
