@@ -55,6 +55,8 @@ namespace ClassicRedirectMvc
             Response.Headers["Location"] = returnUrl;
             // ruleid: csharp.open-redirect
             Response.Headers.Add("Location", returnUrl);
+            // ruleid: csharp.open-redirect
+            Response.Headers.Set("Location", returnUrl);
 
             // ruleid: csharp.open-redirect
             Redirect(Request.QueryString["next"]);
@@ -69,6 +71,8 @@ namespace ClassicRedirectMvc
             Response.AppendHeader("X-Trace", returnUrl);
             // ok: csharp.open-redirect
             Response.AddHeader("X-Trace", returnUrl);
+            // ok: csharp.open-redirect
+            Response.Headers.Set("X-Trace", returnUrl);
             // ok: csharp.open-redirect
             Redirect("/steps/" + step);
             // ok: csharp.open-redirect
@@ -139,6 +143,13 @@ namespace ClassicRedirectMvc
             // ok: csharp.open-redirect
             return Redirect(link);
         }
+
+        public ActionResult FixedHostWithRequestSchemeAndPort()
+        {
+            var builder = new UriBuilder(Request.Url.Scheme, "cdn.example.com", Request.Url.Port, "/assets/app.js");
+            // todook: csharp.open-redirect
+            return new RedirectResult(builder.Uri.AbsoluteUri);
+        }
     }
 
     public class ClassicAsyncAccountController : AsyncController
@@ -168,6 +179,8 @@ namespace ClassicRedirectMvc
             response.Headers["Location"] = req["next"];
             // ruleid: csharp.open-redirect
             response.Headers.Add("Location", req["next"]);
+            // ruleid: csharp.open-redirect
+            response.Headers.Set("Location", req["next"]);
         }
 
         public ActionResult CheckedWithHelper(UrlHelper urlHelper, HttpRequestBase req)
@@ -274,6 +287,8 @@ namespace ClassicRedirectWebForms
             response.Headers["Location"] = req["next"];
             // ruleid: csharp.open-redirect
             response.Headers.Add("Location", req["next"]);
+            // ruleid: csharp.open-redirect
+            response.Headers.Set("Location", req["next"]);
         }
     }
 }

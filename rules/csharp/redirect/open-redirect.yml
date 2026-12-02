@@ -117,10 +117,14 @@ rules:
     #   UriHelper.BuildRelative is reported: a request path may start with "//".
     # - Url.Action, Url.Page and Url.RouteUrl with at most three arguments build a path on this
     #   site and are clean; with a protocol and host argument they are still checked.
-    # - Response.Redirect and the Location header are checked on Response (a controller's or
-    #   page's property), on HttpContext.Response or a `context`/`ctx` variable's Response, and on
-    #   a parameter or variable declared as HttpResponse; a response reached otherwise is missed (no
-    #   test line). The Refresh header and AuthenticationProperties.RedirectUri are not checked.
+    # - A UriBuilder constructed with a fixed host whose Scheme, Port or Query is copied from
+    #   Request.Url is tainted as a whole and still reported (todook).
+    # - Response.Redirect and the Location header (including classic AppendHeader, AddHeader and
+    #   Headers.Set) are checked on Response (a controller's or page's property), on
+    #   HttpContext.Response, HttpContext.Current.Response, Page.Response or a `context`/`ctx`
+    #   variable's Response, and on a parameter or variable declared as HttpResponse or
+    #   HttpResponseBase; a response reached otherwise is missed (no test line). The Refresh
+    #   header and AuthenticationProperties.RedirectUri are not checked.
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax: a raw string literal with two or more
     #   dollar signs ($$"""..."""), a type declared without a body (`class X : Y;`), some multi-line
     #   collection expressions with a trailing comma. That part of the file is skipped. No test
@@ -685,7 +689,7 @@ rules:
                       metavariable: $CTX
                       regex: ^((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)$
           - focus-metavariable: $URL
-      # The Location header set by hand (Headers.Location, the indexer, Append, Add, classic
+      # The Location header set by hand (Headers.Location, the indexer, Append, Add, classic Set,
       # AppendHeader and AddHeader with "Location" or HeaderNames.Location). A whole-file anchor
       # gives the prefilter a word for the string form.
       - patterns:
@@ -700,6 +704,7 @@ rules:
                       - pattern: $RESPONSE.Headers.Append(HeaderNames.Location, $URL)
                       - pattern: $RESPONSE.Headers.Add("=~/(?i)^location$/", $URL)
                       - pattern: $RESPONSE.Headers.Add(HeaderNames.Location, $URL)
+                      - pattern: $RESPONSE.Headers.Set("=~/(?i)^location$/", $URL)
                       - pattern: $RESPONSE.AppendHeader("=~/(?i)^location$/", $URL)
                       - pattern: $RESPONSE.AddHeader("=~/(?i)^location$/", $URL)
                   - metavariable-regex:
@@ -711,10 +716,12 @@ rules:
               - pattern: (HttpResponse $HTTPRESPONSE).Headers.Append("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponse $HTTPRESPONSE).Headers.Append(HeaderNames.Location, $URL)
               - pattern: (HttpResponse $HTTPRESPONSE).Headers.Add("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponse $HTTPRESPONSE).Headers.Set("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponse $HTTPRESPONSE).AppendHeader("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponse $HTTPRESPONSE).AddHeader("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponseBase $HTTPRESPONSE).Headers["=~/(?i)^location$/"] = $URL
               - pattern: (HttpResponseBase $HTTPRESPONSE).Headers.Add("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponseBase $HTTPRESPONSE).Headers.Set("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponseBase $HTTPRESPONSE).AppendHeader("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponseBase $HTTPRESPONSE).AddHeader("=~/(?i)^location$/", $URL)
           - focus-metavariable: $URL

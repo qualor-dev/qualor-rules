@@ -190,6 +190,7 @@ reported-todook:
   - { rule: csharp.ldap-injection, line: 324, why: "a hand-written filter escaper is no sanitizer" }
   - { rule: csharp.open-redirect, line: 649, why: "a host allow-list checked on a Uri parsed from the URL, not on the URL itself" }
   - { rule: csharp.open-redirect, line: 705, why: "a stored document found by a request key through a lookup that is not awaited" }
+  - { rule: csharp.open-redirect, file: open-redirect.classic.cs, line: 151, why: "UriBuilder constructed with a fixed host and Scheme/Port copied from Request.Url: taint tracks the builder as a whole" }
   - { rule: csharp.path-traversal, line: 337, why: "a containment check written in the condition on a path built again at the sink" }
   - { rule: csharp.ssrf, line: 222, why: "a host allow-list checked on a Uri parsed from the URL, not on the URL itself" }
   - { rule: csharp.ssrf, line: 247, why: "a stored instance found by a request key through a lookup that is not awaited" }

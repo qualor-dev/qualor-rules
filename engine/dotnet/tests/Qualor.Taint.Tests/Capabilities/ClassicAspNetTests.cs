@@ -281,7 +281,9 @@ public sealed class ClassicAspNetTests
                 Response.RedirectLocation = returnUrl; /*sink*/
                 Response.Headers["Location"] = returnUrl; /*sink*/
                 Response.Headers.Add("Location", returnUrl); /*sink*/
+                Response.Headers.Set("Location", returnUrl); /*sink*/
                 Response.AppendHeader("X-Other", returnUrl);
+                Response.Headers.Set("X-Other", returnUrl);
                 Redirect(Url.Action("Index", "Home", new { q = returnUrl }));
                 if (Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
                 return Redirect("/");

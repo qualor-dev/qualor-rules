@@ -18,7 +18,8 @@ sends the browser:
   `Results.Redirect` and `TypedResults.Redirect`, and to `HttpResponse`/`HttpResponseBase`
   `Redirect`, `RedirectPermanent` and `RedirectLocation`;
 - the `Location` header set by hand (`Response.Headers.Location`, the indexer, `Append`, `Add`,
-  and classic `AppendHeader` or `AddHeader` with `"Location"` or `HeaderNames.Location`).
+  classic `Set`, and classic `AppendHeader` or `AddHeader` with `"Location"` or
+  `HeaderNames.Location`).
 
 A URL is reported when request data can set its scheme or host: the value used as it is, or put
 after `"/"`, `"~/"`, a scheme, or a host without a separator (`"https://shop.example" + path`).
@@ -151,9 +152,13 @@ cannot finish.
 - A fixed path or origin is recognised when it is written in place as the first part of the URL;
   one held in a constant or read from configuration is not, so request data after it is still
   reported.
-- `Response.Redirect` and the `Location` header are checked on `Response`, `HttpContext.Response`,
-  a `context.Response` and an `HttpResponse` parameter or variable; a response reached otherwise
-  is missed. The `Refresh` header and `AuthenticationProperties.RedirectUri` are not checked.
+- A `UriBuilder` constructed with a fixed host whose `Scheme`, `Port` or `Query` is copied from
+  `Request.Url` is tainted as a whole and still reported.
+- `Response.Redirect` and the `Location` header (including classic `AppendHeader`, `AddHeader` and
+  `Headers.Set`) are checked on `Response`, `HttpContext.Response`, `HttpContext.Current.Response`,
+  `Page.Response`, a `context.Response` and an `HttpResponse` or `HttpResponseBase` parameter or
+  variable; a response reached otherwise is missed. The `Refresh` header and
+  `AuthenticationProperties.RedirectUri` are not checked.
 - OpenGrep 1.30 does not parse some newer C# syntax (raw strings with `$$"""`, types declared
   without a body such as `class X : Y;`, some multi-line collection expressions); code in those
   parts of a file may be missed.

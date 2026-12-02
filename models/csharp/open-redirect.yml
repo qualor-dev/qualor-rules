@@ -143,6 +143,18 @@ sinks:
       - receiver: System.Web.HttpResponseBase.Headers
       - arg: 0
         matches: '(?i)^location$'
+  - method: System.Collections.Specialized.NameValueCollection.Set
+    args: [1]
+    when:
+      - receiver: System.Web.HttpResponse.Headers
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Collections.Specialized.NameValueCollection.Set
+    args: [1]
+    when:
+      - receiver: System.Web.HttpResponseBase.Headers
+      - arg: 0
+        matches: '(?i)^location$'
   - method: System.Web.Mvc.Controller.Redirect
     args: [0]
   - method: System.Web.Mvc.Controller.RedirectPermanent
