@@ -1,0 +1,667 @@
+rules:
+  - id: go.nosql-injection
+    mode: taint
+    languages: [go]
+    severity: ERROR
+    message: >-
+      Data from the HTTP request reaches a MongoDB query or aggregation pipeline as an untyped
+      document (decoded with bson.UnmarshalExtJSON, bson.Unmarshal, encoding/json or a framework
+      binder) or as server-side JavaScript in $where, $function or $accumulator. Decode request
+      bodies into a Go struct with concrete scalar fields (string, int, bson.ObjectID), wrap
+      dynamic values in bson.M{"$eq": value} or assert scalar types, and never build server-side
+      JavaScript from request data.
+    metadata:
+      title: MongoDB query built from HTTP request data (Go)
+      quality: security
+      cwe: ['CWE-943']
+      owasp: ['A05:2025', 'A03:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [net/http, encoding/json, mongodb-go, gin, echo, fiber, chi, gorilla/mux]
+      sources:
+        - https://cwe.mitre.org/data/definitions/943.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Security_Cheat_Sheet.html
+        - https://www.mongodb.com/docs/drivers/go/current/
+        - https://pkg.go.dev/go.mongodb.org/mongo-driver/v2/mongo
+        - https://pkg.go.dev/go.mongodb.org/mongo-driver/v2/bson
+        - https://pkg.go.dev/go.mongodb.org/mongo-driver/mongo
+        - https://pkg.go.dev/go.mongodb.org/mongo-driver/bson
+        - https://pkg.go.dev/go.mongodb.org/mongo-driver/bson/primitive
+        - https://pkg.go.dev/go.mongodb.org/mongo-driver/bson/bsonrw
+        - https://www.mongodb.com/docs/manual/reference/operator/query/where/
+        - https://www.mongodb.com/docs/manual/reference/operator/aggregation/function/
+        - https://www.mongodb.com/docs/manual/reference/operator/aggregation/accumulator/
+        - https://pkg.go.dev/net/http#Request
+        - https://pkg.go.dev/encoding/json
+        - https://pkg.go.dev/encoding/json#Unmarshal
+        - https://pkg.go.dev/github.com/gin-gonic/gin
+        - https://gin-gonic.com/en/docs/binding/binding-and-validation/
+        - https://pkg.go.dev/github.com/labstack/echo/v4
+        - https://pkg.go.dev/github.com/labstack/echo/v4#DefaultBinder
+        - https://echo.labstack.com/guide/request/
+        - https://echo.labstack.com/guide/binding/
+        - https://docs.gofiber.io/api/ctx/
+        - https://pkg.go.dev/github.com/gofiber/fiber/v2
+        - https://pkg.go.dev/github.com/gofiber/fiber/v3
+        - https://pkg.go.dev/github.com/go-chi/chi/v5
+        - https://pkg.go.dev/github.com/gorilla/mux
+        - https://pkg.go.dev/testing
+        - https://pkg.go.dev/net/http/httptest
+      since: 2026.12.1
+    # Known limits (each has a `todo` line in the test file):
+    # - Dynamic map-literal keys (`bson.M{taintedKey: val}`) are not followed because OpenGrep
+    #   parses Go composite-literal keys as field names rather than variable reads (`todoruleid:`).
+    # - Untyped struct fields (`req.Filter`, `req.Extra`) are recognised only when the struct is
+    #   declared in the same file; a struct from another package is not checked for untyped fields.
+    # - The Echo instance's binder (`c.Echo().Binder.Bind(&x, c)`) is not a source.
+    # - Test support is skipped only inside a function that takes a testing parameter: a handler
+    #   declared at the top level of a test file and only served by a test is reported.
+    options:
+      # A map lookup keyed by request data (an allow-list of filters) yields the map's values.
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      # The request: net/http's *http.Request, and the same request through Gin, Echo and Fiber.
+      - patterns:
+          - pattern-either:
+              - pattern: '($R : *http.Request).$F'
+              - pattern: '($C : *gin.Context).Request.$F'
+              - pattern: '($C : echo.Context).Request().$F'
+              - pattern: '($C : *echo.Context).Request().$F'
+              - pattern: '($C : *fiber.Ctx).Request().$F'
+              - pattern: '($C : fiber.Ctx).Request().$F'
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|RequestURI)$
+      - patterns:
+          - pattern-either:
+              - pattern: '($R : *http.Request).$F(...)'
+              - pattern: '($C : *gin.Context).Request.$F(...)'
+              - pattern: '($C : echo.Context).Request().$F(...)'
+              - pattern: '($C : *echo.Context).Request().$F(...)'
+              - pattern: '($C : *fiber.Ctx).Request().$F(...)'
+              - pattern: '($C : fiber.Ctx).Request().$F(...)'
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|Referer|UserAgent|Body|URI|PostArgs)$
+      - pattern-either:
+          # Route variables of routers built on net/http.
+          - pattern: chi.URLParam(...)
+          - pattern: mux.Vars(...)
+      # Gin: path parameters, query strings, forms, headers and cookies.
+      - patterns:
+          - pattern: '($C : *gin.Context).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Param|Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|GetQueryMap|PostForm|DefaultPostForm|GetPostForm|PostFormArray|GetPostFormArray|PostFormMap|GetPostFormMap|GetHeader|Cookie|GetRawData)$
+      # Echo: path parameters, query parameters, form values and cookies.
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : echo.Context).$M(...)'
+              - pattern: '($C : *echo.Context).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Param|ParamValues|QueryParam|QueryParams|QueryString|FormValue|FormParams|Cookie|Cookies)$
+      # Fiber (v2 and v3): path parameters, query strings, forms, headers, cookies, body and URL
+      # details. Scalar helpers (QueryInt, QueryFloat, QueryBool, ParamsInt) are not sources.
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).$M(...)'
+              - pattern: '($C : fiber.Ctx).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|Queries|Params|AllParams|Get|GetReqHeaders|GetHeaders|Cookies|Body|BodyRaw|FormValue|MultipartForm|OriginalURL|Path|BaseURL|IP|IPs|Hostname|Subdomains)$
+      # Fiber v3 generic package-level accessors: only the string instantiation carries untrusted
+      # text; numeric and boolean instantiations (fiber.Query[int], etc.) stay clean. Keep the
+      # type-argument filter in a pattern-not so it does not multiply the prefilter CNF.
+      - patterns:
+          - pattern-either:
+              - pattern: 'fiber.Query(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.Params(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.GetReqHeader(($C : fiber.Ctx), ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $CALL
+                - metavariable-regex:
+                    metavariable: $CALL
+                    regex: '^(?![^(\[]+\[\s*string\s*\]\()'
+      # Gin, Echo and Fiber binding: the struct the request is bound into.
+      - by-side-effect: true
+        patterns:
+          - pattern: '($C : *gin.Context).$BIND(&$X, ...)'
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^(Bind|BindJSON|BindXML|BindQuery|BindYAML|BindTOML|BindHeader|BindUri|BindWith|MustBindWith|ShouldBind|ShouldBindJSON|ShouldBindXML|ShouldBindQuery|ShouldBindYAML|ShouldBindTOML|ShouldBindHeader|ShouldBindUri|ShouldBindWith|ShouldBindBodyWith)$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($C : echo.Context).Bind(&$X)'
+              - pattern: '($C : *echo.Context).Bind(&$X)'
+          - focus-metavariable: $X
+      # Echo's package bind functions and DefaultBinder used directly: a *echo.DefaultBinder
+      # value, `new(echo.DefaultBinder)` or `&echo.DefaultBinder{}`, made in the same function
+      # or typed.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: echo.$BIND($C, &$X)
+              - pattern: '($B : *echo.DefaultBinder).$BIND($C, &$X)'
+              - pattern: '($B : echo.DefaultBinder).$BIND($C, &$X)'
+              - pattern: (&echo.DefaultBinder{}).$BIND($C, &$X)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $B := new(echo.DefaultBinder)
+                          ...
+                      - pattern-inside: |
+                          $B := &echo.DefaultBinder{}
+                          ...
+                  - pattern: $B.$BIND($C, &$X)
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^(BindBody|BindQueryParams|BindPathParams|BindPathValues|BindHeaders)$
+          - focus-metavariable: $X
+      # DefaultBinder.Bind takes the target first in Echo v4 (`Bind(i, c)`).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($B : *echo.DefaultBinder).Bind(&$X, $C)'
+              - pattern: '($B : echo.DefaultBinder).Bind(&$X, $C)'
+              - pattern: (&echo.DefaultBinder{}).Bind(&$X, $C)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $B := new(echo.DefaultBinder)
+                          ...
+                      - pattern-inside: |
+                          $B := &echo.DefaultBinder{}
+                          ...
+                  - pattern: $B.Bind(&$X, $C)
+          - focus-metavariable: $X
+      # Fiber v2 parsers and Fiber v3 unified Bind API (direct and chained options such as
+      # WithAutoHandling). Keep the v3 method filter in a pattern-not so Bind() + regex does not
+      # multiply the prefilter CNF.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).BodyParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
+      # The same binders given a pointer made with new(T) or &T{} in the same function, passed
+      # without `&` (Echo's request guide: `u := new(User); c.Bind(u)`).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $X := new($T)
+                  ...
+              - pattern-inside: |
+                  $X := &$T{...}
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: '($C : *gin.Context).$BIND($X, ...)'
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(Bind|BindJSON|BindXML|BindQuery|BindYAML|BindTOML|BindHeader|BindUri|BindWith|MustBindWith|ShouldBind|ShouldBindJSON|ShouldBindXML|ShouldBindQuery|ShouldBindYAML|ShouldBindTOML|ShouldBindHeader|ShouldBindUri|ShouldBindWith|ShouldBindBodyWith)$
+              - pattern: '($C : echo.Context).Bind($X)'
+              - pattern: '($C : *echo.Context).Bind($X)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: echo.$BIND($C, $X)
+                      - pattern: '($B : *echo.DefaultBinder).$BIND($C, $X)'
+                      - pattern: '($B : echo.DefaultBinder).$BIND($C, $X)'
+                      - pattern: (&echo.DefaultBinder{}).$BIND($C, $X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(BindBody|BindQueryParams|BindPathParams|BindPathValues|BindHeaders)$
+              - pattern: '($B : *echo.DefaultBinder).Bind($X, $C)'
+              - pattern: '($B : echo.DefaultBinder).Bind($X, $C)'
+              - pattern: (&echo.DefaultBinder{}).Bind($X, $C)
+              - pattern: '($C : *fiber.Ctx).BodyParser($X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser($X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser($X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser($X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
+      # (End of the shared Go source block; the items below are this rule's own.)
+      # Untyped document containers (bson.M, bson.D, bson.A, map[string]any, any, etc.) bound by
+      # Gin, Echo or Fiber can hold arbitrary MongoDB operator documents such as {"$ne": null}.
+      # Keep binder-name and metavariable-type checks inside pattern-not so this item has a single
+      # positive term (multiplying the source CNF by 1 instead of 2).
+      - label: UNTYPED
+        by-side-effect: true
+        patterns:
+          - pattern-either: &untyped-binders
+              - pattern: '($C : *gin.Context).$GBIND(&$X, ...)'
+              - pattern: '($C : *gin.Context).$GBIND($X, ...)'
+              - pattern: '($C : echo.Context).Bind(&$X)'
+              - pattern: '($C : echo.Context).Bind($X)'
+              - pattern: '($C : *echo.Context).Bind(&$X)'
+              - pattern: '($C : *echo.Context).Bind($X)'
+              - pattern: echo.BindBody($C, &$X)
+              - pattern: echo.BindBody($C, $X)
+              - pattern: '($B : *echo.DefaultBinder).Bind(&$X, $C)'
+              - pattern: '($B : *echo.DefaultBinder).Bind($X, $C)'
+              - pattern: '($B : *echo.DefaultBinder).BindBody($C, &$X)'
+              - pattern: '($B : *echo.DefaultBinder).BindBody($C, $X)'
+              - pattern: '($C : *fiber.Ctx).BodyParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).BodyParser($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND2(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND2($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND2(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND2($X)'
+          - pattern-not:
+              patterns:
+                - pattern-either: *untyped-binders
+                - pattern-not:
+                    patterns:
+                      - pattern-either: *untyped-binders
+                      - metavariable-type:
+                          metavariable: $X
+                          types: &untyped-types
+                            - 'bson.M'
+                            - '*bson.M'
+                            - 'bson.D'
+                            - '*bson.D'
+                            - 'bson.A'
+                            - '*bson.A'
+                            - 'bson.E'
+                            - '*bson.E'
+                            - 'bson.Raw'
+                            - '*bson.Raw'
+                            - 'primitive.M'
+                            - '*primitive.M'
+                            - 'primitive.D'
+                            - '*primitive.D'
+                            - 'primitive.A'
+                            - '*primitive.A'
+                            - 'primitive.E'
+                            - '*primitive.E'
+                            - 'mongo.Pipeline'
+                            - '*mongo.Pipeline'
+                            - '[]bson.D'
+                            - '[]bson.M'
+                            - '[]primitive.D'
+                            - '[]primitive.M'
+                            - '[]any'
+                            - '[]interface{}'
+                            - 'map[string]any'
+                            - '*map[string]any'
+                            - 'map[string]interface{}'
+                            - '*map[string]interface{}'
+                            - 'any'
+                            - '*any'
+                            - 'interface{}'
+                            - '*interface{}'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : *gin.Context).$GBIND(&$X, ...)'
+                    - pattern: '($C : *gin.Context).$GBIND($X, ...)'
+                - metavariable-regex:
+                    metavariable: $GBIND
+                    regex: ^(?!Bind$|BindJSON$|BindXML$|BindYAML$|BindTOML$|BindWith$|MustBindWith$|ShouldBind$|ShouldBindJSON$|ShouldBindXML$|ShouldBindYAML$|ShouldBindTOML$|ShouldBindWith$|ShouldBindBodyWith$)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND2(&$X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND2($X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND2(&$X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND2($X)'
+                - metavariable-regex:
+                    metavariable: $FBIND2
+                    regex: ^(?!Body$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
+      # Untyped fields on a bound/decoded struct (e.g., `req.Filter` of type `bson.M` or `req.Extra`
+      # of type `any`), and raw BSON bytes (`bson.Raw(body)`). Keep metavariable-type inside
+      # pattern-not so this item stays a single positive CNF clause.
+      - label: UNTYPED
+        requires: __SOURCE__
+        patterns:
+          - pattern: $S.$FIELD
+          - pattern-not:
+              patterns:
+                - pattern: $E
+                - pattern-not:
+                    patterns:
+                      - pattern: $E
+                      - metavariable-type:
+                          metavariable: $E
+                          types: *untyped-types
+      - label: UNTYPED
+        requires: __SOURCE__
+        pattern: bson.Raw($R)
+      # Asserting an untyped value to a Go string prevents BSON operator injection while keeping
+      # the string tainted for $where/$function/$accumulator JavaScript sinks.
+      - label: CLEAN_STR
+        requires: UNTYPED
+        pattern: $Y.(string)
+    pattern-propagators:
+      # encoding/json: decoding a tainted body taints the value it fills.
+      - pattern: json.NewDecoder($R).Decode(&$X)
+        from: $R
+        to: $X
+      - pattern: json.Unmarshal($R, &$X)
+        from: $R
+        to: $X
+      # Pointer targets and MongoDB BSON / Extended JSON decoders.
+      - pattern: json.NewDecoder($R).Decode($X)
+        from: $R
+        to: $X
+      - pattern: json.Unmarshal($R, $X)
+        from: $R
+        to: $X
+      - pattern: bson.UnmarshalExtJSON($R, $CANON, &$X)
+        from: $R
+        to: $X
+      - pattern: bson.UnmarshalExtJSON($R, $CANON, $X)
+        from: $R
+        to: $X
+      - pattern: bson.Unmarshal($R, &$X)
+        from: $R
+        to: $X
+      - pattern: bson.Unmarshal($R, $X)
+        from: $R
+        to: $X
+      - pattern: '($D : *bson.Decoder).Decode(&$X)'
+        from: $D
+        to: $X
+      - pattern: '($D : *bson.Decoder).Decode($X)'
+        from: $D
+        to: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $D := bson.NewDecoder(...)
+                  ...
+              - pattern-inside: |
+                  $D, $ERR := bson.NewDecoder(...)
+                  ...
+          - pattern-either:
+              - pattern: $D.Decode(&$X)
+              - pattern: $D.Decode($X)
+        from: $D
+        to: $X
+      # Same decoders filling an untyped container: propagate UNTYPED label for filter sinks.
+      - label: UNTYPED
+        patterns:
+          - pattern-either:
+              - pattern: bson.UnmarshalExtJSON($R, $CANON, &$X)
+              - pattern: bson.UnmarshalExtJSON($R, $CANON, $X)
+              - pattern: bson.Unmarshal($R, &$X)
+              - pattern: bson.Unmarshal($R, $X)
+              - pattern: json.Unmarshal($R, &$X)
+              - pattern: json.Unmarshal($R, $X)
+              - pattern: json.NewDecoder($R).Decode(&$X)
+              - pattern: json.NewDecoder($R).Decode($X)
+          - metavariable-type:
+              metavariable: $X
+              types: *untyped-types
+        from: $R
+        to: $X
+      - label: UNTYPED
+        patterns:
+          - pattern-either:
+              - pattern: '($D : *bson.Decoder).Decode(&$X)'
+              - pattern: '($D : *bson.Decoder).Decode($X)'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $D := bson.NewDecoder(...)
+                          ...
+                      - pattern-inside: |
+                          $D, $ERR := bson.NewDecoder(...)
+                          ...
+                  - pattern-either:
+                      - pattern: $D.Decode(&$X)
+                      - pattern: $D.Decode($X)
+          - metavariable-type:
+              metavariable: $X
+              types: *untyped-types
+        from: $D
+        to: $X
+    pattern-sanitizers:
+      - pattern: strconv.Atoi(...)
+      - pattern: strconv.ParseInt(...)
+      - pattern: strconv.ParseUint(...)
+      - pattern: strconv.ParseFloat(...)
+      - pattern: strconv.ParseBool(...)
+      # A number or boolean (a numeric field of a bound struct, say) cannot carry query operators
+      # or JavaScript. The type must be known in the file: a struct of another package stays
+      # tainted as a whole.
+      - exact: true
+        # Exact: the value of the number or boolean is clean, not what it is computed from, so a
+        # sink called in a comparison (`if run(x) != nil`), nested in a compared call or inside a
+        # callback given to one is still reported, and the struct a bind or decode call in a
+        # comparison fills (`ok := c.ShouldBindJSON(&x) == nil`) stays request data.
+        patterns:
+          - pattern: $E
+          - metavariable-type:
+              metavariable: $E
+              types: [int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool]
+      # Test support (shared by the Go request taint rules): request data inside a function or
+      # method that takes a *testing.T, *testing.B, *testing.F, *testing.M or testing.TB (a test,
+      # a subtest, TestMain, a test helper in any file) comes from the test's own requests, such
+      # as those of an httptest server it starts.
+      - patterns:
+          - pattern-inside: |
+              func $FN(..., $TP $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(\*testing\.(T|B|F|M)|testing\.TB)$
+          - pattern: $X
+      # MongoDB-specific sanitizers: strict ObjectID hex parsing and $eq literal-value wrappers.
+      - pattern: bson.ObjectIDFromHex(...)
+      - pattern: primitive.ObjectIDFromHex(...)
+      - pattern: 'bson.M{"$eq": $X}'
+      - pattern: 'primitive.M{"$eq": $X}'
+      - pattern: 'bson.D{{Key: "$eq", Value: $X}}'
+      - pattern: 'bson.D{{"$eq", $X}}'
+      - pattern: 'primitive.D{{Key: "$eq", Value: $X}}'
+      - pattern: 'primitive.D{{"$eq", $X}}'
+    pattern-sinks:
+      # MongoDB Collection query/aggregation methods and Database.RunCommand* (v1 and v2):
+      # whole untyped filter/pipeline argument (excluding composite bson.M/bson.D literals
+      # checked per-field below). Single flat positive pattern-either keeps prefilter CNF = 1.
+      - requires: UNTYPED and not CLEAN_STR
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *mongo.Collection).Find($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).FindOne($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).FindOneAndUpdate($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).FindOneAndReplace($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).FindOneAndDelete($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).UpdateOne($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).UpdateMany($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).UpdateByID($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).ReplaceOne($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).DeleteOne($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).DeleteMany($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).CountDocuments($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).Aggregate($CTX, $F, ...)'
+              - pattern: '($C : *mongo.Collection).Distinct($CTX, $FIELD, $F, ...)'
+              - pattern: '($DB : *mongo.Database).Collection(...).$OP($CTX, $F, ...)'
+              - pattern: '($DB : *mongo.Database).Collection(...).Distinct($CTX, $FIELD, $F, ...)'
+              - pattern: '($CL : *mongo.Client).Database(...).Collection(...).$OP($CTX, $F, ...)'
+              - pattern: '($CL : *mongo.Client).Database(...).Collection(...).Distinct($CTX, $FIELD, $F, ...)'
+              - pattern: '($DB : *mongo.Database).RunCommand($CTX, $F, ...)'
+              - pattern: '($DB : *mongo.Database).RunCommandCursor($CTX, $F, ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $RECV.Collection(...).$OP($CTX, $F, ...)
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+          - pattern-not: '$RECV.$OP($CTX, bson.M{...}, ...)'
+          - pattern-not: '$RECV.$OP($CTX, primitive.M{...}, ...)'
+          - pattern-not: '$RECV.$OP($CTX, bson.D{...}, ...)'
+          - pattern-not: '$RECV.$OP($CTX, primitive.D{...}, ...)'
+          - pattern-not: '$RECV.Distinct($CTX, $FIELD, bson.M{...}, ...)'
+          - pattern-not: '$RECV.Distinct($CTX, $FIELD, primitive.M{...}, ...)'
+          - pattern-not: '$RECV.Distinct($CTX, $FIELD, bson.D{...}, ...)'
+          - pattern-not: '$RECV.Distinct($CTX, $FIELD, primitive.D{...}, ...)'
+          - focus-metavariable: $F
+      # Collection handles derived in-function (`c := db.Collection(...)`, `cli, _ := mongo.Connect(...)`):
+      # keep the Collection(...) constructor positive so non-MongoDB files never run $C.$OP(...).
+      - requires: UNTYPED and not CLEAN_STR
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $C := ($DB : *mongo.Database).Collection(...)
+                  ...
+              - pattern-inside: |
+                  $DB := ($CL : *mongo.Client).Database(...)
+                  ...
+                  $C := $DB.Collection(...)
+                  ...
+              - pattern-inside: |
+                  $C := ($CL : *mongo.Client).Database(...).Collection(...)
+                  ...
+              - pattern-inside: |
+                  $CL, $ERR := mongo.Connect(...)
+                  ...
+                  $C := $CL.Database(...).Collection(...)
+                  ...
+              - pattern-inside: |
+                  $CL, $ERR := mongo.Connect(...)
+                  ...
+                  $DB := $CL.Database(...)
+                  ...
+                  $C := $DB.Collection(...)
+                  ...
+          - pattern-either:
+              - pattern: $C.$OP($CTX, $F, ...)
+              - pattern: $C.Distinct($CTX, $FIELD, $F, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $C.$OP($CTX, $F, ...)
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+          - pattern-not: '$C.$OP($CTX, bson.M{...}, ...)'
+          - pattern-not: '$C.$OP($CTX, primitive.M{...}, ...)'
+          - pattern-not: '$C.$OP($CTX, bson.D{...}, ...)'
+          - pattern-not: '$C.$OP($CTX, primitive.D{...}, ...)'
+          - focus-metavariable: $F
+      # Local mongo.Connect(...) chained directly (`cli.Database(...).Collection(...).Find(...)`).
+      - requires: UNTYPED and not CLEAN_STR
+        patterns:
+          - pattern-inside: |
+              $CL, $ERR := mongo.Connect(...)
+              ...
+          - pattern-either:
+              - pattern: $CL.Database(...).Collection(...).$OP($CTX, $F, ...)
+              - pattern: $CL.Database(...).Collection(...).Distinct($CTX, $FIELD, $F, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $CL.Database(...).Collection(...).$OP($CTX, $F, ...)
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+          - focus-metavariable: $F
+      # Per-field untyped values inside inline bson.M / bson.D / primitive.M / primitive.D filter
+      # literals so a safe sibling (`s, _ := m["u"].(string)`) cannot hide an unsafe sibling.
+      # In OpenGrep Go, `{$K, $V}` matches both keyed `{Key: k, Value: v}` and positional `{k, v}`.
+      - requires: UNTYPED and not CLEAN_STR
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *mongo.Collection).$OP($CTX, bson.M{..., "$K": $V, ...}, ...)'
+              - pattern: '($C : *mongo.Collection).$OP($CTX, bson.M{..., $K: $V, ...}, ...)'
+              - pattern: '($C : *mongo.Collection).$OP($CTX, primitive.M{..., "$K": $V, ...}, ...)'
+              - pattern: '($C : *mongo.Collection).$OP($CTX, primitive.M{..., $K: $V, ...}, ...)'
+              - pattern: '($C : *mongo.Collection).$OP($CTX, bson.D{..., {$K, $V}, ...}, ...)'
+              - pattern: '($C : *mongo.Collection).$OP($CTX, primitive.D{..., {$K, $V}, ...}, ...)'
+          - pattern-not:
+              patterns:
+                - pattern: '($C : *mongo.Collection).$OP($CTX, $LIT, ...)'
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+          - focus-metavariable: $V
+      # Aggregation $match stage built from an untyped filter document.
+      - requires: UNTYPED and not CLEAN_STR
+        patterns:
+          - pattern-either:
+              - pattern: 'bson.M{..., "$match": $F, ...}'
+              - pattern: 'primitive.M{..., "$match": $F, ...}'
+              - pattern: 'bson.D{..., {Key: "$match", Value: $F}, ...}'
+              - pattern: 'bson.D{..., {"$match", $F}, ...}'
+              - pattern: 'primitive.D{..., {Key: "$match", Value: $F}, ...}'
+              - pattern: 'primitive.D{..., {"$match", $F}, ...}'
+              - pattern: 'bson.E{Key: "$match", Value: $F}'
+              - pattern: 'bson.E{"$match", $F}'
+              - pattern: 'primitive.E{Key: "$match", Value: $F}'
+              - pattern: 'primitive.E{"$match", $F}'
+          - focus-metavariable: $F
+      # Server-side JavaScript operators in BSON literals: $where, $function body, $accumulator
+      # callbacks. Vulnerable even for typed Go strings (no `requires: UNTYPED`).
+      - patterns:
+          - pattern-either:
+              - pattern: 'bson.M{..., "$where": $JS, ...}'
+              - pattern: 'primitive.M{..., "$where": $JS, ...}'
+              - pattern: 'bson.D{..., {Key: "$where", Value: $JS}, ...}'
+              - pattern: 'bson.D{..., {"$where", $JS}, ...}'
+              - pattern: 'primitive.D{..., {Key: "$where", Value: $JS}, ...}'
+              - pattern: 'primitive.D{..., {"$where", $JS}, ...}'
+              - pattern: 'bson.E{Key: "$where", Value: $JS}'
+              - pattern: 'bson.E{"$where", $JS}'
+              - pattern: 'primitive.E{Key: "$where", Value: $JS}'
+              - pattern: 'primitive.E{"$where", $JS}'
+              - pattern: 'bson.M{..., "$function": bson.M{..., "body": $JS, ...}, ...}'
+              - pattern: 'primitive.M{..., "$function": primitive.M{..., "body": $JS, ...}, ...}'
+              - pattern: 'bson.D{..., {Key: "$function", Value: bson.D{..., {Key: "body", Value: $JS}, ...}}, ...}'
+              - pattern: 'bson.D{..., {"$function", bson.D{..., {"body", $JS}, ...}}, ...}'
+              - pattern: 'primitive.D{..., {Key: "$function", Value: primitive.D{..., {Key: "body", Value: $JS}, ...}}, ...}'
+              - pattern: 'primitive.D{..., {"$function", primitive.D{..., {"body", $JS}, ...}}, ...}'
+              - pattern: 'bson.M{..., "$accumulator": bson.M{..., "$ACC": $JS, ...}, ...}'
+              - pattern: 'primitive.M{..., "$accumulator": primitive.M{..., "$ACC": $JS, ...}, ...}'
+              - pattern: 'bson.D{..., {Key: "$accumulator", Value: bson.D{..., {Key: "$ACC", Value: $JS}, ...}}, ...}'
+              - pattern: 'bson.D{..., {"$accumulator", bson.D{..., {"$ACC", $JS}, ...}}, ...}'
+              - pattern: 'primitive.D{..., {Key: "$accumulator", Value: primitive.D{..., {Key: "$ACC", Value: $JS}, ...}}, ...}'
+              - pattern: 'primitive.D{..., {"$accumulator", primitive.D{..., {"$ACC", $JS}, ...}}, ...}'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: 'bson.M{..., "$accumulator": bson.M{..., "$ACC": $JS, ...}, ...}'
+                    - pattern: 'primitive.M{..., "$accumulator": primitive.M{..., "$ACC": $JS, ...}, ...}'
+                    - pattern: 'bson.D{..., {Key: "$accumulator", Value: bson.D{..., {Key: "$ACC", Value: $JS}, ...}}, ...}'
+                    - pattern: 'bson.D{..., {"$accumulator", bson.D{..., {"$ACC", $JS}, ...}}, ...}'
+                    - pattern: 'primitive.D{..., {Key: "$accumulator", Value: primitive.D{..., {Key: "$ACC", Value: $JS}, ...}}, ...}'
+                    - pattern: 'primitive.D{..., {"$accumulator", primitive.D{..., {"$ACC", $JS}, ...}}, ...}'
+                - metavariable-regex:
+                    metavariable: $ACC
+                    regex: ^(?!init$|accumulate$|merge$|finalize$)
+          - focus-metavariable: $JS
+      # $where in generic Go maps or map index assignment (word anchor keeps prefilter Some).
+      - patterns:
+          - pattern-regex: '(?s)\A.*\$where\b.*\z'
+          - pattern-either:
+              - pattern: 'map[string]any{..., "$where": $JS, ...}'
+              - pattern: 'map[string]interface{}{..., "$where": $JS, ...}'
+              - pattern: '$M["$where"] = $JS'
+          - focus-metavariable: $JS
