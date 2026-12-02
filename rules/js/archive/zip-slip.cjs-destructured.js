@@ -43,19 +43,34 @@ async function unsafeCjsDestructuredAndRenamed(archive, dest, tmpSrc, buf) {
       entry.pipe(createWriteStream(path.join(dest, entry.path)));
     });
 
-  // JSZip instance new JSZip().loadAsync(buf) and Promise .then() callback.
+  // JSZip instance new JSZip().loadAsync(buf), two-step instance loadAsync, and .then() callback.
   const loaded = await new JSZip().loadAsync(buf);
   loaded.forEach((relPath, entry) => {
     if (!entry.dir) {
       // ruleid: js.zip-slip
       writeFileSync(path.join(dest, relPath), 'data');
+      // ruleid: js.zip-slip
+      writeFileSync(path.join(dest, entry.name), 'data');
+    }
+  });
+
+  const inst = new JSZip();
+  const loaded2 = await inst.loadAsync(buf);
+  loaded2.forEach((relPath, entry) => {
+    if (!entry.dir) {
+      // ruleid: js.zip-slip
+      writeFileSync(path.join(dest, relPath), 'data');
+      // ruleid: js.zip-slip
+      writeFileSync(path.join(dest, entry.name), 'data');
     }
   });
 
   await JSZip.loadAsync(buf).then((z) => {
-    z.forEach((relPath) => {
+    z.forEach((relPath, entry) => {
       // ruleid: js.zip-slip
       writeFileSync(path.join(dest, relPath), 'data');
+      // ruleid: js.zip-slip
+      writeFileSync(path.join(dest, entry.name), 'data');
     });
     for (const name of Object.keys(z.files)) {
       // ruleid: js.zip-slip

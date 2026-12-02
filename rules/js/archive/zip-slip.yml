@@ -169,6 +169,11 @@ rules:
                               - pattern-inside: |
                                   $JZ = await new jszip(...).loadAsync(...);
                                   ...
+                              - pattern-inside: |
+                                  $JINST = new jszip(...);
+                                  ...
+                                  $JZ = await $JINST.loadAsync(...);
+                                  ...
                               - pattern-inside: jszip.loadAsync(...).then(function ($JZ) { ... })
                               - pattern-inside: |
                                   import $JM from 'jszip';
@@ -193,22 +198,14 @@ rules:
                             pattern-either: *jszip-load
                   - focus-metavariable: $REL
               - patterns:
+                  - pattern-inside: $JZ.forEach(function ($REL, $JENTRY) { ... })
                   - pattern: $JENTRY.name
                   - pattern-not:
                       patterns:
+                        - pattern-inside: $JZ.forEach(function ($REL, $JENTRY) { ... })
                         - pattern: $JENTRY.name
                         - pattern-not-inside:
-                            pattern-either:
-                              - pattern-inside: |
-                                  $JZ = await jszip.loadAsync(...);
-                                  ...
-                                  $JZ.forEach(function ($REL, $JENTRY) { ... })
-                              - pattern-inside: |
-                                  import $JM from 'jszip';
-                                  ...
-                                  $JZ = await $JM.loadAsync(...);
-                                  ...
-                                  $JZ.forEach(function ($REL, $JENTRY) { ... })
+                            pattern-either: *jszip-load
               # yauzl: ONLY when decodeStrings: false disables built-in validateFileName().
               - patterns:
                   - pattern: $YE.fileName
@@ -332,17 +329,20 @@ rules:
                   ...
           - metavariable-regex: &sep-re
               metavariable: $SEP
-              regex: ^(?:path\.sep|sep|["'`][/\\]["'`])$
+              regex: ^(?:path(?:\.(?:posix|win32))?\.sep|sep|["'`][/\\]["'`])$
           - metavariable-regex: *exit-re
           - pattern: $TARGET
       # Template-literal startsWith(`${root}${sep}` or `${root}/`) early-exit guards.
+      # OpenGrep binds $SEP to `sep` for `${sep}` but to `${path.sep}` for member expressions.
       - patterns:
           - pattern-inside: |
               if (!$TARGET.startsWith(`${$ROOT}${$SEP}`)) {
                 $EXIT
               }
               ...
-          - metavariable-regex: *sep-re
+          - metavariable-regex:
+              metavariable: $SEP
+              regex: ^(?:\$\{(?:path(?:\.(?:posix|win32))?\.sep|sep)\}|path(?:\.(?:posix|win32))?\.sep|sep)$
           - metavariable-regex: *exit-re
           - pattern: $TARGET
       - patterns:

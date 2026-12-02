@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { writeFileSync: _unusedWfs, mkdirSync, renameSync } = require('node:fs');
 const path = require('node:path');
-const { basename: pathBasename } = require('node:path');
+const { basename: pathBasename, sep } = require('node:path');
 const tar = require('tar');
 const AdmZip = require('adm-zip');
 const unzipper = require('unzipper');
@@ -404,6 +404,42 @@ function safeSanitizedExtraction(archive, dest, log) {
 
   for (const entry of zip.getEntries()) {
     const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(`${root}${path.sep}`)) {
+      continue;
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(`${root}${path.posix.sep}`)) {
+      continue;
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(`${root}${sep}`)) {
+      continue;
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(root + path.posix.sep)) {
+      continue;
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
     if (target.startsWith(root + path.sep)) {
       // ok: js.zip-slip
       fs.writeFileSync(target, entry.getData());
@@ -510,9 +546,38 @@ function unsafeBrokenGuards(archive, dest, suffix) {
   }
 
   for (const entry of zip.getEntries()) {
+    // Non-separator variable added with '+' does not prevent sibling bypass.
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(root + suffix)) {
+      continue;
+    }
+    // ruleid: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    // Positive startsWith(root + suffix) with non-separator variable is still unsafe.
+    const target = path.resolve(dest, entry.entryName);
+    if (target.startsWith(root + suffix)) {
+      // ruleid: js.zip-slip
+      fs.writeFileSync(target, entry.getData());
+    }
+  }
+
+  for (const entry of zip.getEntries()) {
     // Non-separator variable interpolated in template literal does not prevent sibling bypass.
     const target = path.resolve(dest, entry.entryName);
     if (!target.startsWith(`${root}${suffix}`)) {
+      continue;
+    }
+    // ruleid: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    // Non-separator member expression in template literal does not prevent sibling bypass.
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(`${root}${suffix.value}`)) {
       continue;
     }
     // ruleid: js.zip-slip
