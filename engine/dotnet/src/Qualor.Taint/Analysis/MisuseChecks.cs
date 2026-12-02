@@ -306,7 +306,7 @@ internal sealed class MisuseChecks
                     if (c.Member.Kind != MemberKind.Method) continue;
                     var match = candidates.FirstOrDefault(m => SymbolMatch.Matches(c.Member, m) && (c.ParamCount is not { } count || (m.ReducedFrom ?? m).Parameters.Length == count));
                     if (match == null) continue;
-                    if (c.NonConstantArgs.Count > 0 && AllDynamicArgsSafe(call, c.NonConstantArgs, c.SafeArgCalls)) continue;
+                    if (c.NonConstantArgs.Count > 0 && AllDynamicArgsSafe(call, call.Arguments, c.NonConstantArgs, c.SafeArgCalls)) continue;
                     if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, call, c.OutsideIf)) continue;
                     if (c.WithCall.Count > 0 && !HasWithCall(call, receiver, c.WithCall)) continue;
                     if (c.WithoutCall.Count > 0 && HasAnyCall(call, c.WithoutCall)) continue;
@@ -344,6 +344,26 @@ internal sealed class MisuseChecks
                             if (v.Member.Kind == MemberKind.Constructor && SymbolMatch.Matches(v.Member, ctor))
                                 Arguments(rule, v, created, ctor, created);
                         break;
+                    case IDynamicObjectCreationOperation dynCreated:
+                    {
+                        var candidates = Model.GetSymbolInfo(syntax, _ct).CandidateSymbols.OfType<IMethodSymbol>().ToList();
+                        if (candidates.Count == 0 && dynCreated.Type is INamedTypeSymbol createdType)
+                            candidates = createdType.InstanceConstructors.Where(k => k.Parameters.Length == dynCreated.Arguments.Length).ToList();
+                        if (candidates.Count == 0) break;
+                        foreach (var c in m.Calls)
+                        {
+                            if (c.Member.Kind != MemberKind.Constructor) continue;
+                            var ctor = candidates.FirstOrDefault(k => SymbolMatch.Matches(c.Member, k) && (c.ParamCount is not { } count || k.Parameters.Length == count));
+                            if (ctor == null) continue;
+                            if (c.NonConstantArgs.Count > 0 && AllDynamicArgsSafe(dynCreated, dynCreated.Arguments, c.NonConstantArgs, c.SafeArgCalls)) continue;
+                            if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, dynCreated, c.OutsideIf)) continue;
+                            if (c.WithCall.Count > 0 && !HasWithCall(dynCreated, dynCreated, c.WithCall)) continue;
+                            if (c.WithoutCall.Count > 0 && HasAnyCall(dynCreated, c.WithoutCall)) continue;
+                            var desc = $"creates {_ctx.Name(ctor.ContainingType)}";
+                            Report(rule, syntax.GetLocation(), c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                        }
+                        break;
+                    }
                     case IDelegateCreationOperation { Type: { } type } d when syntax.ArgumentList is { Arguments.Count: 1 } list:
                         if (IsAssignedToReturnsOnlyProperty(rule, d)) break;
                         foreach (var v in m.Values)
@@ -796,14 +816,14 @@ internal sealed class MisuseChecks
             return true;
         }
 
-        private bool AllDynamicArgsSafe(IDynamicInvocationOperation call, IReadOnlyList<int> ordinals, IReadOnlyList<MemberPattern> safeCalls)
+        private bool AllDynamicArgsSafe(IOperation site, System.Collections.Immutable.ImmutableArray<IOperation> arguments, IReadOnlyList<int> ordinals, IReadOnlyList<MemberPattern> safeCalls)
         {
             BodyFacts? facts = null;
             foreach (var ordinal in ordinals)
             {
-                if (ordinal >= call.Arguments.Length) continue;
-                facts ??= Facts(call);
-                if (!IsConstantOrSafe(call.Arguments[ordinal], facts, safeCalls, 0, new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default)))
+                if (ordinal >= arguments.Length) continue;
+                facts ??= Facts(site);
+                if (!IsConstantOrSafe(arguments[ordinal], facts, safeCalls, 0, new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default)))
                     return false;
             }
             return true;
@@ -812,7 +832,7 @@ internal sealed class MisuseChecks
         /// Whether `op` is built solely from compile-time constants (`string.Empty` included) and calls matching
         /// `safeCalls`, through conversions, `?:`, `??`, string `+`, interpolated strings, `string.Concat`/`Format`/
         /// `Join`, locals assigned only safe values, and immediately-preceding unconditional field assignments.
-        private bool IsConstantOrSafe(IOperation? op, BodyFacts facts, IReadOnlyList<MemberPattern> safeCalls, int depth, HashSet<ILocalSymbol> visiting)
+        private bool IsConstantOrSafe(IOperation? op, BodyFacts facts, IReadOnlyList<MemberPattern> safeCalls, int depth, HashSet<ILocalSymbol> visiting, bool allowInlineArray = false)
         {
             if (depth > 16) return false;
             while (op is IConversionOperation or IParenthesizedOperation)
@@ -872,12 +892,12 @@ internal sealed class MisuseChecks
                     {
                         return inv.Arguments.Length > 0 && inv.Arguments.All(a =>
                             (a.Parameter?.Type is { } pt && SymbolMatch.MetadataName(pt) == "System.IFormatProvider")
-                            || IsConstantOrSafe(a.Value, facts, safeCalls, depth + 1, visiting));
+                            || IsConstantOrSafe(a.Value, facts, safeCalls, depth + 1, visiting, allowInlineArray: true));
                     }
                     return false;
-                case IArrayCreationOperation { Initializer: { } init } when depth > 0:
+                case IArrayCreationOperation { Initializer: { } init } when allowInlineArray:
                     return init.ElementValues.All(e => IsConstantOrSafe(e, facts, safeCalls, depth + 1, visiting));
-                case ICollectionExpressionOperation coll when depth > 0:
+                case ICollectionExpressionOperation coll when allowInlineArray:
                     return coll.Elements.All(e => e is not ISpreadOperation && IsConstantOrSafe(e, facts, safeCalls, depth + 1, visiting));
                 default:
                     return false;

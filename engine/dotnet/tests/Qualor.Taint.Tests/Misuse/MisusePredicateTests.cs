@@ -1008,7 +1008,7 @@ public sealed class MisusePredicateTests : TempDirs
             {
                 private string _field = "";
 
-                public void Cases(IHtmlHelper html, string bio, bool cond)
+                public void Cases(IHtmlHelper html, string bio, bool cond, dynamic bag)
                 {
                     html.Raw(string.Empty);
                     html.Raw(HtmlEncoder.Default.Encode(bio));
@@ -1027,6 +1027,14 @@ public sealed class MisusePredicateTests : TempDirs
                     html.Raw(prefix + "ok</b>");
                     _ = new HtmlString(string.Empty);
                     _ = new HtmlString(HtmlEncoder.Default.Encode(bio));
+
+                    // Dynamic arguments to constructors (IDynamicObjectCreationOperation) and mutated local arrays still report.
+                    _ = new HtmlString(bag.Bio); /*sink*/
+                    HtmlString dynTarget = new(bag.Bio); /*sink*/
+                    _ = dynTarget;
+                    var arr = new[] { WebUtility.HtmlEncode(bio) };
+                    arr[0] = bio;
+                    html.Raw(string.Concat(arr)); /*sink*/
 
                     // Reassigned local or mixed raw value still reports.
                     var mixed = HtmlEncoder.Default.Encode(bio);
