@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 90 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 91 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -39,6 +39,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:js/weak-cipher`](js/weak-cipher.md) | Weak symmetric cipher or ECB mode (Node.js) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
 | [`qualor:js/xss`](js/xss.md) | HTML response built from HTTP request data (Node.js) | Issue | High | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:js/xxe`](js/xxe.md) | XML parser configured to resolve external entities (Node.js) | Issue | High | [CWE-611](https://cwe.mitre.org/data/definitions/611.html), [CWE-776](https://cwe.mitre.org/data/definitions/776.html) |
+| [`qualor:js/zip-slip`](js/zip-slip.md) | Archive entry name used as an extraction path (Node.js) | Issue | High | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) |
 
 ### Python
 
