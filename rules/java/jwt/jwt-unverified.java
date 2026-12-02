@@ -9,6 +9,7 @@ import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.ConfigurableJWTProcessor;
@@ -33,6 +34,18 @@ public class JwtHandling {
         builder.unsecured().build();
         // ruleid: java.jwt-unverified
         Jwts.parser().unsecured().build();
+        var localBuilder = Jwts.parser();
+        // ruleid: java.jwt-unverified
+        localBuilder.unsecured();
+        var configuredBuilder = Jwts.parser().verifyWith(key);
+        // ruleid: java.jwt-unverified
+        configuredBuilder.unsecured();
+
+        // Chained unsecured() + parseUnsecured* reports once (not duplicated).
+        // ruleid: java.jwt-unverified
+        Jwts.parser().unsecured().build().parseUnsecuredClaims(token);
+        // ruleid: java.jwt-unverified
+        Jwts.parser().unsecured().build().parseUnsecuredContent(token);
 
         // ruleid: java.jwt-unverified
         parser.parseUnsecuredClaims(token);
@@ -144,6 +157,14 @@ public class JwtHandling {
         return SignedJWT.parse(token).getPayload();
     }
 
+    JWTClaimsSet nimbusIgnoredOtherVerifyDoesNotSuppressChained(String token, JWSVerifier verifier)
+            throws ParseException, JOSEException {
+        SignedJWT other = SignedJWT.parse(token);
+        other.verify(verifier);
+        // ruleid: java.jwt-unverified
+        return SignedJWT.parse(token).getJWTClaimsSet();
+    }
+
     // Safe JJWT usages.
     void jjwtSafe(String token, JwtParser parser, SecretKey key, PublicKey pubKey) {
         // ok: java.jwt-unverified
@@ -241,6 +262,52 @@ public class JwtHandling {
         return signed.getJWTClaimsSet();
     }
 
+    JWTClaimsSet nimbusSafeCompoundAndTernary(String token, JWSVerifier verifier, boolean active, boolean notExpired)
+            throws ParseException, JOSEException {
+        SignedJWT first = SignedJWT.parse(token);
+        if (active && first.verify(verifier)) {
+            // ok: java.jwt-unverified
+            return first.getJWTClaimsSet();
+        }
+        SignedJWT second = SignedJWT.parse(token);
+        if (second.verify(verifier) && notExpired) {
+            // ok: java.jwt-unverified
+            return second.getJWTClaimsSet();
+        }
+        SignedJWT third = SignedJWT.parse(token);
+        if (!active || !third.verify(verifier)) {
+            throw new SecurityException("invalid");
+        }
+        // ok: java.jwt-unverified
+        third.getJWTClaimsSet();
+        SignedJWT fourth = SignedJWT.parse(token);
+        if (!fourth.verify(verifier))
+            throw new SecurityException("invalid");
+        // ok: java.jwt-unverified
+        fourth.getPayload();
+        SignedJWT fifth = SignedJWT.parse(token);
+        boolean valid = active && fifth.verify(verifier);
+        if (!valid) {
+            throw new SecurityException("invalid");
+        }
+        // ok: java.jwt-unverified
+        return fifth.getJWTClaimsSet();
+    }
+
+    JWTClaimsSet nimbusSafeReturnTernaryClaims(String token, JWSVerifier verifier)
+            throws ParseException, JOSEException {
+        SignedJWT signed = SignedJWT.parse(token);
+        // ok: java.jwt-unverified
+        return signed.verify(verifier) ? signed.getJWTClaimsSet() : null;
+    }
+
+    Payload nimbusSafeReturnTernaryPayload(String token, JWSVerifier verifier, boolean active)
+            throws ParseException, JOSEException {
+        SignedJWT signed = SignedJWT.parse(token);
+        // ok: java.jwt-unverified
+        return active && signed.verify(verifier) ? signed.getPayload() : null;
+    }
+
     JWTClaimsSet nimbusSafeChainedBeforeVerify(String token, KeyStore keys, JWSVerifier verifier)
             throws ParseException, JOSEException {
         // ok: java.jwt-unverified
@@ -265,11 +332,38 @@ public class JwtHandling {
         throw new SecurityException("bad sig for " + issuer);
     }
 
+    JWTClaimsSet nimbusSafeChainedBeforeLocalVerify(String token, JWSVerifier verifier)
+            throws ParseException, JOSEException {
+        // ok: java.jwt-unverified
+        String issuer = SignedJWT.parse(token).getJWTClaimsSet().getIssuer();
+        SignedJWT signed = SignedJWT.parse(token);
+        boolean verified = signed.verify(verifier);
+        if (!verified) {
+            throw new SecurityException("bad sig for " + issuer);
+        }
+        // ok: java.jwt-unverified
+        return signed.getJWTClaimsSet();
+    }
+
     DecodedJWT nimbusSafeChainedBeforeAuth0Verify(String token, JWTVerifier auth0Verifier) throws ParseException {
         // ok: java.jwt-unverified
         String issuer = SignedJWT.parse(token).getJWTClaimsSet().getIssuer();
         System.out.println(issuer);
         return auth0Verifier.verify(token);
+    }
+
+    void nimbusSafeChainedBeforeAuth0AlgVerify(String token, Algorithm alg) throws ParseException {
+        // ok: java.jwt-unverified
+        String issuer = SignedJWT.parse(token).getJWTClaimsSet().getIssuer();
+        System.out.println(issuer);
+        alg.verify(JWT.decode(token));
+    }
+
+    DecodedJWT nimbusSafeChainedBeforeAuth0RequireVerify(String token, Algorithm alg) throws ParseException {
+        // ok: java.jwt-unverified
+        String issuer = SignedJWT.parse(token).getJWTClaimsSet().getIssuer();
+        System.out.println(issuer);
+        return JWT.require(alg).build().verify(token);
     }
 
     JWTClaimsSet nimbusSafeProcessor(String token, ConfigurableJWTProcessor<SecurityContext> processor)
@@ -340,8 +434,72 @@ public class JwtHandling {
         return signed.getJWTClaimsSet();
     }
 
+    // Verifying a different token in the same method is not distinguished from verifying the decoded token (`todoruleid:`).
+    String auth0VerifyOtherTokenInSameMethod(String token, String otherToken, JWTVerifier verifier) {
+        verifier.verify(otherToken);
+        // todoruleid: java.jwt-unverified
+        return JWT.decode(token).getSubject();
+    }
+
+    // Nimbus JWTParser.parse is not reported (can return SignedJWT/EncryptedJWT or inspect client tokens) (`todoruleid:`).
+    JWTClaimsSet nimbusJwtParserUnverified(String token) throws ParseException {
+        com.nimbusds.jwt.JWT parsed = JWTParser.parse(token);
+        // todoruleid: java.jwt-unverified
+        return parsed.getJWTClaimsSet();
+    }
+
+    JWTClaimsSet nimbusJwtParserChainedUnverified(String token) throws ParseException {
+        // todoruleid: java.jwt-unverified
+        return JWTParser.parse(token).getJWTClaimsSet();
+    }
+
     interface KeyStore {
         RSAPublicKey find(String kid);
+    }
+}
+
+class ConstructorJwtHandling {
+    private final String subject;
+    private final JWTClaimsSet claims;
+
+    // Safe Auth0 decode + verify inside a constructor.
+    ConstructorJwtHandling(String token, JWTVerifier verifier) {
+        // ok: java.jwt-unverified
+        DecodedJWT unverified = JWT.decode(token);
+        verifier.verify(token);
+        this.subject = unverified.getSubject();
+        this.claims = null;
+    }
+
+    // Safe Nimbus SignedJWT.parse + verify inside a constructor.
+    public ConstructorJwtHandling(String token, JWSVerifier verifier) throws ParseException, JOSEException {
+        SignedJWT signed = SignedJWT.parse(token);
+        if (!signed.verify(verifier)) {
+            throw new SecurityException("invalid signature");
+        }
+        // ok: java.jwt-unverified
+        this.claims = signed.getJWTClaimsSet();
+        this.subject = this.claims.getSubject();
+    }
+
+    // Unverified constructor in the same class MUST still be reported (no cross-constructor suppression).
+    ConstructorJwtHandling(String token) throws ParseException {
+        // ruleid: java.jwt-unverified
+        DecodedJWT decoded = JWT.decode(token);
+        SignedJWT signed = SignedJWT.parse(token);
+        // ruleid: java.jwt-unverified
+        this.claims = signed.getJWTClaimsSet();
+        this.subject = decoded.getSubject();
+    }
+
+    // Unverified sibling method in the same class MUST still be reported (no class-body suppression).
+    String siblingUnverified(String token) throws ParseException {
+        // ruleid: java.jwt-unverified
+        DecodedJWT decoded = JWT.decode(token);
+        SignedJWT signed = SignedJWT.parse(token);
+        // ruleid: java.jwt-unverified
+        System.out.println(signed.getJWTClaimsSet());
+        return decoded.getSubject() + subject + claims;
     }
 }
 

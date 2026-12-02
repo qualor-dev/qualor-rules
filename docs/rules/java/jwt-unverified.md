@@ -15,10 +15,10 @@ JWT parsing or configuration that skips cryptographic signature verification or 
   `parseUnsecuredContent`, deprecated `parseClaimsJwt` and `parseContentJwt`, and generic
   `parse(token)` without `.accept(Jws.*)` or `.accept(Jwe.*)`;
 - **Auth0 `java-jwt` (`com.auth0.jwt`):** `Algorithm.none()`, and `JWT.decode(token)` or
-  `decodeJwt(token)` when no `verify(...)` call appears in the same method;
+  `decodeJwt(token)` when no `verify(...)` call appears in the same method or constructor;
 - **Nimbus JOSE + JWT (`com.nimbusds.jwt`):** `PlainJWT.parse(token)`, and `SignedJWT.parse(token)`
   whose claims or payload (`getJWTClaimsSet()`, `getPayload()`) are read without checking
-  `verify(...)` in the same method.
+  `verify(...)` in the same method or constructor.
 
 JJWT `parseSignedClaims`, `parseSignedContent`, `parseEncryptedClaims`, `parseEncryptedContent`,
 `parseClaimsJws`, `parse(t).accept(Jws.CLAIMS)`, Auth0 `JWT.require(alg).build().verify(t)` (and
@@ -109,6 +109,11 @@ public class TokenReader {
   is still reported.
 - Nimbus `SignedJWT.verify(verifier)` whose boolean result is assigned to a local variable that is
   never checked is not distinguished from a checked verification.
+- A `verify(...)` call on a different token in the same method or constructor suppresses a sibling
+  `JWT.decode` or `SignedJWT.parse`.
+- Nimbus `JWTParser.parse(token)` is not reported: it can return `PlainJWT`, `SignedJWT`, or
+  `EncryptedJWT` (verified or decrypted after a cast) and is used in OAuth client adapters to read
+  metadata from an IdP-issued access token.
 - Skipping test code by file name also skips a production class whose name ends in `Test` or `IT`.
 <!-- end: known-limits -->
 
