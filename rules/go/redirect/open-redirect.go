@@ -23,6 +23,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/labstack/echo/v4"
 	"github.com/minio/minio-go/v7"
@@ -1124,4 +1126,182 @@ func fixtureHandler(w http.ResponseWriter, r *http.Request) {
 func TestFixtureHandler(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(fixtureHandler))
 	defer srv.Close()
+}
+
+// Fiber v2: c.Redirect(loc[, status]), c.Location(loc), c.Set("Location"/fiber.HeaderLocation, loc).
+func (s *Server) FiberV2Login(c *fiber.Ctx) error {
+	// ruleid: go.open-redirect
+	c.Redirect(c.Query("next"))
+	// ruleid: go.open-redirect
+	c.Redirect(c.FormValue("return_to"), fiber.StatusSeeOther)
+	// ruleid: go.open-redirect
+	c.Location(c.Get("X-Next"))
+	// ruleid: go.open-redirect
+	c.Set("Location", c.Cookies("after_login"))
+	// ruleid: go.open-redirect
+	c.Set(fiber.HeaderLocation, string(c.Body()))
+	// ruleid: go.open-redirect
+	c.Redirect(string(c.Request().Body()))
+	// ruleid: go.open-redirect
+	c.Redirect(string(c.Request().Header.Peek("X-Next")))
+	// The request's own URL can start with "//".
+	// ruleid: go.open-redirect
+	c.Redirect(c.OriginalURL())
+	// ruleid: go.open-redirect
+	c.Redirect("/" + c.Path())
+	var b1 LoginForm
+	if err := c.BodyParser(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.open-redirect
+	c.Redirect(b1.ReturnTo, fiber.StatusSeeOther)
+	// ok: go.open-redirect
+	c.Redirect(fmt.Sprintf("/login/step/%d", b1.Step))
+	var b2 LoginForm
+	if c.QueryParser(&b2) == nil {
+		// ruleid: go.open-redirect
+		c.Redirect(b2.ReturnTo)
+	}
+	var b3 LoginForm
+	c.ParamsParser(&b3)
+	// ruleid: go.open-redirect
+	c.Redirect(b3.ReturnTo)
+	var b4 LoginForm
+	c.ReqHeaderParser(&b4)
+	// ruleid: go.open-redirect
+	c.Redirect(b4.ReturnTo)
+	var b5 LoginForm
+	c.CookieParser(&b5)
+	// ruleid: go.open-redirect
+	c.Redirect(b5.ReturnTo)
+	p1 := new(LoginForm)
+	c.BodyParser(p1)
+	// ruleid: go.open-redirect
+	c.Redirect(p1.ReturnTo)
+	p2 := &LoginForm{}
+	c.QueryParser(p2)
+	// ruleid: go.open-redirect
+	c.Redirect(p2.ReturnTo)
+	p3 := new(LoginForm)
+	c.ParamsParser(p3)
+	// ruleid: go.open-redirect
+	c.Redirect(p3.ReturnTo)
+	p4 := &LoginForm{}
+	c.ReqHeaderParser(p4)
+	// ruleid: go.open-redirect
+	c.Redirect(p4.ReturnTo)
+	p5 := new(LoginForm)
+	c.CookieParser(p5)
+	// ruleid: go.open-redirect
+	c.Redirect(p5.ReturnTo)
+	// Safe forms: fixed path prefix, constant, allow-list, fixed base + Path/OriginalURL,
+	// non-Location header, validated local path, scalar helpers.
+	// ok: go.open-redirect
+	c.Redirect("/users/" + c.Params("id"))
+	// ok: go.open-redirect
+	c.Redirect("https://www.example.com/", fiber.StatusMovedPermanently)
+	// ok: go.open-redirect
+	c.Redirect(destinations[c.Query("to")])
+	// ok: go.open-redirect
+	c.Redirect(s.publicURL + c.Path())
+	// ok: go.open-redirect
+	c.Redirect(s.publicURL + c.OriginalURL())
+	// ok: go.open-redirect
+	c.Set("X-Next", c.Query("next"))
+	// ok: go.open-redirect
+	c.Redirect(fmt.Sprintf("/page/%d", c.QueryInt("page")))
+	paramPage, _ := c.ParamsInt("page")
+	// ok: go.open-redirect
+	c.Redirect(fmt.Sprintf("/page/%d", paramPage))
+	next := c.Query("safe_next")
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+		return c.SendStatus(fiber.StatusBadRequest)
+	}
+	// ok: go.open-redirect
+	return c.Redirect(next)
+}
+
+// Fiber v3: c.Redirect().To(loc), chained Status/With, c.Location, c.Set, and c.Bind().
+func (s *Server) FiberV3Login(c fiberv3.Ctx) error {
+	// ruleid: go.open-redirect
+	c.Redirect().To(c.Query("next"))
+	// ruleid: go.open-redirect
+	c.Redirect().Status(fiberv3.StatusSeeOther).To(c.FormValue("return_to"))
+	// ruleid: go.open-redirect
+	c.Redirect().Status(fiberv3.StatusFound).With("notice", "ok").To(c.Get("X-Next"))
+	// ruleid: go.open-redirect
+	c.Location(c.Cookies("after_login"))
+	// ruleid: go.open-redirect
+	c.Set("location", string(c.Body()))
+	// ruleid: go.open-redirect
+	c.Set(fiberv3.HeaderLocation, c.Query("to"))
+	// ruleid: go.open-redirect
+	c.Redirect().To(string(c.Request().Body()))
+	// ruleid: go.open-redirect
+	c.Redirect().To(string(c.Request().Header.Peek("X-Next")))
+	var in LoginForm
+	if err := c.Bind().Body(&in); err != nil {
+		return err
+	}
+	// ruleid: go.open-redirect
+	c.Redirect().To(in.ReturnTo)
+	// ok: go.open-redirect
+	c.Redirect().To(fmt.Sprintf("/login/step/%d", in.Step))
+	var auto LoginForm
+	if c.Bind().WithAutoHandling().Query(&auto) == nil {
+		// ruleid: go.open-redirect
+		c.Redirect().Status(fiberv3.StatusFound).To(auto.ReturnTo)
+	}
+	p1 := new(LoginForm)
+	c.Bind().JSON(p1)
+	// ruleid: go.open-redirect
+	c.Redirect().To(p1.ReturnTo)
+	p2 := &LoginForm{}
+	c.Bind().WithAutoHandling().All(p2)
+	// ruleid: go.open-redirect
+	c.Redirect().To(p2.ReturnTo)
+	// RespHeader reads response headers, not request input.
+	var r1 LoginForm
+	c.Bind().RespHeader(&r1)
+	// ok: go.open-redirect
+	c.Redirect().To(r1.ReturnTo)
+	var r2 LoginForm
+	c.Bind().WithAutoHandling().RespHeader(&r2)
+	// ok: go.open-redirect
+	c.Redirect().To(r2.ReturnTo)
+	pr1 := new(LoginForm)
+	c.Bind().RespHeader(pr1)
+	// ok: go.open-redirect
+	c.Redirect().To(pr1.ReturnTo)
+	pr2 := &LoginForm{}
+	c.Bind().WithAutoHandling().RespHeader(pr2)
+	// ok: go.open-redirect
+	c.Redirect().To(pr2.ReturnTo)
+	// Safe forms.
+	// ok: go.open-redirect
+	c.Redirect().To("/users/" + c.Params("id"))
+	// ok: go.open-redirect
+	c.Redirect().Status(fiberv3.StatusMovedPermanently).To("/dashboard")
+	// ok: go.open-redirect
+	c.Redirect().To(destinations[c.Query("to")])
+	// ok: go.open-redirect
+	c.Redirect().To(s.publicURL + c.Path())
+	// ok: go.open-redirect
+	c.Redirect().To(s.publicURL + c.OriginalURL())
+	// ok: go.open-redirect
+	c.Set("X-Next", c.Query("next"))
+	to, err := url.Parse(c.Query("to_checked"))
+	if err != nil || to.Hostname() != siteDomain {
+		return c.SendStatus(fiberv3.StatusBadRequest)
+	}
+	// ok: go.open-redirect
+	return c.Redirect().To(to.String())
+}
+
+func TestFiberRedirect(t *testing.T) {
+	app := fiber.New()
+	app.Get("/go", func(c *fiber.Ctx) error {
+		// ok: go.open-redirect
+		return c.Redirect(c.Query("next"))
+	})
 }

@@ -9,9 +9,10 @@
 
 <!-- begin: what-it-finds -->
 Redirects whose target comes from the HTTP request: `http.Redirect`, a `Location` header set by
-hand, and the redirect methods of Gin and Echo, when request data decides the whole target or its
-scheme and host. Request data after a fixed path segment (`"/items/" + id`) or after a fixed
-origin and a `/` is not reported, since it cannot move the browser to another site.
+hand, and the redirect methods of Gin, Echo and Fiber (`c.Redirect`, `c.Location`), when request
+data decides the whole target or its scheme and host. Request data after a fixed path segment
+(`"/items/" + id`) or after a fixed origin and a `/` is not reported, since it cannot move the
+browser to another site.
 
 A target that the handler checks first is not reported either: a local path that starts with `/`
 and is checked not to start with `//` or `/\`, or a URL parsed with `url.Parse` whose host is
@@ -102,6 +103,7 @@ enough either: browsers read `/\evil.example` as `//evil.example`.
 - `encoding/json`
 - Gin
 - Echo
+- Fiber (Go)
 - chi
 - gorilla/mux
 - `golang.org/x/oauth2`
@@ -176,6 +178,11 @@ enough either: browsers read `/\evil.example` as `//evil.example`.
 - <https://echo.labstack.com/guide/request/>
 - <https://echo.labstack.com/guide/response/>
 - <https://echo.labstack.com/guide/binding/>
+- <https://docs.gofiber.io/api/ctx/>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.Redirect>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.Location>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v3>
 - <https://pkg.go.dev/github.com/go-chi/chi/v5>
 - <https://pkg.go.dev/github.com/gorilla/mux>
 - <https://pkg.go.dev/testing>
