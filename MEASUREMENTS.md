@@ -22,6 +22,120 @@ current rules).
   lists is a follow-up.
 - Entries are data, not code: no line of a measured project is quoted here.
 
+## 2026-12-02 rules 513d812fc5f665314486bd8c5c4cc7f1c87f74b2 (js, python, java, go, csharp)
+
+OpenGrep 1.30.0 with --taint-intrafile; 5 rule directories; results in `.tmp/probe/2026-12-02T23-12-43-608Z`.
+
+### juice-shop (js, 1618a611b173): 27 finding(s), 652 files, 18 error(s)
+
+- js.code-injection: 1
+- js.insecure-cookie: 2
+- js.insecure-random: 1
+- js.jwt-unverified: 1
+- js.nosql-injection: 2
+- js.open-redirect: 1
+- js.path-traversal: 9
+- js.sql-injection: 6
+- js.ssrf: 1
+- js.weak-hash: 2
+- js.zip-slip: 1
+
+### nodegoat (js, c5cb68a7084e): 6 finding(s), 51 files, 1 error(s)
+
+- js.code-injection: 3
+- js.insecure-cookie: 1
+- js.log-injection: 1
+- js.open-redirect: 1
+
+### pygoat (python, 19d17cc88748): 67 finding(s), 85 files, 0 error(s)
+
+- python.code-injection: 2
+- python.command-injection: 2
+- python.csrf-disabled: 25
+- python.debug-enabled: 3
+- python.insecure-cookie: 17
+- python.insecure-random: 1
+- python.log-injection: 4
+- python.path-traversal: 1
+- python.sql-injection: 2
+- python.ssrf: 1
+- python.unsafe-deserialization: 3
+- python.unsafe-yaml-load: 2
+- python.weak-hash: 3
+- python.xxe: 1
+
+### owasp-benchmark (java, 8b67a88d73b2): 1521 finding(s), 2772 files, 0 error(s)
+
+| Category | CWE | TP | FN | FP | TN | TPR | FPR | Score | FindSecBugs FPR |
+|---|---|---|---|---|---|---|---|---|---|
+| cmdi | 78 | 115 | 11 | 30 | 95 | 91.3% | 24.0% | 67.3% | 88.8% |
+| crypto | 327 | 97 | 33 | 0 | 116 | 74.6% | 0.0% | 74.6% | 0.0% |
+| hash | 328 | 89 | 40 | 0 | 107 | 69.0% | 0.0% | 69.0% | 0.0% |
+| ldapi | 90 | 24 | 3 | 7 | 25 | 88.9% | 21.9% | 67.0% | 84.4% |
+| pathtraver | 22 | 118 | 15 | 44 | 91 | 88.7% | 32.6% | 56.1% | 95.6% |
+| securecookie | 614 | 36 | 0 | 0 | 31 | 100.0% | 0.0% | 100.0% | 0.0% |
+| sqli | 89 | 255 | 17 | 60 | 172 | 93.8% | 25.9% | 67.9% | 90.5% |
+| trustbound | 501 | no rule |  |  |  |  |  |  | 81.4% |
+| weakrand | 330 | 218 | 0 | 0 | 275 | 100.0% | 0.0% | 100.0% | 0.0% |
+| xpathi | 643 | 14 | 1 | 3 | 17 | 93.3% | 15.0% | 78.3% | 95.0% |
+| xss | 79 | 220 | 26 | 30 | 179 | 89.4% | 14.4% | 75.1% | 52.2% |
+| **mean of covered categories** | | | | | | 88.9% | 13.4% | 75.5% | |
+
+§8.4 target (TPR ≥ 60 %, FPR ≤ 50 % of FindSecBugs' FPR) for the covered injection categories: cmdi met; ldapi met; pathtraver met; sqli met; xpathi met; xss met.
+
+- java.command-injection: 169
+- java.insecure-cookie: 36
+- java.insecure-random: 218
+- java.ldap-injection: 31
+- java.path-traversal: 162
+- java.sql-injection: 315
+- java.tls-verification-disabled: 1
+- java.weak-cipher: 97
+- java.weak-hash: 113
+- java.xpath-injection: 17
+- java.xss: 361
+- java.xxe: 1
+
+### govwa (go, 4058f79f31ee): 19 finding(s), 24 files, 0 error(s)
+
+- go.cors-credentials: 1
+- go.insecure-cookie: 3
+- go.log-injection: 7
+- go.weak-hash: 3
+- go.xss: 5
+
+### aspgoat (csharp, db3153f5dae0): 8 finding(s), 34 files, 0 error(s)
+
+- csharp.open-redirect: 2
+- csharp.path-traversal: 2
+- csharp.sql-injection: 1
+- csharp.ssrf: 1
+- csharp.unsafe-deserialization: 1
+- csharp.xxe: 1
+
+### murayama-vulnerable-api (csharp, 465adefe3742): 1 finding(s), 57 files, 0 error(s)
+
+- csharp.ssrf: 1
+
+### vulnerablelightapp (csharp, 8998b55caab6): 9 finding(s), 7 files, 0 error(s)
+
+- csharp.code-injection: 1
+- csharp.csrf-disabled: 1
+- csharp.path-traversal: 2
+- csharp.ssrf: 1
+- csharp.unsafe-deserialization: 1
+- csharp.xss: 1
+- csharp.xxe: 2
+
+### dvcsharp-api (csharp, 76c1de3c9d8d): 5 finding(s), 24 files, 0 error(s)
+
+- csharp.cors-credentials: 1
+- csharp.sql-injection: 1
+- csharp.ssrf: 1
+- csharp.weak-hash: 2
+
+### vulnerablecoreapp (csharp, 1ae87f8648c7): 0 finding(s), 23 files, 2 error(s)
+
 ## 2026-12-01 rules ca3de02e71c90a897d854c7ee32a682bb3505228 (js, python, java, go, csharp)
 
 OpenGrep 1.30.0 with --taint-intrafile; 5 rule directories; results in `.tmp/probe/2026-12-01T19-04-04-351Z`.
