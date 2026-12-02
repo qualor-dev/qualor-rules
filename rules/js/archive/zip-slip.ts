@@ -5,7 +5,7 @@ import path, { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import * as pathNs from 'node:path';
 import tarDefault, { extract, Parse } from 'tar';
 import * as tarNs from 'tar';
-import AdmZip from 'adm-zip';
+import MyZip from 'adm-zip';
 import unzipperMod from 'unzipper';
 import JSZipMod from 'jszip';
 import yauzlMod from 'yauzl';
@@ -18,9 +18,26 @@ export function unsafeTarEsm(archive: string, dest: string) {
   // ruleid: js.zip-slip
   const u1 = new tarDefault.Unpack({ cwd: dest, preservePaths: true });
   // ruleid: js.zip-slip
+  const u2 = new tarDefault.UnpackSync({ cwd: dest, preservePaths: true });
+  // ruleid: js.zip-slip
   tarNs.extract({ file: archive, cwd: dest, P: true });
   // ruleid: js.zip-slip
   extract({ file: archive, cwd: dest, preservePaths: true });
+
+  tarDefault.t({
+    file: archive,
+    onentry(entry: { path: string; pipe: (s: fs.WriteStream) => void }) {
+      // ruleid: js.zip-slip
+      entry.pipe(fs.createWriteStream(resolve(dest, entry.path)));
+    },
+  });
+
+  fs.createReadStream(archive)
+    .pipe(new tarDefault.Parse())
+    .on('entry', (entry: { path: string; pipe: (s: fs.WriteStream) => void }) => {
+      // ruleid: js.zip-slip
+      entry.pipe(fs.createWriteStream(resolve(dest, entry.path)));
+    });
 
   fs.createReadStream(archive)
     .pipe(new Parse())
@@ -28,10 +45,15 @@ export function unsafeTarEsm(archive: string, dest: string) {
       // ruleid: js.zip-slip
       entry.pipe(fs.createWriteStream(resolve(dest, entry.path)));
     });
-  return u1;
+  return [u1, u2];
 }
 
-export async function unsafeAdmZipTyped(zip: AdmZip, dest: string, tmpSrc: string) {
+export async function unsafeAdmZipTyped(zip: MyZip, archive: string, dest: string, tmpSrc: string) {
+  const localZip = new MyZip(archive);
+  for (const entry of localZip.getEntries()) {
+    // ruleid: js.zip-slip
+    fs.writeFileSync(resolve(dest, entry.entryName), entry.getData());
+  }
   for (const entry of zip.getEntries()) {
     // ruleid: js.zip-slip
     await writeFile(resolve(dest, entry.entryName), entry.getData());
@@ -46,7 +68,7 @@ export async function unsafeAdmZipTyped(zip: AdmZip, dest: string, tmpSrc: strin
   }
 }
 
-export const unsafeAdmZipArrow = (zip: AdmZip, dest: string) => {
+export const unsafeAdmZipArrow = (zip: MyZip, dest: string) => {
   for (const entry of zip.getEntries()) {
     // ruleid: js.zip-slip
     fs.writeFileSync(resolve(dest, entry.entryName), entry.getData());
@@ -107,7 +129,7 @@ export function unsafeYauzlReader(reader: yauzlMod.RandomAccessReader, size: num
   });
 }
 
-export async function safeEsmExtraction(archive: string, zip: AdmZip, dest: string, tmpSrc: string) {
+export async function safeEsmExtraction(archive: string, zip: MyZip, dest: string, tmpSrc: string) {
   // ok: js.zip-slip
   tarDefault.extract({ file: archive, cwd: dest });
   // ok: js.zip-slip
@@ -141,6 +163,24 @@ export async function safeEsmExtraction(archive: string, zip: AdmZip, dest: stri
     }
     // ok: js.zip-slip
     await copyFile(tmpSrc, target);
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = resolve(dest, entry.entryName);
+    const rel = relative(root, target);
+    if (!rel.startsWith('..') && !isAbsolute(rel)) {
+      // ok: js.zip-slip
+      await writeFile(target, entry.getData());
+    }
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = resolve(dest, entry.entryName);
+    const rel = relative(root, target);
+    if (!isAbsolute(rel) && !rel.startsWith('..')) {
+      // ok: js.zip-slip
+      await writeFile(target, entry.getData());
+    }
   }
 
   yauzlMod.open(archive, { lazyEntries: true }, (err, zipfile) => {

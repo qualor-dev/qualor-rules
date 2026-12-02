@@ -34,9 +34,10 @@ rules:
     # Archive extraction (zip slip): taint from untrusted archive entry names in `tar` (`node-tar`),
     # `adm-zip`, `unzipper`, `jszip`, and `yauzl` (only when `decodeStrings: false` disables its
     # built-in `validateFileName()` check) into Node.js `fs` write/create/link sinks, plus definite
-    # misuse when `tar.x()` / `tar.extract()` / `tar.Unpack` enables `preservePaths: true` or
-    # `P: true`. Built-in safe extractors (`tar.x` default, `adm-zip` `extractAllTo`/`extractEntryTo`,
-    # `unzipper.Extract`/`directory.extract`, default `yauzl`) stay quiet.
+    # misuse when `tar.x()` / `tar.extract()` / `tar.Unpack` / `tar.UnpackSync` enables
+    # `preservePaths: true` or `P: true`. Built-in safe extractors (`tar.x` default, `adm-zip`
+    # `extractAllTo`/`extractEntryTo`, `unzipper.Extract`/`directory.extract`, default `yauzl`) stay
+    # quiet.
     # Known limits (each has a `todo` line in the test file):
     # - A path-containment check extracted into a separate helper function (`if (!isInsideDir(dest,
     #   target))`) is not recognised as a sanitizer (`todook:`).
@@ -79,13 +80,26 @@ rules:
                             pattern-either:
                               - patterns:
                                   - pattern-inside: 'tar.$TL({..., $CB: function ($E) { ... }, ...})'
-                                  - metavariable-regex:
+                                  - metavariable-regex: &tar-list-re
                                       metavariable: $TL
                                       regex: ^(?:t|list)$
-                                  - metavariable-regex:
+                                  - metavariable-regex: &tar-cb-re
                                       metavariable: $CB
                                       regex: ^(?:onentry|onEntry|onReadEntry)$
+                              - patterns:
+                                  - pattern-inside: |
+                                      import $TMOD from 'tar';
+                                      ...
+                                  - pattern-either:
+                                      - patterns:
+                                          - pattern-inside: '$TMOD.$TL({..., $CB: function ($E) { ... }, ...})'
+                                          - metavariable-regex: *tar-list-re
+                                          - metavariable-regex: *tar-cb-re
+                                      - pattern-inside: $S.pipe(new $TMOD.Parse(...)).on('entry', function ($E) { ... })
+                              - pattern-inside: new tar.Parse(...).on('entry', function ($E) { ... })
+                              - pattern-inside: tar.Parse(...).on('entry', function ($E) { ... })
                               - pattern-inside: $S.pipe(new tar.Parse(...)).on('entry', function ($E) { ... })
+                              - pattern-inside: $S.pipe(tar.Parse(...)).on('entry', function ($E) { ... })
                               - pattern-inside: |
                                   $P = new tar.Parse(...);
                                   ...
@@ -96,23 +110,35 @@ rules:
                                   ...
                                   $UP.on('entry', function ($E) { ... })
                               - pattern-inside: |
+                                  $UP = $S.pipe(unzipper.Parse(...));
+                                  ...
+                                  for await (const $E of $UP) { ... }
+                              - pattern-inside: |
                                   import $UMOD from 'unzipper';
                                   ...
                                   $UP = $S.pipe($UMOD.Parse(...));
                                   ...
                                   for await (const $E of $UP) { ... }
-              # adm-zip: zip.getEntries() on an AdmZip instance (constructed or typed).
+              # adm-zip: zip.getEntries() on an AdmZip instance (constructed or typed, under any import name).
               - patterns:
                   - pattern: $Z.getEntries()
                   - pattern-not:
                       patterns:
                         - pattern: $Z.getEntries()
                         - pattern-not-inside:
-                            pattern-either:
-                              - pattern-inside: |
-                                  $Z = new AdmZip(...);
-                                  ...
-                              - pattern-inside: 'function $FN(..., $Z: AdmZip, ...) { ... }'
+                            patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $AZ = require('adm-zip');
+                                      ...
+                                  - pattern-inside: |
+                                      import $AZ from 'adm-zip';
+                                      ...
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $Z = new $AZ(...);
+                                      ...
+                                  - pattern-inside: 'function $FN(..., $Z: $AZ, ...) { ... }'
               # unzipper: Open.file / buffer / url / s3 / custom -> dir.files.
               - patterns:
                   - pattern: $DIR.files
@@ -129,7 +155,7 @@ rules:
                                   ...
                                   $DIR = await $UMOD.Open.$OM(...);
                                   ...
-              # jszip: loadAsync() -> zip.files, Object.entries(zip.files), and zip.forEach((relPath, entry) => ...).
+              # jszip: loadAsync() (static, instance, or .then()) -> zip.files, Object.entries(zip.files), and zip.forEach().
               - patterns:
                   - pattern: $JZ.files
                   - pattern-not:
@@ -140,6 +166,10 @@ rules:
                               - pattern-inside: |
                                   $JZ = await jszip.loadAsync(...);
                                   ...
+                              - pattern-inside: |
+                                  $JZ = await new jszip(...).loadAsync(...);
+                                  ...
+                              - pattern-inside: jszip.loadAsync(...).then(function ($JZ) { ... })
                               - pattern-inside: |
                                   import $JM from 'jszip';
                                   ...
@@ -226,8 +256,9 @@ rules:
         to: $ITEM
 
     pattern-sanitizers:
-      # path.basename() keeps only the final path segment.
-      - patterns:
+      # path.basename() (including path.posix / path.win32) keeps only the final path segment.
+      - exact: true
+        patterns:
           - pattern-either:
               - patterns:
                   - pattern-either:
@@ -240,13 +271,18 @@ rules:
                       - pattern-inside: |
                           import $P from $PM;
                           ...
-                  - pattern: $P.basename(...)
+                  - pattern-either:
+                      - pattern: $P.basename(...)
+                      - pattern: $P.posix.basename(...)
+                      - pattern: $P.win32.basename(...)
               - patterns:
                   - pattern-inside: |
                       import {..., basename, ...} from $PM;
                       ...
                   - pattern: basename(...)
               - pattern: require($PM).basename(...)
+              - pattern: require($PM).posix.basename(...)
+              - pattern: require($PM).win32.basename(...)
           - metavariable-regex:
               metavariable: $PM
               regex: ^["'`]?(node:)?path(/posix|/win32)?["'`]?$
@@ -264,12 +300,13 @@ rules:
                     $EXIT
                   }
                   ...
-          - metavariable-regex:
+          - metavariable-regex: &exit-re
               metavariable: $EXIT
               regex: ^(return\b|throw\b|continue\b|break\b)
           - pattern: $NAME
 
-      # Path containment guard: resolved target startsWith(root + sep) with early exit or positive branch.
+      # Path containment guard: resolved target startsWith(root + sep), including root-inclusive
+      # checks (`target !== root && ...`), with early exit.
       - patterns:
           - pattern-either:
               - pattern-inside: |
@@ -283,45 +320,50 @@ rules:
                     $EXIT
                   }
                   ...
-          - metavariable-regex:
+              - pattern-inside: |
+                  if ($TARGET !== $ROOT && !$TARGET.startsWith($ROOT + $SEP)) {
+                    $EXIT
+                  }
+                  ...
+              - pattern-inside: |
+                  if (!$TARGET.startsWith($ROOT + $SEP) && $TARGET !== $ROOT) {
+                    $EXIT
+                  }
+                  ...
+          - metavariable-regex: &sep-re
               metavariable: $SEP
               regex: ^(?:path\.sep|sep|["'`][/\\]["'`])$
-          - metavariable-regex:
-              metavariable: $EXIT
-              regex: ^(return\b|throw\b|continue\b|break\b)
+          - metavariable-regex: *exit-re
           - pattern: $TARGET
+      # Template-literal startsWith(`${root}${sep}` or `${root}/`) early-exit guards.
       - patterns:
-          - pattern-either:
-              - pattern-inside: |
-                  if (!$TARGET.startsWith(`${$ROOT}${$SEP}`)) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if (!$TARGET.startsWith(`${$ROOT}/`)) {
-                    $EXIT
-                  }
-                  ...
-          - metavariable-regex:
-              metavariable: $EXIT
-              regex: ^(return\b|throw\b|continue\b|break\b)
+          - pattern-inside: |
+              if (!$TARGET.startsWith(`${$ROOT}${$SEP}`)) {
+                $EXIT
+              }
+              ...
+          - metavariable-regex: *sep-re
+          - metavariable-regex: *exit-re
           - pattern: $TARGET
       - patterns:
           - pattern-inside: |
-              if ($TARGET.startsWith($ROOT + $SEP)) {
-                ...
+              if (!$TARGET.startsWith(`${$ROOT}/`)) {
+                $EXIT
               }
-          - pattern-not-inside: |
-              if ($TARGET.startsWith($ROOT + $SEP)) {
-                ...
-              } else {
-                ...
-              }
-          - metavariable-regex:
-              metavariable: $SEP
-              regex: ^(?:path\.sep|sep|["'`][/\\]["'`])$
+              ...
+          - metavariable-regex: *exit-re
           - pattern: $TARGET
-      # path.relative(root, target) guard rejecting '..' and absolute paths.
+      # Positive startsWith(root + sep) branch (safe then-branch both with and without else;
+      # any write inside the else-branch stays tainted).
+      - patterns:
+          - pattern-inside:
+              patterns:
+                - pattern: |
+                    if ($TARGET.startsWith($ROOT + $SEP)) $THEN
+                - focus-metavariable: $THEN
+          - metavariable-regex: *sep-re
+          - pattern: $TARGET
+      # path.relative(root, target) early-exit guard (both || operand orders, path.* or destructured).
       - patterns:
           - pattern-either:
               - pattern-inside: |
@@ -332,15 +374,42 @@ rules:
                   }
                   ...
               - pattern-inside: |
+                  $REL = path.relative($ROOT, $TARGET);
+                  ...
+                  if (path.isAbsolute($REL) || $REL.startsWith('..')) {
+                    $EXIT
+                  }
+                  ...
+              - pattern-inside: |
                   $REL = relative($ROOT, $TARGET);
                   ...
                   if ($REL.startsWith('..') || isAbsolute($REL)) {
                     $EXIT
                   }
                   ...
-          - metavariable-regex:
-              metavariable: $EXIT
-              regex: ^(return\b|throw\b|continue\b|break\b)
+          - metavariable-regex: *exit-re
+          - pattern: $TARGET
+      # Positive path.relative(root, target) branch (both && orders, with and without else).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $REL = path.relative($ROOT, $TARGET);
+                  ...
+              - pattern-inside: |
+                  $REL = relative($ROOT, $TARGET);
+                  ...
+          - pattern-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        if (!$REL.startsWith('..') && !path.isAbsolute($REL)) $THEN
+                    - pattern: |
+                        if (!path.isAbsolute($REL) && !$REL.startsWith('..')) $THEN
+                    - pattern: |
+                        if (!$REL.startsWith('..') && !isAbsolute($REL)) $THEN
+                    - pattern: |
+                        if (!isAbsolute($REL) && !$REL.startsWith('..')) $THEN
+                - focus-metavariable: $THEN
           - pattern: $TARGET
 
     pattern-sinks:
@@ -363,6 +432,7 @@ rules:
                       - pattern: $TM.x($OPTS, ...)
                       - pattern: $TM.extract($OPTS, ...)
                       - pattern: new $TM.Unpack($OPTS, ...)
+                      - pattern: new $TM.UnpackSync($OPTS, ...)
                   - pattern-not:
                       patterns:
                         - pattern-either: *tar-default-calls
@@ -403,9 +473,13 @@ rules:
                                   - pattern-inside: $FS.$FN($FILE, ...)
                                   - pattern-inside: $FS.promises.$FN($FILE, ...)
                           - patterns:
-                              - pattern-inside: |
-                                  import {..., $FN, ...} from $M;
-                                  ...
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      const {..., $FN, ...} = require($M);
+                                      ...
+                                  - pattern-inside: |
+                                      import {..., $FN, ...} from $M;
+                                      ...
                               - pattern-inside: $FN($FILE, ...)
                           - pattern-inside: require($M).$FN($FILE, ...)
                           - pattern-inside: require($M).promises.$FN($FILE, ...)
@@ -446,9 +520,13 @@ rules:
                                   - pattern-inside: $FS.$FN2($FROM, $TO, ...)
                                   - pattern-inside: $FS.promises.$FN2($FROM, $TO, ...)
                           - patterns:
-                              - pattern-inside: |
-                                  import {..., $FN2, ...} from $M;
-                                  ...
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      const {..., $FN2, ...} = require($M);
+                                      ...
+                                  - pattern-inside: |
+                                      import {..., $FN2, ...} from $M;
+                                      ...
                               - pattern-inside: $FN2($FROM, $TO, ...)
                           - pattern-inside: require($M).$FN2($FROM, $TO, ...)
                           - pattern-inside: require($M).promises.$FN2($FROM, $TO, ...)

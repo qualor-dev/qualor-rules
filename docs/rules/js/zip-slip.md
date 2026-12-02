@@ -10,8 +10,8 @@
 <!-- begin: what-it-finds -->
 Archive extraction that can write files outside the intended destination directory ("zip slip"):
 
-- `node-tar` (`tar.x()`, `tar.extract()`, `new tar.Unpack()`, `new tar.UnpackSync()`) configured with
-  `preservePaths: true` or `P: true`, which disables its built-in path hardening;
+- `node-tar` (`tar.x()`, `tar.extract()`, `new tar.Unpack()`, `new tar.UnpackSync()`) configured
+  with `preservePaths: true` or `P: true`, which disables its built-in path hardening;
 - entry names (or tar symlink targets) read from `node-tar` (`tar.Parse`, `tar.t`, `tar.list`),
   `adm-zip` (`zip.getEntries()`), `unzipper` (`Parse()`, `Open.file()` / `Open.buffer()`), `jszip`
   (`zip.forEach()`, `zip.files`), or `yauzl` with `decodeStrings: false` (which skips its built-in
@@ -36,7 +36,8 @@ remote code execution.
 ## Example
 
 <!-- begin: example -->
-**Noncompliant:** joining `entry.entryName` to the extraction directory without verifying containment.
+**Noncompliant:** joining `entry.entryName` to the extraction directory without verifying
+containment.
 
 ```javascript
 const fs = require('node:fs');
@@ -102,8 +103,8 @@ module.exports = { extractArchive };
 ## Known limits
 
 <!-- begin: known-limits -->
-- A path-containment check moved into a separate helper function is not recognised as a sanitizer and
-  stays reported.
+- A path-containment check moved into a separate helper function is not recognised as a sanitizer
+  and stays reported.
 - Third-party file-system wrappers such as `fs-extra` are not sinks; only Node.js built-in `fs` and
   `fs/promises` functions are covered.
 - `tar.x()` / `tar.extract()` option objects constructed in another function or module are not

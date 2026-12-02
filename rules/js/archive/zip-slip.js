@@ -362,9 +362,17 @@ function safeSanitizedExtraction(archive, dest, log) {
     // ok: js.zip-slip
     fs.writeFileSync(path.join(dest, path.basename(entry.entryName)), entry.getData());
     // ok: js.zip-slip
+    fs.writeFileSync(path.join(dest, path.posix.basename(entry.entryName)), entry.getData());
+    // ok: js.zip-slip
+    fs.writeFileSync(path.join(dest, path.win32.basename(entry.entryName)), entry.getData());
+    // ok: js.zip-slip
     fs.writeFileSync(path.join(dest, basename(entry.entryName)), entry.getData());
     // ok: js.zip-slip
     fs.writeFileSync(path.join(dest, require('node:path').basename(entry.entryName)), entry.getData());
+    // ok: js.zip-slip
+    fs.writeFileSync(path.join(dest, require('node:path').posix.basename(entry.entryName)), entry.getData());
+    // ok: js.zip-slip
+    fs.writeFileSync(path.join(dest, require('node:path').win32.basename(entry.entryName)), entry.getData());
 
     // Early-exit containment guard with trailing separator.
     const target = path.resolve(dest, entry.entryName);
@@ -402,6 +410,48 @@ function safeSanitizedExtraction(archive, dest, log) {
     }
   }
 
+  // Safe then-branch with an else-branch (throw or autodrain).
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    if (target.startsWith(root + path.sep)) {
+      // ok: js.zip-slip
+      fs.writeFileSync(target, entry.getData());
+    } else {
+      throw new Error('Zip Slip');
+    }
+  }
+
+  fs.createReadStream(archive)
+    .pipe(unzipper.Parse())
+    .on('entry', (entry) => {
+      const target = path.resolve(dest, entry.path);
+      if (target.startsWith(root + path.sep)) {
+        // ok: js.zip-slip
+        entry.pipe(fs.createWriteStream(target));
+      } else {
+        entry.autodrain();
+      }
+    });
+
+  // Root-inclusive containment guards (both operand orders).
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    if (target !== root && !target.startsWith(root + path.sep)) {
+      throw new Error('Zip Slip');
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(root + path.sep) && target !== root) {
+      continue;
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
   for (const entry of zip.getEntries()) {
     const target = path.resolve(dest, entry.entryName);
     const rel = path.relative(root, target);
@@ -411,10 +461,41 @@ function safeSanitizedExtraction(archive, dest, log) {
     // ok: js.zip-slip
     fs.writeFileSync(target, entry.getData());
   }
+
+  // Reversed || order and positive && forms of path.relative guard.
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    const rel = path.relative(root, target);
+    if (path.isAbsolute(rel) || rel.startsWith('..')) {
+      continue;
+    }
+    // ok: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    const rel = path.relative(root, target);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+      // ok: js.zip-slip
+      fs.writeFileSync(target, entry.getData());
+    } else {
+      throw new Error('Zip Slip');
+    }
+  }
+
+  for (const entry of zip.getEntries()) {
+    const target = path.resolve(dest, entry.entryName);
+    const rel = path.relative(root, target);
+    if (!path.isAbsolute(rel) && !rel.startsWith('..')) {
+      // ok: js.zip-slip
+      fs.writeFileSync(target, entry.getData());
+    }
+  }
   return pathBasename('a');
 }
 
-function unsafeBrokenGuards(archive, dest) {
+function unsafeBrokenGuards(archive, dest, suffix) {
   const zip = new AdmZip(archive);
   const root = path.resolve(dest);
 
@@ -429,9 +510,34 @@ function unsafeBrokenGuards(archive, dest) {
   }
 
   for (const entry of zip.getEntries()) {
+    // Non-separator variable interpolated in template literal does not prevent sibling bypass.
+    const target = path.resolve(dest, entry.entryName);
+    if (!target.startsWith(`${root}${suffix}`)) {
+      continue;
+    }
+    // ruleid: js.zip-slip
+    fs.writeFileSync(target, entry.getData());
+  }
+
+  for (const entry of zip.getEntries()) {
     // Writing inside the else branch of a containment check is still unsafe.
     const target = path.resolve(dest, entry.entryName);
+    const otherTarget = path.join(dest, entry.entryName);
     if (target.startsWith(root + path.sep)) {
+      // Checking `target` does not sanitize a different unchecked path `otherTarget`.
+      // ruleid: js.zip-slip
+      fs.writeFileSync(otherTarget, entry.getData());
+    } else {
+      // ruleid: js.zip-slip
+      fs.writeFileSync(target, entry.getData());
+    }
+  }
+
+  for (const entry of zip.getEntries()) {
+    // Writing inside the else branch of a path.relative check is still unsafe.
+    const target = path.resolve(dest, entry.entryName);
+    const rel = path.relative(root, target);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
       // safe branch omitted
     } else {
       // ruleid: js.zip-slip
