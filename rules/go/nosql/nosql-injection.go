@@ -144,12 +144,49 @@ func (h *MongoHandler) NetHTTPHandlers(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go.nosql-injection
 	_, _ = h.db.RunCommandCursor(ctx, jAny)
 
-	// Mixed safe sibling + unsafe sibling in the same bson.M literal.
+	// Mixed safe sibling + unsafe sibling in the same bson.M literal, and fmt.Sprint* stringification.
 	safeUser, _ := jMap["username"].(string)
 	// ok: go.nosql-injection
 	_ = h.coll.FindOne(ctx, bson.M{"username": safeUser})
 	// ruleid: go.nosql-injection
 	_ = h.coll.FindOne(ctx, bson.M{"username": safeUser, "role": jMap["role"]})
+	// ruleid: go.nosql-injection
+	_ = h.coll.Distinct(ctx, "email", bson.M{"username": safeUser, "role": jMap["role"]})
+	// ruleid: go.nosql-injection
+	_ = h.db.RunCommand(ctx, bson.M{"username": safeUser, "role": jMap["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = h.db.RunCommandCursor(ctx, bson.M{"username": safeUser, "role": jMap["role"]})
+
+	// fmt.Sprint / fmt.Sprintf / fmt.Sprintln produce a Go string: safe in filters, still tainted in $where.
+	sSprint := fmt.Sprint(jMap["username"])
+	sSprintf := fmt.Sprintf("%v", jMap["username"])
+	sSprintln := fmt.Sprintln(jMap["username"])
+	// ok: go.nosql-injection
+	_ = h.coll.FindOne(ctx, bson.M{"username": sSprint})
+	// ok: go.nosql-injection
+	_ = h.coll.FindOne(ctx, bson.M{"username": sSprintf})
+	// ok: go.nosql-injection
+	_ = h.coll.FindOne(ctx, bson.M{"username": sSprintln})
+	// ok: go.nosql-injection
+	_ = h.coll.FindOne(ctx, bson.M{"username": fmt.Sprintf("%v", jMap["username"])})
+	// ok: go.nosql-injection
+	_ = h.coll.FindOne(ctx, bson.M{"username": fmt.Sprint(jMap["username"])})
+	// ok: go.nosql-injection
+	_ = h.coll.FindOne(ctx, bson.M{"username": fmt.Sprintln(jMap["username"])})
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, bson.M{"$where": fmt.Sprintf("this.u == '%v'", jMap["username"])})
+
+	// Exact CLEAN_STR, ObjectIDFromHex, and $eq sanitizers: nested sinks inside arguments still fire.
+	// ruleid: go.nosql-injection
+	_ = fmt.Sprintf("%v", func() any { _, _ = h.coll.Find(ctx, jMap); return jMap["username"] }())
+	// ruleid: go.nosql-injection
+	_ = func() any { _, _ = h.coll.Find(ctx, jMap); return jMap["username"] }().(string)
+	// ruleid: go.nosql-injection
+	_, _ = bson.ObjectIDFromHex(func() string { _, _ = h.coll.Find(ctx, jMap); return "507f1f77bcf86cd799439011" }())
+	// ruleid: go.nosql-injection
+	_ = bson.M{"$eq": func() any { _, _ = h.coll.Find(ctx, jMap); return jMap["username"] }()}
+	// ruleid: go.nosql-injection
+	_ = bson.D{{Key: "$eq", Value: func() any { _, _ = h.coll.Find(ctx, jMap); return jMap["username"] }()}}
 
 	// Safe $eq wrapper prevents operator evaluation even on untyped value.
 	// ok: go.nosql-injection
@@ -158,6 +195,19 @@ func (h *MongoHandler) NetHTTPHandlers(w http.ResponseWriter, r *http.Request) {
 	_ = h.coll.FindOne(ctx, bson.D{{Key: "username", Value: bson.D{{Key: "$eq", Value: jMap["username"]}}}})
 	// ok: go.nosql-injection
 	_ = h.coll.FindOne(ctx, bson.D{{"username", bson.D{{"$eq", jMap["username"]}}}})
+
+	// Untyped 3rd-arg update documents on UpdateOne, UpdateMany, UpdateByID, FindOneAndUpdate.
+	oidUpd, _ := bson.ObjectIDFromHex(r.PathValue("id"))
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.UpdateOne(ctx, bson.M{"_id": oidUpd}, jMap)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.UpdateMany(ctx, bson.M{"active": true}, jMap)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.UpdateByID(ctx, oidUpd, jMap)
+	// ruleid: go.nosql-injection
+	_ = h.coll.FindOneAndUpdate(ctx, bson.M{"_id": oidUpd}, jMap)
+	// ok: go.nosql-injection
+	_, _ = h.coll.UpdateOne(ctx, bson.M{"_id": oidUpd}, bson.M{"$set": bson.M{"bio": safeUser}})
 
 	// Typed Go strings in constant-key filters are safe (Go static typing blocks operator docs).
 	u := r.URL.Query().Get("user")
@@ -184,6 +234,8 @@ func (h *MongoHandler) NetHTTPHandlers(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&loginReq)
 	// ok: go.nosql-injection
 	_ = h.coll.FindOne(ctx, bson.M{"username": loginReq.Username, "age": loginReq.Age})
+	// ok: go.nosql-injection
+	_, _ = h.coll.UpdateOne(ctx, bson.M{"_id": oid}, bson.M{"$set": bson.M{"bio": loginReq.Username}})
 	// ok: go.nosql-injection
 	_ = h.coll.FindOne(ctx, loginReq)
 
@@ -320,21 +372,49 @@ func (h *MongoHandler) DerivedCollectionHandles(w http.ResponseWriter, r *http.R
 	ctx := r.Context()
 	var filter bson.M
 	_ = json.NewDecoder(r.Body).Decode(&filter)
+	safeUser, _ := filter["username"].(string)
+	const dynCol = "role"
 
 	// ruleid: go.nosql-injection
 	_ = h.db.Collection("users").FindOne(ctx, filter)
 	// ruleid: go.nosql-injection
+	_ = h.db.Collection("users").FindOne(ctx, bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
 	_ = h.db.Collection("users").Distinct(ctx, "email", filter)
+	// ruleid: go.nosql-injection
+	_ = h.db.Collection("users").Distinct(ctx, "email", bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = h.db.Collection("users").UpdateOne(ctx, bson.M{"active": true}, filter)
 	// ruleid: go.nosql-injection
 	_, _ = h.client.Database("app").Collection("users").Find(ctx, filter)
 	// ruleid: go.nosql-injection
+	_, _ = h.client.Database("app").Collection("users").Find(ctx, bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
 	_ = h.client.Database("app").Collection("users").Distinct(ctx, "email", filter)
+	// ruleid: go.nosql-injection
+	_ = h.client.Database("app").Collection("users").Distinct(ctx, "email", bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = h.client.Database("app").Collection("users").UpdateMany(ctx, bson.M{"active": true}, filter)
 
 	c1 := h.db.Collection("orders")
 	// ruleid: go.nosql-injection
 	_, _ = c1.CountDocuments(ctx, filter)
 	// ruleid: go.nosql-injection
 	_ = c1.Distinct(ctx, "email", filter)
+	// ruleid: go.nosql-injection
+	_ = c1.FindOne(ctx, bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
+	_ = c1.FindOne(ctx, bson.M{dynCol: filter["role"]})
+	// ruleid: go.nosql-injection
+	_ = c1.FindOne(ctx, bson.D{{Key: "username", Value: safeUser}, {Key: "role", Value: filter["role"]}})
+	// ruleid: go.nosql-injection
+	_ = c1.Distinct(ctx, "email", bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = c1.UpdateOne(ctx, bson.M{"active": true}, filter)
+	// ok: go.nosql-injection
+	_ = c1.FindOne(ctx, bson.M{"username": safeUser})
+	// ok: go.nosql-injection
+	_ = c1.Distinct(ctx, "email", bson.M{"username": safeUser})
 
 	db := h.client.Database("app")
 	c2 := db.Collection("orders")
@@ -357,8 +437,20 @@ func (h *MongoHandler) DerivedCollectionHandles(w http.ResponseWriter, r *http.R
 
 	// ruleid: go.nosql-injection
 	_ = cli.Database("app").Collection("items").Distinct(ctx, "email", filter)
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("items").Find(ctx, bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("items").Find(ctx, bson.M{dynCol: filter["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("items").Find(ctx, bson.D{{Key: "username", Value: safeUser}, {Key: "role", Value: filter["role"]}})
+	// ruleid: go.nosql-injection
+	_ = cli.Database("app").Collection("items").Distinct(ctx, "email", bson.M{"username": safeUser, "role": filter["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("items").UpdateOne(ctx, bson.M{"active": true}, filter)
+	// ok: go.nosql-injection
+	_, _ = cli.Database("app").Collection("items").Find(ctx, bson.M{"username": safeUser})
 
-	// Aggregation $match stage built directly from untyped filter.
+	// Aggregation $match stage built directly from untyped filter or inline mixed-sibling filter.
 	// ruleid: go.nosql-injection
 	stage1 := bson.M{"$match": filter}
 	// ruleid: go.nosql-injection
@@ -369,15 +461,27 @@ func (h *MongoHandler) DerivedCollectionHandles(w http.ResponseWriter, r *http.R
 	elem := bson.E{Key: "$match", Value: filter}
 	// ruleid: go.nosql-injection
 	elemPos := bson.E{"$match", filter}
-	_, _, _, _, _ = stage1, stage2, stage3, elem, elemPos
+	// ruleid: go.nosql-injection
+	stageInlineM := bson.M{"$match": bson.M{"username": safeUser, "role": filter["role"]}}
+	// ruleid: go.nosql-injection
+	stageInlineD := bson.D{{Key: "$match", Value: bson.M{"username": safeUser, "role": filter["role"]}}}
+	// ruleid: go.nosql-injection
+	stageInlineDPos := bson.D{{"$match", bson.M{"username": safeUser, "role": filter["role"]}}}
+	// ruleid: go.nosql-injection
+	stageInlineE := bson.E{Key: "$match", Value: bson.M{"username": safeUser, "role": filter["role"]}}
+	// ruleid: go.nosql-injection
+	stageInlineEPos := bson.E{"$match", bson.M{"username": safeUser, "role": filter["role"]}}
+	_, _, _, _, _, _, _, _, _, _ = stage1, stage2, stage3, elem, elemPos, stageInlineM, stageInlineD, stageInlineDPos, stageInlineE, stageInlineEPos
 
-	// Safe $match stage with typed string field value.
+	// Safe $match stage with typed string or string-asserted field value.
 	u := r.URL.Query().Get("u")
 	// ok: go.nosql-injection
 	safeStage1 := bson.M{"$match": bson.M{"user": u}}
 	// ok: go.nosql-injection
 	safeStage2 := bson.D{{Key: "$match", Value: bson.D{{Key: "user", Value: u}}}}
-	_, _ = safeStage1, safeStage2
+	// ok: go.nosql-injection
+	safeStage3 := bson.M{"$match": bson.M{"username": safeUser}}
+	_, _, _ = safeStage1, safeStage2, safeStage3
 }
 
 // Server-side JavaScript operators: $where, $function, $accumulator (vulnerable even for typed strings!).
@@ -564,6 +668,41 @@ func (h *MongoHandler) EchoHandlers(c echo.Context) error {
 	// ruleid: go.nosql-injection
 	_, _ = h.coll.Find(ctx, f4Ptr)
 
+	var valBinder echo.DefaultBinder
+	var f5 bson.M
+	_ = valBinder.Bind(&f5, c)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f5)
+	f5Ptr := new(bson.M)
+	_ = valBinder.Bind(f5Ptr, c)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f5Ptr)
+	var f6 bson.M
+	_ = valBinder.BindBody(c, &f6)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f6)
+	f6Ptr := new(bson.M)
+	_ = valBinder.BindBody(c, f6Ptr)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f6Ptr)
+
+	var f7 bson.M
+	_ = (&echo.DefaultBinder{}).Bind(&f7, c)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f7)
+	f7Ptr := new(bson.M)
+	_ = (&echo.DefaultBinder{}).Bind(f7Ptr, c)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f7Ptr)
+	var f8 bson.M
+	_ = (&echo.DefaultBinder{}).BindBody(c, &f8)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f8)
+	f8Ptr := new(bson.M)
+	_ = (&echo.DefaultBinder{}).BindBody(c, f8Ptr)
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Find(ctx, f8Ptr)
+
 	// ruleid: go.nosql-injection
 	_, _ = h.coll.Find(ctx, bson.M{"$where": "this.q == '" + c.QueryParam("q") + "'"})
 
@@ -688,8 +827,20 @@ func TestMongoHandler(t *testing.T, coll *mongo.Collection) {
 // Known limits:
 // - Dynamic map-literal keys (`bson.M{taintedKey: val}`) are not followed because OpenGrep parses
 //   Go composite-literal keys as field names rather than variable reads.
+// - Mixing a string-asserted (`x.(string)`) or `fmt.Sprint*` value with a raw untyped value in a
+//   map variable merges `CLEAN_STR` onto the variable.
 func (h *MongoHandler) KnownLimits(r *http.Request) {
+	ctx := r.Context()
 	key := r.URL.Query().Get("field")
 	// todoruleid: go.nosql-injection
-	_, _ = h.coll.Find(r.Context(), bson.M{key: "active"})
+	_, _ = h.coll.Find(ctx, bson.M{key: "active"})
+
+	var jMap map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&jMap)
+	safeUser, _ := jMap["username"].(string)
+	mixedFilter := bson.M{"username": safeUser, "role": jMap["role"]}
+	// todoruleid: go.nosql-injection
+	_ = h.coll.FindOne(ctx, mixedFilter)
+	// todoruleid: go.nosql-injection
+	_ = bson.M{"$match": mixedFilter}
 }

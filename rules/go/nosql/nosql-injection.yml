@@ -52,6 +52,11 @@ rules:
     # Known limits (each has a `todo` line in the test file):
     # - Dynamic map-literal keys (`bson.M{taintedKey: val}`) are not followed because OpenGrep
     #   parses Go composite-literal keys as field names rather than variable reads (`todoruleid:`).
+    # - Mixing a string-asserted (`x.(string)`) or `fmt.Sprint*`-formatted value with a raw untyped
+    #   value inside a map variable (`mixed := bson.M{"u": safeUser, "role": m["role"]}`) before
+    #   passing that variable to a query or `$match` merges `CLEAN_STR` onto the whole variable
+    #   (`todoruleid:`); inline map literals passed directly to a query or `$match` are checked
+    #   per-field.
     # - Untyped struct fields (`req.Filter`, `req.Extra`) are recognised only when the struct is
     #   declared in the same file; a struct from another package is not checked for untyped fields.
     # - The Echo instance's binder (`c.Echo().Binder.Bind(&x, c)`) is not a source.
@@ -269,6 +274,14 @@ rules:
               - pattern: '($B : *echo.DefaultBinder).Bind($X, $C)'
               - pattern: '($B : *echo.DefaultBinder).BindBody($C, &$X)'
               - pattern: '($B : *echo.DefaultBinder).BindBody($C, $X)'
+              - pattern: '($B : echo.DefaultBinder).Bind(&$X, $C)'
+              - pattern: '($B : echo.DefaultBinder).Bind($X, $C)'
+              - pattern: '($B : echo.DefaultBinder).BindBody($C, &$X)'
+              - pattern: '($B : echo.DefaultBinder).BindBody($C, $X)'
+              - pattern: (&echo.DefaultBinder{}).Bind(&$X, $C)
+              - pattern: (&echo.DefaultBinder{}).Bind($X, $C)
+              - pattern: (&echo.DefaultBinder{}).BindBody($C, &$X)
+              - pattern: (&echo.DefaultBinder{}).BindBody($C, $X)
               - pattern: '($C : *fiber.Ctx).BodyParser(&$X)'
               - pattern: '($C : *fiber.Ctx).BodyParser($X)'
               - pattern: '($C : fiber.Ctx).Bind().$FBIND2(&$X)'
@@ -356,11 +369,17 @@ rules:
       - label: UNTYPED
         requires: __SOURCE__
         pattern: bson.Raw($R)
-      # Asserting an untyped value to a Go string prevents BSON operator injection while keeping
-      # the string tainted for $where/$function/$accumulator JavaScript sinks.
+      # Asserting an untyped value to a Go string or formatting it with fmt.Sprint* prevents BSON
+      # operator injection while keeping the string tainted for $where/$function/$accumulator
+      # JavaScript sinks. Exact so a sink nested inside an argument is still reported.
       - label: CLEAN_STR
         requires: UNTYPED
-        pattern: $Y.(string)
+        exact: true
+        pattern-either:
+          - pattern: $Y.(string)
+          - pattern: fmt.Sprint(...)
+          - pattern: fmt.Sprintf(...)
+          - pattern: fmt.Sprintln(...)
     pattern-propagators:
       # encoding/json: decoding a tainted body taints the value it fills.
       - pattern: json.NewDecoder($R).Decode(&$X)
@@ -476,14 +495,23 @@ rules:
               regex: ^(\*testing\.(T|B|F|M)|testing\.TB)$
           - pattern: $X
       # MongoDB-specific sanitizers: strict ObjectID hex parsing and $eq literal-value wrappers.
-      - pattern: bson.ObjectIDFromHex(...)
-      - pattern: primitive.ObjectIDFromHex(...)
-      - pattern: 'bson.M{"$eq": $X}'
-      - pattern: 'primitive.M{"$eq": $X}'
-      - pattern: 'bson.D{{Key: "$eq", Value: $X}}'
-      - pattern: 'bson.D{{"$eq", $X}}'
-      - pattern: 'primitive.D{{Key: "$eq", Value: $X}}'
-      - pattern: 'primitive.D{{"$eq", $X}}'
+      # Exact so a sink nested inside an argument is still reported.
+      - exact: true
+        pattern: bson.ObjectIDFromHex(...)
+      - exact: true
+        pattern: primitive.ObjectIDFromHex(...)
+      - exact: true
+        pattern: 'bson.M{"$eq": $X}'
+      - exact: true
+        pattern: 'primitive.M{"$eq": $X}'
+      - exact: true
+        pattern: 'bson.D{{Key: "$eq", Value: $X}}'
+      - exact: true
+        pattern: 'bson.D{{"$eq", $X}}'
+      - exact: true
+        pattern: 'primitive.D{{Key: "$eq", Value: $X}}'
+      - exact: true
+        pattern: 'primitive.D{{"$eq", $X}}'
     pattern-sinks:
       # MongoDB Collection query/aggregation methods and Database.RunCommand* (v1 and v2):
       # whole untyped filter/pipeline argument (excluding composite bson.M/bson.D literals
@@ -525,9 +553,34 @@ rules:
           - pattern-not: '$RECV.Distinct($CTX, $FIELD, primitive.M{...}, ...)'
           - pattern-not: '$RECV.Distinct($CTX, $FIELD, bson.D{...}, ...)'
           - pattern-not: '$RECV.Distinct($CTX, $FIELD, primitive.D{...}, ...)'
+          - metavariable-regex:
+              metavariable: $F
+              regex: '^(?!fmt\.Sprint(?:f|ln)?\()'
+          - focus-metavariable: $F
+      # Untyped update document (3rd argument of UpdateOne, UpdateMany, UpdateByID, FindOneAndUpdate)
+      # on typed *mongo.Collection and chained *mongo.Database / *mongo.Client handles.
+      - requires: UNTYPED and not CLEAN_STR
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *mongo.Collection).UpdateOne($CTX, $ARG1, $F, ...)'
+              - pattern: '($C : *mongo.Collection).UpdateMany($CTX, $ARG1, $F, ...)'
+              - pattern: '($C : *mongo.Collection).UpdateByID($CTX, $ARG1, $F, ...)'
+              - pattern: '($C : *mongo.Collection).FindOneAndUpdate($CTX, $ARG1, $F, ...)'
+              - pattern: '($DB : *mongo.Database).Collection(...).$UOP($CTX, $ARG1, $F, ...)'
+              - pattern: '($CL : *mongo.Client).Database(...).Collection(...).$UOP($CTX, $ARG1, $F, ...)'
+          - pattern-not:
+              patterns:
+                - pattern: '$RECV.Collection(...).$UOP($CTX, $ARG1, $F, ...)'
+                - metavariable-regex:
+                    metavariable: $UOP
+                    regex: ^(?!UpdateOne$|UpdateMany$|UpdateByID$|FindOneAndUpdate$)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '^(?!fmt\.Sprint(?:f|ln)?\()'
           - focus-metavariable: $F
       # Collection handles derived in-function (`c := db.Collection(...)`, `cli, _ := mongo.Connect(...)`):
       # keep the Collection(...) constructor positive so non-MongoDB files never run $C.$OP(...).
+      # Covers whole filters, per-field inline BSON literals, and 3rd-arg update documents.
       - requires: UNTYPED and not CLEAN_STR
         patterns:
           - pattern-either:
@@ -555,18 +608,54 @@ rules:
                   $C := $DB.Collection(...)
                   ...
           - pattern-either:
-              - pattern: $C.$OP($CTX, $F, ...)
-              - pattern: $C.Distinct($CTX, $FIELD, $F, ...)
-          - pattern-not:
-              patterns:
-                - pattern: $C.$OP($CTX, $F, ...)
-                - metavariable-regex:
-                    metavariable: $OP
-                    regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
-          - pattern-not: '$C.$OP($CTX, bson.M{...}, ...)'
-          - pattern-not: '$C.$OP($CTX, primitive.M{...}, ...)'
-          - pattern-not: '$C.$OP($CTX, bson.D{...}, ...)'
-          - pattern-not: '$C.$OP($CTX, primitive.D{...}, ...)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: $C.$OP($CTX, $F, ...)
+                      - pattern: $C.Distinct($CTX, $FIELD, $F, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $C.$OP($CTX, $F, ...)
+                        - metavariable-regex:
+                            metavariable: $OP
+                            regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+                  - pattern-not: '$C.$OP($CTX, bson.M{...}, ...)'
+                  - pattern-not: '$C.$OP($CTX, primitive.M{...}, ...)'
+                  - pattern-not: '$C.$OP($CTX, bson.D{...}, ...)'
+                  - pattern-not: '$C.$OP($CTX, primitive.D{...}, ...)'
+                  - pattern-not: '$C.Distinct($CTX, $FIELD, bson.M{...}, ...)'
+                  - pattern-not: '$C.Distinct($CTX, $FIELD, primitive.M{...}, ...)'
+                  - pattern-not: '$C.Distinct($CTX, $FIELD, bson.D{...}, ...)'
+                  - pattern-not: '$C.Distinct($CTX, $FIELD, primitive.D{...}, ...)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: $C.$OP($CTX, $LIT, ...)
+                      - pattern: $C.Distinct($CTX, $FIELD, $LIT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $C.$OP($CTX, $LIT, ...)
+                        - metavariable-regex:
+                            metavariable: $OP
+                            regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+                  - metavariable-pattern:
+                      metavariable: $LIT
+                      pattern-either:
+                        - pattern: 'bson.M{..., "$K": $F, ...}'
+                        - pattern: 'bson.M{..., $K: $F, ...}'
+                        - pattern: 'primitive.M{..., "$K": $F, ...}'
+                        - pattern: 'primitive.M{..., $K: $F, ...}'
+                        - pattern: 'bson.D{..., {$K, $F}, ...}'
+                        - pattern: 'primitive.D{..., {$K, $F}, ...}'
+              - patterns:
+                  - pattern: $C.$UOP($CTX, $ARG1, $F, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $C.$UOP($CTX, $ARG1, $F, ...)
+                        - metavariable-regex:
+                            metavariable: $UOP
+                            regex: ^(?!UpdateOne$|UpdateMany$|UpdateByID$|FindOneAndUpdate$)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '^(?!fmt\.Sprint(?:f|ln)?\()'
           - focus-metavariable: $F
       # Local mongo.Connect(...) chained directly (`cli.Database(...).Collection(...).Find(...)`).
       - requires: UNTYPED and not CLEAN_STR
@@ -575,35 +664,105 @@ rules:
               $CL, $ERR := mongo.Connect(...)
               ...
           - pattern-either:
-              - pattern: $CL.Database(...).Collection(...).$OP($CTX, $F, ...)
-              - pattern: $CL.Database(...).Collection(...).Distinct($CTX, $FIELD, $F, ...)
-          - pattern-not:
-              patterns:
-                - pattern: $CL.Database(...).Collection(...).$OP($CTX, $F, ...)
-                - metavariable-regex:
-                    metavariable: $OP
-                    regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CL.Database(...).Collection(...).$OP($CTX, $F, ...)
+                      - pattern: $CL.Database(...).Collection(...).Distinct($CTX, $FIELD, $F, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $CL.Database(...).Collection(...).$OP($CTX, $F, ...)
+                        - metavariable-regex:
+                            metavariable: $OP
+                            regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+                  - pattern-not: '$CL.Database(...).Collection(...).$OP($CTX, bson.M{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).$OP($CTX, primitive.M{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).$OP($CTX, bson.D{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).$OP($CTX, primitive.D{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).Distinct($CTX, $FIELD, bson.M{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).Distinct($CTX, $FIELD, primitive.M{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).Distinct($CTX, $FIELD, bson.D{...}, ...)'
+                  - pattern-not: '$CL.Database(...).Collection(...).Distinct($CTX, $FIELD, primitive.D{...}, ...)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CL.Database(...).Collection(...).$OP($CTX, $LIT, ...)
+                      - pattern: $CL.Database(...).Collection(...).Distinct($CTX, $FIELD, $LIT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $CL.Database(...).Collection(...).$OP($CTX, $LIT, ...)
+                        - metavariable-regex:
+                            metavariable: $OP
+                            regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
+                  - metavariable-pattern:
+                      metavariable: $LIT
+                      pattern-either:
+                        - pattern: 'bson.M{..., "$K": $F, ...}'
+                        - pattern: 'bson.M{..., $K: $F, ...}'
+                        - pattern: 'primitive.M{..., "$K": $F, ...}'
+                        - pattern: 'primitive.M{..., $K: $F, ...}'
+                        - pattern: 'bson.D{..., {$K, $F}, ...}'
+                        - pattern: 'primitive.D{..., {$K, $F}, ...}'
+              - patterns:
+                  - pattern: $CL.Database(...).Collection(...).$UOP($CTX, $ARG1, $F, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $CL.Database(...).Collection(...).$UOP($CTX, $ARG1, $F, ...)
+                        - metavariable-regex:
+                            metavariable: $UOP
+                            regex: ^(?!UpdateOne$|UpdateMany$|UpdateByID$|FindOneAndUpdate$)
+          - metavariable-regex:
+              metavariable: $F
+              regex: '^(?!fmt\.Sprint(?:f|ln)?\()'
           - focus-metavariable: $F
       # Per-field untyped values inside inline bson.M / bson.D / primitive.M / primitive.D filter
-      # literals so a safe sibling (`s, _ := m["u"].(string)`) cannot hide an unsafe sibling.
-      # In OpenGrep Go, `{$K, $V}` matches both keyed `{Key: k, Value: v}` and positional `{k, v}`.
+      # literals on typed receivers, chained Collection handles, Distinct, RunCommand*, and $match
+      # stages so a safe sibling (`s, _ := m["u"].(string)`) cannot hide an unsafe sibling.
+      # In OpenGrep Go, `{$K, $F}` matches both keyed `{Key: k, Value: v}` and positional `{k, v}`.
       - requires: UNTYPED and not CLEAN_STR
         patterns:
+          - pattern-regex: '(?s)\A.*"go\.mongodb\.org/mongo-driver.*\z'
           - pattern-either:
-              - pattern: '($C : *mongo.Collection).$OP($CTX, bson.M{..., "$K": $V, ...}, ...)'
-              - pattern: '($C : *mongo.Collection).$OP($CTX, bson.M{..., $K: $V, ...}, ...)'
-              - pattern: '($C : *mongo.Collection).$OP($CTX, primitive.M{..., "$K": $V, ...}, ...)'
-              - pattern: '($C : *mongo.Collection).$OP($CTX, primitive.M{..., $K: $V, ...}, ...)'
-              - pattern: '($C : *mongo.Collection).$OP($CTX, bson.D{..., {$K, $V}, ...}, ...)'
-              - pattern: '($C : *mongo.Collection).$OP($CTX, primitive.D{..., {$K, $V}, ...}, ...)'
+              - pattern: '($C : *mongo.Collection).$OP($CTX, $LIT, ...)'
+              - pattern: '($C : *mongo.Collection).Distinct($CTX, $FIELD, $LIT, ...)'
+              - pattern: '($DB : *mongo.Database).Collection(...).$OP($CTX, $LIT, ...)'
+              - pattern: '($DB : *mongo.Database).Collection(...).Distinct($CTX, $FIELD, $LIT, ...)'
+              - pattern: '($CL : *mongo.Client).Database(...).Collection(...).$OP($CTX, $LIT, ...)'
+              - pattern: '($CL : *mongo.Client).Database(...).Collection(...).Distinct($CTX, $FIELD, $LIT, ...)'
+              - pattern: '($DB : *mongo.Database).RunCommand($CTX, $LIT, ...)'
+              - pattern: '($DB : *mongo.Database).RunCommandCursor($CTX, $LIT, ...)'
+              - pattern: 'bson.M{..., "$match": $LIT, ...}'
+              - pattern: 'primitive.M{..., "$match": $LIT, ...}'
+              - pattern: 'bson.D{..., {Key: "$match", Value: $LIT}, ...}'
+              - pattern: 'bson.D{..., {"$match", $LIT}, ...}'
+              - pattern: 'primitive.D{..., {Key: "$match", Value: $LIT}, ...}'
+              - pattern: 'primitive.D{..., {"$match", $LIT}, ...}'
+              - pattern: 'bson.E{Key: "$match", Value: $LIT}'
+              - pattern: 'bson.E{"$match", $LIT}'
+              - pattern: 'primitive.E{Key: "$match", Value: $LIT}'
+              - pattern: 'primitive.E{"$match", $LIT}'
           - pattern-not:
               patterns:
-                - pattern: '($C : *mongo.Collection).$OP($CTX, $LIT, ...)'
+                - pattern-either:
+                    - pattern: '($C : *mongo.Collection).$OP($CTX, $LIT, ...)'
+                    - pattern: '$RECV.Collection(...).$OP($CTX, $LIT, ...)'
                 - metavariable-regex:
                     metavariable: $OP
                     regex: ^(?!Find$|FindOne$|FindOneAndUpdate$|FindOneAndReplace$|FindOneAndDelete$|UpdateOne$|UpdateMany$|UpdateByID$|ReplaceOne$|DeleteOne$|DeleteMany$|CountDocuments$|Aggregate$)
-          - focus-metavariable: $V
-      # Aggregation $match stage built from an untyped filter document.
+          - metavariable-pattern:
+              metavariable: $LIT
+              patterns:
+                - pattern-either:
+                    - pattern: 'bson.M{..., "$K": $F, ...}'
+                    - pattern: 'bson.M{..., $K: $F, ...}'
+                    - pattern: 'primitive.M{..., "$K": $F, ...}'
+                    - pattern: 'primitive.M{..., $K: $F, ...}'
+                    - pattern: 'bson.D{..., {$K, $F}, ...}'
+                    - pattern: 'primitive.D{..., {$K, $F}, ...}'
+                - metavariable-regex:
+                    metavariable: $F
+                    regex: '^(?!fmt\.Sprint(?:f|ln)?\()'
+          - focus-metavariable: $F
+      # Aggregation $match stage built directly from an untyped filter document variable
+      # (composite bson.M / primitive.M / bson.D / primitive.D literals are checked per-field above).
       - requires: UNTYPED and not CLEAN_STR
         patterns:
           - pattern-either:
@@ -617,6 +776,41 @@ rules:
               - pattern: 'bson.E{"$match", $F}'
               - pattern: 'primitive.E{Key: "$match", Value: $F}'
               - pattern: 'primitive.E{"$match", $F}'
+          - pattern-not: 'bson.M{..., "$match": bson.M{...}, ...}'
+          - pattern-not: 'bson.M{..., "$match": primitive.M{...}, ...}'
+          - pattern-not: 'bson.M{..., "$match": bson.D{...}, ...}'
+          - pattern-not: 'bson.M{..., "$match": primitive.D{...}, ...}'
+          - pattern-not: 'primitive.M{..., "$match": bson.M{...}, ...}'
+          - pattern-not: 'primitive.M{..., "$match": primitive.M{...}, ...}'
+          - pattern-not: 'primitive.M{..., "$match": bson.D{...}, ...}'
+          - pattern-not: 'primitive.M{..., "$match": primitive.D{...}, ...}'
+          - pattern-not: 'bson.D{..., {Key: "$match", Value: bson.M{...}}, ...}'
+          - pattern-not: 'bson.D{..., {Key: "$match", Value: primitive.M{...}}, ...}'
+          - pattern-not: 'bson.D{..., {Key: "$match", Value: bson.D{...}}, ...}'
+          - pattern-not: 'bson.D{..., {Key: "$match", Value: primitive.D{...}}, ...}'
+          - pattern-not: 'bson.D{..., {"$match", bson.M{...}}, ...}'
+          - pattern-not: 'bson.D{..., {"$match", primitive.M{...}}, ...}'
+          - pattern-not: 'bson.D{..., {"$match", bson.D{...}}, ...}'
+          - pattern-not: 'bson.D{..., {"$match", primitive.D{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {Key: "$match", Value: bson.M{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {Key: "$match", Value: primitive.M{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {Key: "$match", Value: bson.D{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {Key: "$match", Value: primitive.D{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {"$match", bson.M{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {"$match", primitive.M{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {"$match", bson.D{...}}, ...}'
+          - pattern-not: 'primitive.D{..., {"$match", primitive.D{...}}, ...}'
+          - pattern-not: 'bson.E{Key: "$match", Value: bson.M{...}}'
+          - pattern-not: 'bson.E{Key: "$match", Value: bson.D{...}}'
+          - pattern-not: 'bson.E{"$match", bson.M{...}}'
+          - pattern-not: 'bson.E{"$match", bson.D{...}}'
+          - pattern-not: 'primitive.E{Key: "$match", Value: primitive.M{...}}'
+          - pattern-not: 'primitive.E{Key: "$match", Value: primitive.D{...}}'
+          - pattern-not: 'primitive.E{"$match", primitive.M{...}}'
+          - pattern-not: 'primitive.E{"$match", primitive.D{...}}'
+          - metavariable-regex:
+              metavariable: $F
+              regex: '^(?!fmt\.Sprint(?:f|ln)?\()'
           - focus-metavariable: $F
       # Server-side JavaScript operators in BSON literals: $where, $function body, $accumulator
       # callbacks. Vulnerable even for typed Go strings (no `requires: UNTYPED`).
@@ -657,8 +851,9 @@ rules:
                     metavariable: $ACC
                     regex: ^(?!init$|accumulate$|merge$|finalize$)
           - focus-metavariable: $JS
-      # $where in generic Go maps or map index assignment (word anchor keeps prefilter Some).
+      # $where in generic Go maps or map index assignment, only in files importing mongo-driver.
       - patterns:
+          - pattern-regex: '(?s)\A.*"go\.mongodb\.org/mongo-driver.*\z'
           - pattern-regex: '(?s)\A.*\$where\b.*\z'
           - pattern-either:
               - pattern: 'map[string]any{..., "$where": $JS, ...}'

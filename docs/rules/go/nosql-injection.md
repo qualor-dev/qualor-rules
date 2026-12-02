@@ -16,7 +16,8 @@ command or aggregation pipeline in a form that can inject query operators or ser
   `bson.UnmarshalExtJSON`, `bson.Unmarshal`, `bson.NewDecoder`, `encoding/json`, or Gin, Echo or
   Fiber binders, and passed to `*mongo.Collection` methods (`Find`, `FindOne`, `FindOneAndUpdate`,
   `FindOneAndReplace`, `FindOneAndDelete`, `UpdateOne`, `UpdateMany`, `UpdateByID`, `ReplaceOne`,
-  `DeleteOne`, `DeleteMany`, `CountDocuments`, `Distinct`, `Aggregate`), `*mongo.Database`
+  `DeleteOne`, `DeleteMany`, `CountDocuments`, `Distinct`, `Aggregate`, including untyped update
+  documents in `UpdateOne`, `UpdateMany`, `UpdateByID` and `FindOneAndUpdate`), `*mongo.Database`
   `RunCommand`/`RunCommandCursor`, or a `$match` stage.
 - Server-side JavaScript operators (`$where`, `$function` `body`, and `$accumulator` `init`,
   `accumulate`, `merge` or `finalize`) built from any request string, even a typed Go `string`.
@@ -115,8 +116,9 @@ func (h *Handler) Lookup(w http.ResponseWriter, r *http.Request) {
 <!-- begin: how-to-fix -->
 - Decode JSON request bodies into Go structs with concrete scalar fields (`string`, `int`,
   `bson.ObjectID`) instead of `bson.M`, `bson.D`, `map[string]any` or `any`.
-- When working with an existing `map[string]any`, type-assert values to `string` or wrap them with
-  `bson.M{"$eq": val}` so MongoDB compares literal values rather than evaluating operators.
+- When working with an existing `map[string]any`, type-assert values to `string`, stringify them
+  with `fmt.Sprint`/`fmt.Sprintf`, or wrap them with `bson.M{"$eq": val}` so MongoDB compares
+  literal values rather than evaluating operators.
 - Parse document IDs with `bson.ObjectIDFromHex` (v2) or `primitive.ObjectIDFromHex` (v1), or choose
   filters from a fixed allow-list.
 - Never build `$where`, `$function` or `$accumulator` JavaScript expressions from request data; use
@@ -139,6 +141,10 @@ func (h *Handler) Lookup(w http.ResponseWriter, r *http.Request) {
 <!-- begin: known-limits -->
 - Dynamic map-literal keys (`bson.M{fieldVar: val}`) are not followed because Go composite-literal
   keys are parsed as field names rather than variable reads.
+- Mixing a string-asserted (`x.(string)`) or `fmt.Sprint*`-formatted value with a raw untyped value
+  inside a map variable (`mixed := bson.M{"u": safeUser, "role": m["role"]}`) before passing that
+  variable to a query or `$match` marks the whole variable as stringified and misses the untyped
+  sibling; inline map literals passed directly to a query or `$match` are checked per-field.
 - Untyped fields on a struct (`req.Filter`, `req.Extra`) are recognised only when the struct is
   declared in the same file.
 - The binder on an Echo instance (`c.Echo().Binder.Bind(&x, c)`) is not followed as a source.

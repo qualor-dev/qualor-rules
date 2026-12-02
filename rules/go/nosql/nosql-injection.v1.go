@@ -17,6 +17,7 @@ import (
 )
 
 type V1Handler struct {
+	db   *mongo.Database
 	coll *mongo.Collection
 }
 
@@ -59,14 +60,54 @@ func (h *V1Handler) V1Requests(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go.nosql-injection
 	_, _ = cli.Database("app").Collection("users").Find(ctx, jM)
 
-	// Per-field inline primitive.M / primitive.D values.
+	// Per-field inline primitive.M / primitive.D values across direct, derived, chained, Distinct, RunCommand, and $match.
+	safeUser, _ := jM["username"].(string)
 	// ruleid: go.nosql-injection
-	_ = h.coll.FindOne(ctx, primitive.M{"username": jM["username"]})
+	_ = h.coll.FindOne(ctx, primitive.M{"username": safeUser, "role": jM["role"]})
 	const v1Col = "username"
 	// ruleid: go.nosql-injection
 	_ = h.coll.FindOne(ctx, primitive.M{v1Col: jM["username"]})
 	// ruleid: go.nosql-injection
-	_ = h.coll.FindOne(ctx, primitive.D{{Key: "username", Value: jM["username"]}})
+	_ = h.coll.FindOne(ctx, primitive.D{{Key: "username", Value: safeUser}, {Key: "role", Value: jM["role"]}})
+	// ruleid: go.nosql-injection
+	_, _ = h.coll.Distinct(ctx, "email", primitive.M{"username": safeUser, "role": jM["role"]})
+	// ruleid: go.nosql-injection
+	_ = h.db.Collection("users").FindOne(ctx, primitive.M{"username": safeUser, "role": jM["role"]})
+	// ruleid: go.nosql-injection
+	_ = h.db.RunCommand(ctx, primitive.M{"username": safeUser, "role": jM["role"]})
+
+	cV1 := h.db.Collection("orders")
+	// ruleid: go.nosql-injection
+	_ = cV1.FindOne(ctx, primitive.M{"username": safeUser, "role": jM["role"]})
+	// ruleid: go.nosql-injection
+	_ = cV1.FindOne(ctx, primitive.M{v1Col: jM["username"]})
+	// ruleid: go.nosql-injection
+	_ = cV1.FindOne(ctx, primitive.D{{Key: "username", Value: safeUser}, {Key: "role", Value: jM["role"]}})
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("users").Find(ctx, primitive.M{"username": safeUser, "role": jM["role"]})
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("users").Find(ctx, primitive.M{v1Col: jM["username"]})
+	// ruleid: go.nosql-injection
+	_, _ = cli.Database("app").Collection("users").Find(ctx, primitive.D{{Key: "username", Value: safeUser}, {Key: "role", Value: jM["role"]}})
+
+	// Inline $match with mixed safe + unsafe primitive.M siblings.
+	// ruleid: go.nosql-injection
+	mInM := primitive.M{"$match": primitive.M{"username": safeUser, "role": jM["role"]}}
+	// ruleid: go.nosql-injection
+	mInD := primitive.D{{Key: "$match", Value: primitive.M{"username": safeUser, "role": jM["role"]}}}
+	// ruleid: go.nosql-injection
+	mInDPos := primitive.D{{"$match", primitive.M{"username": safeUser, "role": jM["role"]}}}
+	// ruleid: go.nosql-injection
+	mInE := primitive.E{Key: "$match", Value: primitive.M{"username": safeUser, "role": jM["role"]}}
+	// ruleid: go.nosql-injection
+	mInEPos := primitive.E{"$match", primitive.M{"username": safeUser, "role": jM["role"]}}
+	_, _, _, _, _ = mInM, mInD, mInDPos, mInE, mInEPos
+
+	// Exact primitive.ObjectIDFromHex and primitive.M{"$eq": ...}: nested sinks still fire.
+	// ruleid: go.nosql-injection
+	_, _ = primitive.ObjectIDFromHex(func() string { _, _ = h.coll.Find(ctx, jM); return "507f1f77bcf86cd799439011" }())
+	// ruleid: go.nosql-injection
+	_ = primitive.M{"$eq": func() any { _, _ = h.coll.Find(ctx, jM); return jM["username"] }()}
 
 	// v1 primitive.M / primitive.D / primitive.E with $where, $function, $accumulator, $match.
 	u := r.URL.Query().Get("u")
