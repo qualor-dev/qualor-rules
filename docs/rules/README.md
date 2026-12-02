@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 102 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 103 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -67,6 +67,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:python/template-injection`](python/template-injection.md) | Template source built from HTTP request data (Python) | Issue | High | [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) |
 | [`qualor:python/tls-verification-disabled`](python/tls-verification-disabled.md) | TLS certificate or host name verification disabled (Python) | Issue | High | [CWE-295](https://cwe.mitre.org/data/definitions/295.html) |
 | [`qualor:python/unsafe-deserialization`](python/unsafe-deserialization.md) | Unsafe deserialization of HTTP request data (Python) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
+| [`qualor:python/unsafe-import`](python/unsafe-import.md) | Dynamic import or callable lookup controlled by HTTP request data (Python) | Issue | High | [CWE-470](https://cwe.mitre.org/data/definitions/470.html) |
 | [`qualor:python/unsafe-yaml-load`](python/unsafe-yaml-load.md) | Unsafe PyYAML loader executes arbitrary YAML tags (Python) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
 | [`qualor:python/weak-cipher`](python/weak-cipher.md) | Broken symmetric cipher or ECB mode (Python) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
 | [`qualor:python/weak-hash`](python/weak-hash.md) | Weak hash algorithm MD2, MD4, MD5 or SHA-1 (Python) | Hotspot | Low | [CWE-328](https://cwe.mitre.org/data/definitions/328.html) |
