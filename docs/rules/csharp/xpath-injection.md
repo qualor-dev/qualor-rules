@@ -8,8 +8,9 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) that is
-built into an XPath expression evaluated by System.Xml:
+HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) and
+classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) that is built into an XPath
+expression evaluated by System.Xml:
 
 - `XmlNode.SelectNodes` and `SelectSingleNode` (on an `XmlDocument`, `XmlElement` or any node);
 - `XPathNavigator.Select`, `SelectSingleNode`, `Evaluate`, `Compile` and `Matches`, and
@@ -21,11 +22,14 @@ with `string.Format` or appended to a `StringBuilder`. Numbers, enums, values pi
 `static readonly` allow-list, and values passed as XPath variables through an `XsltContext` are
 not reported.
 
-Request data means the parameters of controller actions, Razor Pages handlers and Minimal API
-handlers (strings, string arrays, `StringValues`, forms, uploaded files, the body stream, and any
-parameter bound with `[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`, `[FromBody]` or
-`[AsParameters]`), `[BindProperty]` properties, and the request object itself (`Request.Query`,
-`Form`, `Headers`, `Cookies`, `RouteValues`, `Body`, ...).
+Request data means the parameters of controller actions (ASP.NET Core, classic MVC 5
+`Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
+excepted), Razor Pages handlers and Minimal API handlers (strings, string arrays, `StringValues`,
+forms, uploaded files, the body stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`,
+`[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]`
+properties, and the request object itself (ASP.NET Core `Request.*`, classic ASP.NET `Request` /
+`HttpContext.Current.Request` / `HttpRequestBase`, `Request["key"]`, `Unvalidated.*`,
+`HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`).
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -107,6 +111,7 @@ public class BooksController : ControllerBase
 - ASP.NET Core MVC and Web API
 - ASP.NET Core Minimal APIs
 - ASP.NET Core Razor Pages
+- Classic ASP.NET (System.Web, MVC 5, Web API 2)
 - System.Xml
 
 ## Known limits
@@ -155,6 +160,10 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.xml.xmlnode.selectnodes>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.xml.xmlnode.selectsinglenode>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.xml.xpath.xpathnavigator>
