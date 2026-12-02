@@ -1,0 +1,689 @@
+rules:
+  - id: go.log-injection
+    mode: taint
+    languages: [go]
+    severity: INFO
+    message: >-
+      Data from the HTTP request reaches a log message without neutralizing CR/LF characters.
+      Review this use: pass untrusted values as structured key-value attributes (`slog.Info("msg",
+      "user", x)`, `logger.Info("msg", zap.String("user", x))`, `logrus.WithField("user", x)`),
+      quote them (`%q`, `strconv.Quote`), or strip `\r` and `\n` before logging.
+    metadata:
+      title: Log message built from HTTP request data (Go)
+      quality: security
+      cwe: ['CWE-117']
+      owasp: ['A09:2025', 'A09:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [net/http, encoding/json, stdlib, slog, zap, logrus, gin, echo, fiber, chi, gorilla/mux]
+      sources:
+        - https://cwe.mitre.org/data/definitions/117.html
+        - https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/
+        - https://top10.owasp.org/2021/A09_2021-Security_Logging_and_Monitoring_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+        - https://pkg.go.dev/log
+        - https://pkg.go.dev/log/slog
+        - https://pkg.go.dev/go.uber.org/zap
+        - https://pkg.go.dev/github.com/sirupsen/logrus
+        - https://pkg.go.dev/strings#ReplaceAll
+        - https://pkg.go.dev/strings#NewReplacer
+        - https://pkg.go.dev/strconv#Quote
+        - https://pkg.go.dev/fmt
+        - https://pkg.go.dev/strings#Builder
+        - https://pkg.go.dev/bytes#Buffer
+        - https://pkg.go.dev/net/http#Request
+        - https://pkg.go.dev/encoding/json
+        - https://pkg.go.dev/encoding/json#Unmarshal
+        - https://pkg.go.dev/github.com/gin-gonic/gin
+        - https://pkg.go.dev/github.com/labstack/echo/v4
+        - https://docs.gofiber.io/api/ctx/
+        - https://pkg.go.dev/github.com/gofiber/fiber/v2
+        - https://pkg.go.dev/github.com/gofiber/fiber/v3
+        - https://pkg.go.dev/github.com/go-chi/chi/v5
+        - https://pkg.go.dev/github.com/gorilla/mux
+        - https://pkg.go.dev/testing
+        - https://pkg.go.dev/net/http/httptest
+      since: 2026.12.1
+    # A taint hotspot: whether CR/LF in a log message forges log lines depends on the configured
+    # handler or encoder (slog's default handler and zap's ConsoleEncoder write messages raw, while
+    # JSON handlers escape them). Structured key-value attributes with a constant message are ok.
+    # Test files (*_test.go) and functions taking a testing parameter are skipped.
+    # Known limits:
+    # - A custom logger wrapper in another package or an interface variable (such as `echo.Logger`)
+    #   is not followed; only stdlib `log`, `log/slog`, `go.uber.org/zap`, and `logrus` are.
+    # - `strings.ReplaceAll(x, "\n", "")` and `strings.ReplaceAll(x, "\r", "")` each sanitize the
+    #   value even if the other character is not also stripped; check that both `\r` and `\n` are
+    #   neutralized when writing single-line text logs.
+    # - Inherited from the shared Go source block: the Echo instance's binder
+    #   (`c.Echo().Binder.Bind(&x, c)`) is not a source, and numeric struct fields count as clean
+    #   only when declared in the same file.
+    paths:
+      exclude: ['*_test.go']
+    options:
+      # A map lookup keyed by request data (an allow-list of log messages) yields the map's values.
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      # The request: net/http's *http.Request, and the same request through Gin, Echo and Fiber.
+      - patterns:
+          - pattern-either:
+              - pattern: '($R : *http.Request).$F'
+              - pattern: '($C : *gin.Context).Request.$F'
+              - pattern: '($C : echo.Context).Request().$F'
+              - pattern: '($C : *echo.Context).Request().$F'
+              - pattern: '($C : *fiber.Ctx).Request().$F'
+              - pattern: '($C : fiber.Ctx).Request().$F'
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|RequestURI)$
+      - patterns:
+          - pattern-either:
+              - pattern: '($R : *http.Request).$F(...)'
+              - pattern: '($C : *gin.Context).Request.$F(...)'
+              - pattern: '($C : echo.Context).Request().$F(...)'
+              - pattern: '($C : *echo.Context).Request().$F(...)'
+              - pattern: '($C : *fiber.Ctx).Request().$F(...)'
+              - pattern: '($C : fiber.Ctx).Request().$F(...)'
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|Referer|UserAgent|Body|URI|PostArgs)$
+      - pattern-either:
+          # Route variables of routers built on net/http.
+          - pattern: chi.URLParam(...)
+          - pattern: mux.Vars(...)
+      # Gin: path parameters, query strings, forms, headers and cookies.
+      - patterns:
+          - pattern: '($C : *gin.Context).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Param|Query|DefaultQuery|GetQuery|QueryArray|GetQueryArray|QueryMap|GetQueryMap|PostForm|DefaultPostForm|GetPostForm|PostFormArray|GetPostFormArray|PostFormMap|GetPostFormMap|GetHeader|Cookie|GetRawData)$
+      # Echo: path parameters, query parameters, form values and cookies.
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : echo.Context).$M(...)'
+              - pattern: '($C : *echo.Context).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Param|ParamValues|QueryParam|QueryParams|QueryString|FormValue|FormParams|Cookie|Cookies)$
+      # Fiber (v2 and v3): path parameters, query strings, forms, headers, cookies, body and URL
+      # details. Scalar helpers (QueryInt, QueryFloat, QueryBool, ParamsInt) are not sources.
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).$M(...)'
+              - pattern: '($C : fiber.Ctx).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|Queries|Params|AllParams|Get|GetReqHeaders|GetHeaders|Cookies|Body|BodyRaw|FormValue|MultipartForm|OriginalURL|Path|BaseURL|IP|IPs|Hostname|Subdomains)$
+      # Fiber v3 generic package-level accessors: only the string instantiation carries untrusted
+      # text; numeric and boolean instantiations (fiber.Query[int], etc.) stay clean. Keep the
+      # type-argument filter in a pattern-not so it does not multiply the prefilter CNF.
+      - patterns:
+          - pattern-either:
+              - pattern: 'fiber.Query(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.Params(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.GetReqHeader(($C : fiber.Ctx), ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $CALL
+                - metavariable-regex:
+                    metavariable: $CALL
+                    regex: '^(?![^(\[]+\[\s*string\s*\]\()'
+      # Gin, Echo and Fiber binding: the struct the request is bound into.
+      - by-side-effect: true
+        patterns:
+          - pattern: '($C : *gin.Context).$BIND(&$X, ...)'
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^(Bind|BindJSON|BindXML|BindQuery|BindYAML|BindTOML|BindHeader|BindUri|BindWith|MustBindWith|ShouldBind|ShouldBindJSON|ShouldBindXML|ShouldBindQuery|ShouldBindYAML|ShouldBindTOML|ShouldBindHeader|ShouldBindUri|ShouldBindWith|ShouldBindBodyWith)$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($C : echo.Context).Bind(&$X)'
+              - pattern: '($C : *echo.Context).Bind(&$X)'
+          - focus-metavariable: $X
+      # Echo's package bind functions and DefaultBinder used directly: a *echo.DefaultBinder
+      # value, `new(echo.DefaultBinder)` or `&echo.DefaultBinder{}`, made in the same function
+      # or typed.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: echo.$BIND($C, &$X)
+              - pattern: '($B : *echo.DefaultBinder).$BIND($C, &$X)'
+              - pattern: '($B : echo.DefaultBinder).$BIND($C, &$X)'
+              - pattern: (&echo.DefaultBinder{}).$BIND($C, &$X)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $B := new(echo.DefaultBinder)
+                          ...
+                      - pattern-inside: |
+                          $B := &echo.DefaultBinder{}
+                          ...
+                  - pattern: $B.$BIND($C, &$X)
+          - metavariable-regex:
+              metavariable: $BIND
+              regex: ^(BindBody|BindQueryParams|BindPathParams|BindPathValues|BindHeaders)$
+          - focus-metavariable: $X
+      # DefaultBinder.Bind takes the target first in Echo v4 (`Bind(i, c)`).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($B : *echo.DefaultBinder).Bind(&$X, $C)'
+              - pattern: '($B : echo.DefaultBinder).Bind(&$X, $C)'
+              - pattern: (&echo.DefaultBinder{}).Bind(&$X, $C)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $B := new(echo.DefaultBinder)
+                          ...
+                      - pattern-inside: |
+                          $B := &echo.DefaultBinder{}
+                          ...
+                  - pattern: $B.Bind(&$X, $C)
+          - focus-metavariable: $X
+      # Fiber v2 parsers and Fiber v3 unified Bind API (direct and chained options such as
+      # WithAutoHandling). Keep the v3 method filter in a pattern-not so Bind() + regex does not
+      # multiply the prefilter CNF.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).BodyParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
+      # The same binders given a pointer made with new(T) or &T{} in the same function, passed
+      # without `&` (Echo's request guide: `u := new(User); c.Bind(u)`).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $X := new($T)
+                  ...
+              - pattern-inside: |
+                  $X := &$T{...}
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern: '($C : *gin.Context).$BIND($X, ...)'
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(Bind|BindJSON|BindXML|BindQuery|BindYAML|BindTOML|BindHeader|BindUri|BindWith|MustBindWith|ShouldBind|ShouldBindJSON|ShouldBindXML|ShouldBindQuery|ShouldBindYAML|ShouldBindTOML|ShouldBindHeader|ShouldBindUri|ShouldBindWith|ShouldBindBodyWith)$
+              - pattern: '($C : echo.Context).Bind($X)'
+              - pattern: '($C : *echo.Context).Bind($X)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: echo.$BIND($C, $X)
+                      - pattern: '($B : *echo.DefaultBinder).$BIND($C, $X)'
+                      - pattern: '($B : echo.DefaultBinder).$BIND($C, $X)'
+                      - pattern: (&echo.DefaultBinder{}).$BIND($C, $X)
+                  - metavariable-regex:
+                      metavariable: $BIND
+                      regex: ^(BindBody|BindQueryParams|BindPathParams|BindPathValues|BindHeaders)$
+              - pattern: '($B : *echo.DefaultBinder).Bind($X, $C)'
+              - pattern: '($B : echo.DefaultBinder).Bind($X, $C)'
+              - pattern: (&echo.DefaultBinder{}).Bind($X, $C)
+              - pattern: '($C : *fiber.Ctx).BodyParser($X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser($X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser($X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser($X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
+    pattern-propagators:
+      # encoding/json: decoding a tainted body taints the value it fills.
+      - pattern: json.NewDecoder($R).Decode(&$X)
+        from: $R
+        to: $X
+      - pattern: json.Unmarshal($R, &$X)
+        from: $R
+        to: $X
+      # A log message assembled in a strings.Builder or bytes.Buffer.
+      - pattern: '($SB : strings.Builder).$W($X)'
+        from: $X
+        to: $SB
+      - pattern: '($SB : bytes.Buffer).$W($X)'
+        from: $X
+        to: $SB
+    pattern-sanitizers:
+      - pattern: strconv.Atoi(...)
+      - pattern: strconv.ParseInt(...)
+      - pattern: strconv.ParseUint(...)
+      - pattern: strconv.ParseFloat(...)
+      - pattern: strconv.ParseBool(...)
+      # A number or boolean (a numeric field of a bound struct, say) cannot carry CR/LF characters.
+      # The type must be known in the file: a struct of another package stays tainted as a whole.
+      - exact: true
+        # Exact: the value of the number or boolean is clean, not what it is computed from, so a
+        # sink called in a comparison (`if run(x) != nil`), nested in a compared call or inside a
+        # callback given to one is still reported, and the struct a bind or decode call in a
+        # comparison fills (`ok := c.ShouldBindJSON(&x) == nil`) stays request data.
+        patterns:
+          - pattern: $E
+          - metavariable-type:
+              metavariable: $E
+              types: [int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool]
+      # Test support (shared by the Go request taint rules): request data inside a function or
+      # method that takes a *testing.T, *testing.B, *testing.F, *testing.M or testing.TB (a test,
+      # a subtest, TestMain, a test helper in any file) comes from the test's own requests, such
+      # as those of an httptest server it starts.
+      - patterns:
+          - pattern-inside: |
+              func $FN(..., $TP $TY, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TY
+              regex: ^(\*testing\.(T|B|F|M)|testing\.TB)$
+          - pattern: $X
+      # Go string quoting escapes CR, LF and control characters.
+      - pattern: strconv.Quote(...)
+      - pattern: strconv.QuoteToASCII(...)
+      - pattern: strconv.QuoteToGraphic(...)
+      # CR/LF stripping with strings.ReplaceAll or strings.Replace(..., -1) (excluding replacements
+      # that themselves contain CR or LF).
+      - patterns:
+          - pattern-either:
+              - pattern: strings.ReplaceAll($S, $OLD, $NEW)
+              - pattern: strings.Replace($S, $OLD, $NEW, -1)
+          - metavariable-regex:
+              metavariable: $OLD
+              regex: ^"(\\r|\\n|\\r\\n)"$
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^"(?!.*\\[rn])[^"]*"$
+      # CR/LF stripping with strings.NewReplacer (inline, local variable, or package variable).
+      - patterns:
+          - pattern: strings.NewReplacer(..., $OLD, $NEW, ...).Replace($S)
+          - metavariable-regex:
+              metavariable: $OLD
+              regex: ^"(\\r|\\n|\\r\\n)"$
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^"(?!.*\\[rn])[^"]*"$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $REP := strings.NewReplacer(..., $OLD, $NEW, ...)
+                  ...
+              - pattern-inside: |
+                  var $REP = strings.NewReplacer(..., $OLD, $NEW, ...)
+                  ...
+          - metavariable-regex:
+              metavariable: $OLD
+              regex: ^"(\\r|\\n|\\r\\n)"$
+          - metavariable-regex:
+              metavariable: $NEW
+              regex: ^"(?!.*\\[rn])[^"]*"$
+          - pattern: $REP.Replace($S)
+    pattern-sinks:
+      # Stdlib log: package-level functions (guarded by `import "log"` so custom `log` packages
+      # stay quiet) and typed *log.Logger methods.
+      - patterns:
+          - pattern: log.$LM(..., $X, ...)
+          - pattern-not:
+              patterns:
+                - pattern: log.$LM(..., $X, ...)
+                - metavariable-regex:
+                    metavariable: $LM
+                    regex: ^(?!Print$|Printf$|Println$|Fatal$|Fatalf$|Fatalln$|Panic$|Panicf$|Panicln$|Output$)
+          - pattern-not:
+              patterns:
+                - pattern: log.$LM(..., $X, ...)
+                - pattern-not-inside: |
+                    import "log"
+                    ...
+          - pattern-not:
+              patterns:
+                - pattern: log.$LFMT($FMT, ...)
+                - metavariable-regex:
+                    metavariable: $LFMT
+                    regex: ^(Printf|Fatalf|Panicf)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: '($L : *log.Logger).Print(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Printf(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Println(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Fatal(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Fatalf(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Fatalln(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Panic(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Panicf(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Panicln(..., $X, ...)'
+              - pattern: '($L : *log.Logger).Output($DEPTH, $X)'
+          - pattern-not:
+              patterns:
+                - pattern: '($L : *log.Logger).$LFMT($FMT, ...)'
+                - metavariable-regex:
+                    metavariable: $LFMT
+                    regex: ^(Printf|Fatalf|Panicf)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $L := log.New(...)
+                  ...
+              - pattern-inside: |
+                  $L := log.Default()
+                  ...
+          - pattern: $L.$LM(..., $X, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$LM(..., $X, ...)
+                - metavariable-regex:
+                    metavariable: $LM
+                    regex: ^(?!Print$|Printf$|Println$|Fatal$|Fatalf$|Fatalln$|Panic$|Panicf$|Panicln$|Output$)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$LFMT($FMT, ...)
+                - metavariable-regex:
+                    metavariable: $LFMT
+                    regex: ^(Printf|Fatalf|Panicf)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $X
+      # Stdlib log/slog: message argument ONLY (structured key-value attributes stay ok).
+      - patterns:
+          - pattern-either:
+              - pattern: slog.Debug($MSG, ...)
+              - pattern: slog.Info($MSG, ...)
+              - pattern: slog.Warn($MSG, ...)
+              - pattern: slog.Error($MSG, ...)
+              - pattern: slog.DebugContext($CTX, $MSG, ...)
+              - pattern: slog.InfoContext($CTX, $MSG, ...)
+              - pattern: slog.WarnContext($CTX, $MSG, ...)
+              - pattern: slog.ErrorContext($CTX, $MSG, ...)
+              - pattern: slog.Log($CTX, $LVL, $MSG, ...)
+              - pattern: slog.LogAttrs($CTX, $LVL, $MSG, ...)
+              - pattern: '($L : *slog.Logger).Debug($MSG, ...)'
+              - pattern: '($L : *slog.Logger).Info($MSG, ...)'
+              - pattern: '($L : *slog.Logger).Warn($MSG, ...)'
+              - pattern: '($L : *slog.Logger).Error($MSG, ...)'
+              - pattern: '($L : *slog.Logger).DebugContext($CTX, $MSG, ...)'
+              - pattern: '($L : *slog.Logger).InfoContext($CTX, $MSG, ...)'
+              - pattern: '($L : *slog.Logger).WarnContext($CTX, $MSG, ...)'
+              - pattern: '($L : *slog.Logger).ErrorContext($CTX, $MSG, ...)'
+              - pattern: '($L : *slog.Logger).Log($CTX, $LVL, $MSG, ...)'
+              - pattern: '($L : *slog.Logger).LogAttrs($CTX, $LVL, $MSG, ...)'
+          - focus-metavariable: $MSG
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $L := slog.New(...)
+                  ...
+              - pattern-inside: |
+                  $L := slog.Default()
+                  ...
+              - pattern-inside: |
+                  $L := slog.With(...)
+                  ...
+              - pattern-inside: |
+                  $L := ($P : *slog.Logger).With(...)
+                  ...
+              - pattern-inside: |
+                  $L := ($P : *slog.Logger).WithGroup(...)
+                  ...
+          - pattern-either:
+              - pattern: $L.$SM($MSG, ...)
+              - pattern: $L.$SMC($CTX, $MSG, ...)
+              - pattern: $L.$SML($CTX, $LVL, $MSG, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$SM($MSG, ...)
+                - metavariable-regex:
+                    metavariable: $SM
+                    regex: ^(?!Debug$|Info$|Warn$|Error$)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$SMC($CTX, $MSG, ...)
+                - metavariable-regex:
+                    metavariable: $SMC
+                    regex: ^(?!DebugContext$|InfoContext$|WarnContext$|ErrorContext$)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$SML($CTX, $LVL, $MSG, ...)
+                - metavariable-regex:
+                    metavariable: $SML
+                    regex: ^(?!Log$|LogAttrs$)
+          - focus-metavariable: $MSG
+      # Uber Zap *zap.Logger and zap.L(): message argument ONLY (zap.Field attributes stay ok).
+      - patterns:
+          - pattern-either:
+              - pattern: '($L : *zap.Logger).Debug($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Info($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Warn($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Error($MSG, ...)'
+              - pattern: '($L : *zap.Logger).DPanic($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Panic($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Fatal($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Log($LVL, $MSG, ...)'
+              - pattern: zap.L().$ZM($MSG, ...)
+              - pattern: zap.L().Log($LVL, $MSG, ...)
+          - pattern-not:
+              patterns:
+                - pattern: zap.L().$ZM($MSG, ...)
+                - metavariable-regex:
+                    metavariable: $ZM
+                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$)
+          - focus-metavariable: $MSG
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $L, $ERR := zap.NewProduction(...)
+                  ...
+              - pattern-inside: |
+                  $L, $ERR := zap.NewDevelopment(...)
+                  ...
+              - pattern-inside: |
+                  $L := zap.NewExample(...)
+                  ...
+              - pattern-inside: |
+                  $L := zap.L()
+                  ...
+              - pattern-inside: |
+                  $L := ($P : *zap.Logger).With(...)
+                  ...
+              - pattern-inside: |
+                  $L := ($P : *zap.Logger).Named(...)
+                  ...
+          - pattern-either:
+              - pattern: $L.$ZM($MSG, ...)
+              - pattern: $L.Log($LVL, $MSG, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$ZM($MSG, ...)
+                - metavariable-regex:
+                    metavariable: $ZM
+                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$)
+          - focus-metavariable: $MSG
+      # Uber Zap *zap.SugaredLogger: -w structured methods (msg arg ONLY; key-value args stay ok).
+      - patterns:
+          - pattern-either:
+              - pattern: '($S : *zap.SugaredLogger).Debugw($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Infow($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Warnw($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Errorw($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).DPanicw($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Panicw($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Fatalw($MSG, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Logw($LVL, $MSG, ...)'
+          - focus-metavariable: $MSG
+      # Uber Zap *zap.SugaredLogger: unstructured print/printf/println/log message args.
+      - patterns:
+          - pattern-either:
+              - pattern: '($S : *zap.SugaredLogger).Debug(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Info(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Warn(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Error(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).DPanic(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Panic(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Fatal(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Debugf(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Infof(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Warnf(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Errorf(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).DPanicf(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Panicf(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Fatalf(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Debugln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Infoln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Warnln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Errorln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).DPanicln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Panicln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Fatalln(..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Log($LVL, ..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Logf($LVL, ..., $X, ...)'
+              - pattern: '($S : *zap.SugaredLogger).Logln($LVL, ..., $X, ...)'
+              - pattern: zap.S().$ZSM(..., $X, ...)
+              - pattern: '($L : *zap.Logger).Sugar().$ZSM(..., $X, ...)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: zap.S().$ZSM(..., $X, ...)
+                    - pattern: '($L : *zap.Logger).Sugar().$ZSM(..., $X, ...)'
+                - metavariable-regex:
+                    metavariable: $ZSM
+                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$|Debugf$|Infof$|Warnf$|Errorf$|DPanicf$|Panicf$|Fatalf$|Debugln$|Infoln$|Warnln$|Errorln$|DPanicln$|Panicln$|Fatalln$)
+          - pattern-not:
+              patterns:
+                - pattern: $S.$ZFMT($FMT, ...)
+                - metavariable-regex:
+                    metavariable: $ZFMT
+                    regex: ^(Debugf|Infof|Warnf|Errorf|DPanicf|Panicf|Fatalf)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - pattern-not:
+              patterns:
+                - pattern: $S.Logf($LVL, $FMT, ...)
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $X
+      # Local *zap.SugaredLogger from zap.S() or logger.Sugar(): -w (msg only) vs print/printf/println.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S := ($L : *zap.Logger).Sugar()
+                  ...
+              - pattern-inside: |
+                  $S := zap.S()
+                  ...
+          - pattern: $S.$ZSW($MSG, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $S.$ZSW($MSG, ...)
+                - metavariable-regex:
+                    metavariable: $ZSW
+                    regex: ^(?!Debugw$|Infow$|Warnw$|Errorw$|DPanicw$|Panicw$|Fatalw$)
+          - focus-metavariable: $MSG
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S := ($L : *zap.Logger).Sugar()
+                  ...
+              - pattern-inside: |
+                  $S := zap.S()
+                  ...
+          - pattern: $S.$ZSM(..., $MSG, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $S.$ZSM(..., $MSG, ...)
+                - metavariable-regex:
+                    metavariable: $ZSM
+                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$|Debugf$|Infof$|Warnf$|Errorf$|DPanicf$|Panicf$|Fatalf$|Debugln$|Infoln$|Warnln$|Errorln$|DPanicln$|Panicln$|Fatalln$)
+          - pattern-not:
+              patterns:
+                - pattern: $S.$ZFMT($FMT, ...)
+                - metavariable-regex:
+                    metavariable: $ZFMT
+                    regex: ^(Debugf|Infof|Warnf|Errorf|DPanicf|Panicf|Fatalf)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $MSG
+      # Logrus: package functions, *logrus.Logger, *logrus.Entry, WithField/WithFields chains,
+      # and local logrus.New()/WithField() handles. Structured WithField values stay ok.
+      - patterns:
+          - pattern-regex: '(?s)\A.*\blogrus\b.*\z'
+          - pattern-either:
+              - pattern: logrus.$LRM(..., $X, ...)
+              - pattern: logrus.WithField(...).$LRM(..., $X, ...)
+              - pattern: logrus.WithFields(...).$LRM(..., $X, ...)
+              - pattern: '($L : *logrus.Logger).$LRM(..., $X, ...)'
+              - pattern: '($L : *logrus.Logger).WithField(...).$LRM(..., $X, ...)'
+              - pattern: '($E : *logrus.Entry).$LRM(..., $X, ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $LR.$LRM(..., $X, ...)
+                - metavariable-regex:
+                    metavariable: $LRM
+                    regex: ^(?!Trace$|Debug$|Info$|Print$|Warn$|Warning$|Error$|Fatal$|Panic$|Tracef$|Debugf$|Infof$|Printf$|Warnf$|Warningf$|Errorf$|Fatalf$|Panicf$|Traceln$|Debugln$|Infoln$|Println$|Warnln$|Warningln$|Errorln$|Fatalln$|Panicln$)
+          - pattern-not:
+              patterns:
+                - pattern: $LR.$LRFMT($FMT, ...)
+                - metavariable-regex:
+                    metavariable: $LRFMT
+                    regex: ^(Tracef|Debugf|Infof|Printf|Warnf|Warningf|Errorf|Fatalf|Panicf)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-regex: '(?s)\A.*\blogrus\b.*\z'
+          - pattern-either:
+              - pattern: '($L : *logrus.Logger).Log($LVL, ..., $X, ...)'
+              - pattern: '($L : *logrus.Logger).Logf($LVL, ..., $X, ...)'
+              - pattern: '($L : *logrus.Logger).Logln($LVL, ..., $X, ...)'
+              - pattern: '($E : *logrus.Entry).Logf($LVL, ..., $X, ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $LR.Logf($LVL, $FMT, ...)
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $L := logrus.New()
+                  ...
+              - pattern-inside: |
+                  $L := logrus.WithField(...)
+                  ...
+          - pattern: $L.$LRM(..., $X, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $L.$LRM(..., $X, ...)
+                - metavariable-regex:
+                    metavariable: $LRM
+                    regex: ^(?!Trace$|Debug$|Info$|Print$|Warn$|Warning$|Error$|Fatal$|Panic$|Tracef$|Debugf$|Infof$|Printf$|Warnf$|Warningf$|Errorf$|Fatalf$|Panicf$|Traceln$|Debugln$|Infoln$|Println$|Warnln$|Warningln$|Errorln$|Fatalln$|Panicln$)
+          - focus-metavariable: $X
