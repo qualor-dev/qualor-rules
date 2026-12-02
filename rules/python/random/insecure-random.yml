@@ -1,0 +1,153 @@
+rules:
+  - id: python.insecure-random
+    languages: [python]
+    severity: INFO
+    message: >-
+      Python's `random` module uses a predictable Mersenne Twister generator and must not be used
+      for security-sensitive values such as tokens, passwords, keys, nonces, salts, OTPs, or
+      session IDs. Review this use: replace `random` with the `secrets` module
+      (`secrets.token_urlsafe`, `secrets.token_hex`, `secrets.token_bytes`, `secrets.choice`,
+      `secrets.randbelow`) or `random.SystemRandom()`.
+    metadata:
+      title: Non-cryptographic randomness from random module (Python)
+      quality: security
+      cwe: ['CWE-330', 'CWE-338']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [stdlib, secrets]
+      sources:
+        - https://cwe.mitre.org/data/definitions/330.html
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.python.org/3/library/random.html
+        - https://docs.python.org/3/library/secrets.html
+        - https://docs.python.org/3/library/os.html#os.urandom
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Hotspot: non-cryptographic randomness from Python's `random` module (Mersenne Twister) in
+    # security-sensitive contexts. Raw `random.randbytes()` is always flagged because raw random
+    # byte streams are almost exclusively keys, nonces, salts, or tokens. Other `random` methods
+    # (`choice`, `choices`, `randint`, `randrange`, `sample`, `getrandbits`, `random`, and calls on
+    # `random.Random()` instances) are scoped to security-named variable/attribute/subscript
+    # assignments, dict literal entries, keyword arguments, and secret-generator functions so
+    # non-security backoff jitter, shuffling, sampling, and display order stay quiet.
+    # `secrets.*` and `random.SystemRandom()` are backed by os.urandom() and are not reported.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - A `random.Random()` instance received as a parameter or returned by another function cannot
+    #   be distinguished from `random.SystemRandom()` and is missed (`todoruleid:`).
+    # - Dynamic attribute lookup (`getattr(random, "randbytes")`) is not followed (`todoruleid:`).
+    # - A `random.*` call assigned to a generic temporary variable and only later stored in a
+    #   security-named field outside a generator function is missed (`todoruleid:`).
+    # - A `random.Random()` variable (`rng = random.Random()`) used inside a dict literal value or
+    #   keyword argument outside a security-named generator function is missed (`todoruleid:`).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    patterns:
+      - pattern-inside: |
+          import random
+          ...
+      - pattern-not-inside: |
+          random = $LOCAL
+          ...
+      - pattern-not-inside: |
+          def $FN(..., random, ...):
+            ...
+      - pattern-either:
+          # randbytes() anywhere: raw random byte streams are typically keys, nonces, tokens, or salts.
+          - pattern: random.randbytes(...)
+          - pattern: random.Random(...).randbytes(...)
+          - patterns:
+              - pattern-inside: |
+                  $RNG = random.Random(...)
+                  ...
+              - pattern: $RNG.randbytes(...)
+          # Security-named assignments, subscript assignments, and secret-generator functions.
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: $SEC = $RHS
+                          - pattern-inside: $OBJ.$SEC = $RHS
+                          - pattern-inside: $SEC += $RHS
+                          - pattern-inside: $OBJ.$SEC += $RHS
+                      - metavariable-regex:
+                          metavariable: $SEC
+                          regex: (?i)^[A-Za-z0-9_]*(?:token|secret|password|passwd|passphrase|passcode|nonce|totp|hotp|csrf|xsrf|bearer|credential|verifier|challenge|signature|(?<![a-zA-Z0-9])(?:(?:pwd|otp|pin|salt)(?:code)?(?![a-zA-Z0-9])|(?:api|access|private|signing|encrypt(?:ion)?|master|hmac|cipher|aes|jwt|app|client|shared|symmetric|session|auth|reset|invite|recovery)_?key|session_?(?:id|token|secret|cookie)|auth_?(?:token|code|secret|cookie|state|nonce)|reset_?(?:token|code|pin)|invite_?(?:token|code)|recovery_?(?:code|token)|verif(?:y|ication)_?(?:code|token)|confirm(?:ation)?_?(?:code|token)|activation_?(?:code|token)|login_?(?:code|token|pin)|(?:backup|security|access|mfa|2fa|two_?factor)_?code|(?:oauth|csrf|oidc|sso)_?state|cookie_?(?:secret|token|key)))[A-Za-z0-9_]*$
+                  - patterns:
+                      - pattern-inside: $DICT[$SEC_KEY] = $RHS
+                      - metavariable-regex:
+                          metavariable: $SEC_KEY
+                          regex: (?i)^['"][^'"]*(?:token|secret|password|passwd|passphrase|passcode|nonce|totp|hotp|csrf|xsrf|bearer|credential|verifier|challenge|signature|(?<![a-zA-Z0-9])(?:(?:pwd|otp|pin|salt)(?:code)?(?![a-zA-Z0-9])|(?:api|access|private|signing|encrypt(?:ion)?|master|hmac|cipher|aes|jwt|app|client|shared|symmetric|session|auth|reset|invite|recovery)[_-]?key|session[_-]?(?:id|token|secret|cookie)|auth[_-]?(?:token|code|secret|cookie|state|nonce)|reset[_-]?(?:token|code|pin)|invite[_-]?(?:token|code)|recovery[_-]?(?:code|token)|verif(?:y|ication)[_-]?(?:code|token)|confirm(?:ation)?[_-]?(?:code|token)|activation[_-]?(?:code|token)|login[_-]?(?:code|token|pin)|(?:backup|security|access|mfa|2fa|two[_-]?factor)[_-]?code|(?:oauth|csrf|oidc|sso)[_-]?state|cookie[_-]?(?:secret|token|key)))[^'"]*['"]$
+                  - patterns:
+                      - pattern-inside: |
+                          def $SEC_FUNC(...):
+                            ...
+                      - metavariable-regex:
+                          metavariable: $SEC_FUNC
+                          regex: (?i)^_*(?:gen(?:erate)?|create|make|new|build|issue|mint|rand(?:om)?|fresh|next|rotate|refresh|derive)_.*(?:token|secret|password|passwd|passphrase|passcode|nonce|totp|hotp|csrf|xsrf|bearer|credential|verifier|challenge|signature|(?<![a-zA-Z0-9])(?:(?:pwd|otp|pin|salt)(?:code)?(?![a-zA-Z0-9])|(?:api|access|private|signing|encrypt(?:ion)?|master|hmac|cipher|aes|jwt|session|auth|reset|invite|recovery)_?key|session_?id|(?:auth|reset|invite|recovery|verif(?:y|ication)|confirm(?:ation)?|activation|login|backup|security|access|mfa|2fa|two_?factor)_?code|(?:oauth|csrf|oidc|sso)_?state|cookie_?secret))
+              - pattern-either:
+                  - pattern: random.choice(...)
+                  - pattern: random.choices(...)
+                  - pattern: random.randint(...)
+                  - pattern: random.randrange(...)
+                  - pattern: random.sample(...)
+                  - pattern: random.getrandbits(...)
+                  - pattern: random.random()
+                  - pattern: random.Random(...).choice(...)
+                  - pattern: random.Random(...).choices(...)
+                  - pattern: random.Random(...).randint(...)
+                  - pattern: random.Random(...).randrange(...)
+                  - pattern: random.Random(...).sample(...)
+                  - pattern: random.Random(...).getrandbits(...)
+                  - pattern: random.Random(...).random()
+                  - patterns:
+                      - pattern-inside: |
+                          $RNG = random.Random(...)
+                          ...
+                      - pattern-either:
+                          - pattern: $RNG.choice(...)
+                          - pattern: $RNG.choices(...)
+                          - pattern: $RNG.randint(...)
+                          - pattern: $RNG.randrange(...)
+                          - pattern: $RNG.sample(...)
+                          - pattern: $RNG.getrandbits(...)
+                          - pattern: $RNG.random()
+          # Security-named dict literal entries and keyword arguments (value only, so sibling
+          # entries and keyword arguments do not leak).
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: '{..., $SEC_KEY: $VAL, ...}'
+                      - metavariable-regex:
+                          metavariable: $SEC_KEY
+                          regex: (?i)^['"][^'"]*(?:token|secret|password|passwd|passphrase|passcode|nonce|totp|hotp|csrf|xsrf|bearer|credential|verifier|challenge|signature|(?<![a-zA-Z0-9])(?:(?:pwd|otp|pin|salt)(?:code)?(?![a-zA-Z0-9])|(?:api|access|private|signing|encrypt(?:ion)?|master|hmac|cipher|aes|jwt|app|client|shared|symmetric|session|auth|reset|invite|recovery)[_-]?key|session[_-]?(?:id|token|secret|cookie)|auth[_-]?(?:token|code|secret|cookie|state|nonce)|reset[_-]?(?:token|code|pin)|invite[_-]?(?:token|code)|recovery[_-]?(?:code|token)|verif(?:y|ication)[_-]?(?:code|token)|confirm(?:ation)?[_-]?(?:code|token)|activation[_-]?(?:code|token)|login[_-]?(?:code|token|pin)|(?:backup|security|access|mfa|2fa|two[_-]?factor)[_-]?code|(?:oauth|csrf|oidc|sso)[_-]?state|cookie[_-]?(?:secret|token|key)))[^'"]*['"]$
+                  - patterns:
+                      - pattern: $CALL(..., $SEC_KW=$VAL, ...)
+                      - metavariable-regex:
+                          metavariable: $SEC_KW
+                          regex: (?i)^[A-Za-z0-9_]*(?:token|secret|password|passwd|passphrase|passcode|nonce|totp|hotp|csrf|xsrf|bearer|credential|verifier|challenge|signature|(?<![a-zA-Z0-9])(?:(?:pwd|otp|pin|salt)(?:code)?(?![a-zA-Z0-9])|(?:api|access|private|signing|encrypt(?:ion)?|master|hmac|cipher|aes|jwt|app|client|shared|symmetric|session|auth|reset|invite|recovery)_?key|session_?(?:id|token|secret|cookie)|auth_?(?:token|code|secret|cookie|state|nonce)|reset_?(?:token|code|pin)|invite_?(?:token|code)|recovery_?(?:code|token)|verif(?:y|ication)_?(?:code|token)|confirm(?:ation)?_?(?:code|token)|activation_?(?:code|token)|login_?(?:code|token|pin)|(?:backup|security|access|mfa|2fa|two_?factor)_?code|(?:oauth|csrf|oidc|sso)_?state|cookie_?(?:secret|token|key)))[A-Za-z0-9_]*$
+              - focus-metavariable: $VAL
+              - metavariable-pattern:
+                  metavariable: $VAL
+                  pattern-either:
+                    - pattern: <... random.choice(...) ...>
+                    - pattern: <... random.choices(...) ...>
+                    - pattern: <... random.randint(...) ...>
+                    - pattern: <... random.randrange(...) ...>
+                    - pattern: <... random.sample(...) ...>
+                    - pattern: <... random.getrandbits(...) ...>
+                    - pattern: <... random.random() ...>
+                    - pattern: <... random.Random(...).choice(...) ...>
+                    - pattern: <... random.Random(...).choices(...) ...>
+                    - pattern: <... random.Random(...).randint(...) ...>
+                    - pattern: <... random.Random(...).randrange(...) ...>
+                    - pattern: <... random.Random(...).sample(...) ...>
+                    - pattern: <... random.Random(...).getrandbits(...) ...>
+                    - pattern: <... random.Random(...).random() ...>
