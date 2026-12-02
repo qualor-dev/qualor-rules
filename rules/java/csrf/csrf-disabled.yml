@@ -1,0 +1,118 @@
+rules:
+  - id: java.csrf-disabled
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Spring Security CSRF protection is explicitly disabled (CWE-352). For browser-based
+      applications using cookies or HTTP sessions, disabling CSRF lets a malicious site forge
+      authenticated state-changing requests on behalf of a logged-in user. Review whether this
+      application serves only stateless non-browser or bearer-token APIs; otherwise keep CSRF
+      enabled (the default) or exempt only specific non-browser endpoints with
+      `ignoringRequestMatchers(...)`.
+    metadata:
+      title: CSRF protection disabled in Spring Security (Java)
+      quality: security
+      cwe: ['CWE-352']
+      owasp: ['A01:2025', 'A01:2021']
+      kind: hotspot
+      severity: medium
+      confidence: high
+      frameworks: [spring-security]
+      sources:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/
+        - https://top10.owasp.org/2021/A01_2021-Broken_Access_Control/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
+        - https://docs.spring.io/spring-security/reference/reactive/exploits/csrf.html
+        - https://docs.spring.io/spring-security/site/docs/current/api/org/springframework/security/config/annotation/web/builders/HttpSecurity.html
+        - https://docs.spring.io/spring-security/site/docs/current/api/org/springframework/security/config/web/server/ServerHttpSecurity.html
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Hotspot: Spring Security enables CSRF protection by default. Disabling it is safe for
+    # stateless non-browser / bearer-token APIs and unsafe for browser cookie/session apps.
+    # Covers Spring Security Servlet (HttpSecurity) and WebFlux (ServerHttpSecurity) in method
+    # reference, lambda (expression and block, typed and untyped), and legacy fluent/variable forms.
+    # Test code is out of scope, as in java.tls-verification-disabled and java.weak-cipher.
+    # Known limits (each has a `todo` line in the test file):
+    # - A Customizer<CsrfConfigurer<HttpSecurity>> or Customizer<ServerHttpSecurity.CsrfSpec>
+    #   stored in a variable or returned by a helper is not followed (`todoruleid:`).
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    pattern-either:
+      # Spring Security Servlet (HttpSecurity): method reference DSL (direct or chained).
+      - patterns:
+          - pattern: (org.springframework.security.config.annotation.web.builders.HttpSecurity $H). ... .csrf($ARG)
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: ^\s*(?:org\.springframework\.security\.config\.annotation\.web\.configurers\.)?(?:AbstractHttpConfigurer|CsrfConfigurer)\s*::\s*disable\s*$
+          - focus-metavariable: $ARG
+      # Spring Security Servlet (HttpSecurity): lambda DSL (expression and block, typed and untyped).
+      - patterns:
+          - pattern: (org.springframework.security.config.annotation.web.builders.HttpSecurity $H). ... .csrf($ARG)
+          - metavariable-pattern:
+              metavariable: $ARG
+              pattern-either:
+                - pattern: $C -> $C.disable()
+                - pattern: |
+                    $C -> {
+                      ...
+                      $C.disable();
+                      ...
+                    }
+          - focus-metavariable: $ARG
+      # Spring Security WebFlux (ServerHttpSecurity): method reference DSL (direct or chained).
+      - patterns:
+          - pattern: (org.springframework.security.config.web.server.ServerHttpSecurity $H). ... .csrf($ARG)
+          - metavariable-regex:
+              metavariable: $ARG
+              regex: ^\s*(?:org\.springframework\.security\.config\.web\.server\.)?(?:ServerHttpSecurity\.)?CsrfSpec\s*::\s*disable\s*$
+          - focus-metavariable: $ARG
+      # Spring Security WebFlux (ServerHttpSecurity): lambda DSL (expression and block, typed and untyped).
+      - patterns:
+          - pattern: (org.springframework.security.config.web.server.ServerHttpSecurity $H). ... .csrf($ARG)
+          - metavariable-pattern:
+              metavariable: $ARG
+              pattern-either:
+                - pattern: $C -> $C.disable()
+                - pattern: |
+                    $C -> {
+                      ...
+                      $C.disable();
+                      ...
+                    }
+          - focus-metavariable: $ARG
+      # Legacy fluent DSL: http.csrf().disable() (direct or chained before .csrf()).
+      - pattern: (org.springframework.security.config.annotation.web.builders.HttpSecurity $H). ... .csrf().disable()
+      - pattern: (org.springframework.security.config.web.server.ServerHttpSecurity $H). ... .csrf().disable()
+      # Legacy variable form: CsrfConfigurer / CsrfSpec / var csrf = http.csrf(); csrf.disable();
+      # Exclude calls inside `.csrf(...)` lambdas so typed lambda params do not report twice.
+      - patterns:
+          - pattern-regex: (?s)\A.*\bCsrfConfigurer\b.*\z
+          - pattern: (org.springframework.security.config.annotation.web.configurers.CsrfConfigurer<$T> $C).disable()
+          - pattern-not-inside: $H.csrf(...)
+      - patterns:
+          - pattern: (org.springframework.security.config.web.server.ServerHttpSecurity.CsrfSpec $C).disable()
+          - pattern-not-inside: $H.csrf(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $C = (org.springframework.security.config.annotation.web.builders.HttpSecurity $H). ... .csrf();
+                  ...
+              - pattern-inside: |
+                  $C = (org.springframework.security.config.web.server.ServerHttpSecurity $H). ... .csrf();
+                  ...
+          - pattern: $C.disable()
