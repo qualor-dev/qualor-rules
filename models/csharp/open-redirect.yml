@@ -85,6 +85,72 @@ sinks:
       - receiver: Microsoft.AspNetCore.Http.HttpResponse.Headers
       - arg: 0
         is: Microsoft.Net.Http.Headers.HeaderNames.Location
+  # Classic ASP.NET (System.Web, MVC 5, Web API 2): HttpResponse(Base) Redirect, RedirectPermanent,
+  # RedirectLocation, AppendHeader/AddHeader/Headers["Location"]/Headers.Add("Location", ...), MVC 5
+  # Controller.Redirect(Permanent) / RedirectResult, and Web API 2 ApiController.Redirect.
+  # Sources (learn.microsoft.com): dotnet/api/system.web.httpresponse.redirect, .redirectpermanent,
+  # .redirectlocation, .appendheader, .addheader, system.web.mvc.controller.redirect,
+  # system.web.mvc.redirectresult, system.web.http.apicontroller.redirect.
+  - method: System.Web.HttpResponse.Redirect
+    args: [0]
+  - method: System.Web.HttpResponse.RedirectPermanent
+    args: [0]
+  - method: System.Web.HttpResponseBase.Redirect
+    args: [0]
+  - method: System.Web.HttpResponseBase.RedirectPermanent
+    args: [0]
+  - property-set: System.Web.HttpResponse.RedirectLocation
+  - property-set: System.Web.HttpResponseBase.RedirectLocation
+  - method: System.Web.HttpResponse.AppendHeader
+    args: [1]
+    when:
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Web.HttpResponse.AddHeader
+    args: [1]
+    when:
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Web.HttpResponseBase.AppendHeader
+    args: [1]
+    when:
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Web.HttpResponseBase.AddHeader
+    args: [1]
+    when:
+      - arg: 0
+        matches: '(?i)^location$'
+  - property-set: System.Collections.Specialized.NameValueCollection.Item
+    when:
+      - receiver: System.Web.HttpResponse.Headers
+      - arg: 0
+        matches: '(?i)^location$'
+  - property-set: System.Collections.Specialized.NameValueCollection.Item
+    when:
+      - receiver: System.Web.HttpResponseBase.Headers
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Collections.Specialized.NameValueCollection.Add
+    args: [1]
+    when:
+      - receiver: System.Web.HttpResponse.Headers
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Collections.Specialized.NameValueCollection.Add
+    args: [1]
+    when:
+      - receiver: System.Web.HttpResponseBase.Headers
+      - arg: 0
+        matches: '(?i)^location$'
+  - method: System.Web.Mvc.Controller.Redirect
+    args: [0]
+  - method: System.Web.Mvc.Controller.RedirectPermanent
+    args: [0]
+  - method: System.Web.Mvc.RedirectResult..ctor
+    args: [0]
+  - method: System.Web.Http.ApiController.Redirect
+    args: [0]
 # Shared C# sanitizers (as in every taint model; see sql-injection.yml), the shared allow-lists, then the rule's own.
 sanitizers:
   - method: System.Int32.Parse
@@ -159,6 +225,9 @@ guards:
   # and in an if condition alone or as one side of && or ||; the engine takes the members on any receiver and in any
   # condition (a deeper one too).
   - method: Microsoft.AspNetCore.Mvc.IUrlHelper.IsLocalUrl
+    arg: 0
+    clean-when: true
+  - method: System.Web.Mvc.UrlHelper.IsLocalUrl
     arg: 0
     clean-when: true
   # RedirectHttpResult.IsLocalUrl (learn.microsoft.com, Microsoft.AspNetCore.Http.HttpResults, ASP.NET Core 10 and later):

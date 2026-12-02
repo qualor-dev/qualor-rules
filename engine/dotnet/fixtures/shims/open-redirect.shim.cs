@@ -1,7 +1,7 @@
 // Shim for the engine harness: open-redirect
 // open-redirect.global.cs names no namespace: a project's GlobalUsings.cs brings Microsoft.AspNetCore.Mvc in.
 global using Microsoft.AspNetCore.Mvc;
-global using System.Web;
+global using HttpUtility = System.Web.HttpUtility;
 global using System.Text.Encodings.Web;
 global using Duende.IdentityServer.Services;
 

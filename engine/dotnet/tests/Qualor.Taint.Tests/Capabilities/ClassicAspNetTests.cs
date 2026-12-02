@@ -240,4 +240,41 @@ public sealed class ClassicAspNetTests
             }
         }
         """, "csharp.xss");
+
+    [Fact]
+    public void External_classic_open_redirect_sinks_and_url_helper_guard() => Expect("""
+        using System;
+        using System.Web;
+        using System.Web.Http;
+        using System.Web.Mvc;
+
+        public class AuthController : Controller
+        {
+            public ActionResult SignIn(string returnUrl)
+            {
+                Redirect(returnUrl); /*sink*/
+                RedirectPermanent(returnUrl); /*sink*/
+                new System.Web.Mvc.RedirectResult(returnUrl); /*sink*/
+                Response.Redirect(returnUrl); /*sink*/
+                Response.RedirectPermanent(returnUrl); /*sink*/
+                Response.AppendHeader("Location", returnUrl); /*sink*/
+                Response.AddHeader("Location", returnUrl); /*sink*/
+                Response.RedirectLocation = returnUrl; /*sink*/
+                Response.Headers["Location"] = returnUrl; /*sink*/
+                Response.Headers.Add("Location", returnUrl); /*sink*/
+                Response.AppendHeader("X-Other", returnUrl);
+                Redirect(Url.Action("Index", "Home", new { q = returnUrl }));
+                if (Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+                return Redirect("/");
+            }
+        }
+
+        public class JumpApiController : ApiController
+        {
+            public IHttpActionResult Jump([FromUri] string target)
+            {
+                return Redirect(new Uri(target)); /*sink*/
+            }
+        }
+        """, "csharp.open-redirect");
 }

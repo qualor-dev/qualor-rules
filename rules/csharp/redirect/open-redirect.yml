@@ -18,7 +18,7 @@ rules:
       kind: issue
       severity: medium
       confidence: high
-      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages]
+      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages, classic-aspnet]
       sources:
         - https://cwe.mitre.org/data/definitions/601.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
@@ -29,6 +29,15 @@ rules:
         - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers
         - https://learn.microsoft.com/en-us/aspnet/core/razor-pages/
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.redirect
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.redirectpermanent
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.redirectlocation
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.appendheader
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller.redirect
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.urlhelper.islocalurl
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller.redirect
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.redirect
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.redirectresult
@@ -152,6 +161,9 @@ rules:
               [NonAction]
               $RET $ACTION(...) { ... }
           - pattern-not-inside: |
+              [ChildActionOnly]
+              $RET $ACTION(...) { ... }
+          - pattern-not-inside: |
               enum $T { ... }
               ...
           - metavariable-regex:
@@ -252,7 +264,7 @@ rules:
               - pattern-inside: (..., [$FROM(...)] $T $P, ...) => { ... }
           - metavariable-regex:
               metavariable: $FROM
-              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|AsParameters)(Attribute)?$
+              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
           - pattern-not-inside: |
               enum $T { ... }
               ...
@@ -260,28 +272,55 @@ rules:
               metavariable: $T
               regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
           - pattern: $P
-      # The request: Request (a controller's or page's property), HttpContext.Request and
-      # context.Request, a parameter or variable of type HttpRequest, or a variable assigned one
-      # of them with var. Its query, form, headers, cookies, route values, path, raw query string
-      # and body, and what ReadFormAsync and ReadFromJsonAsync read from it.
+      # The request: Request (a controller's, API controller's or page's property),
+      # HttpContext.Request, HttpContext.Current.Request and context.Request, a parameter or
+      # variable of type HttpRequest or HttpRequestBase, or a variable assigned one of them with
+      # var. Covers ASP.NET Core (Query, Form, Headers, Cookies, RouteValues, Path, PathBase,
+      # QueryString, Body, BodyReader, ReadFormAsync, ReadFromJsonAsync), classic ASP.NET
+      # System.Web (Params, RawUrl, Url, PathInfo, FilePath, UserAgent, UserHostAddress,
+      # UserHostName, UrlReferrer, InputStream, Files, Unvalidated) and Web API 2
+      # ApiController.Request (RequestUri, Content).
       - patterns:
           - pattern-either:
               - pattern: Request.$REQPART
               - pattern: $CTX.Request.$REQPART
               - pattern: (HttpRequest $REQ).$REQPART
+              - pattern: (HttpRequestBase $REQ).$REQPART
               - patterns:
-                  - pattern-inside: |
-                      var $REQ = $CTX.Request;
-                      ...
-                  - pattern: $REQ.$REQPART
-              - patterns:
-                  - pattern-inside: |
-                      var $REQ = Request;
-                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $REQ = $CTX.Request;
+                          ...
+                      - pattern-inside: |
+                          var $REQ = Request;
+                          ...
                   - pattern: $REQ.$REQPART
           - metavariable-regex:
               metavariable: $REQPART
-              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?)$
+              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+      # Classic ASP.NET request indexer (Request["key"], HttpContext.Current.Request["key"],
+      # context.Request["key"], HttpRequest/HttpRequestBase, or a var copy of Request) and
+      # uploaded files (HttpPostedFile and HttpPostedFileBase in any method).
+      - pattern-either:
+          - pattern: Request[$REQKEY]
+          - pattern: $CTX.Request[$REQKEY]
+          - pattern: (HttpRequest $REQ)[$REQKEY]
+          - pattern: (HttpRequestBase $REQ)[$REQKEY]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      var $REQ = $CTX.Request;
+                      ...
+                  - pattern-inside: |
+                      var $REQ = Request;
+                      ...
+              - pattern: $REQ[$REQKEY]
+          - pattern: (HttpPostedFile $UPLOAD).FileName
+          - pattern: (HttpPostedFile $UPLOAD).InputStream
+          - pattern: (HttpPostedFile $UPLOAD).ContentType
+          - pattern: (HttpPostedFileBase $UPLOAD).FileName
+          - pattern: (HttpPostedFileBase $UPLOAD).InputStream
+          - pattern: (HttpPostedFileBase $UPLOAD).ContentType
       # (End of the shared C# source block; the items below are this rule's own.)
     pattern-propagators:
       # Shared C# propagators (up to the end comment): text added to a StringBuilder (also later
@@ -619,20 +658,33 @@ rules:
               - pattern: this.RedirectPermanentPreserveMethod($URL)
               - pattern: new RedirectResult($URL, ...)
               - pattern: new Microsoft.AspNetCore.Mvc.RedirectResult($URL, ...)
+              - pattern: new System.Web.Mvc.RedirectResult($URL, ...)
               - pattern: Results.Redirect($URL, ...)
               - pattern: TypedResults.Redirect($URL, ...)
               - pattern: Response.Redirect($URL, ...)
               - pattern: this.Response.Redirect($URL, ...)
+              - pattern: Response.RedirectPermanent($URL, ...)
+              - pattern: this.Response.RedirectPermanent($URL, ...)
+              - pattern: Response.RedirectLocation = $URL
+              - pattern: this.Response.RedirectLocation = $URL
               - pattern: (HttpResponse $HTTPRESPONSE).Redirect($URL, ...)
+              - pattern: (HttpResponse $HTTPRESPONSE).RedirectPermanent($URL, ...)
+              - pattern: (HttpResponse $HTTPRESPONSE).RedirectLocation = $URL
+              - pattern: (HttpResponseBase $HTTPRESPONSE).Redirect($URL, ...)
+              - pattern: (HttpResponseBase $HTTPRESPONSE).RedirectPermanent($URL, ...)
+              - pattern: (HttpResponseBase $HTTPRESPONSE).RedirectLocation = $URL
               - patterns:
-                  - pattern: $CTX.Response.Redirect($URL, ...)
+                  - pattern-either:
+                      - pattern: $CTX.Response.Redirect($URL, ...)
+                      - pattern: $CTX.Response.RedirectPermanent($URL, ...)
+                      - pattern: $CTX.Response.RedirectLocation = $URL
                   - metavariable-regex:
                       metavariable: $CTX
-                      regex: ^((\w+\.)*HttpContext|\w*[cC]ontext|ctx)$
+                      regex: ^((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)$
           - focus-metavariable: $URL
-      # The Location header set by hand (Headers.Location, the indexer, Append or Add with
-      # "Location" or HeaderNames.Location). A whole-file anchor gives the prefilter a word for the
-      # string form.
+      # The Location header set by hand (Headers.Location, the indexer, Append, Add, classic
+      # AppendHeader and AddHeader with "Location" or HeaderNames.Location). A whole-file anchor
+      # gives the prefilter a word for the string form.
       - patterns:
           - pattern-regex: (?si)\A.*\blocation\b.*\z
           - pattern-either:
@@ -645,12 +697,21 @@ rules:
                       - pattern: $RESPONSE.Headers.Append(HeaderNames.Location, $URL)
                       - pattern: $RESPONSE.Headers.Add("=~/(?i)^location$/", $URL)
                       - pattern: $RESPONSE.Headers.Add(HeaderNames.Location, $URL)
+                      - pattern: $RESPONSE.AppendHeader("=~/(?i)^location$/", $URL)
+                      - pattern: $RESPONSE.AddHeader("=~/(?i)^location$/", $URL)
                   - metavariable-regex:
                       metavariable: $RESPONSE
-                      regex: ^((this\.)?Response|((\w+\.)*HttpContext|\w*[cC]ontext|ctx)\.Response)$
+                      regex: ^((this\.)?Response|((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)\.Response)$
               - pattern: (HttpResponse $HTTPRESPONSE).Headers.Location = $URL
               - pattern: (HttpResponse $HTTPRESPONSE).Headers["=~/(?i)^location$/"] = $URL
               - pattern: (HttpResponse $HTTPRESPONSE).Headers[HeaderNames.Location] = $URL
               - pattern: (HttpResponse $HTTPRESPONSE).Headers.Append("=~/(?i)^location$/", $URL)
               - pattern: (HttpResponse $HTTPRESPONSE).Headers.Append(HeaderNames.Location, $URL)
+              - pattern: (HttpResponse $HTTPRESPONSE).Headers.Add("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponse $HTTPRESPONSE).AppendHeader("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponse $HTTPRESPONSE).AddHeader("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponseBase $HTTPRESPONSE).Headers["=~/(?i)^location$/"] = $URL
+              - pattern: (HttpResponseBase $HTTPRESPONSE).Headers.Add("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponseBase $HTTPRESPONSE).AppendHeader("=~/(?i)^location$/", $URL)
+              - pattern: (HttpResponseBase $HTTPRESPONSE).AddHeader("=~/(?i)^location$/", $URL)
           - focus-metavariable: $URL

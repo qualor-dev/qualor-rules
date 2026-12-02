@@ -8,32 +8,38 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) that
-decides where the response sends the browser:
+HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) and
+classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) that decides where the response
+sends the browser:
 
 - the URL given to a controller's or page's `Redirect`, `RedirectPermanent`,
-  `RedirectPreserveMethod` and `RedirectPermanentPreserveMethod`, to `new RedirectResult(...)`, to
-  `Results.Redirect` and `TypedResults.Redirect`, and to `HttpResponse.Redirect`;
-- the `Location` header set by hand (`Response.Headers.Location`, the indexer, `Append` or `Add`
-  with `"Location"` or `HeaderNames.Location`).
+  `RedirectPreserveMethod` and `RedirectPermanentPreserveMethod` (including classic MVC 5
+  `Controller` and Web API 2 `ApiController.Redirect`), to `new RedirectResult(...)`, to
+  `Results.Redirect` and `TypedResults.Redirect`, and to `HttpResponse`/`HttpResponseBase`
+  `Redirect`, `RedirectPermanent` and `RedirectLocation`;
+- the `Location` header set by hand (`Response.Headers.Location`, the indexer, `Append`, `Add`,
+  and classic `AppendHeader` or `AddHeader` with `"Location"` or `HeaderNames.Location`).
 
 A URL is reported when request data can set its scheme or host: the value used as it is, or put
 after `"/"`, `"~/"`, a scheme, or a host without a separator (`"https://shop.example" + path`).
 Request data after a fixed path or origin and a separator (`"/orders/" + id`,
 `"https://help.example/articles/" + id`), in the query (`"/search?q=" + q`,
 `QueryHelpers.AddQueryString("/login", ...)`), percent-encoded with `Uri.EscapeDataString`, after
-the application's `Request.PathBase`, or checked first with `Url.IsLocalUrl` or Duende
-IdentityServer's interaction service (`IsValidReturnUrl`, or a non-null
-`GetAuthorizationContextAsync` result), is not reported. Neither is a URL rebuilt on the request's
-own host (`"https://" + Request.Host + Request.Path`, the interpolated form,
-`UriHelper.BuildAbsolute("https", Request.Host, ...)`). `LocalRedirect` and `Results.LocalRedirect`
-are never reported: they refuse URLs that are not local.
+the application's `Request.PathBase`, or checked first with `Url.IsLocalUrl` (ASP.NET Core
+`IUrlHelper` or classic MVC 5 `UrlHelper`) or Duende IdentityServer's interaction service
+(`IsValidReturnUrl`, or a non-null `GetAuthorizationContextAsync` result), is not reported.
+Neither is a URL rebuilt on the request's own host (`"https://" + Request.Host + Request.Path`,
+the interpolated form, `UriHelper.BuildAbsolute("https", Request.Host, ...)`). `LocalRedirect`
+and `Results.LocalRedirect` are never reported: they refuse URLs that are not local.
 
-Request data means the parameters of controller actions, Razor Pages handlers and Minimal API
-handlers (strings, string arrays, `StringValues`, forms, uploaded files, the body stream, and any
-parameter bound with `[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`, `[FromBody]` or
-`[AsParameters]`), `[BindProperty]` properties, and the request object itself (`Request.Query`,
-`Form`, `Headers`, `Cookies`, `RouteValues`, `Path`, ...).
+Request data means the parameters of controller actions (ASP.NET Core, classic MVC 5
+`Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
+excepted), Razor Pages handlers and Minimal API handlers (strings, string arrays, `StringValues`,
+forms, uploaded files, the body stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`,
+`[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]`
+properties, and the request object itself (ASP.NET Core `Request.*`, classic ASP.NET `Request` /
+`HttpContext.Current.Request` / `HttpRequestBase`, `Request["key"]`, `Unvalidated.*`,
+`HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`).
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -98,6 +104,7 @@ public class AccountController : Controller
 - ASP.NET Core MVC and Web API
 - ASP.NET Core Minimal APIs
 - ASP.NET Core Razor Pages
+- Classic ASP.NET (System.Web, MVC 5, Web API 2)
 
 ## Known limits
 
@@ -163,6 +170,15 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.redirect>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.redirectpermanent>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.redirectlocation>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.appendheader>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller.redirect>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.urlhelper.islocalurl>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller.redirect>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.redirect>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.redirectresult>
