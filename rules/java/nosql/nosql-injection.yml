@@ -231,7 +231,7 @@ rules:
                 - pattern-inside: $RET $M(..., @$ANN(...) $T $P, ...) { ... }
                 - metavariable-regex:
                     metavariable: $T
-                    regex: ^(?!(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)\b|(?:org\.bson\.)?(?:Document|BsonDocument)\b|(?:org\.bson\.conversions\.)?Bson\b|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)\b|(?:java\.lang\.)?Object$|(?:reactor\.core\.publisher\.)?(?:Mono|Flux)\s*<\s*(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)\b|(?:org\.bson\.)?(?:Document|BsonDocument)\b|(?:org\.bson\.conversions\.)?Bson\b|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)\b|(?:java\.lang\.)?Object\s*>))).*$
+                    regex: ^(?!(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)\b|(?:org\.bson\.)?(?:Document|BsonDocument)\b|(?:org\.bson\.conversions\.)?Bson\b|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)\b|(?:java\.lang\.)?Object$|(?:(?:reactor\.core\.publisher\.)?(?:Mono|Flux)\s*<\s*)?(?:(?:java\.util\.)?(?:List|ArrayList|Collection|Iterable)\s*<\s*)?(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)\b|(?:org\.bson\.)?(?:Document|BsonDocument)\b|(?:org\.bson\.conversions\.)?Bson\b|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)\b|(?:java\.lang\.)?Object\s*>))).*$
           - pattern: $P
       - label: MAP_DOC
         patterns:
@@ -253,13 +253,24 @@ rules:
                     $RET $M(..., $T $P, ...) { ... }
                 - metavariable-regex:
                     metavariable: $T
-                    regex: ^(?!(?:(?:org\.springframework\.http\.)?(?:HttpEntity|RequestEntity)\s*<\s*(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)\b|(?:org\.bson\.)?(?:Document|BsonDocument)\b|(?:org\.bson\.conversions\.)?Bson\b|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)\b|(?:java\.lang\.)?Object\s*>))).*$
+                    regex: ^(?!(?:(?:org\.springframework\.http\.)?(?:HttpEntity|RequestEntity)\s*<\s*(?:(?:java\.util\.)?(?:List|ArrayList|Collection|Iterable)\s*<\s*)?(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)\b|(?:org\.bson\.)?(?:Document|BsonDocument)\b|(?:org\.bson\.conversions\.)?Bson\b|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)\b|(?:java\.lang\.)?Object\s*>))).*$
           - pattern: $P
       - label: MAP_DOC
         patterns:
           - pattern-either:
               - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).bodyToMono($CLS)
               - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).bodyToFlux($CLS)
+              - patterns:
+                  - pattern-regex: (?s)\A.*\bRouterFunctions\b.*\z
+                  - pattern-either:
+                      - pattern: $SR.bodyToMono($CLS)
+                      - pattern: $SR.bodyToFlux($CLS)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: $SR.bodyToMono($CLS)
+                            - pattern: $SR.bodyToFlux($CLS)
+                        - pattern-not-inside: *webflux-router-fn
           - pattern-not:
               patterns:
                 - pattern: $SR.$BOP($CLS)
@@ -276,8 +287,9 @@ rules:
                 - metavariable-regex:
                     metavariable: $CLS
                     regex: ^(?!(?:(?:java\.util\.)?(?:Map|LinkedHashMap|HashMap)|(?:org\.bson\.)?(?:Document|BsonDocument)|(?:com\.mongodb\.)?(?:BasicDBObject|DBObject)|(?:java\.lang\.)?Object)\.class$).*
-      # Explicit String coercion neutralizes operator-document injection in Filters/Criteria values
-      # while keeping request text tainted for raw JSON and server-side JS sinks.
+      # Explicit String coercion and MongoDB typed getString() getters neutralize operator-document
+      # injection in Filters/Criteria/Document equality values while keeping request text tainted
+      # for raw JSON and server-side JS sinks.
       - label: CLEAN_STR
         requires: MAP_DOC
         exact: true
@@ -285,6 +297,9 @@ rules:
           - pattern: (String) $Y
           - pattern: String.valueOf($Y)
           - pattern: java.util.Objects.toString($Y, ...)
+          - pattern: (org.bson.Document $D).getString(...)
+          - pattern: (org.bson.BsonDocument $D).getString(...)
+          - pattern: (com.mongodb.BasicDBObject $D).getString(...)
     pattern-propagators:
       # Text assembled with a StringBuilder or StringBuffer.
       - pattern: $SB.append($X)
@@ -429,11 +444,30 @@ rules:
                   interface $X { ... enum $E { ... } ... }
           - pattern: $X.$E.valueOf($K)
       # (End of the shared Java sanitizers; the items below are this rule's own.)
-      # ObjectId and UUID constructors validate strict hex formats that cannot carry JSON or JS.
+      # ObjectId, UUID, and MongoDB typed scalar getters validate strict types that cannot carry
+      # JSON syntax, server-side JavaScript, or nested operator documents.
       - exact: true
         pattern: new org.bson.types.ObjectId(...)
       - exact: true
         pattern: java.util.UUID.fromString(...)
+      - exact: true
+        patterns:
+          - pattern: (org.bson.Document $D).$DG(...)
+          - metavariable-regex:
+              metavariable: $DG
+              regex: ^(?=(?:getInteger|getLong|getDouble|getBoolean|getObjectId)$)
+      - exact: true
+        patterns:
+          - pattern: (org.bson.BsonDocument $D).$BDG(...)
+          - metavariable-regex:
+              metavariable: $BDG
+              regex: ^(?=(?:getInt32|getInt64|getDouble|getBoolean|getObjectId)$)
+      - exact: true
+        patterns:
+          - pattern: (com.mongodb.BasicDBObject $D).$DBOG(...)
+          - metavariable-regex:
+              metavariable: $DBOG
+              regex: ^(?=(?:getInt|getLong|getDouble|getBoolean|getObjectId)$)
     pattern-sinks:
       # 1. Raw MongoDB JSON query/update parsers (bound to MongoDB BSON / Spring Data types).
       - patterns:
@@ -530,6 +564,11 @@ rules:
               - pattern: new org.springframework.data.mongodb.core.query.BasicUpdate($F)
               - pattern: com.mongodb.client.model.Filters.eq($K, $F)
               - patterns:
+                  - pattern: com.mongodb.client.model.Filters.$FC(..., $F, ...)
+                  - metavariable-regex:
+                      metavariable: $FC
+                      regex: ^(?=(?:and|or|nor|not)$)
+              - patterns:
                   - pattern-either:
                       - pattern: org.springframework.data.mongodb.core.query.Criteria.where($K).$CM($F)
                       - pattern: (org.springframework.data.mongodb.core.query.Criteria $CR).and($K).$CM($F)
@@ -539,5 +578,24 @@ rules:
                       regex: ^(is|isValue)$
           - metavariable-regex:
               metavariable: $F
-              regex: ^(?!(?:(?:java\.lang\.)?String\.valueOf|(?:java\.util\.)?Objects\.toString)\()
+              regex: &inline-clean-str ^(?!(?:(?:java\.lang\.)?String\.valueOf|(?:java\.util\.)?Objects\.toString)\(|(?:[A-Za-z_]\w*(?:\([^()]*\))?\.)+getString\([^()]*\)$)
+          - focus-metavariable: $F
+      # 5. Per-field values inside inline chained new Document(...).append(...) passed to a query
+      #    sink, kept as a separate sink so a CLEAN_STR sibling on the same inline Document cannot
+      #    suppress an unvalidated sibling value. Known limit: mixing a CLEAN_STR value and an
+      #    unvalidated value into the same Document local variable across separate statements
+      #    merges CLEAN_STR onto the variable.
+      - requires: MAP_DOC and not CLEAN_STR
+        patterns:
+          - pattern-either:
+              - pattern: (com.mongodb.client.MongoCollection<$T> $COL).$MOP(new org.bson.Document($K, $F). ... .append(...), ...)
+              - pattern: (com.mongodb.client.MongoCollection<$T> $COL).$MOP(new org.bson.Document(...). ... .append($K, $F), ...)
+              - pattern: (com.mongodb.reactivestreams.client.MongoCollection<$T> $COL).$MOP(new org.bson.Document($K, $F). ... .append(...), ...)
+              - pattern: (com.mongodb.reactivestreams.client.MongoCollection<$T> $COL).$MOP(new org.bson.Document(...). ... .append($K, $F), ...)
+          - metavariable-regex:
+              metavariable: $MOP
+              regex: ^(?=(?:find|deleteOne|deleteMany|countDocuments|updateOne|updateMany|findOneAndUpdate|findOneAndDelete|findOneAndReplace|replaceOne|aggregate)$)
+          - metavariable-regex:
+              metavariable: $F
+              regex: *inline-clean-str
           - focus-metavariable: $F

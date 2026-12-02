@@ -20,6 +20,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -280,6 +281,8 @@ class ItemNoSqlController {
 
         // Safe: Criteria / Filters with constant field name and typed String or scalar.
         // ok: java.nosql-injection
+        Criteria.where("$where").ne(expr);
+        // ok: java.nosql-injection
         mongoTemplate.find(new Query(Criteria.where("tag").is(tag)), ItemDoc.class);
         // ok: java.nosql-injection
         mongoTemplate.find(new Query(Criteria.where("active").is(true).and("tag").is(tag)), ItemDoc.class);
@@ -349,6 +352,10 @@ class ItemNoSqlController {
             @RequestBody Map<String, Object> filterMap,
             @RequestBody Document filterDoc,
             @RequestBody BsonDocument filterBson,
+            @RequestBody BasicDBObject filterDbo,
+            @RequestBody List<Document> pipeline,
+            @RequestBody Collection<Bson> stages,
+            @RequestBody List<Map<String, Object>> mapPipeline,
             @RequestBody ItemSearchDto dto,
             @RequestPart("query") String partQuery) throws Exception {
 
@@ -498,6 +505,127 @@ class ItemNoSqlController {
         // Known limit: untyped Map field on a strongly-typed @RequestBody DTO is not tracked as MAP_DOC.
         // todoruleid: java.nosql-injection
         items.find(new Document(dto.getExtra()));
+
+        // Safe: MongoDB typed getString() and scalar getters on Document / BsonDocument / BasicDBObject.
+        String safeUser = filterDoc.getString("user");
+        // ok: java.nosql-injection
+        items.find(Filters.eq("user", safeUser));
+        // ok: java.nosql-injection
+        mongoTemplate.find(new Query(Criteria.where("user").is(safeUser)), ItemDoc.class);
+        // ok: java.nosql-injection
+        items.find(new Document("user", safeUser));
+        // ok: java.nosql-injection
+        items.find(Filters.eq("user", filterDoc.getString("user")));
+        // ok: java.nosql-injection
+        mongoTemplate.find(new Query(Criteria.where("user").is(filterDoc.getString("user"))), ItemDoc.class);
+        // ok: java.nosql-injection
+        items.find(new Document("user", filterDoc.getString("user")));
+        // ok: java.nosql-injection
+        items.find(Filters.eq("user", filterBson.getString("user")));
+        // ok: java.nosql-injection
+        items.find(Filters.eq("user", filterDbo.getString("user")));
+
+        // Safe: typed scalar getters cannot carry operator documents, raw JSON, or JS.
+        // ok: java.nosql-injection
+        items.find(Filters.eq("count", filterDoc.getInteger("count")));
+        // ok: java.nosql-injection
+        Document.parse("{ \"count\": " + filterDoc.getInteger("count") + " }");
+        // ok: java.nosql-injection
+        Document.parse("{ \"id\": " + filterDoc.getLong("id") + ", \"ok\": " + filterDoc.getBoolean("ok") + " }");
+        // ok: java.nosql-injection
+        items.find(Filters.eq("price", filterDoc.getDouble("price")));
+        // ok: java.nosql-injection
+        items.find(Filters.eq("_id", filterDoc.getObjectId("_id")));
+        // ok: java.nosql-injection
+        items.find(Filters.eq("n", filterBson.getInt32("n")));
+        // ok: java.nosql-injection
+        items.find(Filters.eq("n", filterDbo.getInt("n")));
+
+        // getString() STILL fires for raw JSON parsing and server-side JS $where.
+        // ruleid: java.nosql-injection
+        Document.parse(safeUser);
+        // ruleid: java.nosql-injection
+        Document.parse(filterDoc.getString("raw"));
+        // ruleid: java.nosql-injection
+        items.find(Filters.where(filterDoc.getString("expr")));
+        // ruleid: java.nosql-injection
+        items.find(Filters.where(filterDbo.getString("expr")));
+
+        // Untyped .get(...) on Document / BsonDocument / BasicDBObject can still carry operators.
+        // ruleid: java.nosql-injection
+        items.find(Filters.eq("x", filterDoc.get("x")));
+        // ruleid: java.nosql-injection
+        items.find(Filters.eq("x", filterBson.get("x")));
+        // ruleid: java.nosql-injection
+        items.find(Filters.eq("x", filterDbo.get("x")));
+
+        // Combined filters: CLEAN_STR sibling must not suppress an unvalidated filter sibling.
+        // ruleid: java.nosql-injection
+        items.find(Filters.and(Filters.eq("name", safeUser), filterDoc));
+        // ruleid: java.nosql-injection
+        items.find(Filters.or(Filters.eq("name", safeUser), filterDoc));
+        // ruleid: java.nosql-injection
+        items.find(Filters.nor(Filters.eq("name", safeUser), filterDoc));
+        // ruleid: java.nosql-injection
+        items.find(Filters.not(filterDoc));
+        // ok: java.nosql-injection
+        items.find(Filters.and(Filters.eq("name", safeUser), Filters.eq("role", filterDoc.getString("role"))));
+        // Non-combinator Filters / non-equality Criteria methods stay quiet.
+        // ok: java.nosql-injection
+        Filters.ne("owner", filterMap);
+        // ok: java.nosql-injection
+        Criteria.where("owner").ne(filterMap);
+
+        // Nested sinks inside exact sanitizers / CLEAN_STR must still fire (proves exact: true).
+        // ruleid: java.nosql-injection
+        String.valueOf(Filters.eq("owner", filterMap));
+        // ruleid: java.nosql-injection
+        new ObjectId(Document.parse(partQuery).getString("_id"));
+        // ruleid: java.nosql-injection
+        UUID.fromString(Document.parse(partQuery).getString("id"));
+        // ruleid: java.nosql-injection
+        filterDoc.getInteger(Document.parse(partQuery).getString("k"));
+        // ruleid: java.nosql-injection
+        filterBson.getInt32(Document.parse(partQuery).getString("k"));
+        // ruleid: java.nosql-injection
+        filterDbo.getInt(Document.parse(partQuery).getString("k"));
+
+        // Inline new Document(...).append(...) with CLEAN_STR sibling plus unvalidated sibling.
+        // ruleid: java.nosql-injection
+        items.find(new Document("name", safeUser).append("filter", filterDoc.get("filter")));
+        // ruleid: java.nosql-injection
+        items.find(new Document("filter", filterDoc.get("filter")).append("name", safeUser));
+        // ok: java.nosql-injection
+        items.find(new Document("name", safeUser).append("role", filterDoc.getString("role")));
+        // ok: java.nosql-injection
+        items.find(new Document("name", (String) filterMap.get("name")).append("role", (String) filterMap.get("role")));
+        // ok: java.nosql-injection
+        items.insertOne(new Document("name", safeUser).append("filter", filterDoc.get("filter")));
+        // ok: java.nosql-injection
+        Bson safeEq = Filters.eq("user", filterDoc.getString("user"));
+        // ok: java.nosql-injection
+        Bson safeCastEq = Filters.eq("user", (String) filterMap.get("user"));
+        // ok: java.nosql-injection
+        Bson safeObjStrEq = Filters.eq("user", java.util.Objects.toString(filterMap.get("user"), ""));
+        // ok: java.nosql-injection
+        Bson safeBsonEq = Filters.eq("user", filterBson.getString("user"));
+        // ok: java.nosql-injection
+        Bson safeDboEq = Filters.eq("user", filterDbo.getString("user"));
+
+        // Known limit: mixing CLEAN_STR and unvalidated values on the same Document variable across
+        // separate statements merges CLEAN_STR onto the variable.
+        Document mixedDoc = new Document("name", safeUser);
+        mixedDoc.append("filter", filterDoc.get("filter"));
+        // todoruleid: java.nosql-injection
+        items.find(mixedDoc);
+
+        // List / Collection of Document / Bson / Map aggregation pipelines.
+        // ruleid: java.nosql-injection
+        items.aggregate(pipeline);
+        // ruleid: java.nosql-injection
+        items.aggregate(stages);
+        // ruleid: java.nosql-injection
+        items.aggregate(mapPipeline.stream().map(Document::new).toList());
     }
 
     // Non-request annotations and non-mapping methods must not become MAP_DOC sources.
@@ -513,11 +641,16 @@ class ItemNoSqlController {
     }
 
     @PostMapping("/items/entity")
-    void entityFilter(HttpEntity<Map<String, Object>> entity, RequestEntity<Document> reqEntity) {
+    void entityFilter(
+            HttpEntity<Map<String, Object>> entity,
+            RequestEntity<Document> reqEntity,
+            HttpEntity<List<Document>> entityPipeline) {
         // ruleid: java.nosql-injection
         items.find(new Document(entity.getBody()));
         // ruleid: java.nosql-injection
         items.find(reqEntity.getBody());
+        // ruleid: java.nosql-injection
+        items.aggregate(entityPipeline.getBody());
     }
 
     @RequestMapping("/items/entity-str")
@@ -599,7 +732,12 @@ class ReactiveNoSqlController {
             @RequestBody Mono<String> rawMono,
             @RequestBody Flux<String> rawFlux,
             @RequestBody Mono<Map<String, Object>> mapMono,
+            @RequestBody Mono<List<Document>> pipelineMono,
             @RequestBody Mono<Integer> numMono) {
+        pipelineMono.flatMap(p -> {
+            // ruleid: java.nosql-injection
+            return Mono.from(reactiveItems.aggregate(p)).then();
+        });
         rawMono.flatMap(raw -> {
             // ruleid: java.nosql-injection
             return reactiveTemplate.find(new BasicQuery(raw), ItemDoc.class).then();
@@ -609,6 +747,11 @@ class ReactiveNoSqlController {
             Document.parse(raw);
         });
         mapMono.flatMap(map -> {
+            String safeKey = String.valueOf(map.get("name"));
+            // ruleid: java.nosql-injection
+            Mono.from(reactiveItems.find(new Document("name", safeKey).append("filter", map.get("filter"))));
+            // ruleid: java.nosql-injection
+            Mono.from(reactiveItems.find(new Document("filter", map.get("filter")).append("name", safeKey)));
             // ruleid: java.nosql-injection
             Mono.from(reactiveItems.find(new Document(map)));
             // ruleid: java.nosql-injection
@@ -709,6 +852,21 @@ class ReactiveNoSqlController {
                 Document.parse(req.pathVariable("q"));
                 return ServerResponse.ok().build();
             })
+            .POST("/fn/search", req -> req.bodyToMono(Map.class).flatMap(m -> {
+                // ruleid: java.nosql-injection
+                Mono.from(reactiveItems.find(new Document(m)));
+                return ServerResponse.ok().build();
+            }))
+            .POST("/fn/stream", req -> req.bodyToFlux(Document.class).flatMap(d -> {
+                // ruleid: java.nosql-injection
+                Mono.from(reactiveItems.find(d));
+                return ServerResponse.ok().build();
+            }).then(ServerResponse.ok().build()))
+            .POST("/fn/safe", req -> req.bodyToMono(String.class).flatMap(s -> {
+                // ok: java.nosql-injection
+                Mono.from(reactiveItems.find(Filters.eq("sku", s)));
+                return ServerResponse.ok().build();
+            }))
             .path("/fn/api", b -> b
                 .POST("/nested/{q}", req -> {
                     // ruleid: java.nosql-injection
@@ -716,6 +874,27 @@ class ReactiveNoSqlController {
                     return ServerResponse.ok().build();
                 }))
             .build();
+    }
+
+    void nonRouterBodyToMono(FakeRequest fakeReq) {
+        fakeReq.bodyToMono(Map.class).flatMap(m -> {
+            // ok: java.nosql-injection
+            return Mono.from(reactiveItems.find(new Document(m))).then();
+        });
+        fakeReq.bodyToFlux(Map.class).flatMap(m -> {
+            // ok: java.nosql-injection
+            return Mono.from(reactiveItems.find(new Document(m))).then();
+        });
+    }
+}
+
+class FakeRequest {
+    <T> Mono<T> bodyToMono(Class<T> cls) {
+        return Mono.empty();
+    }
+
+    <T> Flux<T> bodyToFlux(Class<T> cls) {
+        return Flux.empty();
     }
 }
 

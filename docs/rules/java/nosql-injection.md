@@ -127,6 +127,9 @@ public class AccountController {
 - An untyped `Map` or `Document` field returned by a getter on a strongly-typed `@RequestBody` DTO
   (`dto.getExtra()`) is not labelled as an unvalidated filter document and is missed in filter-only
   sinks.
+- Mixing a string-coerced value (`getString`, `(String)`, `String.valueOf`) and an unvalidated
+  nested value into the same `Document` local variable across separate statements merges the safe
+  string label onto that variable and can hide the unvalidated field in filter-only sinks.
 - Allow-list lookups are recognised as `Map.of(...)` of constants read with `get` or `getOrDefault`,
   and as one-argument `valueOf` of an enum declared in the same file; an enum nested in a nested
   class and named from outside that class may still be reported.
