@@ -21,6 +21,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/labstack/echo/v4"
 	"golang.org/x/text/encoding/unicode"
@@ -717,4 +719,141 @@ func fixtureHandler(w http.ResponseWriter, r *http.Request) {
 func TestFixtureHandler(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(fixtureHandler))
 	defer srv.Close()
+}
+
+// Fiber v2: direct accessors, scalar helpers, and *Parser binders on *fiber.Ctx.
+func FiberV2Tools(c *fiber.Ctx) error {
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "nslookup "+c.Params("host")).Output()
+	// ruleid: go.command-injection
+	exec.Command("bash", "-c", fmt.Sprintf("whois %s", c.Query("domain"))).Output()
+	// ruleid: go.command-injection
+	exec.Command(c.FormValue("program"), "-h").Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "echo "+c.Get("X-Note")).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "echo "+c.Cookies("tag")).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", string(c.Body())).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", string(c.Request().Body())).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "echo "+string(c.Request().Header.Peek("X-Note"))).Run()
+	var b1 Job
+	if err := c.BodyParser(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", b1.Script).Run()
+	// ok: go.command-injection
+	exec.Command("sh", "-c", fmt.Sprintf("retry %d", b1.Retries)).Run()
+	var b2 Job
+	if c.QueryParser(&b2) == nil {
+		// ruleid: go.command-injection
+		exec.Command("sh", "-c", b2.Script).Run()
+	}
+	var b3 Job
+	c.ParamsParser(&b3)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", b3.Script).Run()
+	var b4 Job
+	c.ReqHeaderParser(&b4)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", b4.Script).Run()
+	var b5 Job
+	c.CookieParser(&b5)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", b5.Script).Run()
+	p1 := new(Job)
+	c.BodyParser(p1)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p1.Script).Run()
+	p2 := &Job{}
+	c.QueryParser(p2)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p2.Script).Run()
+	p3 := new(Job)
+	c.ParamsParser(p3)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p3.Script).Run()
+	p4 := &Job{}
+	c.ReqHeaderParser(p4)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p4.Script).Run()
+	p5 := new(Job)
+	c.CookieParser(p5)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p5.Script).Run()
+	// Separate arguments and scalar accessors are safe.
+	// ok: go.command-injection
+	exec.Command("nslookup", c.Params("host")).Output()
+	// ok: go.command-injection
+	exec.Command("sh", "-c", fmt.Sprintf("ping -c %d localhost", c.QueryInt("count"))).Run()
+	paramN, _ := c.ParamsInt("count")
+	// ok: go.command-injection
+	exec.Command("sh", "-c", fmt.Sprintf("ping -c %d localhost", paramN)).Run()
+	return c.SendString("ok")
+}
+
+// Fiber v3: fiber.Ctx interface (non-pointer) direct accessors and unified c.Bind() API.
+func FiberV3Tools(c fiberv3.Ctx) error {
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "dig "+c.Params("host")).Output()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "host "+c.Query("name")).Output()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", string(c.Request().Body())).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "echo "+string(c.Request().Header.Peek("X-Note"))).Run()
+	var in Job
+	if err := c.Bind().Body(&in); err != nil {
+		return err
+	}
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", in.Script).Run()
+	// ok: go.command-injection
+	exec.Command("sh", "-c", fmt.Sprintf("retry %d", in.Retries)).Run()
+	var auto Job
+	if c.Bind().WithAutoHandling().Query(&auto) == nil {
+		// ruleid: go.command-injection
+		exec.Command("sh", "-c", auto.Script).Run()
+	}
+	p1 := new(Job)
+	c.Bind().JSON(p1)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p1.Script).Run()
+	p2 := &Job{}
+	c.Bind().WithAutoHandling().All(p2)
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", p2.Script).Run()
+	// RespHeader reads response headers, not request input.
+	var r1 Job
+	c.Bind().RespHeader(&r1)
+	// ok: go.command-injection
+	exec.Command("sh", "-c", r1.Script).Run()
+	var r2 Job
+	c.Bind().WithAutoHandling().RespHeader(&r2)
+	// ok: go.command-injection
+	exec.Command("sh", "-c", r2.Script).Run()
+	pr1 := new(Job)
+	c.Bind().RespHeader(pr1)
+	// ok: go.command-injection
+	exec.Command("sh", "-c", pr1.Script).Run()
+	pr2 := &Job{}
+	c.Bind().WithAutoHandling().RespHeader(pr2)
+	// ok: go.command-injection
+	exec.Command("sh", "-c", pr2.Script).Run()
+	// ok: go.command-injection
+	exec.Command("dig", c.Params("host")).Output()
+	// ok: go.command-injection
+	exec.Command("sh", "-c", fmt.Sprintf("ping -c %d localhost", c.QueryInt("count"))).Run()
+	return c.SendString("ok")
+}
+
+func TestFiberTools(t *testing.T) {
+	app := fiber.New()
+	app.Get("/tools/:tool", func(c *fiber.Ctx) error {
+		// ok: go.command-injection
+		return exec.Command(c.Params("tool"), "--version").Run()
+	})
 }
