@@ -10,12 +10,12 @@
 # Differences from the OpenGrep rule:
 # - Constructor calls match target-typed `new()` as well as explicit `new T()`.
 # - `enum-values` on CipherMode matches by enum constant value on any property or field of type CipherMode
-#   when the assignment mentions CipherMode (including casts such as `(CipherMode)2`), whereas OpenGrep
-#   matches literal `CipherMode.ECB` on `Mode`. An assignment from a `const` whose name does not contain
-#   `CipherMode` is skipped by the syntax prefilter (`MisuseChecks.MentionsEnum`).
-# - `values` with `constant:` on SymmetricAlgorithm.Create(string) compares exact string constants (canonical
-#   and lowercase names are listed; arbitrary mixed casing is only caught by OpenGrep's case-insensitive regex,
-#   while a local or `const` holding a listed name is followed by the engine).
+#   when the assignment mentions CipherMode (including casts such as `(CipherMode)2` and non-`Mode`
+#   properties or fields), whereas OpenGrep matches literal `CipherMode.ECB` on `Mode`. An assignment from
+#   a `const` whose name does not contain `CipherMode` is skipped by the syntax prefilter
+#   (`MisuseChecks.MentionsEnum`).
+# - `values` with `matches:` on SymmetricAlgorithm.Create(string) follows locals and `const`s holding a
+#   matching algorithm name in addition to literals.
 rule: csharp.weak-cipher
 kind: misuse
 misuse:
@@ -39,52 +39,4 @@ misuse:
   values:
     - method: System.Security.Cryptography.SymmetricAlgorithm.Create
       args: [0]
-      constant: "DES"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "des"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "3DES"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "3des"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "TripleDES"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "tripledes"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "Triple DES"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "triple des"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "RC2"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "rc2"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.DES"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.DESCryptoServiceProvider"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.TripleDES"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.TripleDESCryptoServiceProvider"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.TripleDESCng"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.RC2"
-    - method: System.Security.Cryptography.SymmetricAlgorithm.Create
-      args: [0]
-      constant: "System.Security.Cryptography.RC2CryptoServiceProvider"
+      matches: '(?i)^(System\.Security\.Cryptography\.)?(DES(CryptoServiceProvider)?|3DES|Triple\s?DES(CryptoServiceProvider|Cng)?|RC2(CryptoServiceProvider)?)$'

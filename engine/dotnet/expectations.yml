@@ -97,9 +97,10 @@ must-find:
   # A one-argument GetValueOrDefault(key) reads a table that request data changes: the engine follows the write into the
   # table (OpenGrep takes the call for a read of the dictionary, a Known limit).
   - { rule: csharp.sql-injection, line: 790, why: "GetValueOrDefault(key) on a table that request data was written into" }
-  # Weak cipher: enum cast and target-typed new() (OpenGrep Known limits; engine resolves enum casts and types).
-  - { rule: csharp.weak-cipher, line: 223, why: "alg.Mode = (CipherMode)2: engine checks enum constant values" }
-  - { rule: csharp.weak-cipher, line: 227, why: "DESCryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
+  # Weak cipher: enum cast, target-typed new(), and non-Mode field/property (OpenGrep Known limits; engine resolves all).
+  - { rule: csharp.weak-cipher, line: 247, why: "alg.Mode = (CipherMode)2: engine checks enum constant values" }
+  - { rule: csharp.weak-cipher, line: 251, why: "DESCryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
+  - { rule: csharp.weak-cipher, line: 255, why: "options.SelectedMode = CipherMode.ECB: engine checks CipherMode enum values on any field or property" }
   # Weak hash: target-typed new() (OpenGrep Known limit; engine matches constructor calls by type).
   - { rule: csharp.weak-hash, line: 130, why: "MD5CryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
   # Insecure random: target-typed new() (OpenGrep Known limit; engine matches System.Random..ctor by type).
@@ -162,7 +163,7 @@ reported-todook:
   - { rule: csharp.ssrf, line: 247, why: "a stored instance found by a request key through a lookup that is not awaited" }
   - { rule: csharp.tls-verification-disabled, line: 446, why: "an accept-all callback set only under a development flag" }
   - { rule: csharp.unsafe-deserialization, line: 256, why: "TypeNameHandling.Auto with an allow-list SerializationBinder: the binder is not looked at" }
-  - { rule: csharp.weak-cipher, line: 241, why: "single-block ECB usage is reported like any other CipherMode.ECB assignment" }
+  - { rule: csharp.weak-cipher, line: 269, why: "single-block ECB usage is reported like any other CipherMode.ECB assignment" }
   - { rule: csharp.xxe, line: 255, why: "an XmlUrlResolver on a document loaded only through a reader that refuses DTDs" }
   - { rule: csharp.zip-slip, line: 479, why: "an inline Path.GetFullPath containment check on a path built again at the sink" }
 # Fixture lines that cannot compile in any form (an intentionally invalid shape); excluded from the engine comparison.

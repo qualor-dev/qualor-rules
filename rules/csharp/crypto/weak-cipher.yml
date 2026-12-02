@@ -33,9 +33,10 @@ rules:
     # A misuse rule: it reports broken symmetric algorithms (DES, TripleDES, RC2) and ECB mode
     # wherever they are configured. Test code is skipped (COVERAGE.md "Test code").
     # Known limits (each has a `todo` line in the test file unless it says otherwise):
-    # - CipherMode.ECB assigned from a constant or variable, target-typed `new()` for broken
-    #   providers (`DESCryptoServiceProvider p = new()`), and non-constant algorithm names passed
-    #   to SymmetricAlgorithm.Create(name) are missed by the OpenGrep rule (`todoruleid:`).
+    # - CipherMode.ECB assigned to a non-`Mode` field or property, assigned from a constant, cast,
+    #   or variable, target-typed `new()` for broken providers (`DESCryptoServiceProvider p = new()`),
+    #   and non-constant algorithm names passed to SymmetricAlgorithm.Create(name) are missed by the
+    #   OpenGrep rule (`todoruleid:`).
     # - ECB mode used on a single block (for example wrapping a single key block) is still reported
     #   (`todook:`).
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
@@ -71,8 +72,12 @@ rules:
       # CipherMode.ECB assigned to Mode (statement or object initializer; comparisons stay quiet).
       - pattern: Mode = System.Security.Cryptography.CipherMode.ECB
       - pattern: $O.Mode = System.Security.Cryptography.CipherMode.ECB
-      # Direct ECB encryption and decryption methods on SymmetricAlgorithm (.NET 6+).
-      - pattern: $A.EncryptEcb(...)
-      - pattern: $A.DecryptEcb(...)
-      - pattern: $A.TryEncryptEcb(...)
-      - pattern: $A.TryDecryptEcb(...)
+      # Direct ECB encryption and decryption methods on SymmetricAlgorithm (.NET 6+): requiring the
+      # qualified System.Security.Cryptography.PaddingMode argument (resolved via `using` or full
+      # qualification) and documented 2/3/4-arg signatures keeps unrelated EncryptEcb helpers quiet.
+      - pattern: $A.EncryptEcb($IN, System.Security.Cryptography.PaddingMode.$PAD)
+      - pattern: $A.EncryptEcb($IN, $OUT, System.Security.Cryptography.PaddingMode.$PAD)
+      - pattern: $A.DecryptEcb($IN, System.Security.Cryptography.PaddingMode.$PAD)
+      - pattern: $A.DecryptEcb($IN, $OUT, System.Security.Cryptography.PaddingMode.$PAD)
+      - pattern: $A.TryEncryptEcb($IN, $OUT, System.Security.Cryptography.PaddingMode.$PAD, out $W)
+      - pattern: $A.TryDecryptEcb($IN, $OUT, System.Security.Cryptography.PaddingMode.$PAD, out $W)

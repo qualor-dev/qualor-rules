@@ -88,13 +88,14 @@ public class TokenCipher
 <!-- begin: known-limits -->
 Under `qualor dotnet end`, Qualor's Roslyn engine checks this rule in OpenGrep's place on compiled
 projects, matching by semantic types rather than syntax. It also catches target-typed `new()`
-provider allocations and enum casts such as `(CipherMode)2`, and reads all C# the compiler accepts.
-The engine's own limits are listed in the [models' README](../../../models/README.md), sections
-"Misuse rules" and "Known limits". The bullets below describe the OpenGrep rule:
+provider allocations, enum casts such as `(CipherMode)2`, `CipherMode.ECB` assigned to non-`Mode`
+fields or properties, and reads all C# the compiler accepts. The engine's own limits are listed in
+the [models' README](../../../models/README.md), sections "Misuse rules" and "Known limits". The
+bullets below describe the OpenGrep rule:
 
-- `CipherMode.ECB` assigned through a constant, cast, or variable is missed, as are target-typed
-  `new()` calls (`DESCryptoServiceProvider p = new();`) and non-constant algorithm names passed to
-  `SymmetricAlgorithm.Create(name)`.
+- `CipherMode.ECB` assigned to a non-`Mode` field or property, or through a constant, cast, or
+  variable is missed, as are target-typed `new()` calls (`DESCryptoServiceProvider p = new();`)
+  and non-constant algorithm names passed to `SymmetricAlgorithm.Create(name)`.
 - Using ECB mode on a single block (for example wrapping a single 16-byte key block) is still
   reported.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax such as `$$"""` raw strings or

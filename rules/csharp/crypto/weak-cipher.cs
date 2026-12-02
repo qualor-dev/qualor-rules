@@ -97,7 +97,21 @@ public class BrokenAlgorithms
         var f = SymmetricAlgorithm.Create("RC2");
         // ruleid: csharp.weak-cipher
         var g = System.Security.Cryptography.SymmetricAlgorithm.Create("System.Security.Cryptography.DES");
-        return a ?? b ?? c ?? d ?? e ?? f ?? g;
+        // ruleid: csharp.weak-cipher
+        var h = SymmetricAlgorithm.Create("DESCryptoServiceProvider");
+        // ruleid: csharp.weak-cipher
+        var i = SymmetricAlgorithm.Create("TripleDESCryptoServiceProvider");
+        // ruleid: csharp.weak-cipher
+        var j = SymmetricAlgorithm.Create("TripleDESCng");
+        // ruleid: csharp.weak-cipher
+        var k = SymmetricAlgorithm.Create("RC2CryptoServiceProvider");
+        // ruleid: csharp.weak-cipher
+        var l = SymmetricAlgorithm.Create("TripleDes");
+        // ruleid: csharp.weak-cipher
+        var m = SymmetricAlgorithm.Create("Des");
+        // ruleid: csharp.weak-cipher
+        var n = SymmetricAlgorithm.Create("Rc2");
+        return a ?? b ?? c ?? d ?? e ?? f ?? g ?? h ?? i ?? j ?? k ?? l ?? m ?? n;
     }
 }
 
@@ -139,7 +153,11 @@ public class EcbMode
         // ruleid: csharp.weak-cipher
         var encrypted = aes.EncryptEcb(data, PaddingMode.PKCS7);
         // ruleid: csharp.weak-cipher
+        aes.EncryptEcb(data, output, PaddingMode.PKCS7);
+        // ruleid: csharp.weak-cipher
         var decrypted = aes.DecryptEcb(encrypted, PaddingMode.PKCS7);
+        // ruleid: csharp.weak-cipher
+        aes.DecryptEcb(encrypted, output, PaddingMode.PKCS7);
         // ruleid: csharp.weak-cipher
         aes.TryEncryptEcb(data, output, PaddingMode.PKCS7, out _);
         // ruleid: csharp.weak-cipher
@@ -207,16 +225,22 @@ public class SafeCiphers
         if (!ok) throw new InvalidOperationException();
     }
 
-    public void LookAlikes()
+    public void LookAlikes(byte[] data, byte[] key)
     {
         // ok: csharp.weak-cipher
         var custom = AcmeCipher.Create();
         // ok: csharp.weak-cipher
         custom.Mode = CustomCipherMode.ECB;
+        // ok: csharp.weak-cipher
+        custom.EncryptEcb(data);
+        // ok: csharp.weak-cipher
+        custom.EncryptEcb(data, key);
+        // ok: csharp.weak-cipher
+        custom.DecryptEcb(data);
     }
 
     // Known limits.
-    public void Limits(SymmetricAlgorithm alg, string algorithmName, CipherMode mode)
+    public void Limits(SymmetricAlgorithm alg, string algorithmName, CipherMode mode, CipherOptions options)
     {
         // A mode cast from an integer constant is missed by OpenGrep (the Roslyn engine finds it).
         // todoruleid: csharp.weak-cipher
@@ -225,6 +249,10 @@ public class SafeCiphers
         // Target-typed new() is missed by OpenGrep (the Roslyn engine finds it).
         // todoruleid: csharp.weak-cipher
         DESCryptoServiceProvider targetTyped = new();
+
+        // CipherMode.ECB assigned to a non-Mode property/field is missed by OpenGrep (the Roslyn engine finds it).
+        // todoruleid: csharp.weak-cipher
+        options.SelectedMode = CipherMode.ECB;
 
         // A mode assigned from a constant whose name does not mention CipherMode, or a non-constant
         // algorithm name or mode passed at runtime, is missed.
@@ -245,8 +273,16 @@ public class SafeCiphers
 
 public enum CustomCipherMode { CBC, ECB }
 
+public class CipherOptions
+{
+    public CipherMode SelectedMode { get; set; }
+}
+
 public class AcmeCipher
 {
     public CustomCipherMode Mode { get; set; }
     public static AcmeCipher Create() => new AcmeCipher();
+    public byte[] EncryptEcb(byte[] data) => data;
+    public byte[] EncryptEcb(byte[] data, byte[] key) => data;
+    public byte[] DecryptEcb(byte[] data) => data;
 }
