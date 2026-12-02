@@ -1,0 +1,984 @@
+rules:
+  - id: js.log-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      Data from the HTTP request reaches a log message without neutralizing CR/LF characters.
+      Review whether the configured logger writes structured JSON; otherwise pass untrusted
+      values as structured fields (logger.info({ user }, 'msg')), encode them with
+      JSON.stringify() or encodeURIComponent(), or strip both \r and \n before logging.
+    metadata:
+      title: Log message built from HTTP request data (Node.js)
+      quality: security
+      cwe: ['CWE-117']
+      owasp: ['A09:2025', 'A09:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [express, fastify, nextjs, nestjs, koa, node-http, console, winston, pino]
+      sources:
+        - https://cwe.mitre.org/data/definitions/117.html
+        - https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/
+        - https://top10.owasp.org/2021/A09_2021-Security_Logging_and_Monitoring_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+        - https://nodejs.org/api/console.html
+        - https://nodejs.org/api/util.html#utilformatformat-args
+        - https://nodejs.org/api/buffer.html#buftostringencoding-start-end
+        - https://github.com/winstonjs/winston
+        - https://github.com/pinojs/pino
+        - https://getpino.io/#/docs/api
+        - https://fastify.dev/docs/latest/Reference/Logging/
+        - https://docs.nestjs.com/techniques/logger
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replaceAll
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURIComponent
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURI
+        - https://expressjs.com/en/4x/api.html#req
+        - https://expressjs.com/en/5x/api.html#req
+        - https://nextjs.org/docs/app/api-reference/file-conventions/route
+        - https://nextjs.org/docs/pages/building-your-application/routing/api-routes
+        - https://fastify.dev/docs/latest/Reference/Routes/
+        - https://fastify.dev/docs/latest/Reference/Request/
+        - https://docs.nestjs.com/controllers
+        - https://docs.nestjs.com/pipes
+        - https://koajs.com/#context
+        - https://koajs.com/#request
+      since: 2026.12.1
+    # Hotspot (test code skipped, COVERAGE.md "Test code"):
+    # HTTP request data logged via console.*, Winston, Pino, Fastify's built-in Pino logger
+    # (fastify.log / request.log), or NestJS Logger without neutralizing CR/LF characters.
+    # Structured JSON fields (Pino mergingObject, Winston metadata object) with a constant message
+    # are ok; interpolated or concatenated string messages and format arguments are reported.
+    # Known limits (each has a todo line in the test file, unless noted otherwise):
+    # - A logger imported from another module without a local winston/pino/Fastify/NestJS binding
+    #   is missed so non-logger .info()/.warn()/.error()/.log() methods stay quiet (todoruleid).
+    # - Two-statement sequential CR then LF stripping across reassignments is not recognised as
+    #   combined CR+LF neutralization (todook).
+    # - Allow-lists are recognised via indexed/Map lookups into unmutated constant tables; an
+    #   early-return membership check (if (!ALLOWED.includes(x)) return) is not recognised
+    #   (todook).
+    # - Inherited from the shared JS request source block: handlers whose second parameter is not
+    #   one of the recognised response names (res, resp, response, reply, rep, h, ctx, _res,
+    #   _response, or next for Koa) are missed (todoruleid); destructured parameters with default
+    #   values, next/headers helpers (headers()/cookies()), and destructured NestJS parameter
+    #   decorators (@Body() { x }) are missed (todoruleid).
+    # - Test code (*.test.*, *.spec.*, *-test.*, *_test.*, __tests__/, test/, tests/) is excluded
+    #   (no test line: the fixtures are named log-injection.*).
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    options:
+      # A lookup in an unmutated table/array keyed by request data yields the table's own values.
+      taint_assume_safe_indexes: true
+    pattern-sources:
+      # Prefilter guard: require at least one HTTP handler signature (Express/Fastify
+      # two-parameter handler, Fastify/Koa shorthand or route() handler, Next.js App Router
+      # export, NestJS parameter decorator, or Koa import) so OpenGrep skips non-server JS/TS
+      # files before parsing. Placed once outside pattern-either so OpenGrep adds one CNF clause
+      # instead of multiplying across branches.
+      - patterns:
+          - pattern-regex: '(?s)\A.*(?:,\s*(?://[^\n]*\n\s*|/\*[^*]*\*/\s*)?(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|del|options|patch|all)\s*\(\s*(?:["''`][^"''`\n,]*["''`]\s*,\s*)?["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]|@(?:Param|Query|Body|Headers|Cookies|Req|Request|UploadedFile|UploadedFiles)\s*\(|["''`](?:koa(?:-router|-bodyparser)?|@koa/(?:router|bodyparser))["''`]).*\z'
+          - pattern-either:
+              # Express `(req, res, ...)`, Fastify 1-parameter route handlers (`fastify.get('/path',
+              # [options], (req) => ...)` / `route({ handler })`), and NestJS `@Req()`/`@Request()`
+              # controller methods all expose the same request object (`query`, `params`, `body`,
+              # `headers`, `cookies`, `signedCookies`, `get()`, `header()`, `originalUrl`, `url`,
+              # `path`, `raw`, and declarations destructured from it). Sharing one value list keeps
+              # OpenGrep's CNF build linear instead of multiplying across three branches.
+              - patterns:
+                  - pattern-either:
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: function ($REQ, $RES, ...) { ... }
+                              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
+                          - metavariable-regex:
+                              metavariable: $RES
+                              regex: ^(res|resp|response|reply|rep|h|ctx|_res|_response)$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                              - pattern-inside: '$APP.route({..., handler: function ($REQ) { ... }, ...})'
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $ROUTE
+                                    regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $PATH
+                                    regex: ^(?!["'`]/)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $REQ
+                                    regex: ^(?:ctx|_ctx|context)$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  class $NC {
+                                    ...
+                                    $NM(..., @Req(...) $REQ, ...) { ... }
+                                    ...
+                                  }
+                              - pattern-inside: |
+                                  class $NC {
+                                    ...
+                                    $NM(..., @Request(...) $REQ, ...) { ... }
+                                    ...
+                                  }
+                          - pattern-inside: |
+                              $NM(...) { ... }
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: |
+                                    class $NC { ... }
+                                - pattern-not-inside: |
+                                    @Controller(...)
+                                    class $NC { ... }
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern: |
+                                          class $NC {
+                                            ...
+                                            @$NRM(...)
+                                            $NM(...) { ... }
+                                            ...
+                                          }
+                                      - metavariable-regex:
+                                          metavariable: $NRM
+                                          regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
+                  - pattern-either:
+                      - pattern: $REQ.query
+                      - pattern: $REQ.params
+                      - pattern: $REQ.body
+                      - pattern: $REQ.headers
+                      - pattern: $REQ.cookies
+                      - pattern: $REQ.signedCookies
+                      - pattern: $REQ.get(...)
+                      - pattern: $REQ.header(...)
+                      - pattern: $REQ.originalUrl
+                      - pattern: $REQ.url
+                      - pattern: $REQ.path
+                      - pattern: $REQ.raw
+                      - patterns:
+                          - pattern-either:
+                              - pattern: 'var {..., query: $V, ...} = $REQ;'
+                              - pattern: 'var {..., params: $V, ...} = $REQ;'
+                              - pattern: 'var {..., body: $V, ...} = $REQ;'
+                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
+                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
+                              - pattern: 'var {..., signedCookies: $V, ...} = $REQ;'
+                              - pattern: 'var {..., originalUrl: $V, ...} = $REQ;'
+                              - pattern: 'var {..., url: $V, ...} = $REQ;'
+                              - pattern: 'var {..., path: $V, ...} = $REQ;'
+                              - pattern: 'var {..., raw: $V, ...} = $REQ;'
+                          - focus-metavariable: $V
+                      - patterns:
+                          - pattern-either:
+                              - pattern: 'var {..., query: $V, ...} = $REQ;'
+                              - pattern: 'var {..., params: $V, ...} = $REQ;'
+                              - pattern: 'var {..., body: $V, ...} = $REQ;'
+                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
+                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
+                              - pattern: 'var {..., signedCookies: $V, ...} = $REQ;'
+                              - pattern: 'var {..., originalUrl: $V, ...} = $REQ;'
+                              - pattern: 'var {..., url: $V, ...} = $REQ;'
+                              - pattern: 'var {..., path: $V, ...} = $REQ;'
+                              - pattern: 'var {..., raw: $V, ...} = $REQ;'
+                          - pattern: 'var {..., $F: $V, ...} = $REQ;'
+                          - focus-metavariable: $F
+              # The handlers above when they destructure the request in the parameter list
+              # (`({ query, params: { id } }, res) => ...`, `async ({ body }) => ...` for Fastify, also
+              # typed); each field binds its value. One branch with a generic field, whose handler and
+              # field tests are exclusions, and a text condition that the file names a field (over the
+              # whole file, intersected with the handler): OpenGrep keeps the rule's prefilter (its
+              # 50,000-clause limit) and the scan stays fast.
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'function ({..., $F: $V, ...}, $RES, ...) { ... }'
+                      - pattern: 'function ({..., $F: $V, ...}: $T, $RES, ...) { ... }'
+                      - pattern: 'function $HANDLER({..., $F: $V, ...}, $RES, ...) { ... }'
+                      - pattern: 'function $HANDLER({..., $F: $V, ...}: $T, $RES, ...) { ... }'
+                      - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}) { ... })'
+                      - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}: $T) { ... })'
+                      - pattern: '$APP.route({..., handler: function ({..., $F: $V, ...}) { ... }, ...})'
+                      - pattern: '$APP.route({..., handler: function ({..., $F: $V, ...}: $T) { ... }, ...})'
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: 'function ({..., $F: $V, ...}, $RES, ...) { ... }'
+                            - pattern: 'function ({..., $F: $V, ...}: $T, $RES, ...) { ... }'
+                            - pattern: 'function $HANDLER({..., $F: $V, ...}, $RES, ...) { ... }'
+                            - pattern: 'function $HANDLER({..., $F: $V, ...}: $T, $RES, ...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $RES
+                            regex: ^(?!(res|resp|response|reply|rep|h|ctx|_res|_response)$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}) { ... })'
+                            - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}: $T) { ... })'
+                        - metavariable-regex:
+                            metavariable: $ROUTE
+                            regex: ^(?!(get|head|post|put|delete|del|options|patch|all)$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}) { ... })'
+                            - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}: $T) { ... })'
+                        - metavariable-regex:
+                            metavariable: $PATH
+                            regex: ^(?!["'`]/)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: 'function ({..., $F: $V, ...}, $RES, ...) { ... }'
+                            - pattern: 'function ({..., $F: $V, ...}: $T, $RES, ...) { ... }'
+                            - pattern: 'function $HANDLER({..., $F: $V, ...}, $RES, ...) { ... }'
+                            - pattern: 'function $HANDLER({..., $F: $V, ...}: $T, $RES, ...) { ... }'
+                            - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}) { ... })'
+                            - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}: $T) { ... })'
+                            - pattern: '$APP.route({..., handler: function ({..., $F: $V, ...}) { ... }, ...})'
+                            - pattern: '$APP.route({..., handler: function ({..., $F: $V, ...}: $T) { ... }, ...})'
+                        - metavariable-regex:
+                            metavariable: $F
+                            regex: ^(?!(query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw|request)$)
+                  - pattern-regex: (?s)\A.*\b(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw|request)\b.*\z
+                  - focus-metavariable: $V
+              # Next.js App Router: route handlers are functions named after an HTTP method; the request is
+              # a Web Request (NextRequest) and the context's params hold the dynamic route segments. Both
+              # may be destructured, in a declaration or in the parameter list (`GET({ nextUrl })`,
+              # `POST(request, { params: { slug } })`).
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: function $METHOD($REQ, ...) { ... }
+                      - pattern-inside: |
+                          $METHOD = function ($REQ, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$
+                  - pattern-either:
+                      - pattern: $REQ.nextUrl
+                      - pattern: $REQ.url
+                      - pattern: $REQ.headers
+                      - pattern: $REQ.cookies
+                      - pattern: $REQ.json()
+                      - pattern: $REQ.formData()
+                      - pattern: $REQ.text()
+                      - patterns:
+                          - pattern-either:
+                              - pattern: 'var {..., nextUrl: $V, ...} = $REQ;'
+                              - pattern: 'var {..., url: $V, ...} = $REQ;'
+                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
+                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
+                          - focus-metavariable: $V
+                      - patterns:
+                          - pattern-either:
+                              - pattern: 'var {..., nextUrl: $V, ...} = $REQ;'
+                              - pattern: 'var {..., url: $V, ...} = $REQ;'
+                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
+                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
+                          - pattern: 'var {..., $F: $V, ...} = $REQ;'
+                          - focus-metavariable: $F
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: 'function $METHOD({..., nextUrl: $V, ...}, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., url: $V, ...}, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., headers: $V, ...}, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., cookies: $V, ...}, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., nextUrl: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., url: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., headers: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: 'function $METHOD({..., cookies: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., nextUrl: $V, ...}, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., url: $V, ...}, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., headers: $V, ...}, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., cookies: $V, ...}, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., nextUrl: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., url: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., headers: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ({..., cookies: $V, ...}: $T, ...) { ... }'
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: 'function $METHOD(...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $METHOD
+                            regex: ^(?!(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: '$METHOD = function (...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $METHOD
+                            regex: ^(?!(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$)
+                  - focus-metavariable: $V
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: function $METHOD($REQ, $CTX, ...) { ... }
+                      - pattern-inside: |
+                          $METHOD = function ($REQ, $CTX, ...) { ... }
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$
+                  - pattern-either:
+                      - pattern: $CTX.params
+                      - patterns:
+                          - pattern-either:
+                              - pattern: 'var {..., params: $V, ...} = $CTX;'
+                          - focus-metavariable: $V
+                      - patterns:
+                          - pattern-either:
+                              - pattern: 'var {..., params: $V, ...} = $CTX;'
+                          - pattern: 'var {..., $F: $V, ...} = $CTX;'
+                          - focus-metavariable: $F
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: 'function $METHOD($REQ, {..., params: $V, ...}, ...) { ... }'
+                      - pattern-inside: 'function $METHOD($REQ, {..., params: $V, ...}: $T, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ($REQ, {..., params: $V, ...}, ...) { ... }'
+                      - pattern-inside: '$METHOD = function ($REQ, {..., params: $V, ...}: $T, ...) { ... }'
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: 'function $METHOD(...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $METHOD
+                            regex: ^(?!(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: '$METHOD = function (...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $METHOD
+                            regex: ^(?!(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$)
+                  - focus-metavariable: $V
+              # NestJS: parameter decorators inside a @Controller class or a route-decorated method
+              # (@Get/@Post/@Put/@Delete/@Patch/@Options/@Head/@All/@Sse), excluding scalar Parse*Pipe
+              # parameters (ParseIntPipe, ParseFloatPipe, ParseBoolPipe, ParseUUIDPipe, ParseDatePipe,
+              # ParseEnumPipe). ValidationPipe is not excluded: a validated DTO still carries strings.
+              - patterns:
+                  - pattern-inside: |
+                      class $NC {
+                        ...
+                        $NM(..., @$NDEC(...) $NP, ...) { ... }
+                        ...
+                      }
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            class $NC {
+                              ...
+                              $NM(..., @$NDEC(...) $NP, ...) { ... }
+                              ...
+                            }
+                        - metavariable-regex:
+                            metavariable: $NDEC
+                            regex: ^(?!(?:Param|Query|Body|Headers|Cookies|UploadedFile|UploadedFiles)$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            class $NC {
+                              ...
+                              $NM(..., @$NDEC(...) $NP, ...) { ... }
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            @Controller(...)
+                            class $NC { ... }
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern: |
+                                  class $NC {
+                                    ...
+                                    @$NRM(...)
+                                    $NM(...) { ... }
+                                    ...
+                                  }
+                              - metavariable-regex:
+                                  metavariable: $NRM
+                                  regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                class $NC {
+                                  ...
+                                  $NM(..., @$NDEC(..., $NPIPE, ...) $NP, ...) { ... }
+                                  ...
+                                }
+                            - pattern: |
+                                class $NC {
+                                  ...
+                                  $NM(..., @$NDEC(..., new $NPIPE(...), ...) $NP, ...) { ... }
+                                  ...
+                                }
+                        - metavariable-regex:
+                            metavariable: $NPIPE
+                            regex: ^(?:ParseIntPipe|ParseFloatPipe|ParseBoolPipe|ParseUUIDPipe|ParseDatePipe|ParseEnumPipe)$
+                  - focus-metavariable: $NP
+              # Koa: middleware `(ctx, next)`, @koa/router / koa-router route handlers (including
+              # del() and named routes), and 1-parameter app.use / typed Context handlers in files
+              # importing Koa. `ctx.body` is the response body (never a source); the parsed request
+              # body is `ctx.request.body` / `ctx.request.rawBody`.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: function ($KCTX, next, ...) { ... }
+                      - pattern-inside: function $KHANDLER($KCTX, next, ...) { ... }
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: $KAPP.$KROUTE($KPATH, ..., function ($KCTX) { ... })
+                              - pattern-inside: $KAPP.$KROUTE($KRNAME, $KPATH, ..., function ($KCTX) { ... })
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $KAPP.$KROUTE($KPATH, ..., function ($KCTX) { ... })
+                                    - pattern: $KAPP.$KROUTE($KRNAME, $KPATH, ..., function ($KCTX) { ... })
+                                - metavariable-regex:
+                                    metavariable: $KROUTE
+                                    regex: ^(?!(?:get|head|post|put|delete|del|options|patch|all)$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $KAPP.$KROUTE($KPATH, ..., function ($KCTX) { ... })
+                                    - pattern: $KAPP.$KROUTE($KRNAME, $KPATH, ..., function ($KCTX) { ... })
+                                - metavariable-regex:
+                                    metavariable: $KPATH
+                                    regex: ^(?!["'`]/)
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: $KAPP.use(..., function ($KCTX) { ... })
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: 'function ($KCTX: $KTYPE) { ... }'
+                                      - pattern-inside: 'function $KHANDLER($KCTX: $KTYPE) { ... }'
+                                  - pattern-not-inside:
+                                      patterns:
+                                        - pattern-either:
+                                            - pattern: 'function ($KCTX: $KTYPE) { ... }'
+                                            - pattern: 'function $KHANDLER($KCTX: $KTYPE) { ... }'
+                                        - metavariable-regex:
+                                            metavariable: $KTYPE
+                                            regex: ^(?!(?:(?:Koa|Router)\.)?(?:Context|ParameterizedContext|RouterContext|ExtendableContext|IRouterContext)(?:<[\s\S]*>)?$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $KAPP.use(..., function ($KCTX) { ... })
+                                    - pattern: 'function ($KCTX: $KTYPE) { ... }'
+                                    - pattern: 'function $KHANDLER($KCTX: $KTYPE) { ... }'
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern-either:
+                                          - pattern-inside: |
+                                              import $KMOD from $KPKG;
+                                              ...
+                                          - pattern-inside: |
+                                              import { ... } from $KPKG;
+                                              ...
+                                          - pattern-inside: |
+                                              import * as $KMOD from $KPKG;
+                                              ...
+                                          - pattern-inside: |
+                                              $KMOD = require($KPKG);
+                                              ...
+                                      - metavariable-regex:
+                                          metavariable: $KPKG
+                                          regex: ^["'`]?(?:koa(?:-router|-bodyparser)?|@koa/(?:router|bodyparser))["'`]?$
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $KCTX.$KP
+                          - pattern-not:
+                              patterns:
+                                - pattern: $KCTX.$KP
+                                - metavariable-regex:
+                                    metavariable: $KP
+                                    regex: ^(?!(?:query|querystring|search|params|headers|header|url|originalUrl|path|href|req)$)
+                      - patterns:
+                          - pattern: $KCTX.request.$KRP
+                          - pattern-not:
+                              patterns:
+                                - pattern: $KCTX.request.$KRP
+                                - metavariable-regex:
+                                    metavariable: $KRP
+                                    regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
+                      - pattern: $KCTX.get(...)
+                      - pattern: $KCTX.cookies.get(...)
+                      - pattern: $KCTX.request.get(...)
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:query|querystring|search|params|headers|header|cookies|url|originalUrl|path|href|req|request)$)
+                          - focus-metavariable: $KV
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:query|querystring|search|params|headers|header|cookies|url|originalUrl|path|href|req|request)$)
+                          - focus-metavariable: $KF
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
+                          - focus-metavariable: $KV
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
+                          - focus-metavariable: $KF
+              # Koa handlers that destructure the context in the parameter list
+              # (`async ({ query, params, request }, next) => ...`; 1-param router handlers like
+              # `router.del('/...', ({ params }) => ...)` and `router.post('/...', ({ request }) => ...)`
+              # are covered above).
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'function ({..., $KF: $KV, ...}, next, ...) { ... }'
+                      - pattern: 'function ({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                      - pattern: 'function $KHANDLER({..., $KF: $KV, ...}, next, ...) { ... }'
+                      - pattern: 'function $KHANDLER({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: 'function ({..., $KF: $KV, ...}, next, ...) { ... }'
+                            - pattern: 'function ({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                            - pattern: 'function $KHANDLER({..., $KF: $KV, ...}, next, ...) { ... }'
+                            - pattern: 'function $KHANDLER({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $KF
+                            regex: ^(?!(?:query|querystring|search|params|headers|header|cookies|url|originalUrl|path|href|req|request)$)
+                  - focus-metavariable: $KV
+      # (End of the shared JS request source block; any rule-specific sources follow below.)
+    pattern-sanitizers:
+      # Every call/method sanitizer uses exact: true so a nested logging sink inside an argument
+      # (such as JSON.stringify(console.log(req.query.x))) is never suppressed.
+      - exact: true
+        pattern: Number.parseInt(...)
+      - exact: true
+        pattern: Number.parseFloat(...)
+      - exact: true
+        pattern: parseInt(...)
+      - exact: true
+        pattern: parseFloat(...)
+      - exact: true
+        pattern: Number(...)
+      - exact: true
+        pattern: Boolean(...)
+      - exact: true
+        pattern: Math.$MATHFN(...)
+      - exact: true
+        pattern: JSON.stringify(...)
+      - exact: true
+        pattern: encodeURIComponent(...)
+      - exact: true
+        pattern: encodeURI(...)
+      - exact: true
+        patterns:
+          - pattern: Buffer.from(...).toString($BENC)
+          - metavariable-regex:
+              metavariable: $BENC
+              regex: ^["'`]?(?:base64|base64url|hex)["'`]?$
+      # Regex replacement removing BOTH \r and \n globally (g flag, not sticky y) with a safe
+      # single-line replacement literal (no \r/\n, no $&/$1/$'/$`/$<name> backreferences, no
+      # template interpolation). Negated character classes allow only strictly printable ASCII.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $S.replace($CRLFRE, $SAFEREPL)
+              - pattern: $S.replaceAll($CRLFRE, $SAFEREPL)
+          - metavariable-regex:
+              metavariable: $CRLFRE
+              regex: |-
+                ^\/(?:\((?:\?:)?)?(?:\[(?!\^)(?=(?:[^\]\\]|\\.)*?(?:\\r|\\x0[dD]|\\u000[dD]))(?=(?:[^\]\\]|\\.)*?(?:\\n|\\x0[aA]|\\u000[aA]))(?:[^\]\\]|\\.)+\]|\[(?!\^)(?:[^\]\\]|\\.)*(?:\\x00-\\x1[fF]|\\u0000-\\u001[fF])(?:[^\]\\]|\\.)*\]|\\s|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r|\[\^(?:\\x20-\\x7[eE]|\\u0020-\\u007[eE]|\\[wd\-./+_:@ \[\]\\]|[\x20-\x5b\x5d-\x7e])+\])(?:\))?[+*]?\/(?=[a-z]*g)(?![a-z]*y)[a-z]*$
+          - metavariable-regex:
+              metavariable: $SAFEREPL
+              regex: &safe-js-repl |-
+                ^(?:'(?:\\\\|\\['"t]|[^'\\$\r\n]|\$\$)*'|"(?:\\\\|\\['"t]|[^"\\$\r\n]|\$\$)*"|`(?:\\\\|\\['"`t]|[^`\\$\r\n]|\$\$)*`)$
+      # Chained CR+LF stripping removing BOTH \r and \n globally (replaceAll with literal CR/LF or
+      # replace with global non-sticky /\r/g and /\n/g), with safe replacement literals.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $S.replaceAll($CR1, $R1).replaceAll($LF1, $R2)
+              - pattern: $S.replaceAll($LF1, $R1).replaceAll($CR1, $R2)
+          - metavariable-regex:
+              metavariable: $CR1
+              regex: &cr-lit ^(?:'\\r'|"\\r"|`\\r`)$
+          - metavariable-regex:
+              metavariable: $LF1
+              regex: &lf-lit ^(?:'\\n'|"\\n"|`\\n`)$
+          - metavariable-regex:
+              metavariable: $R1
+              regex: *safe-js-repl
+          - metavariable-regex:
+              metavariable: $R2
+              regex: *safe-js-repl
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $S.replace($CRRE, $R1).replace($LFRE, $R2)
+              - pattern: $S.replace($LFRE, $R1).replace($CRRE, $R2)
+          - metavariable-regex:
+              metavariable: $CRRE
+              regex: &cr-re ^\/\\r[+*]?\/(?=[a-z]*g)(?![a-z]*y)[a-z]*$
+          - metavariable-regex:
+              metavariable: $LFRE
+              regex: &lf-re ^\/\\n[+*]?\/(?=[a-z]*g)(?![a-z]*y)[a-z]*$
+          - metavariable-regex:
+              metavariable: $R1
+              regex: *safe-js-repl
+          - metavariable-regex:
+              metavariable: $R2
+              regex: *safe-js-repl
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $S.replaceAll($CR1, $R1).replace($LFRE, $R2)
+              - pattern: $S.replace($LFRE, $R1).replaceAll($CR1, $R2)
+          - metavariable-regex:
+              metavariable: $CR1
+              regex: *cr-lit
+          - metavariable-regex:
+              metavariable: $LFRE
+              regex: *lf-re
+          - metavariable-regex:
+              metavariable: $R1
+              regex: *safe-js-repl
+          - metavariable-regex:
+              metavariable: $R2
+              regex: *safe-js-repl
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $S.replaceAll($LF1, $R1).replace($CRRE, $R2)
+              - pattern: $S.replace($CRRE, $R1).replaceAll($LF1, $R2)
+          - metavariable-regex:
+              metavariable: $LF1
+              regex: *lf-lit
+          - metavariable-regex:
+              metavariable: $CRRE
+              regex: *cr-re
+          - metavariable-regex:
+              metavariable: $R1
+              regex: *safe-js-repl
+          - metavariable-regex:
+              metavariable: $R2
+              regex: *safe-js-repl
+    pattern-sinks:
+      # 1. Standard console: log, info, warn, error, debug, trace (direct and via globalThis).
+      # A 2-argument call whose format string has a single safe JSON/numeric specifier (%j/%d/%i/%f)
+      # is excluded because util.format() escapes or converts the value; extra trailing arguments
+      # still fire.
+      - patterns:
+          - pattern-either:
+              - pattern: console.log(...)
+              - pattern: console.info(...)
+              - pattern: console.warn(...)
+              - pattern: console.error(...)
+              - pattern: console.debug(...)
+              - pattern: console.trace(...)
+              - pattern: globalThis.console.log(...)
+              - pattern: globalThis.console.info(...)
+              - pattern: globalThis.console.warn(...)
+              - pattern: globalThis.console.error(...)
+              - pattern: globalThis.console.debug(...)
+              - pattern: globalThis.console.trace(...)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: console.$CFMT($FMT, $CARG)
+                    - pattern: globalThis.console.$CFMT($FMT, $CARG)
+                - metavariable-regex:
+                    metavariable: $CFMT
+                    regex: ^(?:log|info|warn|error|debug|trace)$
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: &safe-single-fmt ^(?:"(?:\\.|[^"\\%]|%%)*%[jdif](?:\\.|[^"\\%]|%%)*"|'(?:\\.|[^'\\%]|%%)*%[jdif](?:\\.|[^'\\%]|%%)*')$
+      # 2. Winston: default logger, createLogger() (ESM, CJS, and destructured require), and
+      # child() loggers. Structured metadata objects ({ user }) with a constant message stay ok;
+      # message arguments, splat interpolation arguments, and { message: x } entries are sinks.
+      - patterns:
+          - pattern-regex: (?s)\A.*["'`]winston["'`].*\z
+          - pattern-either:
+              - patterns:
+                  - pattern: $W.$WL($WOUT, ...)
+                  - pattern-not: $W.$WL({...}, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.$WL(...)
+                        - metavariable-regex:
+                            metavariable: $WL
+                            regex: ^(?!(?:error|warn|info|http|verbose|debug|silly)$)
+              - patterns:
+                  - pattern: $W.$WL($WFMT, ..., $WOUT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.$WL(...)
+                        - metavariable-regex:
+                            metavariable: $WL
+                            regex: ^(?!(?:error|warn|info|http|verbose|debug|silly)$)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.$WL($WFMT, ..., $WOUT, ...)
+                        - metavariable-regex:
+                            metavariable: $WOUT
+                            regex: ^\s*\{
+              - patterns:
+                  - pattern: '$W.$WL({..., message: $WOUT, ...}, ...)'
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.$WL(...)
+                        - metavariable-regex:
+                            metavariable: $WL
+                            regex: ^(?!(?:error|warn|info|http|verbose|debug|silly|log)$)
+              - patterns:
+                  - pattern: $W.log($WLVL, $WOUT, ...)
+                  - pattern-not: $W.log($WLVL, {...}, ...)
+              - patterns:
+                  - pattern: $W.log($WLVL, $WFMT, ..., $WOUT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.log($WLVL, $WFMT, ..., $WOUT, ...)
+                        - metavariable-regex:
+                            metavariable: $WOUT
+                            regex: ^\s*\{
+          - pattern-not:
+              patterns:
+                - pattern: $W.$WANY(...)
+                - pattern-not: winston.$WANY(...)
+                - pattern-not: winston.createLogger(...).$WANY(...)
+                - pattern-not-inside: |
+                    $W = winston.createLogger(...);
+                    ...
+                - pattern-not-inside: |
+                    $W = winston.createLogger(...).child(...);
+                    ...
+                - pattern-not-inside: |
+                    $WPARENT = winston.createLogger(...);
+                    ...
+                    $W = $WPARENT.child(...);
+                    ...
+          - focus-metavariable: $WOUT
+      # 3. Pino and Fastify's built-in Pino logger (fastify.log, request.log / req.log):
+      # mergingObject as 1st argument ({ user }, 'msg') is serialized as escaped JSON (ok);
+      # string messages, interpolation arguments, and { msg: x } entries are sinks.
+      - patterns:
+          - pattern-regex: (?s)\A.*["'`](?:pino|fastify)["'`].*\z
+          - pattern-either:
+              # 1-arg non-object string message
+              - patterns:
+                  - pattern: $P.$PL($POUT)
+                  - pattern-not: $P.$PL({...})
+                  - pattern-not-inside: |
+                      $POUT = {...};
+                      ...
+              # Object mergingObject with explicit msg field
+              - pattern: '$P.$PL({..., msg: $POUT, ...}, ...)'
+              # 2+ arg with object literal mergingObject first: focus message (arg 2)
+              - pattern: $P.$PL({...}, $POUT, ...)
+              # 3+ arg with object literal mergingObject first: focus interpolation values (arg 3+)
+              - patterns:
+                  - pattern: $P.$PL({...}, $PFMT, ..., $POUT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $P.$PL({...}, $PFMT, $POUT)
+                        - metavariable-regex:
+                            metavariable: $PFMT
+                            regex: *safe-single-fmt
+              # 2+ arg with local object variable mergingObject first: focus message (arg 2)
+              - patterns:
+                  - pattern-inside: |
+                      $POBJ = {...};
+                      ...
+                  - pattern: $P.$PL($POBJ, $POUT, ...)
+              # 3+ arg with local object variable mergingObject first: focus interpolation values (arg 3+)
+              - patterns:
+                  - pattern-inside: |
+                      $POBJ = {...};
+                      ...
+                  - pattern: $P.$PL($POBJ, $PFMT, ..., $POUT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $P.$PL($POBJ, $PFMT, $POUT)
+                        - metavariable-regex:
+                            metavariable: $PFMT
+                            regex: *safe-single-fmt
+              # 2+ arg with string message first (not an object literal or object variable):
+              # focus message (arg 1) and interpolation values (arg 2+).
+              - patterns:
+                  - pattern: $P.$PL($POUT, $PARG, ...)
+                  - pattern-not: $P.$PL({...}, ...)
+                  - pattern-not-inside: |
+                      $POUT = {...};
+                      ...
+              - patterns:
+                  - pattern: $P.$PL($PFMT, ..., $POUT, ...)
+                  - pattern-not: $P.$PL({...}, ...)
+                  - pattern-not-inside: |
+                      $PFMT = {...};
+                      ...
+                  - pattern-not:
+                      patterns:
+                        - pattern: $P.$PL($PFMT, $POUT)
+                        - metavariable-regex:
+                            metavariable: $PFMT
+                            regex: *safe-single-fmt
+          - pattern-not:
+              patterns:
+                - pattern: $P.$PL(...)
+                - metavariable-regex:
+                    metavariable: $PL
+                    regex: ^(?!(?:trace|debug|info|warn|error|fatal)$)
+          - pattern-not:
+              patterns:
+                - pattern: $P.$PANY(...)
+                - pattern-not: pino(...).$PANY(...)
+                - pattern-not: $PAPP.log.$PANY(...)
+                - pattern-not:
+                    patterns:
+                      - pattern-inside: |
+                          import $PFAC from 'pino';
+                          ...
+                      - pattern: $PFAC(...).$PANY(...)
+                - pattern-not-inside: |
+                    $P = pino(...);
+                    ...
+                - pattern-not-inside: |
+                    import $PFAC from 'pino';
+                    ...
+                    $P = $PFAC(...);
+                    ...
+                - pattern-not-inside: |
+                    import $PFAC from 'pino';
+                    ...
+                    $P = $PFAC(...).child(...);
+                    ...
+                - pattern-not-inside: |
+                    import $PFAC from 'pino';
+                    ...
+                    $PPARENT = $PFAC(...);
+                    ...
+                    $P = $PPARENT.child(...);
+                    ...
+                - pattern-not-inside: |
+                    $PPARENT = pino(...);
+                    ...
+                    $P = $PPARENT.child(...);
+                    ...
+                - pattern-not-inside: |
+                    const {..., pino: $PMAKE, ...} = require('pino');
+                    ...
+                    $P = $PMAKE(...);
+                    ...
+          # When matched via $PAPP.log.$PANY(...), require $PAPP to be a Fastify instance or request.
+          - pattern-not:
+              patterns:
+                - pattern: $PAPP.log.$PANY(...)
+                - pattern-not-inside: |
+                    import $FFAC from 'fastify';
+                    ...
+                    $PAPP = $FFAC(...);
+                    ...
+                - pattern-not-inside: |
+                    $FFAC = require('fastify');
+                    ...
+                    $PAPP = $FFAC(...);
+                    ...
+                - pattern-not-inside: |
+                    function $PFN(..., $PAPP: FastifyInstance, ...) { ... }
+                - pattern-not-inside: |
+                    function (..., $PAPP: FastifyInstance, ...) { ... }
+                - pattern-not-inside: function ($PAPP, $PREP, ...) { ... }
+                - pattern-not-inside: function $PFN($PAPP, $PREP, ...) { ... }
+                - pattern-not-inside: $FAPP.$FROUTE($FPATH, ..., function ($PAPP) { ... })
+                - pattern-not-inside: '$FAPP.route({..., handler: function ($PAPP) { ... }, ...})'
+          - focus-metavariable: $POUT
+      # 4. NestJS Logger (@nestjs/common): static methods, local instances, class fields, and
+      # constructor-injected Logger instances (direct and aliased imports).
+      - patterns:
+          - pattern-regex: (?s)\A.*["'`]@nestjs/common["'`].*\z
+          - pattern-either:
+              - patterns:
+                  - pattern: $NL.$NLVL(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $NL.$NANY(...)
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., Logger, ...} from '@nestjs/common';
+                                  ...
+                              - pattern: Logger.$NANY(...)
+                        - pattern-not-inside: |
+                            import {..., Logger as $NL, ...} from '@nestjs/common';
+                            ...
+                        - pattern-not-inside: |
+                            const {..., Logger: $NL, ...} = require('@nestjs/common');
+                            ...
+                        - pattern-not-inside: |
+                            import {..., Logger, ...} from '@nestjs/common';
+                            ...
+                            $NL = new Logger(...);
+                            ...
+                        - pattern-not-inside: |
+                            import {..., Logger as $NLOGCLS, ...} from '@nestjs/common';
+                            ...
+                            $NL = new $NLOGCLS(...);
+                            ...
+              - patterns:
+                  - pattern: this.$NFIELD.$NLVL(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: this.$NFIELD.$NANY(...)
+                        - pattern-not-inside: |
+                            import {..., Logger, ...} from '@nestjs/common';
+                            ...
+                            class $NCLS {
+                              ...
+                              $NFIELD = new Logger(...);
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            import {..., Logger as $NLOGCLS, ...} from '@nestjs/common';
+                            ...
+                            class $NCLS {
+                              ...
+                              $NFIELD = new $NLOGCLS(...);
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            import {..., Logger, ...} from '@nestjs/common';
+                            ...
+                            class $NCLS {
+                              ...
+                              constructor(..., $NFIELD: Logger, ...) { ... }
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            import {..., Logger as $NLOGCLS, ...} from '@nestjs/common';
+                            ...
+                            class $NCLS {
+                              ...
+                              constructor(..., $NFIELD: $NLOGCLS, ...) { ... }
+                              ...
+                            }
+          - pattern-not:
+              patterns:
+                - pattern: $NREC.$NLVL(...)
+                - metavariable-regex:
+                    metavariable: $NLVL
+                    regex: ^(?!(?:log|error|warn|debug|verbose|fatal)$)
