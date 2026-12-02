@@ -103,12 +103,15 @@ rules:
               $RET $ACTION(..., [FromServices(...)] $T $P, ...) { ... }
           - pattern-not-inside: |
               $RET $ACTION(..., [FromKeyedServices(...)] $T $P, ...) { ... }
-          - pattern-not-inside: |
-              [NonAction]
-              $RET $ACTION(...) { ... }
-          - pattern-not-inside: |
-              [ChildActionOnly]
-              $RET $ACTION(...) { ... }
+          - pattern-not:
+              patterns:
+                - pattern-inside: |
+                    [$NONACTION(...)]
+                    $RET $ACTION(...) { ... }
+                - metavariable-regex:
+                    metavariable: $NONACTION
+                    regex: ^(\w+\.)*(NonAction|ChildActionOnly)(Attribute)?$
+                - pattern: $P
           - pattern-not-inside: |
               enum $T { ... }
               ...

@@ -147,6 +147,8 @@ namespace ClassicSqlMvc
             _db.Database.ExecuteSqlCommand($"DELETE FROM Orders WHERE Code = '{code}'");
             // ruleid: csharp.sql-injection
             _db.Database.ExecuteSqlCommand(TransactionalBehavior.DoNotEnsureTransaction, "DELETE FROM Orders WHERE Code = '" + code + "'");
+            // ruleid: csharp.sql-injection
+            _db.Database.ExecuteSqlCommand(System.Data.Entity.TransactionalBehavior.DoNotEnsureTransaction, "DELETE FROM Orders WHERE Code = '" + code + "'");
             TransactionalBehavior behavior = TransactionalBehavior.EnsureTransaction;
             // ruleid: csharp.sql-injection
             _db.Database.ExecuteSqlCommand(behavior, $"DELETE FROM Orders WHERE Code = '{code}'");
@@ -188,8 +190,38 @@ namespace ClassicSqlMvc
             new SqlCommand("SELECT * FROM Orders WHERE Code = '" + raw + "'", _conn);
         }
 
+        [System.Web.Mvc.NonAction]
+        public void QualifiedNonActionHelper(string raw)
+        {
+            // ok: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE Code = '" + raw + "'", _conn);
+        }
+
+        [NonActionAttribute]
+        public void SuffixedNonActionHelper(string raw)
+        {
+            // ok: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE Code = '" + raw + "'", _conn);
+        }
+
         [ChildActionOnly]
         public ActionResult SidebarWidget(string section)
+        {
+            // ok: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Widgets WHERE Section = '" + section + "'", _conn);
+            return View();
+        }
+
+        [System.Web.Mvc.ChildActionOnly]
+        public ActionResult QualifiedChildWidget(string section)
+        {
+            // ok: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Widgets WHERE Section = '" + section + "'", _conn);
+            return View();
+        }
+
+        [ChildActionOnlyAttribute]
+        public ActionResult SuffixedChildWidget(string section)
         {
             // ok: csharp.sql-injection
             new SqlCommand("SELECT * FROM Widgets WHERE Section = '" + section + "'", _conn);
@@ -276,6 +308,13 @@ namespace ClassicSqlWebApi
 
         [NonAction]
         public void Helper(string internalSql)
+        {
+            // ok: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Items WHERE Kind = '" + internalSql + "'", _conn);
+        }
+
+        [System.Web.Http.NonAction]
+        public void QualifiedApiHelper(string internalSql)
         {
             // ok: csharp.sql-injection
             new SqlCommand("SELECT * FROM Items WHERE Kind = '" + internalSql + "'", _conn);
