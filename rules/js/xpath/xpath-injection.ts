@@ -15,16 +15,20 @@ import {
 } from '@nestjs/common';
 import Koa, { Context, Next } from 'koa';
 import Router from '@koa/router';
-import xpath, {
+import {
   select,
   select1,
   selectWithResolver,
   evaluate,
   parse,
   useNamespaces,
+  select as aliasedSelect,
+  parse as aliasedParse,
+  useNamespaces as aliasedUseNs,
 } from 'xpath';
-import * as xpathNs from 'xpath';
-import fontoxpath, {
+import xp from 'xpath';
+import * as xpath from 'xpath';
+import {
   evaluateXPath,
   evaluateXPathToString,
   evaluateXPathToNumber,
@@ -38,7 +42,8 @@ import fontoxpath, {
   evaluateXPathToAsyncIterator,
   evaluateXPath as aliasedEvalXPath,
 } from 'fontoxpath';
-import * as fontoxpathNs from 'fontoxpath';
+import fx from 'fontoxpath';
+import * as fontoxpath from 'fontoxpath';
 import otherLib from './other-lib';
 import { evaluateXPath as fakeEvalXPath } from './other-xpath';
 import { getExternalXmlDoc } from './xml-helper';
@@ -49,6 +54,9 @@ declare const doc: Node;
 declare const dom: { window: { document: Document } };
 declare const page: { evaluate: (expr: string) => Promise<unknown> };
 declare const nsResolver: (prefix: string) => string | null;
+declare function getSafeExpr(): string;
+
+const ALLOWED_FIELDS = ['name', 'email'] as const;
 
 const app = express();
 const fastify = Fastify();
@@ -109,24 +117,74 @@ app.get('/express/xpath', (req: ExpressRequest, res: Response) => {
   // ruleid: js.xpath-injection
   nsSelect(expr, doc);
 
-  // Namespace import
+  // Renamed ESM default import
   // ruleid: js.xpath-injection
-  xpathNs.select(expr, doc);
+  xp.select(expr, doc);
+  // ruleid: js.xpath-injection
+  xp.select1(expr, doc);
+  // ruleid: js.xpath-injection
+  xp.select({ expression: expr, node: doc });
+  // ruleid: js.xpath-injection
+  xp.select1({ expression: expr, node: doc });
+  // ruleid: js.xpath-injection
+  xp.selectWithResolver(expr, doc, nsResolver);
+  // ruleid: js.xpath-injection
+  xp.evaluate(expr, doc, null, 0, null);
+  // ruleid: js.xpath-injection
+  xp.parse(expr);
+  // ruleid: js.xpath-injection
+  xp.useNamespaces({ bk: 'http://example.com/book' })(expr, doc);
+  const xpNsSelect = xp.useNamespaces({ bk: 'http://example.com/book' });
+  // ruleid: js.xpath-injection
+  xpNsSelect(expr, doc);
+
+  // Local options objects with tainted expression (member, renamed default, named, aliased, inline require)
+  // ruleid: js.xpath-injection
+  const badOpts1 = { expression: expr, node: doc };
+  xpath.select(badOpts1);
+  // ruleid: js.xpath-injection
+  const badOpts1b = { expression: expr, node: doc };
+  xpath.select1(badOpts1b);
+  // ruleid: js.xpath-injection
+  const badOpts2a = { expression: expr, node: doc };
+  xp.select(badOpts2a);
+  // ruleid: js.xpath-injection
+  const badOpts2 = { expression: expr, node: doc };
+  xp.select1(badOpts2);
+  // ruleid: js.xpath-injection
+  const badOpts3 = { expression: expr, node: doc };
+  select(badOpts3);
+  // ruleid: js.xpath-injection
+  const badOpts4 = { expression: expr, node: doc };
+  aliasedSelect(badOpts4);
+  // ruleid: js.xpath-injection
+  const badOpts5 = { expression: expr, node: doc };
+  require('xpath').select(badOpts5);
+  // ruleid: js.xpath-injection
+  const badOpts5b = { expression: expr, node: doc };
+  require('xpath').select1(badOpts5b);
 
   // CJS require
   const cjsXpath = require('xpath');
   // ruleid: js.xpath-injection
   cjsXpath.select(expr, doc);
+  const cjsNsSelect = cjsXpath.useNamespaces({ bk: 'http://example.com/book' });
+  // ruleid: js.xpath-injection
+  cjsNsSelect(expr, doc);
 
-  // Named imports
+  // Named and aliased imports
   // ruleid: js.xpath-injection
   select(expr, doc);
   // ruleid: js.xpath-injection
   select1(expr, doc);
   // ruleid: js.xpath-injection
+  aliasedSelect(expr, doc);
+  // ruleid: js.xpath-injection
   select({ expression: expr, node: doc });
   // ruleid: js.xpath-injection
   select1({ expression: expr, node: doc });
+  // ruleid: js.xpath-injection
+  aliasedSelect({ expression: expr, node: doc });
   // ruleid: js.xpath-injection
   selectWithResolver(expr, doc, nsResolver);
   // ruleid: js.xpath-injection
@@ -134,10 +192,17 @@ app.get('/express/xpath', (req: ExpressRequest, res: Response) => {
   // ruleid: js.xpath-injection
   parse(expr);
   // ruleid: js.xpath-injection
+  aliasedParse(expr);
+  // ruleid: js.xpath-injection
   useNamespaces({ bk: 'http://example.com/book' })(expr, doc);
+  // ruleid: js.xpath-injection
+  aliasedUseNs({ bk: 'http://example.com/book' })(expr, doc);
   const namedNsSelect = useNamespaces({ bk: 'http://example.com/book' });
   // ruleid: js.xpath-injection
   namedNsSelect(expr, doc);
+  const aliasedNsSelect = aliasedUseNs({ bk: 'http://example.com/book' });
+  // ruleid: js.xpath-injection
+  aliasedNsSelect(expr, doc);
 
   // Inline require('xpath')
   // ruleid: js.xpath-injection
@@ -171,7 +236,9 @@ app.get('/express/fontoxpath', (req: ExpressRequest, res: Response) => {
   // ruleid: js.xpath-injection
   fontoxpath.evaluateXPath(expr, doc);
   // ruleid: js.xpath-injection
-  fontoxpathNs.evaluateXPathToString(expr, doc);
+  fx.evaluateXPath(expr, doc);
+  // ruleid: js.xpath-injection
+  fx.evaluateXPathToString(expr, doc);
   const cjsFx = require('fontoxpath');
   // ruleid: js.xpath-injection
   cjsFx.evaluateXPathToNodes(expr, doc);
@@ -354,6 +421,30 @@ app.get('/safe', async (req: ExpressRequest, res: Response) => {
   // ok: js.xpath-injection
   require('xpath').select1({ expression: '//users/user[@name=$name]', node: doc, variables: { name: user } });
 
+  // Parameterised xpath.select / select1 local options objects with constant or helper expression
+  const safeLocalOpts = {
+    expression: '//users/user[@name=$name]',
+    node: doc,
+    variables: { name: user },
+  };
+  // ok: js.xpath-injection
+  xpath.select(safeLocalOpts);
+  // ok: js.xpath-injection
+  xpath.select1(safeLocalOpts);
+  // ok: js.xpath-injection
+  xp.select(safeLocalOpts);
+  // ok: js.xpath-injection
+  select(safeLocalOpts);
+  // ok: js.xpath-injection
+  aliasedSelect(safeLocalOpts);
+  // ok: js.xpath-injection
+  require('xpath').select(safeLocalOpts);
+  const safeHelperOpts = { expression: getSafeExpr(), node: doc, variables: { name: user } };
+  // ok: js.xpath-injection
+  xpath.select(safeHelperOpts);
+  // ok: js.xpath-injection
+  xpath.select1(safeHelperOpts);
+
   // Parameterised fontoxpath with constant expression + variables in 4th arg
   // ok: js.xpath-injection
   evaluateXPath('//users/user[@name=$name]', doc, null, { name: user });
@@ -392,13 +483,27 @@ app.get('/safe', async (req: ExpressRequest, res: Response) => {
   // ok: js.xpath-injection
   evaluateXPath(QUERY_MAP.get(key)!, doc);
 
-  // Look-alikes (must stay quiet!)
+  // Look-alikes and non-sink helpers on xpath / fontoxpath (must stay quiet!)
+  // ok: js.xpath-injection
+  xpath.isNodeLike(user);
+  // ok: js.xpath-injection
+  fontoxpath.precompileXPathFunctions(user);
   // ok: js.xpath-injection
   await page.evaluate(user);
   // ok: js.xpath-injection
   otherLib.select(user, doc);
   // ok: js.xpath-injection
   otherLib.select1(user, doc);
+  // ok: js.xpath-injection
+  otherLib.select({ expression: user, node: doc });
+  // ok: js.xpath-injection
+  const otherOpts = { expression: user, node: doc };
+  otherLib.select(otherOpts);
+  // ok: js.xpath-injection
+  otherLib.useNamespaces()(user, doc);
+  const otherNs = otherLib.useNamespaces();
+  // ok: js.xpath-injection
+  otherNs(user, doc);
   // ok: js.xpath-injection
   otherLib.evaluate(user, doc);
   // ok: js.xpath-injection
@@ -410,9 +515,24 @@ app.get('/safe', async (req: ExpressRequest, res: Response) => {
   // ok: js.xpath-injection
   fakeEvalXPath(user, doc);
   // ok: js.xpath-injection
+  fakeEvalXPath({ expression: user, node: doc });
+  // ok: js.xpath-injection
+  const fakeOpts = { expression: user, node: doc };
+  fakeEvalXPath(fakeOpts);
+  // ok: js.xpath-injection
+  fakeEvalXPath()(user, doc);
+  // ok: js.xpath-injection
   require('./other-lib').select(user, doc);
   // ok: js.xpath-injection
   require('./other-lib').evaluateXPath(user, doc);
+  // ok: js.xpath-injection
+  xp.select({ expression: '//users/user[@name=$name]', node: doc, variables: { name: user } });
+  // ok: js.xpath-injection
+  xp.select1({ expression: '//users/user[@name=$name]', node: doc, variables: { name: user } });
+  // ok: js.xpath-injection
+  xp.select1(safeLocalOpts);
+  // ok: js.xpath-injection
+  require('xpath').select1(safeLocalOpts);
 
   res.end();
 });
@@ -429,6 +549,23 @@ app.get('/unsafe/allowlists', (req: ExpressRequest, res: Response) => {
   // ruleid: js.xpath-injection
   const nested = QUERIES[String(xpath.select1(q, doc)) as keyof typeof QUERIES];
   void nested;
+
+  // Sinks nested inside numeric sanitizers (verifies exact: true on all 5 numeric sanitizers)
+  // ruleid: js.xpath-injection
+  void Number.parseInt(String(xpath.select1(q, doc)), 10);
+  // ruleid: js.xpath-injection
+  void Number.parseFloat(String(xpath.select1(q, doc)));
+  // ruleid: js.xpath-injection
+  void parseInt(String(xpath.select1(q, doc)), 10);
+  // ruleid: js.xpath-injection
+  void parseFloat(String(xpath.select1(q, doc)));
+  // ruleid: js.xpath-injection
+  void Number(xpath.select1(q, doc));
+
+  // Non-literal const table is NOT a valid allow-list
+  const dynTable = { a: q };
+  // ruleid: js.xpath-injection
+  xpath.select(dynTable['a'], doc);
 
   // Mutated tables must NOT sanitize
   MUT_OBJ_INDEX['x'] = q;
@@ -497,5 +634,15 @@ app.get('/limit/custom-escape', (req: ExpressRequest, res: Response) => {
   const safe = String(req.query.u).replace(/'/g, '');
   // todook: js.xpath-injection
   xpath.select(`//user[@name='${safe}']`, doc);
+  res.end();
+});
+
+// Limit: allow-list membership checks (Array.includes / Object.hasOwn / Set.has) are not sanitizers.
+app.get('/limit/membership-guard', (req: ExpressRequest, res: Response) => {
+  const field = String(req.query.field);
+  if (ALLOWED_FIELDS.includes(field as any)) {
+    // todook: js.xpath-injection
+    xpath.select(`//user[@${field}='1']`, doc);
+  }
   res.end();
 });

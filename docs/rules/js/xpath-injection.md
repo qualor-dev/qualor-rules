@@ -98,8 +98,9 @@ app.get('/user', (req, res) => {
 - Flows are followed within one file (helpers in other modules are not traced).
 - Calling `.evaluate()` on an XML document variable returned by another module (not `document`,
   `*.document`, `XPathEvaluator`, or `new DOMParser().parseFromString(...)`) is not tracked.
-- Custom string escaping before interpolating into an XPath expression is not recognised as a
-  sanitizer.
+- Custom string escaping and allow-list membership checks (`Object.hasOwn()`, `Array.includes()`,
+  `Set.has()`) before interpolating into an XPath expression are not recognised as sanitizers; use
+  a `const` lookup table or bound XPath variables.
 - Handlers whose second parameter is not a recognised response name (`(request, out)`) and
   destructured parameters with default values (`({ query = {} }, res)`) are not traced as sources.
 <!-- end: known-limits -->

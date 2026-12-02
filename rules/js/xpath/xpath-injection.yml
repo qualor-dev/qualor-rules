@@ -49,8 +49,9 @@ rules:
     # - A parsed XML document variable returned by a helper in another file and passed to
     #   `doc.evaluate(expr, ...)` (not named `document`, not `.document`, and not from
     #   `new DOMParser().parseFromString(...)`) is not recognised as an XPath sink (todoruleid).
-    # - Custom string escaping before interpolating into an XPath expression is not recognised as
-    #   a sanitizer (todook).
+    # - Custom string escaping and allow-list membership checks (`Object.hasOwn()`,
+    #   `Array.includes()`, `Set.has()`) before interpolating into an XPath expression are not
+    #   recognised as sanitizers (todook); use a const lookup table or bound XPath variables.
     # - Inherited from the shared JS request source block: a handler whose second parameter has a
     #   name outside res/resp/response/reply/rep/h/ctx/_res/_response (`(request, out)`) and a
     #   destructured parameter with a default value (`({ query = {} }, res)`) are not sources
@@ -548,11 +549,16 @@ rules:
                   - focus-metavariable: $KV
       # (End of the shared JS request source block; any rule-specific sources follow below.)
     pattern-sanitizers:
-      - pattern: Number.parseInt(...)
-      - pattern: Number.parseFloat(...)
-      - pattern: parseInt(...)
-      - pattern: parseFloat(...)
-      - pattern: Number(...)
+      - exact: true
+        pattern: Number.parseInt(...)
+      - exact: true
+        pattern: Number.parseFloat(...)
+      - exact: true
+        pattern: parseInt(...)
+      - exact: true
+        pattern: parseFloat(...)
+      - exact: true
+        pattern: Number(...)
       # An allow-list lookup: an index into a const object or array declared in the file with
       # literal keys and values only (comments allowed, optionally wrapped in Object.freeze or
       # `as const`), and never mutated. Exact so sinks nested in the index expression stay
@@ -598,10 +604,17 @@ rules:
               Object.assign($TABLE, ...);
               ...
     pattern-sinks:
-      # xpath (npm): OpenGrep resolves default, namespace, named, aliased, and require('xpath')
-      # bindings to `xpath.<member>`. Inline `require("xpath").<member>` is listed alongside.
+      # xpath (npm): select(), select1(), selectWithResolver(), evaluate(), parse(), and
+      # useNamespaces(). Gated on an actual import/require of 'xpath' so non-importing local
+      # `xpath` objects stay quiet. OpenGrep resolves default `xpath`, namespace, named, aliased,
+      # CJS `require('xpath')`, and CJS destructuring to `xpath.<member>`; renamed ESM default
+      # (`import xp from 'xpath'`) and inline `require('xpath')` are matched alongside. Local
+      # options objects `{ expression: $EXPR, node, variables }` focus strictly on `$EXPR` so
+      # parameterized variables stay quiet.
       - patterns:
+          - pattern-regex: '(?s)\A.*(?:from\s+["''`]xpath["''`]|require\s*\(\s*["''`]xpath["''`]\s*\)).*\z'
           - pattern-either:
+              # Positional select/select1 (resolved `xpath.*`, inline require, renamed default)
               - patterns:
                   - pattern-either:
                       - pattern: xpath.select($EXPR, ...)
@@ -612,56 +625,145 @@ rules:
                   - pattern-not: xpath.select1({...}, ...)
                   - pattern-not: require("xpath").select({...}, ...)
                   - pattern-not: require("xpath").select1({...}, ...)
+                  - pattern-not-inside: |
+                      $EXPR = {..., expression: $E, ...};
+                      ...
+              - patterns:
+                  - pattern-either:
+                      - pattern: $XP.select($EXPR, ...)
+                      - pattern: $XP.select1($EXPR, ...)
+                  - pattern-not: $XP.select({...}, ...)
+                  - pattern-not: $XP.select1({...}, ...)
+                  - pattern-not-inside: |
+                      $EXPR = {..., expression: $E, ...};
+                      ...
+                  - pattern-not:
+                      patterns:
+                        - pattern: $XP.$M($EXPR, ...)
+                        - pattern-not-inside: |
+                            import $XP from "xpath";
+                            ...
+              # Inline options `{ expression: $EXPR, ... }`
               - pattern: 'xpath.select({..., expression: $EXPR, ...}, ...)'
               - pattern: 'xpath.select1({..., expression: $EXPR, ...}, ...)'
               - pattern: 'require("xpath").select({..., expression: $EXPR, ...}, ...)'
               - pattern: 'require("xpath").select1({..., expression: $EXPR, ...}, ...)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$XP.select({..., expression: $EXPR, ...}, ...)'
+                      - pattern: '$XP.select1({..., expression: $EXPR, ...}, ...)'
+                  - pattern-not:
+                      patterns:
+                        - pattern: '$XP.$M({..., expression: $EXPR, ...}, ...)'
+                        - pattern-not-inside: |
+                            import $XP from "xpath";
+                            ...
+              # Local options variable `$OPTS = { expression: $EXPR, ... }; ... select($OPTS)`
+              - pattern: |
+                  $OPTS = {..., expression: $EXPR, ...};
+                  ...
+                  xpath.select($OPTS, ...)
+              - pattern: |
+                  $OPTS = {..., expression: $EXPR, ...};
+                  ...
+                  xpath.select1($OPTS, ...)
+              - pattern: |
+                  $OPTS = {..., expression: $EXPR, ...};
+                  ...
+                  require("xpath").select($OPTS, ...)
+              - pattern: |
+                  $OPTS = {..., expression: $EXPR, ...};
+                  ...
+                  require("xpath").select1($OPTS, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          $OPTS = {..., expression: $EXPR, ...};
+                          ...
+                          $XP.select($OPTS, ...)
+                      - pattern: |
+                          $OPTS = {..., expression: $EXPR, ...};
+                          ...
+                          $XP.select1($OPTS, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: |
+                            $OPTS = {..., expression: $EXPR, ...};
+                            ...
+                            $XP.$M($OPTS, ...)
+                        - pattern-not-inside: |
+                            import $XP from "xpath";
+                            ...
+              # selectWithResolver, evaluate, parse, and inline useNamespaces
               - pattern: xpath.selectWithResolver($EXPR, ...)
               - pattern: xpath.evaluate($EXPR, ...)
-              - patterns:
-                  - pattern-inside: |
-                      import {..., evaluate, ...} from "xpath";
-                      ...
-                  - pattern: evaluate($EXPR, ...)
               - pattern: xpath.parse($EXPR)
               - pattern: xpath.useNamespaces(...)($EXPR, ...)
               - pattern: require("xpath").selectWithResolver($EXPR, ...)
               - pattern: require("xpath").evaluate($EXPR, ...)
               - pattern: require("xpath").parse($EXPR)
               - pattern: require("xpath").useNamespaces(...)($EXPR, ...)
-          - focus-metavariable: $EXPR
-      # xpath.useNamespaces() selector assigned to a variable and then invoked.
-      - patterns:
-          - pattern-either:
-              - pattern-inside: |
-                  $SEL = xpath.useNamespaces(...);
-                  ...
-              - pattern-inside: |
-                  $SEL = require("xpath").useNamespaces(...);
-                  ...
-          - pattern: $SEL($EXPR, ...)
+              - patterns:
+                  - pattern-inside: |
+                      import {..., evaluate, ...} from "xpath";
+                      ...
+                  - pattern: evaluate($EXPR, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $XP.selectWithResolver($EXPR, ...)
+                      - pattern: $XP.evaluate($EXPR, ...)
+                      - pattern: $XP.parse($EXPR)
+                      - pattern: $XP.useNamespaces(...)($EXPR, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: $XP.$M($EXPR, ...)
+                            - pattern: $XP.$M(...)($EXPR, ...)
+                        - pattern-not-inside: |
+                            import $XP from "xpath";
+                            ...
+              # Bound selector returned by useNamespaces(...)
+              - patterns:
+                  - pattern: $NS($EXPR, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $NS($EXPR, ...)
+                        - pattern-not-inside: |
+                            $NS = xpath.useNamespaces(...);
+                            ...
+                        - pattern-not-inside: |
+                            $NS = require("xpath").useNamespaces(...);
+                            ...
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-inside: |
+                                  import $XP from "xpath";
+                                  ...
+                              - pattern: |
+                                  $NS = $XP.useNamespaces(...);
+                                  ...
           - focus-metavariable: $EXPR
       # fontoxpath: evaluateXPath and all evaluateXPathTo* helpers (first argument only; variables
-      # map in the 4th argument is safe). OpenGrep resolves default, namespace, named, aliased, and
-      # require('fontoxpath') bindings to `fontoxpath.<fn>`.
+      # map in the 4th argument is safe). Gated on an actual import/require of 'fontoxpath'.
       - patterns:
+          - pattern-regex: '(?s)\A.*(?:from\s+["''`]fontoxpath["''`]|require\s*\(\s*["''`]fontoxpath["''`]\s*\)).*\z'
           - pattern-either:
-              - pattern: fontoxpath.evaluateXPath($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToString($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToNumber($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToNumbers($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToBoolean($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToNodes($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToFirstNode($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToStrings($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToMap($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToArray($EXPR, ...)
-              - pattern: fontoxpath.evaluateXPathToAsyncIterator($EXPR, ...)
+              - pattern: fontoxpath.$F($EXPR, ...)
+              - pattern: require("fontoxpath").$F($EXPR, ...)
               - patterns:
-                  - pattern: require("fontoxpath").$F($EXPR, ...)
-                  - metavariable-regex:
-                      metavariable: $F
-                      regex: ^evaluateXPath(?:To(?:Array|AsyncIterator|Boolean|FirstNode|Map|Nodes|Number|Numbers|String|Strings))?$
+                  - pattern: $FX.$F($EXPR, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $FX.$F($EXPR, ...)
+                        - pattern-not-inside: |
+                            import $FX from "fontoxpath";
+                            ...
+          - pattern-not:
+              patterns:
+                - pattern: $FX.$F($EXPR, ...)
+                - metavariable-regex:
+                    metavariable: $F
+                    regex: ^(?!evaluateXPath(?:To(?:Array|AsyncIterator|Boolean|FirstNode|Map|Nodes|Number|Numbers|String|Strings))?$)
           - focus-metavariable: $EXPR
       # DOM Level 3 XPath: document.evaluate(), document.createExpression(), XPathEvaluator, and
       # DOMParser XML documents. Does not match Playwright/Puppeteer page.evaluate().
