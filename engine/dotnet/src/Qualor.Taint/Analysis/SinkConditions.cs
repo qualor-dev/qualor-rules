@@ -74,7 +74,9 @@ internal sealed class SinkConditions
             {
                 case SinkConditionKind.Argument:
                     if (ArgumentValue(original, c.Arg) is not { } other) return SinkDecision.No;
-                    if (c.Member != null ? !Reads(other, c.Member) : !AnyMatch(c.Pattern!, facts.Constants(other))) return SinkDecision.No;
+                    if (c.Member != null ? !Reads(other, c.Member)
+                        : c.TypeOf != null ? !IsTypeOf(other, c.TypeOf, facts)
+                        : !AnyMatch(c.Pattern!, facts.Constants(other))) return SinkDecision.No;
                     break;
                 case SinkConditionKind.Property:
                 {
@@ -170,6 +172,18 @@ internal sealed class SinkConditions
         _ => false,
     };
 
+    /// Whether a value is `typeof(U)` (directly or through a local assigned once in the body) where U equals or
+    /// derives from `typeName` (`typeof:`).
+    private static bool IsTypeOf(IOperation value, string typeName, BodyFacts facts)
+    {
+        var op = Unwrap(value);
+        if (op is ILocalReferenceOperation local && facts.LocalValues(local.Local) is [var only]) op = Unwrap(only);
+        if (op is not ITypeOfOperation typeOf) return false;
+        for (var t = typeOf.TypeOperand; t != null; t = t.BaseType)
+            if (SymbolMatch.MetadataName(t) == typeName) return true;
+        return typeOf.TypeOperand.AllInterfaces.Any(i => SymbolMatch.MetadataName(i) == typeName);
+    }
+
     private static bool Follows(SinkCondition c, BodyFacts facts, IReadOnlyList<IOperation> list, int k)
     {
         if (c.Next) return k > 0 && AnyMatch(c.Pattern!, facts.Constants(list[k - 1]));
@@ -189,10 +203,19 @@ internal sealed class SinkConditions
     }
 
     /// The operation of the original (not CFG-rewritten) tree of the same syntax and kind as `cfg`. An implicit
-    /// operation (a collection initializer's Add) shares its syntax with the operations it holds.
+    /// operation (a collection initializer's Add) shares its syntax with the operations it holds; for a complex
+    /// element initializer (`{ "$where", expr }`), `model.GetOperation(cfg.Syntax)` is null and the synthetic Add
+    /// lives under the enclosing initializer operation.
     private static T? Original<T>(IOperation cfg, SemanticModel model) where T : class, IOperation
     {
-        if (model.SyntaxTree != cfg.Syntax.SyntaxTree || model.GetOperation(cfg.Syntax) is not { } op) return null;
+        if (model.SyntaxTree != cfg.Syntax.SyntaxTree) return null;
+        var op = model.GetOperation(cfg.Syntax);
+        if (op == null)
+        {
+            for (var p = cfg.Syntax.Parent; p != null && op == null; p = p.Parent)
+                op = model.GetOperation(p);
+            return op?.DescendantsAndSelf().OfType<T>().FirstOrDefault(o => o.Syntax == cfg.Syntax);
+        }
         for (var o = op; o != null && o.Syntax == cfg.Syntax; o = o.Parent)
             if (o is T t) return t;
         var stack = new Stack<IOperation>();

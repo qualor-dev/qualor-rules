@@ -1,0 +1,84 @@
+# Roslyn taint model for csharp.unsafe-reflection (format v1, models/README.md).
+#
+# Sources (learn.microsoft.com/en-us/dotnet/api/):
+#   - system.type.gettype
+#   - system.reflection.assembly.gettype
+#   - system.reflection.assembly.createinstance
+#   - system.reflection.assembly.load
+#   - system.reflection.assembly.loadfrom
+#   - system.reflection.assembly.loadfile
+#   - system.reflection.assembly.unsafeloadfrom
+#   - system.runtime.loader.assemblyloadcontext.loadfromassemblyname
+#   - system.runtime.loader.assemblyloadcontext.loadfromassemblypath
+#   - system.activator.createinstance
+#   - system.activator.createinstancefrom
+rule: csharp.unsafe-reflection
+kind: taint
+sinks:
+  - method: System.Type.GetType
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.GetType
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.CreateInstance
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.Load
+    args: [0]
+  - method: System.Reflection.Assembly.LoadFrom
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.LoadFile
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.UnsafeLoadFrom
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.LoadWithPartialName
+    args: [0]
+    param-types: [System.String]
+  - method: System.Reflection.Assembly.ReflectionOnlyLoad
+    args: [0]
+  - method: System.Reflection.Assembly.ReflectionOnlyLoadFrom
+    args: [0]
+    param-types: [System.String]
+  - method: System.AppDomain.Load
+    args: [0]
+  - method: System.AppDomain.CreateInstance
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.AppDomain.CreateInstanceAndUnwrap
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.AppDomain.CreateInstanceFrom
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.AppDomain.CreateInstanceFromAndUnwrap
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.Runtime.Loader.AssemblyLoadContext.LoadFromAssemblyName
+    args: [0]
+  - method: System.Runtime.Loader.AssemblyLoadContext.LoadFromAssemblyPath
+    args: [0]
+    param-types: [System.String]
+  # Only the string assembly/type overloads; Type-first overloads take Type + constructor args.
+  - method: System.Activator.CreateInstance
+    args: [0, 1, 2]
+    param-types: [System.String]
+  - method: System.Activator.CreateInstanceFrom
+    args: [0, 1, 2]
+    param-types: [System.String]
+sanitizers:
+  - method: System.Int32.Parse
+  - method: System.Int64.Parse
+  - method: System.Guid.Parse
+  - method: System.DateTime.Parse
+  - method: System.Convert.ToInt32
+  - method: System.Convert.ToInt64
+  - method: System.Enum.Parse
+  - allow-list: literal-tables
+guards: []
+# Even an identifier-only regex like ^[A-Za-z0-9_.]+$ still allows arbitrary assembly-local type
+# names (for example System.Diagnostics.Process); use an explicit allow-list table or switch.
+validation: never

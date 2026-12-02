@@ -66,6 +66,7 @@ internal sealed class SinkFinder
     private readonly List<(string Rule, System.Text.RegularExpressions.Regex Name)> _awaitedLookups = new();
     private readonly Dictionary<string, string[]> _awaitedLookupCache = new(StringComparer.Ordinal);
     private readonly MemberTable<(string Rule, string ReceiverType)> _receiverSanitizers = new();
+    private readonly MemberTable<(string Rule, IReadOnlyList<string> ParamTypes)> _typedSanitizers = new();
     private readonly MemberTable<IReadOnlyList<string>> _keepingSanitizers = new();
     private readonly List<(string Rule, string Type, string Method)> _named = new();
     private readonly Dictionary<ISymbol, string[]> _namedCache = new(SymbolEqualityComparer.Default);
@@ -89,6 +90,7 @@ internal sealed class SinkFinder
             foreach (var l in rule.LookupSanitizers) _lookups.Add((rule.RuleId, l));
             foreach (var l in rule.AwaitedLookupSanitizers) _awaitedLookups.Add((rule.RuleId, l));
             foreach (var (member, receiverType) in rule.ReceiverSanitizers) _receiverSanitizers.Add(member, (rule.RuleId, receiverType));
+            foreach (var (member, paramTypes) in rule.TypedSanitizers) _typedSanitizers.Add(member, (rule.RuleId, paramTypes));
             foreach (var (member, kept) in rule.KeepingSanitizers) _keepingSanitizers.Add(member, kept);
             foreach (var (type, method) in rule.NamedSanitizers) _named.Add((rule.RuleId, type, method));
             foreach (var chars in rule.StripCharSanitizers) _stripCharSanitizers.Add((rule.RuleId, chars));
@@ -191,7 +193,33 @@ internal sealed class SinkFinder
     public SinkHit[] Sinks(ISymbol member, Access access) => _sinks.Match(member, access);
 
     /// The rules whose sanitizers this call or property read is (its result is clean for them).
-    public string[] Sanitizes(ISymbol member, Access access) => _sanitizers.Match(member, access);
+    public string[] Sanitizes(ISymbol member, Access access)
+    {
+        var untyped = _sanitizers.Match(member, access);
+        if (_typedSanitizers.IsEmpty || access != Access.Call || member is not IMethodSymbol method)
+            return untyped;
+        var def = method.ReducedFrom ?? method;
+        if (def.Parameters.Length == 0) return untyped;
+        var paramType = SymbolMatch.MetadataName(def.Parameters[0].Type);
+        List<string>? rules = null;
+        foreach (var (rule, paramTypes) in _typedSanitizers.Match(method, Access.Call))
+            if (paramTypes.Contains(paramType)) (rules ??= new List<string>(untyped)).Add(rule);
+        return rules?.ToArray() ?? untyped;
+    }
+
+    /// The rules whose sanitizers a user-defined conversion operator is: untyped sanitizers clean conversions to
+    /// `string` (PathString.op_Implicit); `param-types:` sanitizers clean conversions from any matching operand type
+    /// (FilterDefinition<T>.op_Implicit(BsonDocument)).
+    public IReadOnlyCollection<string> SanitizesConversion(IMethodSymbol op, ITypeSymbol? targetType)
+    {
+        var untyped = targetType?.SpecialType == SpecialType.System_String ? _sanitizers.Match(op, Access.Call) : Array.Empty<string>();
+        if (_typedSanitizers.IsEmpty || op.Parameters.Length == 0) return untyped;
+        var paramType = SymbolMatch.MetadataName(op.Parameters[0].Type);
+        List<string>? rules = null;
+        foreach (var (rule, paramTypes) in _typedSanitizers.Match(op, Access.Call))
+            if (paramTypes.Contains(paramType)) (rules ??= new List<string>(untyped)).Add(rule);
+        return rules ?? (IReadOnlyCollection<string>)untyped;
+    }
 
     /// The rules whose keyed sanitizers (`key:`, `key-is:`) this indexer read is: its key is a constant matching the
     /// expression, or a read of the named field or property.
@@ -259,4 +287,13 @@ internal sealed class SinkFinder
         sink.Args.Contains(definitionParameter.Ordinal)
         && (sink.ParamTypes.Count == 0 || sink.ParamTypes.Contains(SymbolMatch.MetadataName(definitionParameter.Type)))
         && (sink.ParamNames.Count == 0 || sink.ParamNames.Contains(definitionParameter.Name));
+
+    /// Whether a generic method call satisfies every `type-args:` constraint of `sink`.
+    public static bool TypeArgsFit(SinkModel sink, IMethodSymbol method)
+    {
+        if (sink.TypeArgs.Count == 0) return true;
+        foreach (var ta in sink.TypeArgs)
+            if (ta.Arg >= method.TypeArguments.Length || !IsOfType(method.TypeArguments[ta.Arg], ta.Type)) return false;
+        return true;
+    }
 }

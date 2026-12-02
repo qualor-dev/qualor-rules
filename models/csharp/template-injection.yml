@@ -1,0 +1,42 @@
+# The engine's model of csharp.template-injection (format v1, models/README.md): the sinks and sanitizers of
+# rules/csharp/template/template-injection.yml with types in place of names. Sources and propagators:
+# sources.yml and propagators.yml (shared).
+#
+# Fluid (Fluid.FluidParser.TryParse / Parse) is intentionally excluded because Fluid enforces an opt-in
+# MemberAccessStrategy allow-list by default.
+#
+# Sources: github.com/toddams/RazorLight, github.com/scriban/scriban,
+# github.com/scriban/scriban/blob/master/doc/runtime.md, github.com/sebastienros/fluid.
+rule: csharp.template-injection
+kind: taint
+sinks:
+  # RazorLight: CompileRenderStringAsync(key, content, model, ...) compiles and runs `content` (ordinal 1)
+  # as Razor C# code; `key` (ordinal 0) and `model` (ordinal 2) are not template source.
+  - method: RazorLight.IRazorLightEngine.CompileRenderStringAsync
+    args: [1]
+    param-types: [System.String]
+  # Scriban: Template.Parse and Template.ParseLiquid parse `text` (ordinal 0) as a Scriban or Liquid template.
+  - method: Scriban.Template.Parse
+    args: [0]
+    param-types: [System.String]
+  - method: Scriban.Template.ParseLiquid
+    args: [0]
+    param-types: [System.String]
+# Shared C# sanitizers (as in every taint model; see sql-injection.yml) and the shared allow-lists.
+sanitizers:
+  - method: System.Int32.Parse
+  - method: System.Int64.Parse
+  - method: System.Guid.Parse
+  - method: System.DateTime.Parse
+  - method: System.Convert.ToInt32
+  - method: System.Convert.ToInt64
+  - method: System.Enum.Parse
+  - allow-list: literal-tables
+guards: []
+
+# Model validation (Task 31, decision R-12; models/README.md "Model validation"): Razor directives and
+# code expressions (@, <, >, (, ), {, }, ;, quotes, backslash) and Scriban/Liquid tags ({, }, %, |,
+# quotes, backslash), whitespace and control characters. A value of letters, digits, '_', '-' and '.'
+# cannot introduce template syntax.
+validation:
+  metacharacters: '[@{}%<>()\[\];:"''\\|\s\p{Cc}]'

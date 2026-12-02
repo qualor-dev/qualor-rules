@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 124 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 128 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -142,6 +142,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 
 | Rule | Title | Kind | Severity | CWE |
 |---|---|---|---|---|
+| [`qualor:csharp/code-injection`](csharp/code-injection.md) | Dynamic code or expression built from HTTP request data (C#) | Issue | High | [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) |
 | [`qualor:csharp/command-injection`](csharp/command-injection.md) | OS command built from HTTP request data (C#) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
 | [`qualor:csharp/cors-credentials`](csharp/cors-credentials.md) | Permissive CORS origin with credentials allowed (C#) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
 | [`qualor:csharp/csrf-disabled`](csharp/csrf-disabled.md) | Antiforgery (CSRF) validation disabled (C#) | Hotspot | Medium | [CWE-352](https://cwe.mitre.org/data/definitions/352.html) |
@@ -151,14 +152,17 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:csharp/jwt-unverified`](csharp/jwt-unverified.md) | JWT signature verification disabled or skipped (C#) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
 | [`qualor:csharp/ldap-injection`](csharp/ldap-injection.md) | LDAP search filter built from HTTP request data (C#) | Issue | High | [CWE-90](https://cwe.mitre.org/data/definitions/90.html) |
 | [`qualor:csharp/log-injection`](csharp/log-injection.md) | Log message built from HTTP request data (C#) | Hotspot | Low | [CWE-117](https://cwe.mitre.org/data/definitions/117.html) |
+| [`qualor:csharp/nosql-injection`](csharp/nosql-injection.md) | MongoDB query built from HTTP request data (C#) | Issue | High | [CWE-943](https://cwe.mitre.org/data/definitions/943.html) |
 | [`qualor:csharp/open-redirect`](csharp/open-redirect.md) | Redirect to a URL from HTTP request data (C#) | Issue | Medium | [CWE-601](https://cwe.mitre.org/data/definitions/601.html) |
 | [`qualor:csharp/path-traversal`](csharp/path-traversal.md) | File path built from HTTP request data (C#) | Issue | High | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) |
 | [`qualor:csharp/razor-raw-html`](csharp/razor-raw-html.md) | Raw HTML output bypassing Razor encoding (C#) | Hotspot | Medium | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:csharp/regex-injection`](csharp/regex-injection.md) | Regular expression pattern from HTTP request data (C#) | Issue | Medium | [CWE-1333](https://cwe.mitre.org/data/definitions/1333.html), [CWE-400](https://cwe.mitre.org/data/definitions/400.html) |
 | [`qualor:csharp/sql-injection`](csharp/sql-injection.md) | SQL statement built from HTTP request data (C#) | Issue | High | [CWE-89](https://cwe.mitre.org/data/definitions/89.html) |
 | [`qualor:csharp/ssrf`](csharp/ssrf.md) | Server-side request to a URL from HTTP request data (C#) | Issue | High | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) |
+| [`qualor:csharp/template-injection`](csharp/template-injection.md) | Template text built from HTTP request data (C#) | Issue | High | [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) |
 | [`qualor:csharp/tls-verification-disabled`](csharp/tls-verification-disabled.md) | TLS certificate verification disabled (C#) | Issue | High | [CWE-295](https://cwe.mitre.org/data/definitions/295.html) |
 | [`qualor:csharp/unsafe-deserialization`](csharp/unsafe-deserialization.md) | Deserialization that lets the data choose the types (C#) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
+| [`qualor:csharp/unsafe-reflection`](csharp/unsafe-reflection.md) | Type or assembly loaded from HTTP request data (C#) | Issue | High | [CWE-470](https://cwe.mitre.org/data/definitions/470.html) |
 | [`qualor:csharp/weak-cipher`](csharp/weak-cipher.md) | Broken symmetric cipher or ECB mode (C#) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
 | [`qualor:csharp/weak-hash`](csharp/weak-hash.md) | Weak hash algorithm MD5 or SHA-1 (C#) | Hotspot | Low | [CWE-328](https://cwe.mitre.org/data/definitions/328.html) |
 | [`qualor:csharp/xpath-injection`](csharp/xpath-injection.md) | XPath expression built from HTTP request data (C#) | Issue | High | [CWE-643](https://cwe.mitre.org/data/definitions/643.html) |

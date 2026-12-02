@@ -249,7 +249,7 @@ public static class ModelLoader
         {
             foreach (var node in doc.Sequence(sinksNode))
             {
-                var (pattern, f) = doc.Member(node, new[] { "method", "property-set" }, "args", "param-types", "param-names", "when", "message");
+                var (pattern, f) = doc.Member(node, new[] { "method", "property-set" }, "args", "param-types", "param-names", "type-args", "when", "message");
                 var argsNode = f.Optional("args");
                 IReadOnlyList<int> args;
                 if (pattern.Kind == MemberKind.PropertySet)
@@ -267,9 +267,20 @@ public static class ModelLoader
                 var paramTypes = f.Optional("param-types") is { } pt ? doc.Types(pt, arrays: true) : Array.Empty<string>();
                 if (pattern.Kind == MemberKind.PropertySet && f.Optional("param-names") is { } pnNode) throw doc.Error(pnNode, "param-names belong to a method sink");
                 var paramNames = f.Optional("param-names") is { } pn ? doc.Names(pn) : Array.Empty<string>();
+                var typeArgs = new List<TypeArgCheck>();
+                if (f.Optional("type-args") is { } taNode)
+                {
+                    if (pattern.Kind != MemberKind.Method) throw doc.Error(taNode, "type-args belong to a method sink");
+                    foreach (var elem in doc.Sequence(taNode))
+                    {
+                        var e = doc.Fields(elem, "arg", "type");
+                        typeArgs.Add(new TypeArgCheck(doc.Ordinal(e.Required("arg"), "arg"), doc.Type(e.Required("type"))));
+                    }
+                    if (typeArgs.Count == 0) throw doc.Error(taNode, "type-args must not be empty");
+                }
                 var when = f.Optional("when") is { } wn ? ReadConditions(doc, wn, pattern) : Array.Empty<SinkCondition>();
                 var message = f.Optional("message") is { } messageNode ? doc.String(messageNode) : null;
-                sinks.Add(new SinkModel(pattern, args) { ParamTypes = paramTypes, ParamNames = paramNames, When = when, Message = message });
+                sinks.Add(new SinkModel(pattern, args) { ParamTypes = paramTypes, ParamNames = paramNames, TypeArgs = typeArgs, When = when, Message = message });
             }
             if (kind == RuleKind.Taint && sinks.Count == 0) throw doc.Error(sinksNode, "a taint rule needs at least one sink");
         }
@@ -279,6 +290,7 @@ public static class ModelLoader
         var lookups = new List<Regex>();
         var awaitedLookups = new List<Regex>();
         var receiverSanitizers = new List<(MemberPattern, string)>();
+        var typedSanitizers = new List<(MemberPattern, IReadOnlyList<string>)>();
         var keepingSanitizers = new List<(MemberPattern, IReadOnlyList<string>)>();
         var namedSanitizers = new List<(string, string)>();
         var keySanitizers = new List<KeySanitizer>();
@@ -289,7 +301,7 @@ public static class ModelLoader
             var sanitizerKinds = new[] { "method", "property-get", "string-prefix", "lookup", "by-name", "allow-list", "strip-chars" };
             foreach (var n in doc.Sequence(sn))
             {
-                var f = doc.Fields(n, "method", "property-get", "string-prefix", "type", "lookup", "awaited", "receiver-type", "by-name", "allow-list", "strip-chars", "key", "key-is",
+                var f = doc.Fields(n, "method", "property-get", "string-prefix", "type", "lookup", "awaited", "receiver-type", "param-types", "by-name", "allow-list", "strip-chars", "key", "key-is",
                     "keep-members");
                 var present = sanitizerKinds.Where(k => f.Optional(k) != null).ToList();
                 if (present.Count != 1) throw doc.Error(n, $"a sanitizer names exactly one of {string.Join(", ", sanitizerKinds)}");
@@ -298,11 +310,11 @@ public static class ModelLoader
                 {
                     "string-prefix" => new[] { "type" },
                     "lookup" => new[] { "awaited" },
-                    "method" => new[] { "receiver-type", "key", "key-is", "keep-members" },
+                    "method" => new[] { "receiver-type", "param-types", "key", "key-is", "keep-members" },
                     "property-get" => new[] { "key", "key-is" },
                     _ => Array.Empty<string>(),
                 };
-                foreach (var key in new[] { "type", "awaited", "receiver-type", "key", "key-is", "keep-members" })
+                foreach (var key in new[] { "type", "awaited", "receiver-type", "param-types", "key", "key-is", "keep-members" })
                     if (f.Optional(key) is { } extra && Array.IndexOf(allowed, key) < 0) throw doc.Error(extra, $"{key} does not belong to a {sanitizerKind} sanitizer");
                 switch (sanitizerKind)
                 {
@@ -349,8 +361,16 @@ public static class ModelLoader
                     }
                     default:
                     {
-                        var pattern = doc.Member(n, new[] { "method", "property-get" }, "receiver-type", "keep-members").Pattern;
-                        if (f.Optional("keep-members") is { } km)
+                        var pattern = doc.Member(n, new[] { "method", "property-get" }, "receiver-type", "param-types", "keep-members").Pattern;
+                        if (f.Optional("param-types") is { } pt)
+                        {
+                            if (f.Optional("receiver-type") != null || f.Optional("keep-members") != null)
+                                throw doc.Error(pt, "param-types does not go with receiver-type or keep-members");
+                            var pts = doc.Types(pt, arrays: true);
+                            if (pts.Count == 0) throw doc.Error(pt, "param-types must not be empty");
+                            typedSanitizers.Add((pattern, pts));
+                        }
+                        else if (f.Optional("keep-members") is { } km)
                         {
                             if (f.Optional("receiver-type") != null) throw doc.Error(km, "keep-members does not go with receiver-type");
                             var kept = doc.Names(km);
@@ -422,6 +442,7 @@ public static class ModelLoader
             LookupSanitizers = lookups,
             AwaitedLookupSanitizers = awaitedLookups,
             ReceiverSanitizers = receiverSanitizers,
+            TypedSanitizers = typedSanitizers,
             KeepingSanitizers = keepingSanitizers,
             NamedSanitizers = namedSanitizers,
             AllowLists = allowLists,
@@ -806,27 +827,29 @@ public static class ModelLoader
         var kinds = new[] { "arg", "property", "literal-text", "after", "receiver", "outside" };
         foreach (var item in doc.Sequence(node))
         {
-            var f = doc.Fields(item, "arg", "property", "of", "matches", "unless", "is", "literal-text", "after", "next", "receiver", "outside", "until");
+            var f = doc.Fields(item, "arg", "property", "of", "matches", "unless", "is", "typeof", "literal-text", "after", "next", "receiver", "outside", "until");
             var present = kinds.Where(k => f.Optional(k) != null).ToList();
             if (present.Count != 1) throw doc.Error(item, $"a condition names exactly one of {string.Join(", ", kinds)}");
             var kind = present[0];
             string[] allowed = kind switch
             {
-                "arg" => new[] { "arg", "matches", "is" },
+                "arg" => new[] { "arg", "matches", "is", "typeof" },
                 "property" => new[] { "property", "of", "matches", "unless" },
                 "after" => new[] { "after", "next" },
                 "outside" => new[] { "outside", "until" },
                 _ => new[] { kind },
             };
-            foreach (var key in new[] { "of", "matches", "unless", "is", "next", "until" })
+            foreach (var key in new[] { "of", "matches", "unless", "is", "typeof", "next", "until" })
                 if (f.Optional(key) is { } extra && Array.IndexOf(allowed, key) < 0) throw doc.Error(extra, $"{key} does not belong to a {kind} condition");
             if (kind == "after" && sink.Kind == MemberKind.PropertySet) throw doc.Error(item, "an after condition needs a method sink");
             if (kind == "receiver" && sink.Kind == MemberKind.Constructor) throw doc.Error(item, "a receiver condition needs a method sink that is no constructor, or a property-set sink");
-            if (kind == "arg" && (f.Optional("matches") == null) == (f.Optional("is") == null)) throw doc.Error(item, "an arg condition has matches or is (one of them)");
+            if (kind == "arg" && new[] { f.Optional("matches"), f.Optional("is"), f.Optional("typeof") }.Count(x => x != null) != 1)
+                throw doc.Error(item, "an arg condition has matches, is or typeof (one of them)");
             if (kind == "property" && (f.Optional("matches") == null) == (f.Optional("unless") == null)) throw doc.Error(item, "a property condition has matches or unless (one of them)");
             list.Add(kind switch
             {
                 "arg" when f.Optional("is") is { } isNode => new SinkCondition(SinkConditionKind.Argument) { Arg = doc.Ordinal(f.Required("arg"), "arg"), Member = ValuePattern(doc, isNode) },
+                "arg" when f.Optional("typeof") is { } toNode => new SinkCondition(SinkConditionKind.Argument) { Arg = doc.Ordinal(f.Required("arg"), "arg"), TypeOf = doc.Type(toNode) },
                 "arg" => new SinkCondition(SinkConditionKind.Argument) { Arg = doc.Ordinal(f.Required("arg"), "arg"), Pattern = doc.Regex(f.Required("matches")) },
                 "property" => new SinkCondition(SinkConditionKind.Property)
                 {

@@ -100,6 +100,9 @@ reports a serializer built for a type the request names). Like the taint rules, 
 - `test-code:` (a taint rule, optional): path globs matching test files whose findings this rule suppresses (same glob
   rules as `misuse.test-code` and the OpenGrep rule's `paths: exclude`, e.g. hotspot taint rules such as
   `csharp.log-injection`).
+- `type-args:` on a generic method sink (`[{ arg: N, type: T }]`): the sink applies only when type argument `N` equals
+  or derives from `T` (`BsonSerializer.Deserialize<BsonDocument>`). A sink's `when:` `arg: N` condition also accepts
+  `typeof: T` (argument `N` is `typeof(U)` where `U` equals or derives from `T`).
 - `message:` on a sink: the finding's SARIF message, `<rule id>: <message>`, instead of the rule's generic one, where the
   generic one would mislead (a DataTable filter is reported under csharp.sql-injection, a request-chosen type under a
   misuse rule).
@@ -107,13 +110,16 @@ reports a serializer built for a type the request names). Like the taint rules, 
 `sanitizers` take `method:` or `property-get:` (the member's result is clean), or one of the kinds below. A `method:`
 sanitizer may add `receiver-type: T`: the result is clean only when the receiver (its static type) is T or derives
 from T (`System.Text.Encodings.Web.TextEncoder.Encode` with `receiver-type: System.Text.Encodings.Web.UrlEncoder` is
-UrlEncoder.Encode, not HtmlEncoder.Encode). A `method:` sanitizer may instead add `keep-members: [names]` (ruling R-E37
+UrlEncoder.Encode, not HtmlEncoder.Encode). A `method:` sanitizer may instead add `param-types: [T, ...]`: the result
+(or user-defined conversion) is clean only when its first parameter has one of those types
+(``FilterDefinition`1.op_Implicit`` with `param-types: [MongoDB.Bson.BsonDocument]`). A `method:` sanitizer may instead
+add `keep-members: [names]` (ruling R-E37
 refined, fix round 2): the result keeps what the call was given as a whole value; where the engine knows its properties
 exactly (in place, through a local), the named ones hold that value and every other one the cleaned value
 (PhysicalFileProvider.GetFileInfo: the PhysicalPath stays under the root, a not-found file's Name is the path as given).
 A read that lost the exact members reads the whole value: an over-report, never a miss.
-A user-defined conversion operator named as a sanitizer (`op_Implicit`) cleans a conversion to `System.String` only
-(PathString's text); its conversions to other types keep the value.
+An untyped user-defined conversion operator named as a sanitizer (`op_Implicit`) cleans a conversion to `System.String`
+only (PathString's text); conversions to other types keep the value unless the sanitizer specifies `param-types:`.
 
 ```yaml
 sanitizers:

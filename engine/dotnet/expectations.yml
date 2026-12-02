@@ -139,6 +139,38 @@ must-find:
   - { rule: csharp.log-injection, line: 698, why: "a handler declared in another class: the engine follows the mapped method group" }
   - { rule: csharp.log-injection, line: 716, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.log-injection, file: log-injection.no-import.cs, line: 34, why: "Logger.LogInformation(...): engine resolves inherited ILogger property across files without Microsoft.Extensions.Logging using" }
+  # NoSQL injection: shared source-block limits the engine resolves through summaries, CFG guards and types.
+  - { rule: csharp.nosql-injection, line: 346, why: "FilterOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.nosql-injection, line: 348, why: "RequestedName: an expression-bodied property that reads the request" }
+  - { rule: csharp.nosql-injection, line: 350, why: "RequestedRole: a property getter that reads the request" }
+  - { rule: csharp.nosql-injection, line: 354, why: "other = Request.Query[...] after if (!PresetFilters.ContainsKey(other)) return" }
+  - { rule: csharp.nosql-injection, line: 390, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
+  - { rule: csharp.nosql-injection, line: 409, why: "a handler declared in another class: the engine follows the mapped method group" }
+  - { rule: csharp.nosql-injection, line: 423, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  # Code injection: shared source-block limits the engine resolves through summaries, CFG guards and types.
+  - { rule: csharp.code-injection, line: 298, why: "ExprOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.code-injection, line: 300, why: "RequestedSort: an expression-bodied property that reads the request" }
+  - { rule: csharp.code-injection, line: 302, why: "RequestedSelector: a property getter that reads the request" }
+  - { rule: csharp.code-injection, line: 306, why: "other = Request.Query[...] after if (!AllowedSorts.ContainsKey(other)) return" }
+  - { rule: csharp.code-injection, line: 342, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
+  - { rule: csharp.code-injection, line: 361, why: "a handler declared in another class: the engine follows the mapped method group" }
+  - { rule: csharp.code-injection, line: 372, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  # Template injection: shared source-block limits the engine resolves through summaries, CFG guards and types.
+  - { rule: csharp.template-injection, line: 195, why: "BodyOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.template-injection, line: 197, why: "RequestedBody: an expression-bodied property that reads the request" }
+  - { rule: csharp.template-injection, line: 199, why: "RequestedHeader: a property getter that reads the request" }
+  - { rule: csharp.template-injection, line: 203, why: "other = Request.Query[...] after if (!PresetTemplates.ContainsKey(other)) return" }
+  - { rule: csharp.template-injection, line: 239, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
+  - { rule: csharp.template-injection, line: 258, why: "a handler declared in another class: the engine follows the mapped method group" }
+  - { rule: csharp.template-injection, line: 269, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  # Unsafe reflection: shared source-block limits the engine resolves through summaries, CFG guards and types.
+  - { rule: csharp.unsafe-reflection, line: 259, why: "TypeNameOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.unsafe-reflection, line: 261, why: "RequestedType: an expression-bodied property that reads the request" }
+  - { rule: csharp.unsafe-reflection, line: 263, why: "RequestedHeaderType: a property getter that reads the request" }
+  - { rule: csharp.unsafe-reflection, line: 267, why: "other = Request.Query[...] after if (!AllowedTypeNames.ContainsKey(other)) return" }
+  - { rule: csharp.unsafe-reflection, line: 303, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
+  - { rule: csharp.unsafe-reflection, line: 322, why: "a handler declared in another class: the engine follows the mapped method group" }
+  - { rule: csharp.unsafe-reflection, line: 333, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -197,6 +229,19 @@ must-stay-quiet:
   - { rule: csharp.log-injection, line: 577, why: "Enumerable.Contains(AllowedActions, action) ? action : \"view\"" }
   - { rule: csharp.log-injection, line: 587, why: "feed.Replace(\"\\r\", \"\\n\").Replace(\"\\n\", \" \"): chained Replace replay tracks both characters removed" }
   - { rule: csharp.log-injection, line: 597, why: "logger.LogInformation(other) on CustomAuditSink: engine binds sinks by Microsoft.Extensions.Logging.ILogger type" }
+  # NoSQL injection: equality guard and static Enumerable.Contains (OpenGrep Known limits; engine handles both on the CFG).
+  - { rule: csharp.nosql-injection, line: 368, why: "after if (region != \"eu\" && region != \"us\") return" }
+  - { rule: csharp.nosql-injection, line: 371, why: "Enumerable.Contains(PresetFilters.Keys, other) ? other : \"active\"" }
+  # Code injection: equality guard, static Enumerable.Contains, and unrelated Where(string) look-alike.
+  - { rule: csharp.code-injection, line: 320, why: "after if (region != \"Name asc\" && region != \"Price desc\") return" }
+  - { rule: csharp.code-injection, line: 323, why: "Enumerable.Contains(AllowedSorts.Keys, other) ? other : \"name\"" }
+  - { rule: csharp.code-injection, line: 493, why: "_customApi.Where(val): engine binds by declaring type DynamicQueryableExtensions" }
+  # Template injection: equality guard and static Enumerable.Contains (OpenGrep Known limits; engine handles both on the CFG).
+  - { rule: csharp.template-injection, line: 217, why: "after if (region != \"welcome\" && region != \"receipt\") return" }
+  - { rule: csharp.template-injection, line: 220, why: "Enumerable.Contains(PresetTemplates.Keys, other) ? other : \"welcome\"" }
+  # Unsafe reflection: equality guard and static Enumerable.Contains (OpenGrep Known limits; engine handles both on the CFG).
+  - { rule: csharp.unsafe-reflection, line: 281, why: "after if (region != \"MyApp.Eu\" && region != \"MyApp.Us\") return" }
+  - { rule: csharp.unsafe-reflection, line: 284, why: "Enumerable.Contains(AllowedTypeNames.Keys, other) ? other : \"csv\"" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:
@@ -248,6 +293,10 @@ uncompilable:
   - { rule: csharp.unsafe-deserialization, file: unsafe-deserialization.cs, line: 112, reason: "JsonSerializer is ambiguous between Newtonsoft.Json and System.Text.Json (both namespaces are imported); the shim aliases Json.NET for line 153, so this System.Text.Json static call cannot bind" }
   - { rule: csharp.xss, file: xss.cs, line: 244, reason: "_logger is not declared anywhere in the class and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.xss, file: xss.cs, line: 246, reason: "_notes is not declared anywhere in the class and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 475, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 477, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 479, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 481, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
   - { rule: csharp.xss, file: xss.cs, line: 248, reason: "_notes is not declared anywhere in the class and the class is not partial: a shim cannot add a field" }
 
 # Lines that compile, but whose annotation rests on an uncompilable line; excluded from the engine comparison too.
@@ -312,3 +361,23 @@ unresolved-model-names:
   - { name: "System.Web.Mvc.Controller", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
   - { name: "System.Web.Mvc.ContentResult", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
   - { name: "System.Web.Mvc.RedirectResult", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
+  - { name: "MongoDB.Bson.BsonDocument", reason: "MongoDB.Bson package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Bson.BsonElement", reason: "MongoDB.Bson package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Bson.BsonJavaScript", reason: "MongoDB.Bson package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Bson.BsonJavaScriptWithScope", reason: "MongoDB.Bson package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Bson.ObjectId", reason: "MongoDB.Bson package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Bson.Serialization.BsonSerializer", reason: "MongoDB.Bson package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.BsonDocumentFilterDefinition`1", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.FilterDefinition`1", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.FilterDefinitionBuilder`1", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.IAggregateFluent`1", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.IMongoCollection`1", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.IMongoCollectionExtensions", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "MongoDB.Driver.JsonFilterDefinition`1", reason: "MongoDB.Driver package is not a fixture reference; the nosql-injection shim declares it" }
+  - { name: "Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript", reason: "Microsoft.CodeAnalysis.CSharp.Scripting package is not a fixture reference; the code-injection shim declares it" }
+  - { name: "Microsoft.CodeAnalysis.Scripting.Script", reason: "Microsoft.CodeAnalysis.Scripting package is not a fixture reference; the code-injection shim declares it" }
+  - { name: "Microsoft.CodeAnalysis.Scripting.ScriptState", reason: "Microsoft.CodeAnalysis.Scripting package is not a fixture reference; the code-injection shim declares it" }
+  - { name: "System.Linq.Dynamic.Core.DynamicExpressionParser", reason: "System.Linq.Dynamic.Core package is not a fixture reference; the code-injection shim declares it" }
+  - { name: "System.Linq.Dynamic.Core.DynamicQueryableExtensions", reason: "System.Linq.Dynamic.Core package is not a fixture reference; the code-injection shim declares it" }
+  - { name: "RazorLight.IRazorLightEngine", reason: "RazorLight package is not a fixture reference; the template-injection shim declares it" }
+  - { name: "Scriban.Template", reason: "Scriban package is not a fixture reference; the template-injection shim declares it" }

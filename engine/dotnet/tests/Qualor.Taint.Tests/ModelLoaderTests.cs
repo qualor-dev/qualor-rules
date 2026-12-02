@@ -343,12 +343,15 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Equal("SuppressModelStateInvalidFilter", v.SuppressOption);
         Assert.Equal("System.ComponentModel.DataAnnotations.RegularExpressionAttribute", v.RegularExpression);
         var taint = models.Rules.Where(r => r.Kind == RuleKind.Taint).ToList();
-        Assert.Equal(11, taint.Count);
-        // Ruling R-E34: command-injection is never cleaned by validation; the other ten name their metacharacters.
-        var command = taint.Single(r => r.RuleId == "csharp.command-injection");
-        Assert.True(command.ValidationNever);
-        Assert.Null(command.ValidationMetacharacters);
-        Assert.All(taint.Where(r => r != command), r => Assert.True(r.ValidationMetacharacters != null && !r.ValidationNever));
+        Assert.Equal(15, taint.Count);
+        // Ruling R-E34: command-injection, code-injection and unsafe-reflection are never cleaned by validation; the others name their metacharacters.
+        var neverIds = new HashSet<string>(StringComparer.Ordinal) { "csharp.command-injection", "csharp.code-injection", "csharp.unsafe-reflection" };
+        Assert.All(taint.Where(r => neverIds.Contains(r.RuleId)), r =>
+        {
+            Assert.True(r.ValidationNever);
+            Assert.Null(r.ValidationMetacharacters);
+        });
+        Assert.All(taint.Where(r => !neverIds.Contains(r.RuleId)), r => Assert.True(r.ValidationMetacharacters != null && !r.ValidationNever));
         Assert.Equal("InvalidModelStateResponseFactory", v.ResponseFactory);
         Assert.Contains("AddModelError", v.KeepsValidity);
         Assert.DoesNotContain("Remove", v.KeepsValidity);

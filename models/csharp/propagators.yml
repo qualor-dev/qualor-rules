@@ -468,6 +468,43 @@ propagators:
   - method: System.Reflection.Assembly.GetType
     from: [0]
     only-for: [csharp.unsafe-deserialization]
+  # An AssemblyName constructed from a string, assigned via Name, or read by GetAssemblyName holds
+  # that assembly name for unsafe-reflection sinks (Assembly.Load, LoadFromAssemblyName).
+  - method: System.Reflection.AssemblyName..ctor
+    from: [0]
+    param-types: [System.String]
+    only-for: [csharp.unsafe-reflection]
+  - property-set: System.Reflection.AssemblyName.Name
+  - method: System.Reflection.AssemblyName.GetAssemblyName
+    from: [0]
+    param-types: [System.String]
+    only-for: [csharp.unsafe-reflection]
+  # MongoDB FilterDefinition combinators preserve raw JSON FilterDefinition taint (not string-like
+  # or a collection, so unmodelled-external would drop taint on Filter.And(Eq(...), rawJson)).
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.And
+    from: [args]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Or
+    from: [args]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Not
+    from: [args]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Nor
+    from: [args]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.ElemMatch
+    from: [1]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinition`1.op_BitwiseAnd
+    from: [args]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinition`1.op_BitwiseOr
+    from: [args]
+    only-for: [csharp.nosql-injection]
+  - method: MongoDB.Driver.FilterDefinition`1.op_LogicalNot
+    from: [args]
+    only-for: [csharp.nosql-injection]
 unmodelled-external: string-or-collection-return
 # The text of external static strings (Task 29, ruling R-E22; learn.microsoft.com dotnet/api/system.uri.schemedelimiter,
 # system.uri.urischemehttp and the other UriScheme fields): the string-prefix fact reads them as written in place.

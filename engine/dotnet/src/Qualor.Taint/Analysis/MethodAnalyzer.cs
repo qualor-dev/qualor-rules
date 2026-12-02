@@ -565,11 +565,12 @@ internal sealed partial class MethodAnalyzer
                 return Value(unary.Operand, state);
             case IConversionOperation conversion:
             {
-                // A user-defined conversion to a string is a call of its operator method: its sanitizers clean the result
-                // (PathString's text). A conversion to another type (a string made into a PathString) keeps the value.
+                // A user-defined conversion is a call of its operator method: untyped sanitizers clean conversions to
+                // string (PathString's text), and param-types sanitizers clean conversions from matching operand types
+                // (BsonDocument -> FilterDefinition<T>). Other conversions keep the value.
                 var value = Value(conversion.Operand, state);
-                return conversion.OperatorMethod is { } op && value.Any && conversion.Type?.SpecialType == SpecialType.System_String
-                    ? value.CleanedFor(_ctx.Sinks.Sanitizes(op, Access.Call))
+                return conversion.OperatorMethod is { } op && value.Any
+                    ? value.CleanedFor(_ctx.Sinks.SanitizesConversion(op, conversion.Type))
                     : value;
             }
             case IAwaitOperation await:
@@ -1874,9 +1875,12 @@ internal sealed partial class MethodAnalyzer
 
         // Sinks.
         foreach (var hit in _ctx.Sinks.Sinks(method, Access.Call))
+        {
+            if (!SinkFinder.TypeArgsFit(hit.Sink, method)) continue;
             foreach (var i in inputs)
                 if (i.Parameter != null && i.Value.Any && SinkFinder.IsSinkArgument(hit.Sink, i.Parameter))
                     ConditionalSink(hit, operation, i, method, state);
+        }
 
         var result = TaintValue.Clean;
         if (_ctx.Sources.SourceMember(method, Access.Call) != null)

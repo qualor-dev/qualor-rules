@@ -1,0 +1,107 @@
+# The engine's model of csharp.code-injection (format v1, models/README.md): the sinks and sanitizers of
+# rules/csharp/code/code-injection.yml with types in place of names. Sources and propagators: sources.yml and
+# propagators.yml (shared).
+#
+# Sources: learn.microsoft.com dotnet/api/microsoft.codeanalysis.csharp.scripting.csharpscript,
+# dotnet/api/microsoft.codeanalysis.scripting.script, dotnet/api/microsoft.codeanalysis.scripting.scriptstate,
+# github.com/dotnet/roslyn/blob/main/docs/wiki/Scripting-API-Samples.md,
+# dynamic-linq.net/basic-simple-query, dynamic-linq.net/advanced-parse-lambda,
+# github.com/zzzprojects/System.Linq.Dynamic.Core.
+rule: csharp.code-injection
+kind: taint
+sinks:
+  # Roslyn C# Scripting: code argument (ordinal 0) of CSharpScript.EvaluateAsync, RunAsync, Create,
+  # and Script/ScriptState continuations. Globals and options parameters are excluded via args: [0].
+  - method: Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync
+    args: [0]
+    param-types: [System.String]
+  - method: Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.RunAsync
+    args: [0]
+    param-types: [System.String]
+  - method: Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.Create
+    args: [0]
+    param-types: [System.String, System.IO.Stream]
+  - method: Microsoft.CodeAnalysis.Scripting.Script.ContinueWith
+    args: [0]
+    param-types: [System.String]
+  - method: Microsoft.CodeAnalysis.Scripting.ScriptState.ContinueWithAsync
+    args: [0]
+    param-types: [System.String]
+  # System.Linq.Dynamic.Core DynamicQueryableExtensions: extension methods (`this` is ordinal 0;
+  # the expression string is ordinal 1, or ordinal 2 after ParsingConfig; GroupBy's elementSelector
+  # can also be ordinal 2 or 3). `param-types: [System.String]` excludes ParsingConfig and
+  # `params object[] args` (@0/@1 values), and standard System.Linq.Queryable/Enumerable lambdas
+  # bind to System.Linq rather than DynamicQueryableExtensions.
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.Where
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.OrderBy
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.ThenBy
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.Select
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.GroupBy
+    args: [1, 2, 3]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.Any
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.All
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.Count
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.LongCount
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.First
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.FirstOrDefault
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.Last
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.LastOrDefault
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.Single
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.SingleOrDefault
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.SkipWhile
+    args: [1, 2]
+    param-types: [System.String]
+  - method: System.Linq.Dynamic.Core.DynamicQueryableExtensions.TakeWhile
+    args: [1, 2]
+    param-types: [System.String]
+  # DynamicExpressionParser.ParseLambda: `expression` parameter across all overloads (ordinals 0-5),
+  # excluding `params object[] values` via param-types and param-names.
+  - method: System.Linq.Dynamic.Core.DynamicExpressionParser.ParseLambda
+    args: [0, 1, 2, 3, 4, 5]
+    param-types: [System.String]
+    param-names: [expression]
+# Shared C# sanitizers (as in every taint model; see sql-injection.yml) and the shared allow-lists.
+sanitizers:
+  - method: System.Int32.Parse
+  - method: System.Int64.Parse
+  - method: System.Guid.Parse
+  - method: System.DateTime.Parse
+  - method: System.Convert.ToInt32
+  - method: System.Convert.ToInt64
+  - method: System.Enum.Parse
+  - allow-list: literal-tables
+guards: []
+
+# Model validation (Task 31, decision R-12; models/README.md "Model validation"): even a single
+# identifier of letters can name a global, property or expression in Roslyn scripting or Dynamic LINQ,
+# and [Range]/[EnumDataType] admit signs, spaces and commas.
+validation: never

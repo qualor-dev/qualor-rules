@@ -1,0 +1,149 @@
+# The engine's model of csharp.nosql-injection (format v1, models/README.md): the sinks and sanitizers of
+# rules/csharp/nosql/nosql-injection.yml with types in place of names. Sources and propagators: sources.yml and
+# propagators.yml (shared).
+#
+# Sources: mongodb.com/docs/drivers/csharp/current/fundamentals/builders/filters/,
+# mongodb.com/docs/drivers/csharp/current/fundamentals/bson/,
+# mongodb.com/docs/manual/reference/operator/query/where/,
+# mongodb.com/docs/manual/reference/operator/aggregation/function/,
+# mongodb.com/docs/manual/reference/operator/aggregation/accumulator/,
+# mongodb.github.io/mongo-csharp-driver/2.28/apidocs/html/T_MongoDB_Bson_BsonDocument.htm,
+# T_MongoDB_Bson_Serialization_BsonSerializer.htm, T_MongoDB_Driver_JsonFilterDefinition_1.htm,
+# T_MongoDB_Driver_FilterDefinition_1.htm, T_MongoDB_Bson_BsonJavaScript.htm,
+# T_MongoDB_Bson_BsonJavaScriptWithScope.htm, T_MongoDB_Bson_ObjectId.htm,
+# T_MongoDB_Driver_IMongoCollection_1.htm, T_MongoDB_Driver_IAggregateFluent_1.htm.
+rule: csharp.nosql-injection
+kind: taint
+sinks:
+  # Raw JSON/BSON filter parsing and deserialization into BsonDocument.
+  - method: MongoDB.Bson.BsonDocument.Parse
+    args: [0]
+    param-types: [System.String]
+  - method: MongoDB.Bson.BsonDocument.TryParse
+    args: [0]
+    param-types: [System.String]
+  - method: MongoDB.Bson.Serialization.BsonSerializer.Deserialize
+    args: [0]
+    param-types: [System.String]
+    type-args:
+      - { arg: 0, type: MongoDB.Bson.BsonDocument }
+  - method: MongoDB.Bson.Serialization.BsonSerializer.Deserialize
+    args: [0]
+    param-types: [System.String]
+    when:
+      - arg: 1
+        typeof: MongoDB.Bson.BsonDocument
+  - method: MongoDB.Driver.JsonFilterDefinition`1..ctor
+    args: [0]
+    param-types: [System.String]
+  # Server-side JavaScript execution and $where / $function / $accumulator filter expressions.
+  - method: MongoDB.Bson.BsonJavaScript..ctor
+    args: [0]
+    param-types: [System.String]
+  - method: MongoDB.Bson.BsonJavaScriptWithScope..ctor
+    args: [0]
+    param-types: [System.String]
+  - method: MongoDB.Bson.BsonDocument..ctor
+    args: [1]
+    when:
+      - arg: 0
+        matches: '^\$(where|function|accumulator)$'
+  - method: MongoDB.Bson.BsonElement..ctor
+    args: [1]
+    when:
+      - arg: 0
+        matches: '^\$(where|function|accumulator)$'
+  - method: MongoDB.Bson.BsonDocument.Add
+    args: [1]
+    when:
+      - arg: 0
+        matches: '^\$(where|function|accumulator)$'
+  - property-set: MongoDB.Bson.BsonDocument.Item
+    when:
+      - arg: 0
+        matches: '^\$(where|function|accumulator)$'
+  # Implicit string FilterDefinition<T> JSON filters passed to IMongoCollection<T> operations
+  # and IAggregateFluent<T>.Match. Expression<Func<T, bool>> overloads and UpdateDefinition
+  # parameters are excluded via param-types. Extension methods: `this` is ordinal 0, filter is
+  # ordinal 1 (or ordinal 2 after IClientSessionHandle).
+  - method: MongoDB.Driver.IMongoCollectionExtensions.Find
+    args: [1, 2]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.FindAsync
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.FindSync
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.DeleteOne*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.DeleteMany*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.UpdateOne*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.UpdateMany*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.ReplaceOne*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.CountDocuments*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IMongoCollection`1.FindOneAnd*
+    args: [0, 1]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+  - method: MongoDB.Driver.IAggregateFluent`1.Match
+    args: [0]
+    param-types: [MongoDB.Driver.FilterDefinition`1]
+# Shared C# sanitizers (as in every taint model; see sql-injection.yml) and the shared allow-lists,
+# plus ObjectId.Parse, leaf FilterDefinitionBuilder<T> scalar/expression builders (excluding
+# combinators And/Or/Not/Nor/ElemMatch which accept FilterDefinition<T>/raw JSON), and the
+# BsonDocument -> FilterDefinition<T> conversion / wrappers (keeping typed BsonDocument builders
+# safe and preventing duplicate reports after BsonDocument.Parse / Deserialize / JsonFilterDefinition).
+sanitizers:
+  - method: System.Int32.Parse
+  - method: System.Int64.Parse
+  - method: System.Guid.Parse
+  - method: System.DateTime.Parse
+  - method: System.Convert.ToInt32
+  - method: System.Convert.ToInt64
+  - method: System.Enum.Parse
+  - allow-list: literal-tables
+  - method: MongoDB.Bson.ObjectId.Parse
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Eq
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Ne
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Gt
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Gte
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Lt
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Lte
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.In
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Nin
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.All
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Any*
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Size*
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Exists
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Type
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Mod
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Regex
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Text
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Where
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Near*
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Geo*
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.Bits*
+  - method: MongoDB.Driver.FilterDefinitionBuilder`1.OfType
+  - method: MongoDB.Driver.FilterDefinition`1.op_Implicit
+    param-types: [MongoDB.Bson.BsonDocument]
+  - method: MongoDB.Driver.BsonDocumentFilterDefinition`1..ctor
+  - method: MongoDB.Driver.JsonFilterDefinition`1..ctor
+guards: []
+
+# Model validation (Task 31, decision R-12; models/README.md "Model validation"): JSON/BSON structure
+# delimiters, quotes, backtick, backslash, MongoDB operator prefix ($), JavaScript syntax tokens,
+# whitespace and control characters. A value of letters, digits, '_', '-' and '.' cannot break out
+# of a JSON string or inject a MongoDB operator or JavaScript call.
+validation:
+  metacharacters: '[''"`\\{}[\]:,;$()=+*/<>!&|^~?\s\p{Cc}]'

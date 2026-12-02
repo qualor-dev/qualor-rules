@@ -24,6 +24,9 @@ public sealed record SinkModel(MemberPattern Member, IReadOnlyList<int> Args)
     /// When not empty, limits the sink to arguments whose parameter (in the member's definition) has one of these names.
     public IReadOnlyList<string> ParamNames { get; init; } = Array.Empty<string>();
 
+    /// When not empty, limits a generic method sink to calls whose type arguments satisfy each check (`type-args:`).
+    public IReadOnlyList<TypeArgCheck> TypeArgs { get; init; } = Array.Empty<TypeArgCheck>();
+
     /// A conditional sink (`when:`): the sink applies only where every condition holds at the call or assignment.
     public IReadOnlyList<SinkCondition> When { get; init; } = Array.Empty<SinkCondition>();
 
@@ -36,8 +39,8 @@ public sealed record SinkModel(MemberPattern Member, IReadOnlyList<int> Args)
 public enum SinkConditionKind
 {
     /// `arg: N, matches: R`: argument N is a constant (a literal, a const, a local or a ternary of them) one of whose
-    /// values matches R; `arg: N, is: T.F`: argument N reads the field or property T.F. On a property-set sink (an
-    /// indexer) N is the indexer's argument.
+    /// values matches R; `arg: N, is: T.F`: argument N reads the field or property T.F; `arg: N, typeof: T`: argument N
+    /// is `typeof(U)` where U equals or derives from T. On a property-set sink (an indexer) N is the indexer's argument.
     Argument,
 
     /// `property: P [of: N], matches: R`: the object the sink acts on (or argument N) has its property P set in the
@@ -82,6 +85,9 @@ public sealed record SinkCondition(SinkConditionKind Kind)
 
     /// A Property condition written `unless: R`: it holds when none of the property's constants matches.
     public bool Negated { get; init; }
+
+    /// An Argument condition written `typeof: T`: argument Arg is `typeof(U)` where U equals or derives from T.
+    public string? TypeOf { get; init; }
 }
 
 /// What a guard's call tells (`clean-when:`): its boolean result (true or false), or whether its awaited result, held in a
@@ -273,6 +279,10 @@ public sealed record RuleModel(
     /// Sanitizers with `receiver-type:`: the member's result is clean only when the call's receiver is of that type (or
     /// derives from it).
     public IReadOnlyList<(MemberPattern Member, string ReceiverType)> ReceiverSanitizers { get; init; } = Array.Empty<(MemberPattern, string)>();
+
+    /// Method sanitizers with `param-types:`: the member's result (or user-defined conversion) is clean only when its
+    /// first parameter's type is one of ParamTypes (e.g., FilterDefinition<T>.op_Implicit(BsonDocument)).
+    public IReadOnlyList<(MemberPattern Member, IReadOnlyList<string> ParamTypes)> TypedSanitizers { get; init; } = Array.Empty<(MemberPattern, IReadOnlyList<string>)>();
 
     /// Method sanitizers with `keep-members:` (ruling R-E37 refined, fix round 2): the result keeps what the call was given
     /// as a whole; its properties are known exactly, these as that value and the others as the cleaned value

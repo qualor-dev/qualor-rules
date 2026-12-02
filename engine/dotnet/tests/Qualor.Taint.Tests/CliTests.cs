@@ -312,10 +312,11 @@ public sealed class CliTests : TempDirs
         var texts = doc.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
             .Where(r => r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("artifactLocation").GetProperty("uri").GetString() == "Tls.cs")
             .Select(r => r.GetProperty("message").GetProperty("text").GetString()!).OrderBy(t => t, StringComparer.Ordinal).ToList();
-        Assert.Equal(3, texts.Count);
+        Assert.Equal(4, texts.Count);
         Assert.Equal("csharp.sql-injection: request data reaches a DataTable or DataView filter expression (the DataColumn expression language, not SQL: it can still change which rows match)", texts[0]);
         Assert.Equal("csharp.sql-injection: request data reaches the sql-injection sink", texts[1]);
         Assert.StartsWith("csharp.unsafe-deserialization: request data chooses the type to deserialize: the type comes from the request", texts[2]);
+        Assert.Equal("csharp.unsafe-reflection: request data reaches the unsafe-reflection sink", texts[3]);
     }
 
     [Fact]

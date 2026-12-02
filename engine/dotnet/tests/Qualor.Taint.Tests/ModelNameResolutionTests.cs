@@ -179,8 +179,14 @@ public class ModelNameResolutionTests
         {
             foreach (var k in rule.KeySanitizers.Where(k => k.ReceiverType != null)) yield return (k.ReceiverType!, rule.RuleId + " key receiver-type");
             foreach (var sink in rule.Sinks)
+            {
                 foreach (var n in sink.ParamTypes) yield return (n, rule.RuleId + " param-types");
+                foreach (var t in sink.TypeArgs) yield return (t.Type, rule.RuleId + " sink type-args");
+                foreach (var c in sink.When.Where(c => c.TypeOf != null)) yield return (c.TypeOf!, rule.RuleId + " when typeof");
+            }
             foreach (var (_, receiverType) in rule.ReceiverSanitizers) yield return (receiverType, rule.RuleId + " receiver-type");
+            foreach (var (_, paramTypes) in rule.TypedSanitizers)
+                foreach (var n in paramTypes) yield return (n, rule.RuleId + " sanitizer param-types");
             foreach (var prefix in rule.StringSanitizers.Where(p => p.Type != null)) yield return (prefix.Type!, rule.RuleId + " string-prefix type");
             if (rule.Misuse is { } misuse)
             {
@@ -225,6 +231,7 @@ public class ModelNameResolutionTests
                 if (src.Receiver != null) yield return (src.Receiver, rule.RuleId + " sources receiver");
             }
             foreach (var (s, _) in rule.ReceiverSanitizers) yield return (s, rule.RuleId + " sanitizers");
+            foreach (var (s, _) in rule.TypedSanitizers) yield return (s, rule.RuleId + " sanitizers param-types");
             foreach (var g in rule.Guards) yield return (g.Member, rule.RuleId + " guards");
             foreach (var c in rule.Guards.SelectMany(g => g.When).Where(c => c.Member != null)) yield return (c.Member!, rule.RuleId + " guards assigned-from");
             if (rule.Misuse is { } misuse)
