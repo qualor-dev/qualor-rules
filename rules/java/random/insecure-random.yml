@@ -1,0 +1,178 @@
+rules:
+  - id: java.insecure-random
+    languages: [java]
+    severity: INFO
+    message: >-
+      Non-cryptographic pseudorandom number generators (`java.util.Random`, `Math.random()`,
+      `ThreadLocalRandom`, `SplittableRandom`, non-cryptographic `RandomGenerator` algorithms, and
+      Apache Commons Lang `RandomStringUtils` / `RandomUtils` static or `insecure()` methods)
+      produce predictable outputs (CWE-330, CWE-338). Review this use: backoff jitter, sampling,
+      shuffling, and simulations are fine; session tokens, password reset codes, nonces, keys, and
+      secrets need `java.security.SecureRandom` (or `UUID.randomUUID()`,
+      `RandomStringUtils.secure()`, `RandomUtils.secure()`).
+    metadata:
+      title: Non-cryptographic random number generator (Java)
+      quality: security
+      cwe: ['CWE-330', 'CWE-338']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [stdlib, commons-lang]
+      sources:
+        - https://cwe.mitre.org/data/definitions/330.html
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Random.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/SecureRandom.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StrictMath.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ThreadLocalRandom.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/SplittableRandom.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/random/package-summary.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/random/RandomGenerator.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/random/RandomGeneratorFactory.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/UUID.html
+        - https://commons.apache.org/proper/commons-lang/apidocs/org/apache/commons/lang3/RandomStringUtils.html
+        - https://commons.apache.org/proper/commons-lang/apidocs/org/apache/commons/lang3/RandomUtils.html
+        - https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/RandomStringUtils.html
+        - https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/math/RandomUtils.html
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Hotspot: every creation or call of a non-cryptographic Java PRNG is reported for a person to
+    # review. Backoff jitter, sampling, shuffling, and simulations are fine; session tokens, keys,
+    # nonces, passwords, and verification codes need java.security.SecureRandom. Test code is
+    # excluded (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file):
+    # - For RandomGenerator.of / RandomGeneratorFactory.of, only constant algorithm names (literals
+    #   and static/local final constants) are checked; algorithm names read from parameters or
+    #   configuration are missed (`todoruleid:`).
+    # - Because OpenGrep does not implicitly resolve java.lang.*, unqualified Math.random() and
+    #   StrictMath.random() are matched by name, so a local/nested class named Math or StrictMath
+    #   with a static random() method in the same file is also reported (`todook:`).
+    # - A helper method returning a SecureRandom with static return type Random passed to
+    #   RandomStringUtils.random(..., helper()) is still reported (`todook:`).
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    pattern-either:
+      # 1. java.util.Random (does not match java.security.SecureRandom).
+      - pattern: new java.util.Random(...)
+      - pattern: new java.util.Random(...) { ... }
+      # 2. java.lang.Math.random() and java.lang.StrictMath.random().
+      - pattern: java.lang.Math.random()
+      - pattern: Math.random()
+      - pattern: java.lang.StrictMath.random()
+      - pattern: StrictMath.random()
+      # 3. java.util.concurrent.ThreadLocalRandom.current().
+      - pattern: java.util.concurrent.ThreadLocalRandom.current()
+      # 4. java.util.SplittableRandom.
+      - pattern: new java.util.SplittableRandom(...)
+      # 5. JDK 17+ java.util.random.RandomGenerator & RandomGeneratorFactory.
+      - pattern: java.util.random.RandomGenerator.getDefault()
+      - pattern: java.util.random.RandomGeneratorFactory.getDefault()
+      - patterns:
+          - pattern-either:
+              - pattern: java.util.random.RandomGenerator.of("$ALG")
+              - pattern: java.util.random.RandomGeneratorFactory.of("$ALG")
+              - pattern: java.util.random.RandomGenerator.SplittableGenerator.of("$ALG")
+              - pattern: java.util.random.RandomGenerator.JumpableGenerator.of("$ALG")
+              - pattern: java.util.random.RandomGenerator.LeapableGenerator.of("$ALG")
+              - pattern: java.util.random.RandomGenerator.StreamableGenerator.of("$ALG")
+              - pattern: java.util.random.RandomGenerator.ArbitrarilyJumpableGenerator.of("$ALG")
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(Random|SplittableRandom|Xoroshiro128PlusPlus|Xoshiro256PlusPlus|L(?:32|64|128)X(?:64|128|256|1024)(?:Mix|StarStar)Random)$
+      # 6. Apache Commons Lang 3 RandomStringUtils & RandomUtils.
+      - pattern: org.apache.commons.lang3.RandomStringUtils.insecure()
+      - patterns:
+          - pattern: org.apache.commons.lang3.RandomStringUtils.random(...)
+          - pattern-not: org.apache.commons.lang3.RandomStringUtils.random($A, $B, $C, $D, $E, $F, (java.security.SecureRandom $SR))
+          - pattern-not: org.apache.commons.lang3.RandomStringUtils.random($A, $B, $C, $D, $E, $F, java.security.SecureRandom.getInstance(...))
+          - pattern-not: org.apache.commons.lang3.RandomStringUtils.random($A, $B, $C, $D, $E, $F, java.security.SecureRandom.getInstanceStrong())
+          - pattern-not:
+              patterns:
+                - pattern: org.apache.commons.lang3.RandomStringUtils.random($A, $B, $C, $D, $E, $F, $SR)
+                - pattern-either:
+                    - pattern-inside: |
+                        $SR = new java.security.SecureRandom(...);
+                        ...
+                    - pattern-inside: |
+                        $SR = java.security.SecureRandom.getInstance(...);
+                        ...
+                    - pattern-inside: |
+                        $SR = java.security.SecureRandom.getInstanceStrong();
+                        ...
+      - pattern: org.apache.commons.lang3.RandomStringUtils.randomAlphabetic(...)
+      - pattern: org.apache.commons.lang3.RandomStringUtils.randomAlphanumeric(...)
+      - pattern: org.apache.commons.lang3.RandomStringUtils.randomAscii(...)
+      - pattern: org.apache.commons.lang3.RandomStringUtils.randomGraph(...)
+      - pattern: org.apache.commons.lang3.RandomStringUtils.randomNumeric(...)
+      - pattern: org.apache.commons.lang3.RandomStringUtils.randomPrint(...)
+      - pattern: org.apache.commons.lang3.RandomUtils.insecure()
+      - pattern: org.apache.commons.lang3.RandomUtils.nextBoolean()
+      - pattern: org.apache.commons.lang3.RandomUtils.nextBytes(...)
+      - pattern: org.apache.commons.lang3.RandomUtils.nextDouble(...)
+      - pattern: org.apache.commons.lang3.RandomUtils.nextFloat(...)
+      - pattern: org.apache.commons.lang3.RandomUtils.nextInt(...)
+      - pattern: org.apache.commons.lang3.RandomUtils.nextLong(...)
+      # 7. Legacy Apache Commons Lang 2 RandomStringUtils & math.RandomUtils.
+      - patterns:
+          - pattern: org.apache.commons.lang.RandomStringUtils.random(...)
+          - pattern-not: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, (java.security.SecureRandom $SR))
+          - pattern-not: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, java.security.SecureRandom.getInstance(...))
+          - pattern-not: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, java.security.SecureRandom.getInstanceStrong())
+          - pattern-not:
+              patterns:
+                - pattern: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, $SR)
+                - pattern-either:
+                    - pattern-inside: |
+                        $SR = new java.security.SecureRandom(...);
+                        ...
+                    - pattern-inside: |
+                        $SR = java.security.SecureRandom.getInstance(...);
+                        ...
+                    - pattern-inside: |
+                        $SR = java.security.SecureRandom.getInstanceStrong();
+                        ...
+      - pattern: org.apache.commons.lang.RandomStringUtils.randomAlphabetic(...)
+      - pattern: org.apache.commons.lang.RandomStringUtils.randomAlphanumeric(...)
+      - pattern: org.apache.commons.lang.RandomStringUtils.randomAscii(...)
+      - pattern: org.apache.commons.lang.RandomStringUtils.randomNumeric(...)
+      - patterns:
+          - pattern-either:
+              - pattern: org.apache.commons.lang.math.RandomUtils.nextBoolean(...)
+              - pattern: org.apache.commons.lang.math.RandomUtils.nextDouble(...)
+              - pattern: org.apache.commons.lang.math.RandomUtils.nextFloat(...)
+              - pattern: org.apache.commons.lang.math.RandomUtils.nextInt(...)
+              - pattern: org.apache.commons.lang.math.RandomUtils.nextLong(...)
+          - pattern-not: org.apache.commons.lang.math.RandomUtils.$M((java.security.SecureRandom $SR), ...)
+          - pattern-not: org.apache.commons.lang.math.RandomUtils.$M(java.security.SecureRandom.getInstance(...), ...)
+          - pattern-not: org.apache.commons.lang.math.RandomUtils.$M(java.security.SecureRandom.getInstanceStrong(), ...)
+          - pattern-not:
+              patterns:
+                - pattern: org.apache.commons.lang.math.RandomUtils.$M($SR, ...)
+                - pattern-either:
+                    - pattern-inside: |
+                        $SR = new java.security.SecureRandom(...);
+                        ...
+                    - pattern-inside: |
+                        $SR = java.security.SecureRandom.getInstance(...);
+                        ...
+                    - pattern-inside: |
+                        $SR = java.security.SecureRandom.getInstanceStrong();
+                        ...

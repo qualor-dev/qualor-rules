@@ -24,13 +24,14 @@ These methods return a value from 0.0 up to but not including 1.0, and a cast to
 
 ```java
 import java.util.List;
+import java.util.Random;
 
 public final class Picker {
     private Picker() {
     }
 
-    public static String pick(List<String> names) {
-        return names.get((int) Math.random() * names.size());
+    public static String pick(List<String> names, Random rnd) {
+        return names.get((int) rnd.nextDouble() * names.size());
     }
 }
 ```
@@ -39,13 +40,14 @@ public final class Picker {
 
 ```java
 import java.util.List;
+import java.util.Random;
 
 public final class Picker {
     private Picker() {
     }
 
-    public static String pick(List<String> names) {
-        return names.get((int) (Math.random() * names.size()));
+    public static String pick(List<String> names, Random rnd) {
+        return names.get((int) (rnd.nextDouble() * names.size()));
     }
 }
 ```
