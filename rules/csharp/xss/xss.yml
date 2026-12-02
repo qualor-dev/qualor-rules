@@ -529,19 +529,32 @@ rules:
                   - focus-metavariable: $HTML
               # Classic ASP.NET HttpResponse.Write: ContentType defaults to text/html, so Write is
               # an HTML sink unless ContentType is set to a non-HTML MIME type on the same response
-              # before the write, or when ContentType is explicitly set (or reset) to HTML/XHTML/SVG.
+              # before the write, or when ContentType is explicitly set (or reset) to HTML/XHTML/SVG
+              # and not overridden back to a non-HTML MIME type before the write.
+              - patterns:
+                  - pattern-either:
+                      - pattern: Response.Write($HTML, ...)
+                      - pattern: this.Response.Write($HTML, ...)
+                  - pattern-not-inside: |
+                      Response.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                      ...
+                  - pattern-not-inside: |
+                      this.Response.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                      ...
+                  - pattern-not-inside: |
+                      Response.ContentType = MediaTypeNames.Text.Plain;
+                      ...
+                  - pattern-not-inside: |
+                      this.Response.ContentType = MediaTypeNames.Text.Plain;
+                      ...
+                  - focus-metavariable: $HTML
               - patterns:
                   - pattern-either:
                       - patterns:
                           - pattern: $RESPONSE.Write($HTML, ...)
                           - metavariable-regex:
                               metavariable: $RESPONSE
-                              regex: ^((this\.)?Response|((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)\.Response)$
-                      - patterns:
-                          - pattern: $CTX?.Response.Write($HTML, ...)
-                          - metavariable-regex:
-                              metavariable: $CTX
-                              regex: ^((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)$
+                              regex: ^((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)\.Response$
                       - pattern: (HttpResponse $RESPONSE).Write($HTML, ...)
                       - pattern: (HttpResponseBase $RESPONSE).Write($HTML, ...)
                   - pattern-not-inside: |
@@ -549,6 +562,18 @@ rules:
                       ...
                   - pattern-not-inside: |
                       $RESPONSE.ContentType = MediaTypeNames.Text.Plain;
+                      ...
+                  - focus-metavariable: $HTML
+              - patterns:
+                  - pattern: $CTX?.Response.Write($HTML, ...)
+                  - metavariable-regex:
+                      metavariable: $CTX
+                      regex: ^((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)$
+                  - pattern-not-inside: |
+                      $CTX.Response.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                      ...
+                  - pattern-not-inside: |
+                      $CTX.Response.ContentType = MediaTypeNames.Text.Plain;
                       ...
                   - focus-metavariable: $HTML
               - patterns:
@@ -567,4 +592,34 @@ rules:
                               regex: ^((this\.)?Response|((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)\.Response)$
                       - pattern: (HttpResponse $RESPONSE).Write($HTML, ...)
                       - pattern: (HttpResponseBase $RESPONSE).Write($HTML, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern-inside: |
+                                $RESPONSE.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                                ...
+                            - pattern-inside: |
+                                $RESPONSE.ContentType = MediaTypeNames.Text.Plain;
+                                ...
+                        - pattern-not-inside: |
+                            $RESPONSE.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                            ...
+                            $RESPONSE.ContentType = "=~/(?i)^\s*(text/html|application/xhtml\+xml|image/svg\+xml)/";
+                            ...
+                        - pattern-not-inside: |
+                            $RESPONSE.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                            ...
+                            $RESPONSE.ContentType = MediaTypeNames.Text.Html;
+                            ...
+                        - pattern-not-inside: |
+                            $RESPONSE.ContentType = MediaTypeNames.Text.Plain;
+                            ...
+                            $RESPONSE.ContentType = "=~/(?i)^\s*(text/html|application/xhtml\+xml|image/svg\+xml)/";
+                            ...
+                        - pattern-not-inside: |
+                            $RESPONSE.ContentType = MediaTypeNames.Text.Plain;
+                            ...
+                            $RESPONSE.ContentType = MediaTypeNames.Text.Html;
+                            ...
+                        - pattern: $RESPONSE.Write($HTML, ...)
                   - focus-metavariable: $HTML

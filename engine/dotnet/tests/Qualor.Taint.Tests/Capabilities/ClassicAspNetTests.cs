@@ -249,10 +249,19 @@ public sealed class ClassicAspNetTests
                 if (asJson)
                 {
                     Response.ContentType = "application/json";
+                    Response.Write(q);
                     return Content(q, "application/json");
                 }
                 Response.ContentType = "text/html";
                 Response.Write(q); /*sink*/
+                return View();
+            }
+
+            public ActionResult EchoHtmlOverriddenToJson(string q)
+            {
+                Response.ContentType = "text/html";
+                Response.ContentType = "application/json";
+                Response.Write(q);
                 return View();
             }
 

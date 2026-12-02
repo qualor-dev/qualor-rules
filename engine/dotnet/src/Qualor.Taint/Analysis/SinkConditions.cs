@@ -87,7 +87,11 @@ internal sealed class SinkConditions
                     // A path (`StartInfo.FileName`): the last name is the property of the object the rest leads to.
                     var dot = c.Property!.LastIndexOf('.');
                     if (dot > 0) key += "." + c.Property[..dot];
-                    var matches = AnyMatch(c.Pattern!, facts.PropertyConstants(key, c.Property[(dot + 1)..]));
+                    var propName = c.Property[(dot + 1)..];
+                    var values = original is IInvocationOperation
+                        ? facts.PropertyConstantsBefore(key, propName, original.Syntax, model) ?? facts.PropertyConstants(key, propName)
+                        : facts.PropertyConstants(key, propName);
+                    var matches = AnyMatch(c.Pattern!, values);
                     if (matches == c.Negated) return SinkDecision.No;
                     break;
                 }
@@ -500,6 +504,46 @@ internal sealed class BodyFacts
             .SelectMany(p => Constants(p.Value));
     }
 
+    /// When an unconditional assignment to `key.property` in an enclosing block directly precedes `site` (with no
+    /// intervening branch, loop or try block assigning the same property), returns the constants of that nearest
+    /// assignment; otherwise null so the caller falls back to the body-wide property constants.
+    public IEnumerable<string>? PropertyConstantsBefore(string key, string property, SyntaxNode site, SemanticModel model)
+    {
+        var canonical = Canonical(key);
+        for (var node = site; node != null; node = node.Parent)
+        {
+            if (node is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax) return null;
+            if (node is not Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax statement
+                || statement.Parent is not Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax block) continue;
+            for (var k = block.Statements.IndexOf(statement) - 1; k >= 0; k--)
+            {
+                var prior = block.Statements[k];
+                if (prior is Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax expr
+                    && model.GetOperation(expr.Expression) is ISimpleAssignmentOperation assign
+                    && SinkConditions.Unwrap(assign.Target) is IPropertyReferenceOperation { Arguments.Length: 0 } p
+                    && string.Equals(p.Property.Name, property, StringComparison.OrdinalIgnoreCase)
+                    && Key(p) is { } owner
+                    && Canonical(owner[..owner.LastIndexOf('.')]) == canonical)
+                {
+                    return Constants(assign.Value);
+                }
+                if (prior is not Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax
+                    && _properties.Any(prop =>
+                        string.Equals(prop.Property, property, StringComparison.OrdinalIgnoreCase)
+                        && Canonical(prop.Key) == canonical
+                        && prop.Value.Syntax.SyntaxTree == prior.SyntaxTree
+                        && prior.Span.Contains(prop.Value.Syntax.Span)))
+                {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     /// All invocations in the body (in tree order), used by misuse `with-call:` checks.
     public IReadOnlyList<IInvocationOperation> Invocations => _invocations;
 
@@ -526,6 +570,13 @@ internal sealed class BodyFacts
                 return "this";
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver } implicitReceiver:
                 return Initialized(implicitReceiver) is { } initialized && initialized != implicitReceiver ? Key(initialized) : null;
+            case IConditionalAccessInstanceOperation conditional:
+                for (IOperation? child = conditional, parent = conditional.Parent; parent != null; child = parent, parent = parent.Parent)
+                    if (parent is IConditionalAccessOperation access && access.WhenNotNull == child)
+                        return Key(access.Operation);
+                return null;
+            case IConditionalAccessOperation access:
+                return Key(access.WhenNotNull);
             case IObjectCreationOperation creation:
                 return "N" + creation.Syntax.SpanStart.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case IFieldReferenceOperation f:

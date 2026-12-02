@@ -133,6 +133,91 @@ namespace ClassicXssMvc
             return View();
         }
 
+        public ActionResult MediaTypePlainThenHtmlWrite(string q)
+        {
+            Response.ContentType = MediaTypeNames.Text.Plain;
+            Response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult MediaTypePlainThenMediaTypeHtmlWrite(string q)
+        {
+            Response.ContentType = MediaTypeNames.Text.Plain;
+            Response.ContentType = MediaTypeNames.Text.Html;
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult HtmlThenJsonWrite(string q)
+        {
+            Response.ContentType = "text/html";
+            Response.ContentType = "application/json";
+            // ok: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult HtmlThenMediaTypePlainWrite(string q)
+        {
+            Response.ContentType = "text/html";
+            Response.ContentType = MediaTypeNames.Text.Plain;
+            // ok: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult HtmlThenJsonThenHtmlWrite(string q)
+        {
+            Response.ContentType = "text/html";
+            Response.ContentType = "application/json";
+            Response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult IfJsonWriteReturnElseHtml(string q, bool asJson)
+        {
+            if (asJson)
+            {
+                Response.ContentType = "application/json";
+                // ok: csharp.xss
+                Response.Write(q);
+                return View();
+            }
+            Response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult ThisResponseJsonThenUnqualifiedWrite(string q)
+        {
+            this.Response.ContentType = "application/json";
+            // ok: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult ThisResponseMediaTypePlainThenUnqualifiedWrite(string q)
+        {
+            this.Response.ContentType = MediaTypeNames.Text.Plain;
+            // ok: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult UnqualifiedJsonThenThisResponseWrite(string q)
+        {
+            Response.ContentType = "application/json";
+            // ok: csharp.xss
+            this.Response.Write(q);
+            return View();
+        }
+
         public ActionResult ConditionalHtmlBranch(string q, bool asJson)
         {
             if (asJson)
@@ -149,6 +234,15 @@ namespace ClassicXssMvc
 
         public ActionResult NullConditionalWrite(string q)
         {
+            // ruleid: csharp.xss
+            System.Web.HttpContext.Current?.Response.Write(q);
+            return View();
+        }
+
+        public ActionResult NullConditionalUnrelatedContentType(string q)
+        {
+            var upstream = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.example.com/data");
+            upstream.ContentType = "application/json";
             // ruleid: csharp.xss
             System.Web.HttpContext.Current?.Response.Write(q);
             return View();
@@ -314,6 +408,42 @@ namespace ClassicXssWebForms
         }
     }
 
+    public class MediaTypePlainEchoHandler : IHttpHandler
+    {
+        public bool IsReusable => false;
+
+        public void ProcessRequest(HttpContext context)
+        {
+            context.Response.ContentType = MediaTypeNames.Text.Plain;
+            // ok: csharp.xss
+            context.Response.Write(context.Request["q"]);
+        }
+    }
+
+    public class NullConditionalJsonHandler : IHttpHandler
+    {
+        public bool IsReusable => false;
+
+        public void ProcessRequest(HttpContext context)
+        {
+            context.Response.ContentType = "application/json";
+            // ok: csharp.xss
+            context?.Response.Write(context.Request["q"]);
+        }
+    }
+
+    public class NullConditionalMediaTypePlainHandler : IHttpHandler
+    {
+        public bool IsReusable => false;
+
+        public void ProcessRequest(HttpContext context)
+        {
+            context.Response.ContentType = MediaTypeNames.Text.Plain;
+            // ok: csharp.xss
+            context?.Response.Write(context.Request["q"]);
+        }
+    }
+
     public class ClassicXssWebFormsHelpers
     {
         public void WriteConcrete(HttpResponse response, HttpServerUtility server, HttpRequest req)
@@ -336,6 +466,14 @@ namespace ClassicXssWebForms
             response.ContentType = "application/json";
             response.ContentType = "text/html";
             // ruleid: csharp.xss
+            response.Write(req["q"]);
+        }
+
+        public void WriteConcreteHtmlThenJson(HttpResponse response, HttpRequest req)
+        {
+            response.ContentType = "text/html";
+            response.ContentType = "application/json";
+            // ok: csharp.xss
             response.Write(req["q"]);
         }
     }
