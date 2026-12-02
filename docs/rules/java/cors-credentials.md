@@ -21,11 +21,13 @@ or `Access-Control-Allow-Credentials: true`) together with a wildcard (`"*"` or
 - **Spring MVC and WebFlux `CorsRegistry` / `CorsRegistration`:** `addMapping(...)` chains or local
   `CorsRegistration` variables that combine wildcard origins/patterns (or omitted origins, which
   default to `"*"`) with `allowCredentials(true)`.
-- **Spring `@CrossOrigin`:** `allowCredentials = "true"` with omitted origins/patterns (default
-  `"*"`) or with `"*"` / `CorsConfiguration.ALL` in `origins`, `originPatterns`, or `value`.
-- **Servlet responses and Spring `HttpHeaders`:** `Access-Control-Allow-Credentials: true` paired
-  with `Access-Control-Allow-Origin: "*"` or a raw `request.getHeader("Origin")` without an
-  allow-list check.
+- **Spring `@CrossOrigin`:** `allowCredentials = "true"` with omitted or empty origins/patterns
+  (default `"*"`) or with `"*"` / `CorsConfiguration.ALL` in `origins`, `originPatterns`, or
+  `value`.
+- **Servlet responses and Spring `HttpHeaders`:** `Access-Control-Allow-Credentials: true` (via
+  `setHeader`, `addHeader`, `set`, `add`, or typed `HttpHeaders` setters) paired with
+  `Access-Control-Allow-Origin: "*"` or a raw `request.getHeader("Origin")` without an allow-list
+  check.
 
 Explicit origins (`"https://app.example.com"`), scoped subdomain patterns
 (`"https://*.example.com"`), wildcards without credentials, and allow-list-checked reflected origins

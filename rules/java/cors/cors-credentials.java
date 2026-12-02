@@ -1,5 +1,7 @@
 package com.acme.cors;
 
+import static org.springframework.web.cors.CorsConfiguration.ALL;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
@@ -138,6 +140,14 @@ public class CorsConfigExamples {
         cfg.setAllowedOrigins(List.of("*"));
     }
 
+    CorsConfiguration corsConfigStaticImportAll() {
+        CorsConfiguration cfg = new CorsConfiguration();
+        cfg.setAllowedOriginPatterns(List.of(ALL));
+        // ruleid: java.cors-credentials
+        cfg.setAllowCredentials(true);
+        return cfg;
+    }
+
     CorsConfiguration corsConfigLocalListVariable() {
         CorsConfiguration cfg = new CorsConfiguration();
         List<String> origins = List.of("*");
@@ -222,6 +232,40 @@ public class CorsConfigExamples {
         return cfg;
     }
 
+    CorsConfiguration corsConfigSafeApplyPermitDefaultOverriddenAfterCreds() {
+        CorsConfiguration cfg = new CorsConfiguration().applyPermitDefaultValues();
+        // ok: java.cors-credentials
+        cfg.setAllowCredentials(true);
+        cfg.setAllowedOrigins(List.of("https://app.example.com"));
+        return cfg;
+    }
+
+    CorsConfiguration corsConfigSafeApplyPermitDefaultPatternAfterCreds() {
+        CorsConfiguration cfg = new CorsConfiguration().applyPermitDefaultValues();
+        // ok: java.cors-credentials
+        cfg.setAllowCredentials(true);
+        cfg.setAllowedOriginPatterns(List.of("https://*.example.com"));
+        return cfg;
+    }
+
+    CorsConfiguration corsConfigSafeCredsThenAddOriginBeforeApplyPermitDefault() {
+        CorsConfiguration cfg = new CorsConfiguration();
+        // ok: java.cors-credentials
+        cfg.setAllowCredentials(true);
+        cfg.addAllowedOrigin("https://app.example.com");
+        cfg.applyPermitDefaultValues();
+        return cfg;
+    }
+
+    CorsConfiguration corsConfigSafeCredsThenAddPatternBeforeApplyPermitDefault() {
+        CorsConfiguration cfg = new CorsConfiguration();
+        // ok: java.cors-credentials
+        cfg.setAllowCredentials(true);
+        cfg.addAllowedOriginPattern("https://*.example.com");
+        cfg.applyPermitDefaultValues();
+        return cfg;
+    }
+
     // -------------------------------------------------------------------------
     // Spring MVC CorsRegistry / CorsRegistration
     // -------------------------------------------------------------------------
@@ -271,6 +315,23 @@ public class CorsConfigExamples {
             reg3.allowedMethods("GET");
             // ruleid: java.cors-credentials
             reg3.allowCredentials(true);
+
+            // Mixed fluent + local-variable CorsRegistration (MVC)
+            CorsRegistration regFluent1 = registry.addMapping("/c/**");
+            // ruleid: java.cors-credentials
+            regFluent1.allowedOriginPatterns("*").allowCredentials(true);
+
+            CorsRegistration regFluent2 = registry.addMapping("/c2/**");
+            // ruleid: java.cors-credentials
+            regFluent2.allowCredentials(true).allowedOrigins("*");
+
+            var regInitWild = registry.addMapping("/e/**").allowedOriginPatterns("*");
+            // ruleid: java.cors-credentials
+            regInitWild.allowCredentials(true);
+
+            var regInitBare = registry.addMapping("/f/**").allowedMethods("GET");
+            // ruleid: java.cors-credentials
+            regInitBare.allowCredentials(true);
         }
 
         void mvcRegParam(CorsRegistration reg) {
@@ -342,6 +403,33 @@ public class CorsConfigExamples {
             CorsRegistration reg3 = registry.addMapping("/var3/**")
                     .allowCredentials(true);
             reg3.allowedOrigins("https://app.example.com");
+
+            // Safe mixed fluent + local-variable CorsRegistration (MVC)
+            CorsRegistration regInitSafe = registry.addMapping("/d/**")
+                    .allowedOrigins("https://app.example.com");
+            // ok: java.cors-credentials
+            regInitSafe.allowCredentials(true);
+
+            CorsRegistration regInitPatSafe = registry.addMapping("/d2/**")
+                    .allowedOriginPatterns("https://*.example.com");
+            // ok: java.cors-credentials
+            regInitPatSafe.allowCredentials(true);
+
+            CorsRegistration regFluentSafeAfter = registry.addMapping("/d3/**");
+            // ok: java.cors-credentials
+            regFluentSafeAfter.allowCredentials(true).allowedOrigins("https://app.example.com").allowedMethods("GET");
+
+            CorsRegistration regFluentSafeBefore = registry.addMapping("/d4/**");
+            // ok: java.cors-credentials
+            regFluentSafeBefore.allowedOrigins("https://app.example.com").allowCredentials(true);
+
+            var regFluentSafePat = registry.addMapping("/d5/**");
+            // ok: java.cors-credentials
+            regFluentSafePat.allowedOriginPatterns("https://*.example.com").allowCredentials(true);
+
+            var regFluentSafePatAfter = registry.addMapping("/d6/**");
+            // ok: java.cors-credentials
+            regFluentSafePatAfter.allowCredentials(true).allowedOriginPatterns("https://*.example.com").allowedMethods("GET");
         }
     }
 
@@ -371,10 +459,27 @@ public class CorsConfigExamples {
             // ruleid: java.cors-credentials
             wfReg.allowCredentials(true);
 
+            org.springframework.web.reactive.config.CorsRegistration wfFluent = registry.addMapping("/wc/**");
+            // ruleid: java.cors-credentials
+            wfFluent.allowedOriginPatterns("*").allowCredentials(true);
+
+            var wfInitWild = registry.addMapping("/we/**").allowedOrigins("*");
+            // ruleid: java.cors-credentials
+            wfInitWild.allowCredentials(true);
+
+            var wfInitBare = registry.addMapping("/wf/**").allowedMethods("GET");
+            // ruleid: java.cors-credentials
+            wfInitBare.allowCredentials(true);
+
             // ok: java.cors-credentials
             registry.addMapping("/reactive-safe/**")
                     .allowedOriginPatterns("https://*.example.com")
                     .allowCredentials(true);
+
+            org.springframework.web.reactive.config.CorsRegistration wfInitSafe = registry.addMapping("/wd/**")
+                    .allowedOriginPatterns("https://*.example.com");
+            // ok: java.cors-credentials
+            wfInitSafe.allowCredentials(true);
         }
 
         void webFluxRegParam(org.springframework.web.reactive.config.CorsRegistration reg) {
@@ -443,7 +548,21 @@ public class CorsConfigExamples {
         @GetMapping("/j")
         String j() { return "j"; }
 
+        // ruleid: java.cors-credentials
+        @CrossOrigin(origins = ALL, allowCredentials = "true")
+        @GetMapping("/k")
+        String k() { return "k"; }
+
+        // ruleid: java.cors-credentials
+        @CrossOrigin(origins = {}, allowCredentials = "true")
+        @GetMapping("/l")
+        String l() { return "l"; }
+
         // Safe @CrossOrigin usages
+        // ok: java.cors-credentials
+        @CrossOrigin(origins = {}, originPatterns = "https://*.example.com", allowCredentials = "true")
+        @GetMapping("/ok0")
+        String ok0() { return "ok"; }
         // ok: java.cors-credentials
         @CrossOrigin
         @GetMapping("/ok1")
@@ -507,6 +626,24 @@ public class CorsConfigExamples {
         response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
         // ruleid: java.cors-credentials
         response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
+    }
+
+    void manualMixedSetAndAddHeader(HttpServletResponse response) {
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        // ruleid: java.cors-credentials
+        response.addHeader("Access-Control-Allow-Credentials", "true");
+    }
+
+    void springHttpHeadersGenericSetAdd(HttpServletRequest request, HttpHeaders headers) {
+        headers.set(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+        // ruleid: java.cors-credentials
+        headers.set(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
+    }
+
+    void springHttpHeadersGenericAddReflected(HttpServletRequest request, HttpHeaders headers) {
+        headers.add("Access-Control-Allow-Origin", request.getHeader("Origin"));
+        // ruleid: java.cors-credentials
+        headers.add("Access-Control-Allow-Credentials", "true");
     }
 
     void manualReflectedOriginInline(HttpServletRequest request, HttpServletResponse response) {
@@ -578,6 +715,37 @@ public class CorsConfigExamples {
         headers.setAccessControlAllowCredentials(true);
     }
 
+    void springHttpHeadersReflectedInlineReversed(HttpServletRequest request, HttpHeaders headers) {
+        // ruleid: java.cors-credentials
+        headers.setAccessControlAllowCredentials(true);
+        headers.setAccessControlAllowOrigin(request.getHeader("Origin"));
+    }
+
+    void springHttpHeadersReflectedVarReversed(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        // ruleid: java.cors-credentials
+        headers.setAccessControlAllowCredentials(true);
+        headers.setAccessControlAllowOrigin(origin);
+    }
+
+    void springHttpHeadersReflectedNullCheck(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            headers.setAccessControlAllowOrigin(origin);
+            // ruleid: java.cors-credentials
+            headers.setAccessControlAllowCredentials(true);
+        }
+    }
+
+    void springHttpHeadersReflectedNullCheckReversed(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            // ruleid: java.cors-credentials
+            headers.setAccessControlAllowCredentials(true);
+            headers.setAccessControlAllowOrigin(origin);
+        }
+    }
+
     // Safe manual headers
     void manualSafeExplicitOrigin(HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "https://app.example.com");
@@ -635,15 +803,143 @@ public class CorsConfigExamples {
         return true;
     }
 
+    void manualSafeAllowListNullCheckThrow(HttpServletRequest request, HttpServletResponse response) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            if (!ALLOWED_ORIGINS.contains(origin)) {
+                throw new IllegalArgumentException("forbidden origin");
+            }
+            response.setHeader("Access-Control-Allow-Origin", origin);
+            // ok: java.cors-credentials
+            response.setHeader("Access-Control-Allow-Credentials", "true");
+        }
+    }
+
+    void manualSafeTopLevelEarlyReturn(HttpServletRequest request, HttpServletResponse response) {
+        String origin = request.getHeader("Origin");
+        if (!ALLOWED_ORIGINS.contains(origin)) {
+            return;
+        }
+        response.setHeader("Access-Control-Allow-Origin", origin);
+        // ok: java.cors-credentials
+        response.setHeader("Access-Control-Allow-Credentials", "true");
+    }
+
+    boolean manualSafeTopLevelEarlyReturnValue(HttpServletRequest request, HttpServletResponse response) {
+        String origin = request.getHeader("Origin");
+        if (!ALLOWED_ORIGINS.contains(origin)) {
+            return false;
+        }
+        response.setHeader("Access-Control-Allow-Origin", origin);
+        // ok: java.cors-credentials
+        response.setHeader("Access-Control-Allow-Credentials", "true");
+        return true;
+    }
+
+    void manualSafeTopLevelThrow(HttpServletRequest request, HttpServletResponse response) {
+        String origin = request.getHeader("Origin");
+        if (!ALLOWED_ORIGINS.contains(origin)) {
+            throw new IllegalArgumentException("forbidden origin");
+        }
+        response.setHeader("Access-Control-Allow-Origin", origin);
+        // ok: java.cors-credentials
+        response.setHeader("Access-Control-Allow-Credentials", "true");
+    }
+
     void springHttpHeadersSafe(HttpHeaders headers) {
         headers.setAccessControlAllowOrigin("https://app.example.com");
         // ok: java.cors-credentials
         headers.setAccessControlAllowCredentials(true);
     }
 
+    void springHttpHeadersSafeGenericExplicit(HttpHeaders headers) {
+        headers.set("Access-Control-Allow-Origin", "https://app.example.com");
+        // ok: java.cors-credentials
+        headers.set("Access-Control-Allow-Credentials", "true");
+    }
+
     void springHttpHeadersSafeAllowList(HttpServletRequest request, HttpHeaders headers) {
         String origin = request.getHeader("Origin");
         if (ALLOWED_ORIGINS.contains(origin)) {
+            headers.setAccessControlAllowOrigin(origin);
+            // ok: java.cors-credentials
+            headers.setAccessControlAllowCredentials(true);
+        }
+    }
+
+    void springHttpHeadersSafeTopLevelGuards(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (!ALLOWED_ORIGINS.contains(origin)) {
+            return;
+        }
+        headers.setAccessControlAllowOrigin(origin);
+        // ok: java.cors-credentials
+        headers.setAccessControlAllowCredentials(true);
+    }
+
+    boolean springHttpHeadersSafeTopLevelReturnValue(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (!ALLOWED_ORIGINS.contains(origin)) {
+            return false;
+        }
+        headers.setAccessControlAllowOrigin(origin);
+        // ok: java.cors-credentials
+        headers.setAccessControlAllowCredentials(true);
+        return true;
+    }
+
+    void springHttpHeadersSafeTopLevelThrow(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (!ALLOWED_ORIGINS.contains(origin)) {
+            throw new IllegalArgumentException("forbidden origin");
+        }
+        headers.setAccessControlAllowOrigin(origin);
+        // ok: java.cors-credentials
+        headers.setAccessControlAllowCredentials(true);
+    }
+
+    void springHttpHeadersSafeNullCheckNestedIf(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            if (ALLOWED_ORIGINS.contains(origin)) {
+                headers.setAccessControlAllowOrigin(origin);
+                // ok: java.cors-credentials
+                headers.setAccessControlAllowCredentials(true);
+            }
+        }
+    }
+
+    void springHttpHeadersSafeNullCheckReturn(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            if (!ALLOWED_ORIGINS.contains(origin)) {
+                return;
+            }
+            headers.setAccessControlAllowOrigin(origin);
+            // ok: java.cors-credentials
+            headers.setAccessControlAllowCredentials(true);
+        }
+    }
+
+    boolean springHttpHeadersSafeNullCheckReturnValue(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            if (!ALLOWED_ORIGINS.contains(origin)) {
+                return false;
+            }
+            headers.setAccessControlAllowOrigin(origin);
+            // ok: java.cors-credentials
+            headers.setAccessControlAllowCredentials(true);
+        }
+        return true;
+    }
+
+    void springHttpHeadersSafeNullCheckThrow(HttpServletRequest request, HttpHeaders headers) {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            if (!ALLOWED_ORIGINS.contains(origin)) {
+                throw new IllegalArgumentException("forbidden origin");
+            }
             headers.setAccessControlAllowOrigin(origin);
             // ok: java.cors-credentials
             headers.setAccessControlAllowCredentials(true);
