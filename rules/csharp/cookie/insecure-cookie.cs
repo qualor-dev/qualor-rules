@@ -96,6 +96,7 @@ public class UnsafeCookieUsage : ControllerBase
     public void AssignmentOnLocalVariable()
     {
         var options = new CookieOptions { Secure = true, HttpOnly = true };
+        options.Expires = DateTimeOffset.UtcNow.AddDays(7);
         // ruleid: csharp.insecure-cookie
         options.Secure = false;
     }
@@ -322,6 +323,14 @@ public class SafeCookieUsage : ControllerBase
         // ok: csharp.insecure-cookie
         var sepPastDays = new CookieOptions { Path = "/" };
         sepPastDays.Expires = DateTimeOffset.UtcNow.AddDays(-1);
+        // ok: csharp.insecure-cookie
+        sepPastDays.Secure = false;
+
+        // ok: csharp.insecure-cookie
+        var sepFalseThenPastDays = new CookieOptions { Path = "/" };
+        // ok: csharp.insecure-cookie
+        sepFalseThenPastDays.HttpOnly = false;
+        sepFalseThenPastDays.Expires = DateTimeOffset.UtcNow.AddDays(-1);
 
         // ok: csharp.insecure-cookie
         var sepZeroMax = new CookieOptions { Path = "/" };
@@ -344,7 +353,7 @@ public class SafeCookieUsage : ControllerBase
         sepFalseThenDelete.HttpOnly = false;
         Response.Cookies.Delete("sid", sepFalseThenDelete);
 
-        _ = (unixEpoch, minValue, dtEpoch, dtMinValue, epochCtor, fromUnix, pastDays, zeroMaxAge, zeroSeconds, negSeconds, sepMin, sepPastDays, sepZeroMax, sepFalseThenEpoch, sepInlineEpochFalse);
+        _ = (unixEpoch, minValue, dtEpoch, dtMinValue, epochCtor, fromUnix, pastDays, zeroMaxAge, zeroSeconds, negSeconds, sepMin, sepPastDays, sepFalseThenPastDays, sepZeroMax, sepFalseThenEpoch, sepInlineEpochFalse);
     }
 
     public void SafeCookiePolicyOptions()

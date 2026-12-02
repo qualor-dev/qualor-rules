@@ -266,6 +266,20 @@ rules:
                               $O.$PROP = false;
                               ...
                               $C.Delete($K, $O);
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: |
+                                        $O.Expires = $D.AddDays($N);
+                                        ...
+                                        $O.$PROP = false;
+                                    - pattern: |
+                                        $O.$PROP = false;
+                                        ...
+                                        $O.Expires = $D.AddDays($N);
+                                - metavariable-regex:
+                                    metavariable: $N
+                                    regex: ^-
                       - patterns:
                           - pattern-either:
                               - pattern: (System.Web.HttpCookie $O).Secure = false
