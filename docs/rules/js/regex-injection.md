@@ -9,8 +9,8 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data used as the pattern of a regular expression: `new RegExp(x)` or `RegExp(x)`
-(Express, Fastify, Next.js, Node's `http`). Request data as the text that a constant pattern is
-tested against, and the flags argument, are fine and not reported.
+(Express, Fastify, Next.js, NestJS, Koa, Node's `http`). Request data as the text that a constant
+pattern is tested against, and the flags argument, are fine and not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -70,6 +70,8 @@ app.get('/search', (req, res) => {
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - Node.js http
 - Lodash
 - escape-string-regexp
@@ -101,8 +103,11 @@ app.get('/search', (req, res) => {
 - Results of awaited calls on other objects (a database lookup by a request value) are taken for
   stored data. When a function is passed to such a call (`await cache.wrap(key, async () =>
   ...)`), only the value of the call is; a pattern built inside the callback is checked as usual.
-- Request handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`,
-  `next`, ...): a handler written as `(request, out)` is not checked.
+- Request sources cover Express, Fastify, Next.js, NestJS controller parameter decorators
+  (excluding scalar `Parse*Pipe` parameters) and Koa (`(ctx, next)`, `@koa/router`/`koa-router`
+  routes, `app.use` and typed `Context` handlers in files importing Koa). Handlers are recognised
+  by the name of their second parameter (`res`, `reply`, `ctx`, ...): a handler written as
+  `(request, out)` and destructured NestJS parameter decorators (`@Body() { x }`) are not checked.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -128,6 +133,14 @@ app.get('/search', (req, res) => {
 - <https://nextjs.org/docs/app/api-reference/file-conventions/route>
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring>
 
 ## Tests
