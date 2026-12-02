@@ -618,18 +618,32 @@ rules:
                         $DEFAULT = $ANY
                         ...
     pattern-sinks:
-      # Dynamic module loading: importlib.import_module (1st positional arg or name=, NOT package=
-      # alone), built-in __import__ (1st positional arg or name=), and Django's import_string.
+      # Dynamic module loading: importlib.import_module (1st positional arg, name=, or package=
+      # when name is a relative import starting with '.'), built-in __import__ (1st positional arg
+      # or name=), and Django's import_string. Exclude @unittest.mock.patch decorated test functions
+      # whose decorator name collides with the shared @$APP.patch(...) route pattern.
       - patterns:
           - pattern-either:
               - pattern: importlib.import_module($MOD, ...)
               - pattern: importlib.import_module(..., name=$MOD, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: importlib.import_module($REL, $MOD)
+                      - pattern: importlib.import_module($REL, package=$MOD)
+                      - pattern: importlib.import_module(name=$REL, package=$MOD)
+                  - metavariable-regex:
+                      metavariable: $REL
+                      regex: ^[rRbBuUfF]{0,2}["']\.
               - pattern: __import__($MOD, ...)
               - pattern: __import__(..., name=$MOD, ...)
               - pattern: builtins.__import__($MOD, ...)
               - pattern: builtins.__import__(..., name=$MOD, ...)
               - pattern: django.utils.module_loading.import_string($MOD)
               - pattern: django.utils.module_loading.import_string(..., dotted_path=$MOD, ...)
+          - pattern-not-inside: |
+              @unittest.mock.patch(...)
+              def $MOCKFN(...):
+                ...
           - focus-metavariable: $MOD
       # Callable attribute dispatch via getattr(obj, attr)(...) or assigned-then-called
       # `fn = getattr(obj, attr); fn(...)`. Scoped to callable dispatch so harmless model/object

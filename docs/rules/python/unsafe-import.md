@@ -11,7 +11,8 @@
 HTTP request data controlling dynamic module loading or callable attribute dispatch in Flask,
 Django, FastAPI, and Starlette applications:
 
-- `importlib.import_module(name)` (first positional argument or `name=`) and `__import__(name)`.
+- `importlib.import_module(name)` (first positional argument, `name=`, or `package=` when `name` is
+  a relative module path starting with `.`) and `__import__(name)`.
 - Django's `django.utils.module_loading.import_string(dotted_path)`.
 - Callable `getattr(obj, name)(...)` and assigned-then-called `fn = getattr(obj, name); fn(...)`.
 

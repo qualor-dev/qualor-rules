@@ -73,6 +73,15 @@ def flask_import_unsafe(name):
     m3 = importlib.import_module(name=request.form["plugin"])
     # ruleid: python.unsafe-import
     m4 = import_module(request.headers["X-Plugin"])
+    # Relative import_module with request-controlled package.
+    # ruleid: python.unsafe-import
+    m4b = importlib.import_module(".handler", mod_arg)
+    # ruleid: python.unsafe-import
+    m4c = importlib.import_module(".handler", package=request.args["pkg"])
+    # ruleid: python.unsafe-import
+    m4d = importlib.import_module(name=".handler", package=request.form["pkg"])
+    # ruleid: python.unsafe-import
+    m4e = importlib.import_module(package=request.args["pkg"], name=".handler")
     # ruleid: python.unsafe-import
     m5 = __import__(request.cookies["mod"])
     # ruleid: python.unsafe-import
@@ -85,7 +94,7 @@ def flask_import_unsafe(name):
     m9 = import_string(request.args["cls"])
     # ruleid: python.unsafe-import
     m10 = django.utils.module_loading.import_string(dotted_path=request.form["dotted"])
-    return str((m1, m2, m3, m4, m5, m6, m7, m8, m9, m10))
+    return str((m1, m2, m3, m4, m4b, m4c, m4d, m4e, m5, m6, m7, m8, m9, m10))
 
 
 @app.route("/dispatch/<action>")
@@ -138,6 +147,11 @@ def flask_safe(kind):
     s1 = importlib.import_module("myapp.plugins.pdf")
     # ok: python.unsafe-import
     s2 = importlib.import_module(".handler", package=DEFAULT_PACKAGE)
+    # Absolute import_module ignores package=.
+    # ok: python.unsafe-import
+    s2b = importlib.import_module("json", package=q)
+    # ok: python.unsafe-import
+    s2c = importlib.import_module("json", q)
     # ok: python.unsafe-import
     s3 = __import__("myapp.plugins.pdf")
     # ok: python.unsafe-import
@@ -177,7 +191,7 @@ def flask_safe(kind):
     s16 = loader.import_module(q)
     # ok: python.unsafe-import
     s17 = loader.import_string(q)
-    return str((s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17))
+    return str((s1, s2, s2b, s2c, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17))
 
 
 # Django: function-based views, URL args, JSON body, class-based views.
@@ -270,10 +284,12 @@ def load_plugin(name: str):
 
 # Unit test decorated with @mock.patch (not an HTTP PATCH route decorator).
 @mock.patch("myapp.service.send")
-def test_dispatch_helper(mock_send, action_name):
+def test_dispatch_helper(mock_send, action_name, mod_name):
     # ok: python.unsafe-import
     fn = getattr(Exporter(), action_name)
-    return fn()
+    # ok: python.unsafe-import
+    mod = importlib.import_module(mod_name)
+    return (fn(), mod)
 
 
 # Known limits: membership check allow-list is not recognised; indirect callable dispatch across
