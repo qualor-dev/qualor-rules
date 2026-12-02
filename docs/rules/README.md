@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 120 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 121 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -87,6 +87,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 
 | Rule | Title | Kind | Severity | CWE |
 |---|---|---|---|---|
+| [`qualor:java/code-injection`](java/code-injection.md) | Script or Groovy code built from HTTP request data (Java) | Issue | High | [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) |
 | [`qualor:java/command-injection`](java/command-injection.md) | Operating-system command built from HTTP request data (Java) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
 | [`qualor:java/cors-credentials`](java/cors-credentials.md) | Permissive CORS origin with credentials allowed (Java) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
 | [`qualor:java/csrf-disabled`](java/csrf-disabled.md) | CSRF protection disabled in Spring Security (Java) | Hotspot | Medium | [CWE-352](https://cwe.mitre.org/data/definitions/352.html) |
