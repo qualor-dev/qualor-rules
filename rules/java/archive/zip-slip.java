@@ -1170,6 +1170,85 @@ class ZipFsExtractor {
                     throw new IllegalStateException(ex);
                 }
             });
+            // Two-resource try-with-resources combining FileSystem or OutputStream with walk/newDirectoryStream.
+            try (var fs2 = FileSystems.newFileSystem(zipPath); var entries = Files.walk(fs2.getPath("/"))) {
+                entries.forEach(entry -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+            try (var entries = Files.walk(root); OutputStream log = Files.newOutputStream(dest.resolve("walk.log"))) {
+                entries.forEach(entry -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                        log.write(1);
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+            try (var fs2 = FileSystems.newFileSystem(zipPath); var ds = Files.newDirectoryStream(fs2.getPath("/"))) {
+                for (var entry : ds) {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                }
+            }
+            try (var ds = Files.newDirectoryStream(root); OutputStream log = Files.newOutputStream(dest.resolve("ds.log"))) {
+                for (var entry : ds) {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                    log.write(1);
+                }
+            }
+            try (var fs2 = FileSystems.newFileSystem(zipPath); var entries = Files.walk(fs2.getPath("/"))) {
+                for (var entry : entries.toList()) {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                }
+            }
+            try (var entries = Files.walk(root); OutputStream log = Files.newOutputStream(dest.resolve("list.log"))) {
+                for (var entry : entries.toList()) {
+                    // ok: java.zip-slip
+                    Files.copy(entry, dest.resolve(entry.getFileName().toString()));
+                    log.write(1);
+                }
+            }
+            try (FileSystem fs2 = FileSystems.newFileSystem(zipPath); Stream<Path> entries = Files.walk(fs2.getPath("/"))) {
+                entries.map(e -> e.getFileName()).forEach(name -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.createDirectories(dest.resolve(name.toString()));
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+            try (var fs2 = FileSystems.newFileSystem(zipPath); var entries = Files.walk(fs2.getPath("/"))) {
+                entries.map(e -> e.getFileName()).forEach(name -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.createDirectories(dest.resolve(name.toString()));
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+            try (var entries = Files.walk(root); OutputStream log = Files.newOutputStream(dest.resolve("map.log"))) {
+                entries.map(e -> e.getFileName()).forEach(name -> {
+                    try {
+                        // ok: java.zip-slip
+                        Files.createDirectories(dest.resolve(name.toString()));
+                        log.write(1);
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
             // Non-Path look-alike whose getFileName() is not Path.getFileName() stays reported.
             try (Stream<Path> stream = Files.walk(root)) {
                 for (com.acme.external.RawEntry raw : com.acme.external.RawEntry.wrapAll(stream)) {
@@ -1357,6 +1436,24 @@ class ZipFsExtractor {
                     }
                 });
             }
+            FileSystem jrtPlainFromVar = FileSystems.newFileSystem(jrtUri, Map.of());
+            Files.walkFileTree(jrtPlainFromVar.getPath("/modules"), new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path p, BasicFileAttributes attrs) throws IOException {
+                    // ok: java.zip-slip
+                    Files.copy(p, dest.resolve(p.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            FileSystem jrtPlainFromNewVar = FileSystems.newFileSystem(jrtNewVar, Map.of());
+            Files.walkFileTree(jrtPlainFromNewVar.getPath("/modules"), new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path p, BasicFileAttributes attrs) throws IOException {
+                    // ok: java.zip-slip
+                    Files.copy(p, dest.resolve(p.toString()));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
         } catch (java.net.URISyntaxException ex) {
             throw new IllegalStateException(ex);
         }
@@ -1387,6 +1484,16 @@ class ZipFsExtractor {
         for (Path safeEntry : openZipEntries(zipPath).toList()) {
             // ok: java.zip-slip
             Files.copy(safeEntry, dest.resolve(safeEntry.getFileName().toString()));
+        }
+        try (Stream<Path> safeMapped = openZipEntries(zipPath)) {
+            safeMapped.map(e -> e.getFileName()).forEach(name -> {
+                try {
+                    // ok: java.zip-slip
+                    Files.createDirectories(dest.resolve(name.toString()));
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
         }
     }
 

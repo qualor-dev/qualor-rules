@@ -251,6 +251,16 @@ rules:
                           $URI = new java.net.URI("jrt:/");
                           ...
                           try ($FT $FS = java.nio.file.FileSystems.newFileSystem($URI, ...)) { ... }
+                      - pattern-not-inside: |
+                          $URI = java.net.URI.create("jrt:/");
+                          ...
+                          $FS = java.nio.file.FileSystems.newFileSystem($URI, ...);
+                          ...
+                      - pattern-not-inside: |
+                          $URI = new java.net.URI("jrt:/");
+                          ...
+                          $FS = java.nio.file.FileSystems.newFileSystem($URI, ...);
+                          ...
           - focus-metavariable: $E
     # Paths.get(name): the path carries the entry name. OpenGrep's --taint-intrafile mode reads a
     # one-argument get() as a read of its receiver and would drop it. The name is bare: inside
@@ -301,6 +311,10 @@ rules:
                               ...
                           - pattern-inside: |
                               try ($ST $S = java.nio.file.Files.$FN(...)) { ... }
+                          - pattern-inside: |
+                              try ($R1; $ST $S = java.nio.file.Files.$FN(...)) { ... }
+                          - pattern-inside: |
+                              try ($ST $S = java.nio.file.Files.$FN(...); $R2) { ... }
                       - pattern-inside: $S. ... .forEach(($P) -> $BODY)
                 - pattern-not:
                     patterns:
@@ -319,6 +333,10 @@ rules:
                               ...
                           - pattern-inside: |
                               try ($ST $S = java.nio.file.Files.newDirectoryStream(...)) { ... }
+                          - pattern-inside: |
+                              try ($R1; $ST $S = java.nio.file.Files.newDirectoryStream(...)) { ... }
+                          - pattern-inside: |
+                              try ($ST $S = java.nio.file.Files.newDirectoryStream(...); $R2) { ... }
                       - pattern-inside: |
                           for ($PT $P : $S) { ... }
                 - pattern-not:
@@ -330,6 +348,10 @@ rules:
                               ...
                           - pattern-inside: |
                               try ($ST $S = java.nio.file.Files.$FN(...)) { ... }
+                          - pattern-inside: |
+                              try ($R1; $ST $S = java.nio.file.Files.$FN(...)) { ... }
+                          - pattern-inside: |
+                              try ($ST $S = java.nio.file.Files.$FN(...); $R2) { ... }
                       - pattern-inside: |
                           for ($PT $P : $S. ... .toList()) { ... }
       - patterns:
@@ -339,11 +361,16 @@ rules:
               patterns:
                 - pattern: $S. ... .map(($P) -> $P.getFileName())
                 - pattern-not: java.nio.file.Files.$FN(...). ... .map(($P) -> $P.getFileName())
+                - pattern-not: (java.util.stream.Stream<java.nio.file.Path> $S). ... .map(($P) -> $P.getFileName())
                 - pattern-not-inside: |
                     $S = java.nio.file.Files.$FN(...);
                     ...
                 - pattern-not-inside: |
                     try ($ST $S = java.nio.file.Files.$FN(...)) { ... }
+                - pattern-not-inside: |
+                    try ($R1; $ST $S = java.nio.file.Files.$FN(...)) { ... }
+                - pattern-not-inside: |
+                    try ($ST $S = java.nio.file.Files.$FN(...); $R2) { ... }
       - patterns:
           - pattern-regex: (?s)\A.*newFileSystem.*\z
           - pattern: $S. ... .map($REF)
