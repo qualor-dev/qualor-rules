@@ -1,0 +1,238 @@
+rules:
+  - id: java.insecure-cookie
+    languages: [java]
+    severity: INFO
+    message: >-
+      This cookie is created without setting both `Secure` and `HttpOnly` (CWE-614, CWE-1004).
+      Servlet `Cookie`, Spring `ResponseCookie`, and Jakarta REST `NewCookie` all default both
+      attributes to `false`. Without `Secure` the browser sends the cookie over plain HTTP; without
+      `HttpOnly` client-side scripts can read it via `document.cookie`. Review what the cookie
+      holds: session identifiers, authentication tokens, and sensitive state need both `Secure` and
+      `HttpOnly` enabled.
+    metadata:
+      title: Cookie created without Secure or HttpOnly flag (Java)
+      quality: security
+      cwe: ['CWE-614', 'CWE-1004']
+      owasp: ['A02:2025', 'A05:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs]
+      sources:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/
+        - https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+        - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/cookie
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/ResponseCookie.html
+        - https://jakarta.ee/specifications/restful-ws/3.1/apidocs/jakarta.ws.rs/jakarta/ws/rs/core/newcookie
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Hotspot: what the cookie holds decides whether missing Secure or HttpOnly matters. Covers
+    # Servlet Cookie (javax and jakarta), Spring ResponseCookie (from and fromClientResponse,
+    # fluent chain and builder variable), and Jakarta REST / JAX-RS NewCookie (javax and jakarta,
+    # all constructor arities and Jakarta REST 3.1 NewCookie.Builder). A flag counts as set when
+    # given any value other than literal `false` (so dynamic expressions like request.isSecure()
+    # stay quiet). Cookie deletions (maxAge 0 / Duration.ZERO) are excluded. Test code is excluded.
+    # Performance: keep a flat positive anchor on cookie creation and move detailed flag checks
+    # into a double-negated exclusion (small prefilter, ~0.1 s).
+    # Known limits (each has a `todo` line in the test file):
+    # - A helper method that sets Secure / HttpOnly on a passed Cookie is not followed (`todook:`).
+    # - A cookie deleted using a named max-age constant defined in another class or field rather
+    #   than literal 0 or Duration.ZERO is still reported (`todook:`).
+    # - A helper method returning false passed to setSecure / setHttpOnly is treated as a dynamic
+    #   flag (`todoruleid:`).
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    patterns:
+      - pattern-either: &cookie-anchors
+          - pattern: new jakarta.servlet.http.Cookie(...)
+          - pattern: new javax.servlet.http.Cookie(...)
+          - pattern: org.springframework.http.ResponseCookie.from(...)
+          - pattern: org.springframework.http.ResponseCookie.fromClientResponse(...)
+          - pattern: new jakarta.ws.rs.core.NewCookie(...)
+          - pattern: new javax.ws.rs.core.NewCookie(...)
+          - pattern: new jakarta.ws.rs.core.NewCookie.Builder(...)
+      - pattern-not:
+          patterns:
+            - pattern-either: *cookie-anchors
+            - pattern-not:
+                pattern-either:
+                  # -----------------------------------------------------------------
+                  # 1. Servlet Cookie (jakarta.servlet.http.Cookie & javax.servlet.http.Cookie)
+                  # -----------------------------------------------------------------
+                  # Inline new Cookie(...) not assigned to a local variable.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new jakarta.servlet.http.Cookie(...)
+                          - pattern: new javax.servlet.http.Cookie(...)
+                      - pattern-not-inside: $C = new $CK(...);
+                  # Local variable Cookie missing setSecure / setHttpOnly or passing literal false
+                  # (unless deleted with setMaxAge(0)).
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new jakarta.servlet.http.Cookie(...)
+                          - pattern: new javax.servlet.http.Cookie(...)
+                      - pattern-inside: |
+                          $C = new $CK(...);
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CK
+                          regex: ^(?:(?:jakarta|javax)\.servlet\.http\.)?Cookie$
+                      - pattern-not-inside: |
+                          $C = new $CK(...);
+                          ...
+                          $C.setMaxAge(0);
+                      - pattern-either:
+                          - pattern-inside: |
+                              $C = new $CK(...);
+                              ...
+                              $C.setSecure(false);
+                          - pattern-inside: |
+                              $C = new $CK(...);
+                              ...
+                              $C.setHttpOnly(false);
+                          - patterns:
+                              - pattern: new $CK(...)
+                              - pattern-not-inside: |
+                                  $C = new $CK(...);
+                                  ...
+                                  $C.setSecure($S);
+                          - patterns:
+                              - pattern: new $CK(...)
+                              - pattern-not-inside: |
+                                  $C = new $CK(...);
+                                  ...
+                                  $C.setHttpOnly($H);
+                  # -----------------------------------------------------------------
+                  # 2. Spring ResponseCookie (fluent chain & builder variable)
+                  # -----------------------------------------------------------------
+                  # Fluent chain: ResponseCookie.from/fromClientResponse(...). ... .build()
+                  - patterns:
+                      - pattern: org.springframework.http.ResponseCookie.$F(...)
+                      - pattern-inside: org.springframework.http.ResponseCookie.$F(...). ... .build()
+                      - pattern-not-inside:
+                          patterns:
+                            - pattern-inside: org.springframework.http.ResponseCookie.$F(...). ... .maxAge($AGE). ... .build()
+                            - metavariable-regex: &zero-age
+                                metavariable: $AGE
+                                regex: ^(?:0[lL]?|(?:java\.time\.)?Duration\.(?:ZERO|ofSeconds\(0[lL]?\)))$
+                      - pattern-either:
+                          - pattern-inside: org.springframework.http.ResponseCookie.$F(...). ... .secure(false). ... .build()
+                          - pattern-inside: org.springframework.http.ResponseCookie.$F(...). ... .httpOnly(false). ... .build()
+                          - patterns:
+                              - pattern: org.springframework.http.ResponseCookie.$F(...)
+                              - pattern-not-inside: org.springframework.http.ResponseCookie.$F(...). ... .secure($S). ... .build()
+                          - patterns:
+                              - pattern: org.springframework.http.ResponseCookie.$F(...)
+                              - pattern-not-inside: org.springframework.http.ResponseCookie.$F(...). ... .httpOnly($H). ... .build()
+                  # Builder variable: builder = ResponseCookie.from/fromClientResponse(...); ...
+                  - patterns:
+                      - pattern: org.springframework.http.ResponseCookie.$F(...)
+                      - pattern-inside: |
+                          $B = org.springframework.http.ResponseCookie.$F(...);
+                          ...
+                      - pattern-not-inside:
+                          patterns:
+                            - pattern-inside: |
+                                $B = org.springframework.http.ResponseCookie.$F(...);
+                                ...
+                                $B.maxAge($AGE);
+                            - metavariable-regex: *zero-age
+                      - pattern-either:
+                          - pattern-inside: |
+                              $B = org.springframework.http.ResponseCookie.$F(...);
+                              ...
+                              $B.secure(false);
+                          - pattern-inside: |
+                              $B = org.springframework.http.ResponseCookie.$F(...);
+                              ...
+                              $B.httpOnly(false);
+                          - patterns:
+                              - pattern: org.springframework.http.ResponseCookie.$F(...)
+                              - pattern-not-inside: |
+                                  $B = org.springframework.http.ResponseCookie.$F(...);
+                                  ...
+                                  $B.secure($S);
+                          - patterns:
+                              - pattern: org.springframework.http.ResponseCookie.$F(...)
+                              - pattern-not-inside: |
+                                  $B = org.springframework.http.ResponseCookie.$F(...);
+                                  ...
+                                  $B.httpOnly($H);
+                  # -----------------------------------------------------------------
+                  # 3. Jakarta REST / JAX-RS NewCookie constructors & Builder
+                  # -----------------------------------------------------------------
+                  # 1-arg NewCookie(Cookie) and 2-arg NewCookie(name, value): both flags default false.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new $NC($A)
+                          - pattern: new $NC($N, $V)
+                      - metavariable-regex: &newcookie-type
+                          metavariable: $NC
+                          regex: ^(?:(?:jakarta|javax)\.ws\.rs\.core\.)?NewCookie$
+                  # 4-arg NewCookie(Cookie, comment, maxAge, secure) and 7-arg NewCookie(name, value, path, domain, comment, maxAge, secure):
+                  # httpOnly defaults false.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new $NC($CK, $CMT, $AGE, $SEC)
+                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, $SEC)
+                      - metavariable-regex: *newcookie-type
+                      - metavariable-regex:
+                          metavariable: $AGE
+                          regex: ^(?!0$).+
+                  # 6-arg, 8-arg A, 10-arg, and 11-arg NewCookie constructors passing literal false
+                  # for secure or httpOnly.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new $NC($CK, $CMT, $AGE, $EXP, false, $HTTP)
+                          - pattern: new $NC($CK, $CMT, $AGE, $EXP, $SEC, false)
+                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, false, $HTTP)
+                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, $SEC, false)
+                          - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, false, $HTTP)
+                          - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, $SEC, false)
+                          - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, false, $HTTP, $SS)
+                          - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, $SEC, false, $SS)
+                      - metavariable-regex: *newcookie-type
+                      - metavariable-regex:
+                          metavariable: $AGE
+                          regex: ^(?!0$).+
+                  # 8-arg B: NewCookie(name, value, path, domain, int version, comment, int maxAge, boolean secure)
+                  # (sets httpOnly=false; distinguished from 8-arg A by integer/version arg 5).
+                  - patterns:
+                      - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $SEC)
+                      - metavariable-regex: *newcookie-type
+                      - metavariable-regex:
+                          metavariable: $VER
+                          regex: ^(\d+|(?:Cookie|NewCookie)\.DEFAULT_VERSION)$
+                      - metavariable-regex:
+                          metavariable: $AGE
+                          regex: ^(?!0$).+
+                  # Jakarta REST 3.1 NewCookie.Builder fluent chain.
+                  - patterns:
+                      - pattern: new jakarta.ws.rs.core.NewCookie.Builder(...)
+                      - pattern-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .build()
+                      - pattern-not-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .maxAge(0). ... .build()
+                      - pattern-either:
+                          - pattern-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .secure(false). ... .build()
+                          - pattern-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .httpOnly(false). ... .build()
+                          - patterns:
+                              - pattern: new jakarta.ws.rs.core.NewCookie.Builder(...)
+                              - pattern-not-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .secure($S). ... .build()
+                          - patterns:
+                              - pattern: new jakarta.ws.rs.core.NewCookie.Builder(...)
+                              - pattern-not-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .httpOnly($H). ... .build()
