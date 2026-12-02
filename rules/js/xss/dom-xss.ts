@@ -118,6 +118,25 @@ export function typedPostMessage(el: HTMLElement): void {
       el.innerHTML = data;
     }
   });
+
+  window.addEventListener('message', ({ data, origin }: MessageEvent<string>) => {
+    if (origin === 'https://trusted.example') {
+      // ok: js.dom-xss
+      el.innerHTML = data;
+    }
+  });
+}
+
+// Destructured non-browser `{ location }` parameter (e.g. router props) stays quiet.
+export function renderFromRouterProps(
+  el: HTMLElement,
+  { location }: { location: { href: string; pathname: string } },
+): void {
+  // ok: js.dom-xss
+  el.innerHTML = location.href;
+  const { pathname } = location;
+  // ok: js.dom-xss
+  el.innerHTML = pathname;
 }
 
 // Server-side Express request is not a browser DOM source.

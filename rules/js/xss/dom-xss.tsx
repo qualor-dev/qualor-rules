@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import DOMPurify from 'dompurify';
+import { sanitize as cleanHtml } from 'isomorphic-dompurify';
 import sanitizeHtml from 'sanitize-html';
 import escapeHtml from 'escape-html';
 import { encode as heEncode } from 'he';
@@ -39,6 +40,10 @@ export function HashBanner() {
       />
       <div
         // ok: js.dom-xss
+        dangerouslySetInnerHTML={{ __html: cleanHtml(hash) }}
+      />
+      <div
+        // ok: js.dom-xss
         dangerouslySetInnerHTML={{ __html: sanitizeHtml(queryMsg) }}
       />
       <div
@@ -65,6 +70,23 @@ export function StaticOrPropHtml({ html }: { html: string }) {
     <div
       // ok: js.dom-xss
       dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+// Destructured non-browser `{ location }` component props (e.g. React Router / Remix / Gatsby).
+export function RouterBanner({
+  html,
+  location,
+}: {
+  html: string;
+  location: { hash: string; pathname: string };
+}) {
+  return (
+    <div
+      title={html}
+      // ok: js.dom-xss
+      dangerouslySetInnerHTML={{ __html: location.pathname }}
     />
   );
 }

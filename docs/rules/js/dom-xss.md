@@ -13,17 +13,20 @@ sanitization:
 
 - **Sources:** `location.hash`, `location.search`, `location.href`, `location.pathname` (via
   `window.location`, `document.location`, `globalThis.location`, `self.location`, bare `location`,
-  or destructured bindings), `document.URL`, `document.documentURI`, `document.baseURI`,
-  `document.referrer`, `window.name`, `globalThis.name`, and `event.data` inside `window` /
-  global `message` event listeners and `onmessage` handlers.
+  local aliases, optional-chained accesses, or destructured bindings), `document.URL`,
+  `document.documentURI`, `document.baseURI`, `document.referrer`, `window.name`,
+  `globalThis.name`, and `event.data` inside `window` / global `message` event listeners and
+  `onmessage` handlers.
 - **Sinks:** `innerHTML`, `outerHTML`, `insertAdjacentHTML()` (second argument), `document.write()`
-  and `document.writeln()`, `Range.createContextualFragment()`, `iframe.srcdoc`,
-  `DOMParser.parseFromString()` with HTML, SVG, or XML MIME types, and React
-  `dangerouslySetInnerHTML`.
+  and `document.writeln()`, `Range.createContextualFragment()`, `iframe.srcdoc` and
+  `iframe.setAttribute('srcdoc', ...)`, `DOMParser.parseFromString()` with HTML, SVG, or XML MIME
+  types, and React `dangerouslySetInnerHTML` (JSX props and `createElement` / `jsx` calls).
 
 Safe text APIs (`textContent`, `innerText`, `document.createTextNode()`), non-HTML attributes,
-`DOMPurify.sanitize()`, `sanitize-html`, `escape-html`, `he.escape()` / `he.encode()`,
-`validator.escape()`, numeric and boolean conversions, constant allow-list lookups, and `message`
+direct inert `DOMParser.parseFromString(...).body.textContent` / `.documentElement.textContent` /
+`.body.innerText` reads, `DOMPurify.sanitize()`, `sanitize-html`, `escape-html`, `he.escape()` /
+`he.encode()`, `validator.escape()`, `typeof`, numeric and boolean conversions, constant
+allow-list lookups, non-browser `{ location }` parameters or local bindings, and `message`
 listeners that check `event.origin` against a specific origin or allow-list are not reported.
 <!-- end: what-it-finds -->
 
@@ -90,10 +93,14 @@ function showBanner(banner, richContainer) {
 
 <!-- begin: known-limits -->
 - An `event.origin` check extracted into a separate helper function
-  (`if (!isTrustedOrigin(event.origin)) return;`) is not recognised as a guard, so `event.data`
-  remains reported.
+  (`if (!isTrustedOrigin(event.origin)) return;`) or written as a `switch (event.origin)` statement
+  is not recognised as a guard, so `event.data` remains reported.
 - A `message` listener parameter that destructures `data` with a default value
   (`({ data = '' }) => ...`) is not matched.
+- Multi-step inert `DOMParser.parseFromString(..., 'text/html')` text extraction (storing the
+  parsed document in a variable and only reading `.body.textContent`) is still reported, and
+  `parseFromString` is matched by method name and HTML/SVG/XML MIME type without requiring
+  `new DOMParser()` in the same file.
 - Data flow is tracked within a single file (`--taint-intrafile`); flows that cross module
   boundaries are not followed.
 <!-- end: known-limits -->

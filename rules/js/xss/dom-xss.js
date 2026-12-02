@@ -96,6 +96,47 @@ function locationSourcesIntoSinks(el, iframe, range) {
 
   // ruleid: js.dom-xss
   range.createContextualFragment(window.location.hash);
+
+  // iframe.setAttribute('srcdoc', ...) sets raw HTML (case-insensitive attribute name).
+  // ruleid: js.dom-xss
+  iframe.setAttribute('srcdoc', window.location.hash);
+  // ruleid: js.dom-xss
+  iframe.setAttribute('SRCDOC', window.location.search);
+
+  // Optional chaining on browser DOM sources.
+  // ruleid: js.dom-xss
+  el.innerHTML = window.location?.hash;
+  // ruleid: js.dom-xss
+  el.innerHTML = window?.location.search;
+  // ruleid: js.dom-xss
+  el.innerHTML = window?.location?.href;
+  // ruleid: js.dom-xss
+  el.innerHTML = document?.referrer;
+  // ruleid: js.dom-xss
+  el.innerHTML = window?.name;
+
+  // Aliased window.location preserves tainted properties while keeping safe ones quiet.
+  const loc = window.location;
+  // ruleid: js.dom-xss
+  el.innerHTML = loc.hash;
+  // ok: js.dom-xss
+  el.innerHTML = loc.origin;
+
+  const docLoc = document.location;
+  // ruleid: js.dom-xss
+  el.innerHTML = docLoc.search;
+
+  const globalLoc = globalThis.location;
+  // ruleid: js.dom-xss
+  el.innerHTML = globalLoc.href;
+
+  const selfLoc = self.location;
+  // ruleid: js.dom-xss
+  el.innerHTML = selfLoc.pathname;
+
+  const winDocLoc = window.document.location;
+  // ruleid: js.dom-xss
+  el.innerHTML = winDocLoc.toString();
 }
 
 function destructuredLocationSources(el) {
@@ -181,6 +222,25 @@ function documentAndWindowNameSources(el, iframe) {
   // ruleid: js.dom-xss
   el.innerHTML = ref;
 
+  // Multi-line destructured document.URL.
+  const {
+    URL: multiLineDocUrl,
+  } = document;
+  // ruleid: js.dom-xss
+  el.innerHTML = multiLineDocUrl;
+
+  // Destructured window.name and globalThis.name (non-window objects stay quiet).
+  const { name: winName } = window;
+  // ruleid: js.dom-xss
+  el.innerHTML = winName;
+  const { name } = globalThis;
+  // ruleid: js.dom-xss
+  el.innerHTML = name;
+  const userObj = { name: 'Ada' };
+  const { name: userName } = userObj;
+  // ok: js.dom-xss
+  el.innerHTML = userName;
+
   // ruleid: js.dom-xss
   iframe.contentDocument.write(window.name);
   // ruleid: js.dom-xss
@@ -209,6 +269,24 @@ function domParserAndReactCreateElement(el) {
   parser.parseFromString(payload, 'text/plain');
   // ok: js.dom-xss
   parser.parseFromString(payload, 'application/json');
+
+  // Direct inert text extraction from a detached parsed document.
+  // ok: js.dom-xss
+  el.textContent = new DOMParser().parseFromString(payload, 'text/html').body.textContent;
+  // ok: js.dom-xss
+  el.textContent = parser.parseFromString(payload, 'text/html').documentElement.textContent;
+  // ok: js.dom-xss
+  el.textContent = parser.parseFromString(payload, 'text/html').body.innerText;
+
+  // Non-JSX/createElement calls holding a dangerouslySetInnerHTML property are not sinks.
+  // ok: js.dom-xss
+  console.log({ dangerouslySetInnerHTML: { __html: payload } });
+  // ok: js.dom-xss
+  console.log('div', { dangerouslySetInnerHTML: { __html: payload } });
+
+  const jsx = (type, props) => ({ type, props });
+  // ruleid: js.dom-xss
+  jsx('div', { dangerouslySetInnerHTML: { __html: payload } });
 
   // ruleid: js.dom-xss
   return React.createElement('div', { dangerouslySetInnerHTML: { __html: payload } });
@@ -334,6 +412,51 @@ function unguardedPostMessageListeners(el) {
     el.innerHTML = event.data;
   }
   addEventListener('message', onBareMessage);
+
+  function onGlobalMessage(event) {
+    // ruleid: js.dom-xss
+    el.innerHTML = event.data;
+  }
+  globalThis.addEventListener('message', onGlobalMessage);
+
+  function onSelfMessage(event) {
+    // ruleid: js.dom-xss
+    el.innerHTML = event.data;
+  }
+  self.addEventListener('message', onSelfMessage);
+
+  function onWinOnMessage(event) {
+    // ruleid: js.dom-xss
+    el.innerHTML = event.data;
+  }
+  window.onmessage = onWinOnMessage;
+
+  // Hoisted named message handler registered before its declaration.
+  window.addEventListener('message', onHoistedMessage);
+  function onHoistedMessage(event) {
+    // ruleid: js.dom-xss
+    el.innerHTML = event.data;
+  }
+
+  // Named message handlers that destructure `{ data }` in their parameter list.
+  function onDestructuredNamed({ data }) {
+    // ruleid: js.dom-xss
+    el.innerHTML = data;
+  }
+  window.addEventListener('message', onDestructuredNamed);
+
+  const onDestructuredArrow = ({ data }) => {
+    // ruleid: js.dom-xss
+    el.innerHTML = data;
+  };
+  window.addEventListener('message', onDestructuredArrow);
+
+  // Unrelated function destructuring `{ data }` not registered as a message listener.
+  function unrelatedDestruct({ data }) {
+    // ok: js.dom-xss
+    el.innerHTML = data;
+  }
+  unrelatedDestruct({ data: 'static' });
 }
 
 function guardedPostMessageListeners(el) {
@@ -518,6 +641,175 @@ function guardedPostMessageListeners(el) {
     el.innerHTML = event.data;
   };
   window.addEventListener('message', onTrustedMessage);
+
+  // Guarded named destructured handler.
+  function onSafeDestructured({ data, origin }) {
+    if (origin !== 'https://trusted.example') return;
+    // ok: js.dom-xss
+    el.innerHTML = data;
+  }
+  window.addEventListener('message', onSafeDestructured);
+
+  // Destructured positive equality guards (`origin === '...'`).
+  window.addEventListener('message', ({ data, origin }) => {
+    if (origin === 'https://trusted.example') {
+      // ok: js.dom-xss
+      el.innerHTML = data;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    const { data, origin } = event;
+    if (origin === 'https://trusted.example') {
+      // ok: js.dom-xss
+      el.innerHTML = data;
+    }
+  });
+
+  // Destructuring `const { data } = event;` AFTER an early-exit guard or INSIDE a positive guard.
+  window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://trusted.example') return;
+    const { data } = event;
+    // ok: js.dom-xss
+    el.innerHTML = data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin === 'https://trusted.example') {
+      const { data: safeHtml } = event;
+      // ok: js.dom-xss
+      el.innerHTML = safeHtml;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (!ALLOWED_ORIGINS.includes(event.origin)) return;
+    const { data } = event;
+    // ok: js.dom-xss
+    el.innerHTML = data;
+  });
+
+  // Strict multi-origin allow-lists (every operand checks event.origin against a trusted origin).
+  window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://a.example' && event.origin !== 'https://b.example') return;
+    // ok: js.dom-xss
+    el.innerHTML = event.data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin === 'https://a.example' || event.origin === 'https://b.example') {
+      // ok: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    if (origin !== 'https://a.example' && origin !== 'https://b.example') return;
+    // ok: js.dom-xss
+    el.innerHTML = data;
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    if (origin === 'https://a.example' || origin === 'https://b.example') {
+      // ok: js.dom-xss
+      el.innerHTML = data;
+    }
+  });
+
+  // 2-statement allow-list early exits, indexOf variants, else branches, copied data, and loose ==/!=.
+  window.addEventListener('message', (event) => {
+    if (!ALLOWED_ORIGINS.includes(event.origin)) {
+      console.warn('rejected origin');
+      return;
+    }
+    // ok: js.dom-xss
+    el.innerHTML = event.data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (!TRUSTED_ORIGIN_SET.has(event.origin)) {
+      console.warn('rejected origin');
+      return;
+    }
+    // ok: js.dom-xss
+    el.innerHTML = event.data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (ALLOWED_ORIGINS.indexOf(event.origin) < 0) return;
+    // ok: js.dom-xss
+    el.innerHTML = event.data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (ALLOWED_ORIGINS.indexOf(event.origin) !== -1) {
+      // ok: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (ALLOWED_ORIGINS.indexOf(event.origin) >= 0) {
+      // ok: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://trusted.example') {
+      console.warn('bad origin');
+    } else {
+      // ok: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (!ALLOWED_ORIGINS.includes(event.origin)) {
+      console.warn('bad origin');
+    } else {
+      // ok: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    const copied = event.data;
+    if (!ALLOWED_ORIGINS.includes(event.origin)) return;
+    // ok: js.dom-xss
+    el.innerHTML = copied;
+  });
+
+  window.addEventListener('message', (event) => {
+    const copied = event.data;
+    if (event.origin === 'https://trusted.example') {
+      // ok: js.dom-xss
+      el.innerHTML = copied;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    const copied = event.data;
+    if (event.origin !== 'https://trusted.example') {
+      console.warn('rejected');
+      return;
+    }
+    // ok: js.dom-xss
+    el.innerHTML = copied;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin != 'https://trusted.example') return;
+    // ok: js.dom-xss
+    el.innerHTML = event.data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin == 'https://trusted.example') {
+      // ok: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
 }
 
 function weakOrBrokenPostMessageGuards(el, other) {
@@ -614,6 +906,134 @@ function weakOrBrokenPostMessageGuards(el, other) {
     // ruleid: js.dom-xss
     other.innerHTML = window.location.hash;
   });
+
+  // Sink BEFORE early-exit guard on copied or destructured event.data stays untrusted.
+  window.addEventListener('message', (event) => {
+    const copied = event.data;
+    // ruleid: js.dom-xss
+    el.innerHTML = copied;
+    if (event.origin !== 'https://trusted.example') return;
+  });
+
+  window.addEventListener('message', (event) => {
+    const { data } = event;
+    // ruleid: js.dom-xss
+    el.innerHTML = data;
+    if (event.origin !== 'https://trusted.example') return;
+  });
+
+  // Tautology bypass on destructured `{ data, origin }`.
+  window.addEventListener('message', ({ data, origin }) => {
+    if (origin !== origin) return;
+    // ruleid: js.dom-xss
+    el.innerHTML = data;
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    if (origin === origin) {
+      // ruleid: js.dom-xss
+      el.innerHTML = data;
+    }
+  });
+
+  // Unbraced single-statement sinks in failing guard branches stay untrusted.
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (event.origin !== 'https://trusted.example') return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if ('https://trusted.example' !== event.origin) return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (event.origin != 'https://trusted.example') return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (event.origin !== 'https://trusted.example' || !event.data) return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (!event.data || event.origin !== 'https://trusted.example') return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (event.origin !== 'https://a.example' && event.origin !== 'https://b.example') return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (!ALLOWED_ORIGINS.includes(event.origin)) return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (!TRUSTED_ORIGIN_SET.has(event.origin)) return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (ALLOWED_ORIGINS.indexOf(event.origin) === -1) return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    // ruleid: js.dom-xss
+    if (ALLOWED_ORIGINS.indexOf(event.origin) < 0) return (el.innerHTML = event.data);
+  });
+
+  window.addEventListener('message', (event) => {
+    const copied = event.data;
+    // ruleid: js.dom-xss
+    if (event.origin !== 'https://trusted.example') return (el.innerHTML = copied);
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    // ruleid: js.dom-xss
+    if (origin !== 'https://trusted.example') return (el.innerHTML = data);
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    // ruleid: js.dom-xss
+    if (origin !== 'https://a.example' && origin !== 'https://b.example') return (el.innerHTML = data);
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    // ruleid: js.dom-xss
+    if (!ALLOWED_ORIGINS.includes(origin)) return (el.innerHTML = data);
+  });
+
+  window.addEventListener('message', ({ data, origin }) => {
+    // ruleid: js.dom-xss
+    if (!TRUSTED_ORIGIN_SET.has(origin)) return (el.innerHTML = data);
+  });
+
+  // Mixed compound checks (non-origin operand weakens the guard) stay untrusted.
+  const isProd = false;
+  const isDev = true;
+  window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://trusted.example' && isProd) return;
+    // ruleid: js.dom-xss
+    el.innerHTML = event.data;
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin === 'https://trusted.example' || isDev) {
+      // ruleid: js.dom-xss
+      el.innerHTML = event.data;
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://a.example' && event.origin !== '*') return;
+    // ruleid: js.dom-xss
+    el.innerHTML = event.data;
+  });
 }
 
 // --- Safe DOM APIs and non-DOM look-alikes ---
@@ -709,6 +1129,48 @@ function shadowedLocalLocation(el) {
   const { hash } = location;
   // ok: js.dom-xss
   el.innerHTML = hash;
+}
+
+function destructuredLocationParam(el, { html, location }) {
+  // ok: js.dom-xss
+  el.innerHTML = location.href;
+  const { hash } = location;
+  // ok: js.dom-xss
+  el.innerHTML = hash;
+  return html;
+}
+
+const destructuredLocationArrow = (el, { location }) => {
+  // ok: js.dom-xss
+  el.innerHTML = location.search;
+};
+
+function destructuredLocalPropsLocation(el, props) {
+  const { location } = props;
+  // ok: js.dom-xss
+  el.innerHTML = location.pathname;
+  const { hash } = location;
+  // ok: js.dom-xss
+  el.innerHTML = hash;
+}
+
+function destructuredBrowserLocation(el) {
+  const { location } = window;
+  // ruleid: js.dom-xss
+  el.innerHTML = location.hash;
+}
+
+function destructuredDocumentLocation(el) {
+  const { location } = document;
+  // ruleid: js.dom-xss
+  el.innerHTML = location.search;
+}
+
+function renamedLocationParam(el, { location: loc }) {
+  // Renaming the prop to `loc` leaves bare `location` referring to window.location.
+  // ruleid: js.dom-xss
+  el.innerHTML = location.hash;
+  return loc;
 }
 
 // Server-side Express handler data belongs to js.xss, not js.dom-xss.
@@ -808,6 +1270,8 @@ function sanitizersAndConversions(el) {
   el.innerHTML = String(!raw);
   // ok: js.dom-xss
   el.innerHTML = String(raw instanceof String);
+  // ok: js.dom-xss
+  el.innerHTML = typeof raw;
 
   // Look-alike sanitize() method on an arbitrary object is NOT DOMPurify.
   const cleaner = { sanitize: (s) => s.trim() };
@@ -867,6 +1331,10 @@ function allowListTables(el) {
   const dynamic = { banner: window.location.hash };
   // ruleid: js.dom-xss
   el.innerHTML = dynamic['banner'];
+
+  // exact: true check - a sink inside the index expression of a constant allow-list still fires.
+  // ruleid: js.dom-xss
+  void BANNERS[(el.innerHTML = window.location.hash)];
 }
 
 // Container propagation (Array.push, Map.set) and in-file helper propagation.
@@ -908,6 +1376,23 @@ function knownLimits(el) {
     // todoruleid: js.dom-xss
     el.innerHTML = data;
   });
+
+  // Switch-based event.origin allow-list is not recognised as a guard.
+  window.addEventListener('message', (event) => {
+    switch (event.origin) {
+      case 'https://trusted.example':
+        // todook: js.dom-xss
+        el.innerHTML = event.data;
+        break;
+      default:
+        break;
+    }
+  });
+
+  // Multi-step inert DOMParser.parseFromString text extraction is still reported.
+  // todook: js.dom-xss
+  const parsedDoc = new DOMParser().parseFromString(window.location.hash, 'text/html');
+  el.textContent = parsedDoc.body.textContent;
 }
 
 module.exports = {
@@ -923,6 +1408,12 @@ module.exports = {
   shadowedLocationArrow,
   shadowedLocationCallback,
   shadowedLocalLocation,
+  destructuredLocationParam,
+  destructuredLocationArrow,
+  destructuredLocalPropsLocation,
+  destructuredBrowserLocation,
+  destructuredDocumentLocation,
+  renamedLocationParam,
   expressHandler,
   sanitizersAndConversions,
   allowListTables,
