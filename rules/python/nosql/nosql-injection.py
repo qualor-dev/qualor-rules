@@ -25,12 +25,22 @@ db = client["shop"]
 users = db["users"]
 attr_db = client.shop
 attr_users = attr_db.users
+inline_sub_users = MongoClient("mongodb://localhost:27017/")["shop"]["users"]
+inline_attr_users = MongoClient("mongodb://localhost:27017/").shop.users
+two_sub_users = client["shop"]["users"]
+two_attr_users = client.shop.users
 get_users = db.get_collection("users")
 direct_users = Collection(db, "users")
 
 motor_client = AsyncIOMotorClient("mongodb://localhost:27017/")
 motor_db = motor_client["shop"]
 motor_users = motor_db["users"]
+motor_attr_db = motor_client.shop
+motor_attr_users = motor_attr_db.users
+motor_inline_sub = AsyncIOMotorClient("mongodb://localhost:27017/")["shop"]["users"]
+motor_inline_attr = AsyncIOMotorClient("mongodb://localhost:27017/").shop.users
+motor_two_sub = motor_client["shop"]["users"]
+motor_two_attr = motor_client.shop.users
 
 
 def get_text():
@@ -90,6 +100,14 @@ def flask_login():
     # ruleid: python.nosql-injection
     u3b = attr_users.find(body)
     # ruleid: python.nosql-injection
+    u3b1 = inline_sub_users.find(body)
+    # ruleid: python.nosql-injection
+    u3b2 = inline_attr_users.find(body)
+    # ruleid: python.nosql-injection
+    u3b3 = two_sub_users.find(body)
+    # ruleid: python.nosql-injection
+    u3b4 = two_attr_users.find(body)
+    # ruleid: python.nosql-injection
     u3c = get_users.find(body)
     # ruleid: python.nosql-injection
     u3d = direct_users.find(body)
@@ -121,7 +139,7 @@ def flask_login():
     body["tenant"] = str(body["tenant"])
     # ruleid: python.nosql-injection
     u9 = users.find_one({"password": body["password"]})
-    return str((u1, u2, u3, u3b, u3c, u3d, u3e, u3f, u3g, u3h, u4, u5, u6, u6b, u7, u8, u9))
+    return str((u1, u2, u3, u3b, u3b1, u3b2, u3b3, u3b4, u3c, u3d, u3e, u3f, u3g, u3h, u4, u5, u6, u6b, u7, u8, u9))
 
 
 def find_with_typed_collection(coll: Collection, mcoll: AsyncIOMotorCollection):
@@ -423,9 +441,19 @@ async def fastapi_dict(body: dict):
     b = await motor_users.find_one(body)
     # ruleid: python.nosql-injection
     b2 = motor_users.find(body)
+    # ruleid: python.nosql-injection
+    b3 = motor_attr_users.find(body)
+    # ruleid: python.nosql-injection
+    b4 = motor_inline_sub.find(body)
+    # ruleid: python.nosql-injection
+    b5 = motor_inline_attr.find(body)
+    # ruleid: python.nosql-injection
+    b6 = motor_two_sub.find(body)
+    # ruleid: python.nosql-injection
+    b7 = motor_two_attr.find(body)
     # ok: python.nosql-injection
     c = await motor_users.find_one({"user": str(body["user"])})
-    return {"ok": bool((a, b, b2, c))}
+    return {"ok": bool((a, b, b2, b3, b4, b5, b6, b7, c))}
 
 
 @api.post("/motor/nullable-dict")
