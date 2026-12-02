@@ -8,16 +8,20 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-SQL text built from HTTP request data (Jakarta Servlet, Spring MVC, Jakarta REST) and run through:
+SQL text built from HTTP request data (Jakarta Servlet, Spring MVC, Spring WebFlux, Jakarta REST)
+and run through:
 
 - JDBC: `Statement.executeQuery`, `executeUpdate`, `execute`, `addBatch`, and
   `Connection.prepareStatement` / `prepareCall` with a built statement text;
 - Spring JDBC: `JdbcTemplate`, `NamedParameterJdbcTemplate` and `JdbcClient` methods that take SQL;
-- JPA and Hibernate: `createQuery`, `createNativeQuery` and similar methods that take query text.
+- JPA and Hibernate: `createQuery`, `createNativeQuery` and similar methods that take query text;
+- Spring R2DBC and R2DBC SPI: `DatabaseClient.sql`, `Connection.createStatement` and `Batch.add`.
 
-Request data means servlet request getters, annotated handler parameters (`@RequestParam`,
-`@PathVariable`, `@RequestHeader`, `@RequestBody` objects, `@RequestPart` parts, `@QueryParam`,
-`@PathParam`, ...), and the body and headers of a Spring `HttpEntity` or `RequestEntity` parameter.
+Request data means servlet request getters, Spring WebFlux `ServerHttpRequest`, `ServerWebExchange`
+form/multipart data and functional `ServerRequest` getters, annotated handler parameters
+(`@RequestParam`, `@PathVariable`, `@RequestHeader`, `@RequestBody` objects and `Mono`/`Flux`
+bodies, `@RequestPart` parts, `@QueryParam`, `@PathParam`, ...), and the body and headers of a
+Spring `HttpEntity` or `RequestEntity` parameter.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -90,7 +94,8 @@ public class OrderController {
 
 <!-- begin: how-to-fix -->
 - Keep the SQL text constant and bind values: a `PreparedStatement` with `?` placeholders and its
-  setters, the argument list of `JdbcTemplate` methods, named parameters, or JPA `setParameter`.
+  setters, the argument list of `JdbcTemplate` methods, named parameters, R2DBC `bind` /
+  `bindValues`, or JPA `setParameter`.
 - For identifiers (a column to sort by), choose from a fixed allow-list such as a `Map.of(...)` of
   constants or an enum.
 - Converting the value to a number (`Integer.parseInt`) also makes it safe.
@@ -100,9 +105,11 @@ public class OrderController {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 - JDBC
 - Spring JDBC (JdbcTemplate)
+- Spring R2DBC
 - Jakarta Persistence (JPA)
 
 ## Known limits
@@ -112,8 +119,10 @@ public class OrderController {
   `RequestEntity` (the request body and headers). That misses a Spring MVC simple-type
   parameter (`String term`), which Spring binds from the request, and the Jakarta REST entity
   parameter (the request body).
-- Only scalar types count as safe: an enum, a `List<Long>` or an `Optional<Long>` parameter is
-  still reported, although it cannot carry SQL.
+- Only scalar types (and `Mono`/`Flux` of them) count as safe: an enum, a `List<Long>` or an
+  `Optional<Long>` parameter is still reported, although it cannot carry SQL.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - A value added to a list (`List.add`) makes the whole list request data, so a constant element
   read back from the same list is reported too.
 - Taint is followed through the methods of one file, not into other files: a helper in another
@@ -156,6 +165,16 @@ public class OrderController {
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/RequestEntity.html>
 - <https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/r2dbc/core/DatabaseClient.html>
+- <https://docs.spring.io/spring-data/r2dbc/reference/index.html>
+- <https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Connection.html>
 
 ## Tests
 

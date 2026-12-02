@@ -15,7 +15,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [servlet, spring-mvc, jax-rs, jdbc, spring-jdbc, jpa]
+      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs, jdbc, spring-jdbc, r2dbc, jpa]
       sources:
         - https://cwe.mitre.org/data/definitions/89.html
         - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
@@ -40,14 +40,27 @@ rules:
         - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/RequestEntity.html
         - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html
         - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html
+        - https://docs.spring.io/spring-framework/reference/web/webflux.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/r2dbc/core/DatabaseClient.html
+        - https://docs.spring.io/spring-data/r2dbc/reference/index.html
+        - https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Connection.html
       since: 2026.10.0
     # Known limits (each has a `todo` line in the test file):
     # - A handler parameter without an annotation is not a source: only annotated parameters
-    #   are, and a Spring MVC HttpEntity or RequestEntity (the request body and headers). That
-    #   misses a Spring MVC simple-type parameter (`String term`), which Spring binds as
+    #   are, and a Spring MVC/WebFlux HttpEntity or RequestEntity (the request body and headers).
+    #   That misses a Spring MVC simple-type parameter (`String term`), which Spring binds as
     #   a request parameter, and the Jakarta REST entity parameter (the request body).
-    # - Only the scalar types listed below count as safe: an enum, a `List<Long>` or an
-    #   `Optional<Long>` parameter is still a source, although it cannot carry SQL.
+    # - Only the scalar types listed below (and Mono/Flux of them) count as safe: an enum, a
+    #   `List<Long>` or an `Optional<Long>` parameter is still a source, although it cannot carry SQL.
+    # - Reactor pipelines (Mono/Flux) propagate taint into inline lambda parameters (map, flatMap,
+    #   flatMapMany, flatMapIterable, concatMap, switchMap, filter, doOnNext, ...), not through
+    #   method references (`mono.flatMap(this::helper)` is missed).
     # - A value added to a list (`List.add`) makes the whole list request data: a constant
     #   element read back from the same list is reported too (OpenGrep's --taint-intrafile does
     #   not tell the elements apart). Map entries are told apart by constant keys.
@@ -83,10 +96,10 @@ rules:
           - metavariable-regex:
               metavariable: $GET
               regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getRequestURI|getRequestURL|getPathInfo|getReader|getInputStream|getPart|getParts)$
-      # Spring MVC and Jakarta REST: the controller-method parameters bound from the request
-      # (query, path, matrix, header, cookie, form, body, multipart part, model attribute).
-      # Numbers, booleans, UUIDs and dates are converted by the framework and cannot carry
-      # injected text.
+      # Spring MVC, Spring WebFlux and Jakarta REST: the controller-method parameters bound from
+      # the request (query, path, matrix, header, cookie, form, body, multipart part, model
+      # attribute). Numbers, booleans, UUIDs and dates (including Mono/Flux of them) are
+      # converted by the framework and cannot carry injected text.
       - patterns:
           # @$ANN(...) also matches an annotation written without parentheses.
           - pattern-inside: $RET $M(..., @$ANN(...) $T $P, ...) { ... }
@@ -95,9 +108,10 @@ rules:
               regex: ^(\w+\.)*(RequestParam|PathVariable|MatrixVariable|RequestHeader|CookieValue|RequestBody|RequestPart|ModelAttribute|PathParam|QueryParam|MatrixParam|HeaderParam|CookieParam|FormParam)$
           - metavariable-regex:
               metavariable: $T
-              regex: ^(?!(\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)$)
+              regex: ^(?!((\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)|(reactor\.core\.publisher\.)?(Mono|Flux)\s*<\s*(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\s*>)$)
           - pattern: $P
-      # Spring MVC: an HttpEntity or RequestEntity parameter holds the request body.
+      # Spring MVC and Spring WebFlux: an HttpEntity or RequestEntity parameter holds the request
+      # body.
       - patterns:
           # @$MAP(...) also matches a mapping annotation written without parentheses.
           - pattern-inside: |
@@ -110,8 +124,63 @@ rules:
               metavariable: $T
               regex: ^(org\.springframework\.http\.)?(HttpEntity|RequestEntity)\s*<
           - pattern: $P
+      # Spring WebFlux: ServerHttpRequest getters (typed, or reached through
+      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest()).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.http.server.reactive.ServerHttpRequest $R).$WF_GET(...)
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).getRequest().$WF_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest().$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.server.ServerWebExchange $E).getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+          - metavariable-regex:
+              metavariable: $WF_GET
+              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress|getLocalAddress)$
+          # RequestPath.contextPath() is the server-configured application base path (like Servlet
+          # getContextPath()), not attacker-controlled request data.
+          - pattern-not-inside: $ANY.getPath().contextPath()
+      # Spring WebFlux: ServerWebExchange form and multipart bodies (directly or through
+      # ServerRequest.exchange()).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).$EX_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().$EX_GET(...)
+          - metavariable-regex:
+              metavariable: $EX_GET
+              regex: ^(getFormData|getMultipartData)$
+      # Spring WebFlux functional endpoints: ServerRequest getters on a typed parameter or on the
+      # untyped lambda parameter of RouterFunctions.route(...). Scalar body targets
+      # (bodyToMono(Integer.class), etc.) are excluded.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).$SR_GET(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
+                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                  - pattern: $SR.$SR_GET(...)
+          - metavariable-regex:
+              metavariable: $SR_GET
+              regex: ^(queryParam|queryParams|pathVariable|pathVariables|headers|cookies|bodyToMono|bodyToFlux|body|formData|multipartData|uri|uriBuilder|path|pathContainer|remoteAddress)$
+          - pattern-not:
+              patterns:
+                - pattern: $SR.$SR_BODY($CLS)
+                - metavariable-regex:
+                    metavariable: $SR_BODY
+                    regex: ^(bodyToMono|bodyToFlux)$
+                - metavariable-regex:
+                    metavariable: $CLS
+                    regex: ^(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\.class$
     pattern-propagators:
-      # SQL text assembled with a StringBuilder or StringBuffer.
+      # Text assembled with a StringBuilder or StringBuffer.
       - pattern: $SB.append($X)
         from: $X
         to: $SB
@@ -136,6 +205,22 @@ rules:
               types: [StringBuilder, StringBuffer]
         from: $X
         to: $SB
+      # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
+      # into its single-argument lambda parameter, and keep Optional.orElseGet tainted when the
+      # Optional itself holds request data.
+      - patterns:
+          - pattern: $M.$OP($X -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $X
+      - by-side-effect: false
+        patterns:
+          - pattern: $OUT
+          - pattern: $M.orElseGet(...)
+        from: $M
+        to: $OUT
     pattern-sanitizers:
       - pattern: Integer.parseInt(...)
       - pattern: Long.parseLong(...)
@@ -287,4 +372,49 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(createQuery|createNativeQuery|createSQLQuery|createSelectionQuery|createMutationQuery)$
+          - focus-metavariable: $SQL
+      # Spring R2DBC and R2DBC SPI: the SQL text of DatabaseClient.sql, Connection.createStatement
+      # and Batch.add (bind(...) / bindValues(...) bind parameter values).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.r2dbc.core.DatabaseClient $DC).sql($SQL)
+              - pattern: org.springframework.r2dbc.core.DatabaseClient.create(...).sql($SQL)
+              - pattern: org.springframework.r2dbc.core.DatabaseClient.builder(). ... .build().sql($SQL)
+              - pattern: (org.springframework.data.r2dbc.core.R2dbcEntityTemplate $RT).getDatabaseClient().sql($SQL)
+              - pattern: (org.springframework.data.r2dbc.core.R2dbcEntityOperations $RT).getDatabaseClient().sql($SQL)
+              - pattern: (io.r2dbc.spi.Connection $RC).createStatement($SQL)
+              - pattern: (io.r2dbc.spi.Batch $RB).add($SQL)
+              - pattern: (io.r2dbc.spi.Connection $RC).createBatch(). ... .add($SQL)
+          - focus-metavariable: $SQL
+      # Spring R2DBC: a var-held DatabaseClient or ConnectionFactory.create() lambda connection.
+      # Context is checked by exclusion to keep the prefilter small.
+      - patterns:
+          - pattern: $DC.sql($SQL)
+          - pattern-not:
+              patterns:
+                - pattern: $DC.sql($SQL)
+                - pattern-not-inside:
+                    pattern-either:
+                      - pattern-inside: |
+                          $DC = org.springframework.r2dbc.core.DatabaseClient.create(...);
+                          ...
+                      - pattern-inside: |
+                          $DC = org.springframework.r2dbc.core.DatabaseClient.builder(). ... .build();
+                          ...
+                      - pattern-inside: |
+                          $DC = (org.springframework.data.r2dbc.core.R2dbcEntityTemplate $RT).getDatabaseClient();
+                          ...
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern: $RC.createStatement($SQL)
+          - pattern-not:
+              patterns:
+                - pattern: $RC.createStatement($SQL)
+                - pattern-not-inside: Mono.from((io.r2dbc.spi.ConnectionFactory $CF).create()). ... .$OP($RC -> $BODY)
+          - focus-metavariable: $SQL
+      # Spring R2DBC: DatabaseClient.sql(Supplier<String>) with an expression or block lambda.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.r2dbc.core.DatabaseClient $DC).sql(() -> { ... return $SQL; })
+              - pattern: (org.springframework.r2dbc.core.DatabaseClient $DC).sql(() -> <... $SQL ...>)
           - focus-metavariable: $SQL

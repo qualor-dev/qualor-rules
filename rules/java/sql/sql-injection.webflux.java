@@ -1,0 +1,325 @@
+package com.acme.shop.webflux;
+
+import io.r2dbc.spi.Batch;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.data.r2dbc.core.R2dbcEntityOperations;
+import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.reactive.function.BodyExtractors;
+import org.springframework.web.reactive.function.server.RequestPredicates;
+import org.springframework.web.reactive.function.server.RouterFunction;
+import org.springframework.web.reactive.function.server.RouterFunctions;
+import org.springframework.web.reactive.function.server.ServerRequest;
+import org.springframework.web.reactive.function.server.ServerResponse;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+// Spring WebFlux annotated controllers and R2DBC DatabaseClient / Connection sinks.
+@RestController
+class ReactiveOrderController {
+    private DatabaseClient databaseClient;
+    private R2dbcEntityTemplate entityTemplate;
+    private R2dbcEntityOperations entityOps;
+    private ConnectionFactory connectionFactory;
+
+    record OrderFilter(String customer, String status) {}
+    static class SqlNote {
+        void sql(String text) {}
+        void createStatement(String text) {}
+    }
+
+    @GetMapping("/reactive/orders/{customer}")
+    Flux<Map<String, Object>> list(
+            @PathVariable String customer,
+            @RequestParam String sort,
+            @RequestHeader("X-Tenant") String tenant,
+            @CookieValue("region") String region,
+            @ModelAttribute OrderFilter filter,
+            @RequestParam int limit,
+            @RequestParam UUID requestId) {
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE customer = '" + customer + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql(() -> "SELECT * FROM orders ORDER BY " + sort).fetch().all();
+        databaseClient.sql(() -> {
+            String q = "SELECT * FROM orders WHERE tenant = '" + tenant + "'";
+            // ruleid: java.sql-injection
+            return q;
+        }).fetch().all();
+        databaseClient.sql(() -> {
+            String ignored = tenant;
+            // ok: java.sql-injection
+            return "SELECT * FROM orders";
+        }).fetch().all();
+        // ruleid: java.sql-injection
+        entityTemplate.getDatabaseClient().sql("SELECT * FROM orders WHERE region = '" + region + "'").fetch().all();
+        // ruleid: java.sql-injection
+        entityOps.getDatabaseClient().sql("SELECT * FROM orders WHERE region = '" + region + "'").fetch().all();
+        // ruleid: java.sql-injection
+        DatabaseClient.create(connectionFactory).sql("SELECT * FROM orders WHERE status = '" + filter.status() + "'").fetch().all();
+        // ruleid: java.sql-injection
+        DatabaseClient.builder().connectionFactory(connectionFactory).build().sql("SELECT * FROM orders WHERE customer = '" + customer + "'").fetch().all();
+        var createdClient = DatabaseClient.create(connectionFactory);
+        // ruleid: java.sql-injection
+        createdClient.sql("SELECT * FROM orders WHERE customer = '" + customer + "'").fetch().all();
+        var templateClient = entityTemplate.getDatabaseClient();
+        // ruleid: java.sql-injection
+        templateClient.sql("SELECT * FROM orders WHERE customer = '" + customer + "'").fetch().all();
+        var client = DatabaseClient.builder().connectionFactory(connectionFactory).build();
+        // ruleid: java.sql-injection
+        client.sql("SELECT * FROM orders WHERE customer = '" + customer + "'").fetch().all();
+
+        // Unrelated classes with sql() / createStatement() methods are not R2DBC sinks.
+        SqlNote note = new SqlNote();
+        // ok: java.sql-injection
+        note.sql("SELECT * FROM orders WHERE customer = '" + customer + "'");
+        // ok: java.sql-injection
+        note.createStatement("SELECT * FROM orders WHERE customer = '" + customer + "'");
+
+        // Bound parameters with constant SQL are safe.
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE customer = :customer").bind("customer", customer).fetch().all();
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE tenant = $1").bind(0, tenant).fetch().all();
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE region = :region").bindValues(Map.of("region", region)).fetch().all();
+        // ok: java.sql-injection
+        databaseClient.sql(() -> "SELECT * FROM orders WHERE customer = :customer").bind("customer", customer).fetch().all();
+        // Scalar parameters are converted by Spring WebFlux.
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders LIMIT " + limit + " -- " + requestId).fetch().all();
+        return Flux.empty();
+    }
+
+    @PostMapping("/reactive/orders")
+    Mono<Void> create(
+            @RequestBody Mono<String> noteMono,
+            @RequestBody Flux<String> tagsFlux,
+            @RequestBody Mono<OrderFilter> filterMono,
+            @RequestBody Mono<Integer> countMono,
+            @RequestBody Flux<UUID> idsFlux) {
+        noteMono.flatMap(note ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("INSERT INTO notes VALUES ('" + note + "')").then()
+        );
+        filterMono.map(f -> f.customer()).flatMap(c ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM orders WHERE customer = '" + c + "'").then()
+        );
+        tagsFlux.filter(t -> !t.isEmpty()).doOnNext(t ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("DELETE FROM tags WHERE name = '" + t + "'").then()
+        );
+        noteMono.flatMapMany(note ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM notes WHERE body = '" + note + "'").fetch().all()
+        );
+        noteMono.flatMapIterable(note -> List.of(note)).flatMap(item ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM notes WHERE body = '" + item + "'").then()
+        );
+        noteMono.switchIfEmpty(Mono.just("anon")).flatMap(note ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM notes WHERE body = '" + note + "'").then()
+        );
+        noteMono.defaultIfEmpty("anon").flatMap(note ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM notes WHERE body = '" + note + "'").then()
+        );
+        // Reactive scalar body types cannot carry SQL.
+        countMono.flatMap(count ->
+            // ok: java.sql-injection
+            databaseClient.sql("SELECT * FROM orders LIMIT " + count).then()
+        );
+        idsFlux.flatMap(id ->
+            // ok: java.sql-injection
+            databaseClient.sql("SELECT * FROM orders WHERE id = '" + id + "'").then()
+        );
+        // Bound parameter inside a reactive pipeline is safe.
+        noteMono.flatMap(note ->
+            // ok: java.sql-injection
+            databaseClient.sql("INSERT INTO notes VALUES (:note)").bind("note", note).then()
+        );
+        return Mono.empty();
+    }
+
+    @GetMapping("/reactive/exchange")
+    Mono<Void> fromExchange(ServerWebExchange exchange, ServerHttpRequest request, Connection conn, Batch batch) {
+        String q = request.getQueryParams().getFirst("q");
+        // ruleid: java.sql-injection
+        conn.createStatement("SELECT * FROM items WHERE name = '" + q + "'").execute();
+        // ok: java.sql-injection
+        conn.createStatement("SELECT * FROM items WHERE name = $1").bind(0, q).execute();
+        // ruleid: java.sql-injection
+        batch.add("DELETE FROM items WHERE tag = '" + request.getHeaders().getFirst("X-Tag") + "'");
+        // ruleid: java.sql-injection
+        conn.createBatch().add("SELECT 1").add("DELETE FROM items WHERE path = '" + request.getPath().value() + "'").execute();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM items WHERE uri = '" + request.getURI().toString() + "'").then();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM items WHERE cookie = '" + request.getCookies().getFirst("sid").getValue() + "'").then();
+        request.getBody().flatMap(buf ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("INSERT INTO raw VALUES ('" + buf.toString() + "')").then()
+        );
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM audit WHERE remote = '" + request.getRemoteAddress() + "'").then();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM audit WHERE local = '" + request.getLocalAddress() + "'").then();
+
+        // Chained and var-held ServerWebExchange.getRequest().
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM items WHERE q = '" + exchange.getRequest().getQueryParams().getFirst("q") + "'").then();
+        var req = exchange.getRequest();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM items WHERE h = '" + req.getHeaders().getFirst("X-H") + "'").then();
+
+        // Form and multipart data on ServerWebExchange.
+        exchange.getFormData().flatMap(form ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM users WHERE name = '" + form.getFirst("name") + "'").then()
+        );
+        exchange.getMultipartData().flatMap(parts ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM uploads WHERE key = '" + parts.getFirst("file").name() + "'").then()
+        );
+
+        // ConnectionFactory reactive pipeline.
+        Mono.from(connectionFactory.create()).flatMapMany(c ->
+            // ruleid: java.sql-injection
+            c.createStatement("SELECT * FROM items WHERE name = '" + q + "'").execute()
+        );
+        Mono.from(connectionFactory.create()).flatMapMany(c ->
+            // ok: java.sql-injection
+            c.createStatement("SELECT * FROM items WHERE name = $1").bind(0, q).execute()
+        );
+
+        // Server-managed exchange attributes, contextPath, and HTTP method/request id are not request sources.
+        Object principal = exchange.getAttributes().get("principal");
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM users WHERE role = '" + principal + "'").then();
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM audit WHERE ctx = '" + exchange.getRequest().getPath().contextPath().value() + "'").then();
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM audit WHERE method = '" + exchange.getRequest().getMethod() + "'").then();
+        // ok: java.sql-injection
+        databaseClient.sql("SELECT * FROM audit WHERE req_id = '" + exchange.getRequest().getId() + "'").then();
+        return Mono.empty();
+    }
+}
+
+// Functional WebFlux endpoints (ServerRequest and RouterFunctions).
+class ReactiveOrderHandler {
+    private DatabaseClient databaseClient;
+
+    private Mono<Void> runQuery(String sqlPart) {
+        // A method reference passed to flatMap is not followed into the target method.
+        // todoruleid: java.sql-injection
+        return databaseClient.sql("SELECT * FROM items WHERE name = '" + sqlPart + "'").then();
+    }
+
+    Mono<ServerResponse> handle(ServerRequest request) {
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE id = '" + request.pathVariable("id") + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE id = '" + request.pathVariables().get("id") + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE q = '" + request.queryParam("q").orElse("none") + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE q = '" + request.queryParam("q").orElseGet(() -> "none") + "'").fetch().all();
+        request.queryParam("q").map(String::trim).ifPresent(q ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM orders WHERE q = '" + q + "'").fetch().all()
+        );
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE p = '" + request.queryParams().getFirst("p") + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE h = '" + request.headers().firstHeader("X-Key") + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE c = '" + request.cookies().getFirst("sid").getValue() + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE u = '" + request.uri().toString() + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE b = '" + request.uriBuilder().build() + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE path = '" + request.path() + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE pc = '" + request.pathContainer().value() + "'").fetch().all();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM orders WHERE ra = '" + request.remoteAddress().map(Object::toString).orElse("") + "'").fetch().all();
+        request.bodyToMono(String.class).flatMap(body ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("INSERT INTO logs VALUES ('" + body + "')").then()
+        );
+        request.bodyToFlux(String.class).flatMap(line ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("INSERT INTO logs VALUES ('" + line + "')").then()
+        );
+        request.body(BodyExtractors.toMono(String.class)).flatMap(raw ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("INSERT INTO logs VALUES ('" + raw + "')").then()
+        );
+        request.formData().flatMap(form ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM users WHERE name = '" + form.getFirst("name") + "'").then()
+        );
+        request.multipartData().flatMap(mp ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM uploads WHERE name = '" + mp.getFirst("f").name() + "'").then()
+        );
+        // Through ServerRequest.exchange().
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM logs WHERE q = '" + request.exchange().getRequest().getQueryParams().getFirst("q") + "'").then();
+        var exReq = request.exchange().getRequest();
+        // ruleid: java.sql-injection
+        databaseClient.sql("SELECT * FROM logs WHERE h = '" + exReq.getHeaders().getFirst("X-H") + "'").then();
+        request.exchange().getFormData().flatMap(form ->
+            // ruleid: java.sql-injection
+            databaseClient.sql("SELECT * FROM logs WHERE f = '" + form.getFirst("f") + "'").then()
+        );
+        // Scalar body types stay clean.
+        request.bodyToMono(Integer.class).flatMap(n ->
+            // ok: java.sql-injection
+            databaseClient.sql("SELECT * FROM orders LIMIT " + n).then()
+        );
+        request.bodyToFlux(Long.class).flatMap(id ->
+            // ok: java.sql-injection
+            databaseClient.sql("SELECT * FROM orders WHERE id = " + id).then()
+        );
+        request.bodyToMono(String.class).flatMap(this::runQuery);
+        return ServerResponse.ok().build();
+    }
+
+    RouterFunction<ServerResponse> routes() {
+        RouterFunction<ServerResponse> single = RouterFunctions.route(
+            RequestPredicates.GET("/fn/single/{id}"),
+            req -> {
+                // ruleid: java.sql-injection
+                databaseClient.sql("SELECT * FROM orders WHERE id = '" + req.pathVariable("id") + "'").fetch().all();
+                return ServerResponse.ok().build();
+            }
+        );
+        return RouterFunctions.route()
+            .GET("/fn/builder/{id}", req -> {
+                // ruleid: java.sql-injection
+                databaseClient.sql("SELECT * FROM orders WHERE id = '" + req.pathVariable("id") + "'").fetch().all();
+                return ServerResponse.ok().build();
+            })
+            .build();
+    }
+}
