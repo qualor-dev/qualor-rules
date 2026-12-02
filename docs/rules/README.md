@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 119 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 120 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -96,6 +96,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:java/jackson-default-typing`](java/jackson-default-typing.md) | Unrestricted polymorphic deserialization in Jackson or SnakeYAML (Java) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
 | [`qualor:java/jwt-unverified`](java/jwt-unverified.md) | JWT signature verification disabled or skipped (Java) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
 | [`qualor:java/ldap-injection`](java/ldap-injection.md) | LDAP search filter built from HTTP request data (Java) | Issue | High | [CWE-90](https://cwe.mitre.org/data/definitions/90.html) |
+| [`qualor:java/nosql-injection`](java/nosql-injection.md) | MongoDB query built from HTTP request data (Java) | Issue | High | [CWE-943](https://cwe.mitre.org/data/definitions/943.html) |
 | [`qualor:java/open-redirect`](java/open-redirect.md) | Redirect to a URL from HTTP request data (Java) | Issue | Medium | [CWE-601](https://cwe.mitre.org/data/definitions/601.html) |
 | [`qualor:java/path-traversal`](java/path-traversal.md) | File path built from HTTP request data (Java) | Issue | High | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) |
 | [`qualor:java/regex-injection`](java/regex-injection.md) | Regular expression built from HTTP request data (Java) | Issue | Medium | [CWE-1333](https://cwe.mitre.org/data/definitions/1333.html), [CWE-400](https://cwe.mitre.org/data/definitions/400.html) |
