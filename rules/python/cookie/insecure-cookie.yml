@@ -55,13 +55,19 @@ rules:
     patterns:
       - pattern-regex: (?s)\A(?=.*?\b(?:set_cookie|set_signed_cookie|SESSION_COOKIE_SECURE|SESSION_COOKIE_HTTPONLY|CSRF_COOKIE_SECURE|SessionMiddleware)\b).*\z
       - pattern-either:
-          # Flask / Django / FastAPI / Starlette: response.set_cookie(...) with explicit False or
-          # missing secure/httponly, excluding cookie deletions and single-argument
-          # CookieJar.set_cookie(cookie).
+          # Flask / Django / FastAPI / Starlette: response.set_cookie(...) with explicit False/None
+          # or missing secure/httponly (keyword or positional args 7-8), excluding cookie deletions
+          # and single-argument CookieJar.set_cookie(cookie).
           - patterns:
               - pattern-either:
                   - pattern: $R.set_cookie(..., secure=False, ...)
+                  - pattern: $R.set_cookie(..., secure=None, ...)
                   - pattern: $R.set_cookie(..., httponly=False, ...)
+                  - pattern: $R.set_cookie(..., httponly=None, ...)
+                  - pattern: $R.set_cookie($A1, $A2, $A3, $A4, $A5, $A6, False, ...)
+                  - pattern: $R.set_cookie($A1, $A2, $A3, $A4, $A5, $A6, None, ...)
+                  - pattern: $R.set_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, False, ...)
+                  - pattern: $R.set_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, None, ...)
                   - patterns:
                       - pattern-either:
                           - pattern: $R.set_cookie($K, $V, ...)
@@ -74,30 +80,48 @@ rules:
               - pattern-not: $R.set_cookie(..., max_age=0, ...)
               - pattern-not: $R.set_cookie(..., max_age=-1, ...)
               - pattern-not: $R.set_cookie(..., max_age=datetime.timedelta(0), ...)
+              - pattern-not: $R.set_cookie(..., max_age=datetime.timedelta(), ...)
+              - pattern-not: $R.set_cookie(..., max_age=datetime.timedelta(seconds=0), ...)
               - pattern-not: $R.set_cookie(..., expires=0, ...)
               - pattern-not: $R.set_cookie(..., expires="=~/1970/", ...)
               - pattern-not: $R.set_cookie(..., expires=datetime.datetime.fromtimestamp(0, ...), ...)
-          # Django: response.set_signed_cookie(...) with explicit False or missing secure/httponly.
+              - pattern-not: $R.set_cookie(..., expires=datetime.datetime(1970, 1, 1, ...), ...)
+              - pattern-not: $R.set_cookie(..., expires=datetime.datetime.utcfromtimestamp(0), ...)
+          # Django: response.set_signed_cookie(key, value, salt='', max_age, expires, path, domain,
+          # secure, httponly, samesite) -- secure is positional arg 8 and httponly is arg 9.
           - patterns:
               - pattern-either:
                   - pattern: $R.set_signed_cookie(..., secure=False, ...)
+                  - pattern: $R.set_signed_cookie(..., secure=None, ...)
                   - pattern: $R.set_signed_cookie(..., httponly=False, ...)
+                  - pattern: $R.set_signed_cookie(..., httponly=None, ...)
+                  - pattern: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, False, ...)
+                  - pattern: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, None, ...)
+                  - pattern: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, False, ...)
+                  - pattern: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, None, ...)
                   - patterns:
                       - pattern: $R.set_signed_cookie(...)
                       - pattern-not: $R.set_signed_cookie(..., secure=$S, ..., httponly=$H, ...)
                       - pattern-not: $R.set_signed_cookie(..., **$KW)
                       - pattern-not: $R.set_signed_cookie(..., *$ARGS, ...)
-                      - pattern-not: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, ...)
+                      - pattern-not: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, ...)
               - pattern-not: $R.set_signed_cookie(..., max_age=0, ...)
               - pattern-not: $R.set_signed_cookie(..., max_age=-1, ...)
               - pattern-not: $R.set_signed_cookie(..., max_age=datetime.timedelta(0), ...)
+              - pattern-not: $R.set_signed_cookie(..., max_age=datetime.timedelta(), ...)
+              - pattern-not: $R.set_signed_cookie(..., max_age=datetime.timedelta(seconds=0), ...)
               - pattern-not: $R.set_signed_cookie(..., expires=0, ...)
               - pattern-not: $R.set_signed_cookie(..., expires="=~/1970/", ...)
               - pattern-not: $R.set_signed_cookie(..., expires=datetime.datetime.fromtimestamp(0, ...), ...)
+              - pattern-not: $R.set_signed_cookie(..., expires=datetime.datetime(1970, 1, 1, ...), ...)
+              - pattern-not: $R.set_signed_cookie(..., expires=datetime.datetime.utcfromtimestamp(0), ...)
           # Django / Flask cookie settings (intentionally excluding CSRF_COOKIE_HTTPONLY = False).
           - pattern: SESSION_COOKIE_SECURE = False
           - pattern: SESSION_COOKIE_HTTPONLY = False
           - pattern: CSRF_COOKIE_SECURE = False
+          - pattern: django.conf.settings.SESSION_COOKIE_SECURE = False
+          - pattern: django.conf.settings.SESSION_COOKIE_HTTPONLY = False
+          - pattern: django.conf.settings.CSRF_COOKIE_SECURE = False
           - pattern: '$CFG["SESSION_COOKIE_SECURE"] = False'
           - pattern: '$CFG["SESSION_COOKIE_HTTPONLY"] = False'
           - pattern: '$CFG["CSRF_COOKIE_SECURE"] = False'

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from http.cookiejar import Cookie, CookieJar
+from django.conf import settings as django_settings
 from django.http import HttpResponse
 from fastapi import FastAPI, Response as FastAPIResponse
 from flask import Flask, make_response
@@ -24,15 +25,27 @@ def flask_set_cookie_unsafe(cookie_name, cookie_val):
     # Missing secure.
     # ruleid: python.insecure-cookie
     resp.set_cookie("session_id", "abc123", httponly=True)
-    # Explicit secure=False.
+    # Explicit secure=False / secure=None / httponly=False / httponly=None.
     # ruleid: python.insecure-cookie
     resp.set_cookie("session_id", "abc123", secure=False, httponly=True)
-    # Explicit httponly=False.
+    # ruleid: python.insecure-cookie
+    resp.set_cookie("session_id", "abc123", secure=None, httponly=True)
     # ruleid: python.insecure-cookie
     resp.set_cookie("session_id", "abc123", secure=True, httponly=False)
+    # ruleid: python.insecure-cookie
+    resp.set_cookie("session_id", "abc123", secure=True, httponly=None)
     # Explicit both False.
     # ruleid: python.insecure-cookie
     resp.set_cookie("session_id", "abc123", secure=False, httponly=False)
+    # Positional 7th (secure) or 8th (httponly) set to False or None.
+    # ruleid: python.insecure-cookie
+    resp.set_cookie("session_id", "abc123", 3600, None, "/", None, False, True)
+    # ruleid: python.insecure-cookie
+    resp.set_cookie("session_id", "abc123", 3600, None, "/", None, None, True)
+    # ruleid: python.insecure-cookie
+    resp.set_cookie("session_id", "abc123", 3600, None, "/", None, True, False)
+    # ruleid: python.insecure-cookie
+    resp.set_cookie("session_id", "abc123", 3600, None, "/", None, True, None)
     # Keyword key= form missing flags.
     # ruleid: python.insecure-cookie
     resp.set_cookie(key="token", value="xyz")
@@ -61,11 +74,27 @@ def django_set_cookie_unsafe():
     # ruleid: python.insecure-cookie
     response.set_signed_cookie("auth", "signed-val", secure=False, httponly=True)
     # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", secure=None, httponly=True)
+    # ruleid: python.insecure-cookie
     response.set_signed_cookie("auth", "signed-val", secure=True, httponly=False)
+    # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", secure=True, httponly=None)
     # ruleid: python.insecure-cookie
     response.set_signed_cookie("auth", "signed-val", secure=True)
     # ruleid: python.insecure-cookie
     response.set_signed_cookie("auth", "signed-val", httponly=True)
+    # Positional 8 args (salt is arg 3, so httponly at arg 9 is omitted).
+    # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", "salt", 3600, None, "/", None, True)
+    # Positional 8th (secure) or 9th (httponly) set to False or None.
+    # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", "salt", 3600, None, "/", None, False, True)
+    # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", "salt", 3600, None, "/", None, None, True)
+    # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", "salt", 3600, None, "/", None, True, False)
+    # ruleid: python.insecure-cookie
+    response.set_signed_cookie("auth", "signed-val", "salt", 3600, None, "/", None, True, None)
     return response
 
 
@@ -97,6 +126,15 @@ SESSION_COOKIE_SECURE = False
 SESSION_COOKIE_HTTPONLY = False
 # ruleid: python.insecure-cookie
 CSRF_COOKIE_SECURE = False
+
+
+def django_settings_attr_unsafe():
+    # ruleid: python.insecure-cookie
+    django_settings.SESSION_COOKIE_SECURE = False
+    # ruleid: python.insecure-cookie
+    django_settings.SESSION_COOKIE_HTTPONLY = False
+    # ruleid: python.insecure-cookie
+    django_settings.CSRF_COOKIE_SECURE = False
 
 
 def flask_cookie_config_unsafe():
@@ -188,7 +226,7 @@ def set_cookie_safe(is_https, extra_args, extra_opts):
     # ok: python.insecure-cookie
     resp.set_cookie("session_id", "abc123", secure=is_https, httponly=True)
 
-    # Cookie deletion via max_age=0 / expires=0 / epoch string / delete_cookie.
+    # Cookie deletion via max_age=0 / expires=0 / epoch date / zero timedelta / delete_cookie.
     # ok: python.insecure-cookie
     resp.set_cookie("session_id", "", max_age=0)
     # ok: python.insecure-cookie
@@ -196,11 +234,19 @@ def set_cookie_safe(is_https, extra_args, extra_opts):
     # ok: python.insecure-cookie
     resp.set_cookie("session_id", "", max_age=timedelta(0))
     # ok: python.insecure-cookie
+    resp.set_cookie("session_id", "", max_age=timedelta())
+    # ok: python.insecure-cookie
+    resp.set_cookie("session_id", "", max_age=timedelta(seconds=0))
+    # ok: python.insecure-cookie
     resp.set_cookie("session_id", "", expires=0)
     # ok: python.insecure-cookie
     resp.set_cookie("session_id", "", expires="Thu, 01 Jan 1970 00:00:00 GMT")
     # ok: python.insecure-cookie
     resp.set_cookie("session_id", "", expires=datetime.fromtimestamp(0, timezone.utc))
+    # ok: python.insecure-cookie
+    resp.set_cookie("session_id", "", expires=datetime(1970, 1, 1, tzinfo=timezone.utc))
+    # ok: python.insecure-cookie
+    resp.set_cookie("session_id", "", expires=datetime.utcfromtimestamp(0))
     # ok: python.insecure-cookie
     resp.delete_cookie("session_id")
 
@@ -229,17 +275,26 @@ def set_cookie_safe(is_https, extra_args, extra_opts):
     # ok: python.insecure-cookie
     django_resp.set_signed_cookie("auth", "", max_age=timedelta(0))
     # ok: python.insecure-cookie
+    django_resp.set_signed_cookie("auth", "", max_age=timedelta())
+    # ok: python.insecure-cookie
+    django_resp.set_signed_cookie("auth", "", max_age=timedelta(seconds=0))
+    # ok: python.insecure-cookie
     django_resp.set_signed_cookie("auth", "", expires=0)
     # ok: python.insecure-cookie
     django_resp.set_signed_cookie("auth", "", expires="Thu, 01 Jan 1970 00:00:00 GMT")
     # ok: python.insecure-cookie
     django_resp.set_signed_cookie("auth", "", expires=datetime.fromtimestamp(0, timezone.utc))
     # ok: python.insecure-cookie
+    django_resp.set_signed_cookie("auth", "", expires=datetime(1970, 1, 1, tzinfo=timezone.utc))
+    # ok: python.insecure-cookie
+    django_resp.set_signed_cookie("auth", "", expires=datetime.utcfromtimestamp(0))
+    # ok: python.insecure-cookie
     django_resp.set_signed_cookie("auth", "val", **extra_opts)
     # ok: python.insecure-cookie
     django_resp.set_signed_cookie("auth", "val", *extra_args)
+    # Positional secure and httponly on set_signed_cookie (8th and 9th arguments, salt is 3rd).
     # ok: python.insecure-cookie
-    django_resp.set_signed_cookie("auth", "val", 3600, None, "/", None, True, True)
+    django_resp.set_signed_cookie("auth", "val", "salt", 3600, None, "/", None, True, True)
 
     # Look-alike: http.cookiejar.CookieJar.set_cookie(cookie) takes a single Cookie object.
     jar = CookieJar()
@@ -262,6 +317,13 @@ class SafeDjangoSettings:
     # Django docs explicitly note JS/AJAX reads the CSRF cookie: must NOT be flagged.
     # ok: python.insecure-cookie
     CSRF_COOKIE_HTTPONLY = False
+
+
+def django_settings_attr_safe():
+    # ok: python.insecure-cookie
+    django_settings.SESSION_COOKIE_SECURE = True
+    # ok: python.insecure-cookie
+    django_settings.CSRF_COOKIE_HTTPONLY = False
 
 
 def flask_cookie_config_safe(use_https):

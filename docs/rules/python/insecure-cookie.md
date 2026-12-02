@@ -15,10 +15,10 @@ Cookies configured without the `Secure` or `HttpOnly` attributes in Python web f
 
 - Django, Flask, FastAPI, and Starlette `response.set_cookie(...)` and Django
   `response.set_signed_cookie(...)` calls that omit `secure` or `httponly` or set either to
-  `False`;
+  `False` or `None` (by keyword or position);
 - Django and Flask cookie settings `SESSION_COOKIE_SECURE = False`, `SESSION_COOKIE_HTTPONLY =
-  False`, and `CSRF_COOKIE_SECURE = False` (module/class settings, `app.config[...]`, `update`,
-  `from_mapping`, and `setdefault`);
+  False`, and `CSRF_COOKIE_SECURE = False` (module/class settings, `django.conf.settings.*`,
+  `app.config[...]`, `update`, `from_mapping`, and `setdefault`);
 - Starlette and FastAPI `SessionMiddleware` (via `add_middleware`, `Middleware(...)`, or direct
   ASGI wrapping) with `https_only=False` or omitted (Starlette defaults `https_only` to `False`).
 
