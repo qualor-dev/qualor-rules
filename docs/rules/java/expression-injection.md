@@ -14,7 +14,12 @@ REST):
 - Spring SpEL: an expression parsed from request data and evaluated with the default
   `StandardEvaluationContext` (`getValue()`, `setValue()`, `getValueType()`);
 - Jakarta Expression Language: `ELProcessor.eval()` / `getValue()` and `ExpressionFactory`;
-- OGNL and MVEL expressions.
+- OGNL and MVEL expressions;
+- Apache Commons JEXL 3 (`JexlEngine.createExpression()`, `createScript()`;
+  `JxltEngine.createExpression()`, `createTemplate()`) and JEXL 2 (`JexlEngine`,
+  `UnifiedJEXL.parse()`), unless the engine is built with an allow-list `new JexlSandbox(false)` or
+  explicit safe `JexlPermissions` (`RESTRICTED`, `SECURE`, `NONE`, `create(...)`, or non-empty
+  `parse(...)`).
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -80,12 +85,16 @@ public class CalcController {
 ## How to fix
 
 <!-- begin: how-to-fix -->
-- Evaluate only expressions the application owns, and pass request data as a variable or value:
-  `context.setVariable("name", value)` in SpEL, `defineBean(...)` in Jakarta EL, a context entry in
-  OGNL.
+- Evaluate only expressions the application owns, and pass request data as a variable or context
+  entry: `context.setVariable("name", value)` in SpEL, `defineBean(...)` in Jakarta EL, a context
+  entry in OGNL, or a `JexlContext` (`MapContext`) entry in JEXL.
 - If users must write SpEL expressions, evaluate them with a `SimpleEvaluationContext`
   (`SimpleEvaluationContext.forReadOnlyDataBinding().build()`), never the default
   `StandardEvaluationContext`.
+- If users must write JEXL 3 expressions, build the engine with an allow-list
+  `new JexlSandbox(false)` (note that `new JexlSandbox()` and `new JexlSandbox(true)` are
+  denylists) or explicit `JexlPermissions` (`JexlPermissions.RESTRICTED`, `JexlPermissions.SECURE`,
+  `JexlPermissions.NONE`, `JexlPermissions.create(...)`, or non-empty `JexlPermissions.parse(...)`).
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered
@@ -98,6 +107,7 @@ public class CalcController {
 - Jakarta Expression Language
 - OGNL
 - MVEL
+- Apache Commons JEXL
 
 ## Known limits
 
@@ -117,6 +127,10 @@ public class CalcController {
   file; one evaluated in another file is missed. A `SimpleEvaluationContext` is recognised by its
   type or when built in the same method; one returned by a helper is not, so the evaluation is
   reported.
+- An Apache Commons JEXL 3 engine built with allow-list `new JexlSandbox(false)` or explicit safe
+  `JexlPermissions` is recognised when configured inline, in a local variable, in a builder
+  variable, or in a field of the same class; an engine returned by a helper method or configured in
+  another class is not recognised, so its calls are reported.
 - Allow-list lookups are recognised as `Map.of(...)` of constants and as `valueOf` of an enum
   declared in the same file; an enum nested in a nested class and named from outside that class
   (`Inner.Kind.valueOf`) may still pass the request data on, and a lookup in any other map yields
@@ -141,6 +155,13 @@ public class CalcController {
 - <https://github.com/orphan-oss/ognl/blob/main/docs/LanguageGuide.md>
 - <https://javadoc.io/static/org.mvel/mvel2/2.5.2.Final/org/mvel2/MVEL.html>
 - <https://github.com/mvel/mvel/blob/main/SECURITY.md>
+- <https://commons.apache.org/proper/commons-jexl/apidocs/org/apache/commons/jexl3/JexlEngine.html>
+- <https://commons.apache.org/proper/commons-jexl/apidocs/org/apache/commons/jexl3/JexlBuilder.html>
+- <https://commons.apache.org/proper/commons-jexl/apidocs/org/apache/commons/jexl3/JxltEngine.html>
+- <https://commons.apache.org/proper/commons-jexl/apidocs/org/apache/commons/jexl3/introspection/JexlSandbox.html>
+- <https://commons.apache.org/proper/commons-jexl/apidocs/org/apache/commons/jexl3/introspection/JexlPermissions.html>
+- <https://commons.apache.org/proper/commons-jexl/javadocs/javadoc-2.1.1/org/apache/commons/jexl2/JexlEngine.html>
+- <https://commons.apache.org/proper/commons-jexl/javadocs/javadoc-2.1.1/org/apache/commons/jexl2/UnifiedJEXL.html>
 - <https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/servletrequest>
 - <https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletrequest>
 - <https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/arguments.html>
