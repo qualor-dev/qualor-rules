@@ -663,8 +663,15 @@ func FiberV3Preview(c fiberv3.Ctx) error {
 	c.Bind().WithAutoHandling().RespHeader(pr2)
 	// ok: go.template-injection
 	template.New("x").Parse(pr2.Template)
+	// Fiber v3 generic package-level accessors.
+	// ruleid: go.template-injection
+	template.New("q").Parse(fiberv3.Query[string](c, "tpl"))
+	// ruleid: go.template-injection
+	template.New("p").Parse(fiberv3.Params[string](c, "tpl"))
+	// ruleid: go.template-injection
+	template.New("h").Parse(fiberv3.GetReqHeader[string](c, "X-Tpl"))
 	// ok: go.template-injection
-	template.New("grid").Parse(fmt.Sprintf(`<div class="grid-%d">{{.}}</div>`, c.QueryInt("cols")))
+	template.New("grid").Parse(fmt.Sprintf(`<div class="grid-%d">{{.}}</div>`, fiberv3.Query[int](c, "cols")))
 	// ok: go.template-injection
 	return c.Render("preview", fiberv3.Map{"subject": in.Subject})
 }

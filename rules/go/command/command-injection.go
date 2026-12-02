@@ -843,10 +843,17 @@ func FiberV3Tools(c fiberv3.Ctx) error {
 	c.Bind().WithAutoHandling().RespHeader(pr2)
 	// ok: go.command-injection
 	exec.Command("sh", "-c", pr2.Script).Run()
+	// Fiber v3 generic package-level accessors.
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "ping -c 1 "+fiberv3.Query[string](c, "host")).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "ping -c 1 "+fiberv3.Params[string](c, "host")).Run()
+	// ruleid: go.command-injection
+	exec.Command("sh", "-c", "ping -c 1 "+fiberv3.GetReqHeader[string](c, "X-Host")).Run()
 	// ok: go.command-injection
 	exec.Command("dig", c.Params("host")).Output()
 	// ok: go.command-injection
-	exec.Command("sh", "-c", fmt.Sprintf("ping -c %d localhost", c.QueryInt("count"))).Run()
+	exec.Command("sh", "-c", fmt.Sprintf("ping -c %d localhost", fiberv3.Query[int](c, "count"))).Run()
 	return c.SendString("ok")
 }
 

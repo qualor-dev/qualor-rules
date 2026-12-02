@@ -875,10 +875,23 @@ func (h *Handler) FiberV3Items(c fiberv3.Ctx) error {
 	h.db.Query("SELECT * FROM pages WHERE path = '" + string(c.Request().URI().Path()) + "'")
 	// ruleid: go.sql-injection
 	h.db.Exec("UPDATE items SET note = '" + string(c.Request().PostArgs().Peek("note")) + "'")
+	// Fiber v3 generic package-level accessors: string carries input, numeric/bool stay clean.
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + fiberv3.Query[string](c, "name") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE id = '" + fiberv3.Params[string](c, "id") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + fiberv3.GetReqHeader[string](c, "X-Sku") + "'")
 	// ok: go.sql-injection
 	h.db.Query("SELECT * FROM items WHERE id = ?", c.Params("id"))
 	// ok: go.sql-injection
-	h.db.Query(fmt.Sprintf("SELECT * FROM items LIMIT %d", c.QueryInt("limit")))
+	h.db.Query(fmt.Sprintf("SELECT * FROM items LIMIT %d", fiberv3.Query[int](c, "limit")))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items WHERE id = %d", fiberv3.Params[int](c, "id")))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items WHERE ver = %d", fiberv3.GetReqHeader[int](c, "X-Ver")))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items WHERE active = %t", fiberv3.Query[bool](c, "active")))
 	var b1 OrderInput
 	if err := c.Bind().Body(&b1); err != nil {
 		return err

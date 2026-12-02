@@ -1220,12 +1220,19 @@ func (p *Proxy) FiberV3Fetch(c fiberv3.Ctx) error {
 	c.Bind().WithAutoHandling().RespHeader(pr2)
 	// ok: go.ssrf
 	http.Get(pr2.URL)
+	// Fiber v3 generic package-level accessors.
+	// ruleid: go.ssrf
+	http.Get(fiberv3.Query[string](c, "url"))
+	// ruleid: go.ssrf
+	http.Get(fiberv3.Params[string](c, "target"))
+	// ruleid: go.ssrf
+	http.Get(fiberv3.GetReqHeader[string](c, "X-Callback"))
 	// ok: go.ssrf
 	http.Get(p.baseURL + c.Path())
 	// ok: go.ssrf
 	http.Get(p.baseURL + c.OriginalURL())
 	// ok: go.ssrf
-	http.Get(fmt.Sprintf("https://shard%d.example.com/", c.QueryInt("shard")))
+	http.Get(fmt.Sprintf("https://shard%d.example.com/", fiberv3.Query[int](c, "shard")))
 	return c.SendString("ok")
 }
 
