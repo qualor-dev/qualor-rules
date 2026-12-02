@@ -123,6 +123,9 @@ public class LoginController {
   assignments is not recognised as combined CR+LF stripping; chain the calls or use `.replaceAll`.
 - Lombok logger fields renamed via `lombok.config` (`lombok.log.fieldName`) to a name other than
   `log` are missed.
+- SLF4J 2.0 fluent `Supplier<?>` lambdas (`addArgument(() -> value)`) are missed; direct fluent
+  arguments (`addArgument(value)`, `log("...", value)`) and `java.util.logging` / Log4j 2
+  `Supplier` lambdas are reported.
 - A handler parameter without an annotation is not a source, except a Spring `HttpEntity` or
   `RequestEntity`. Only scalar types (and `Mono`/`Flux` of them) count as safe: a `List<Long>` or
   `Optional<Long>` parameter is still reported.

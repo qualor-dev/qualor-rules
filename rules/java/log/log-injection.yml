@@ -421,28 +421,22 @@ rules:
           - metavariable-regex:
               metavariable: $REPAT
               regex: |-
-                ^"(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*(?:\\{1,2}r(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*\\{1,2}n|\\{1,2}n(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*\\{1,2}r)(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*\]|\\{2}[Rs]|\\{2}p\{Cntrl\}|\[\\{2}p\{Cntrl\}\]|\[\^(?:\\{2}(?:[wd\-./+\[\]\\])|[\x20\x21\x23-\x5b\x5e-\x7e])+\]|\[(?!\^)(?:\\[^\]\r\n]|[^\]"\\\r\n])*\\{2}x00-\\{2}x1[fF](?:\\[^\]\r\n]|[^\]"\\\r\n])*\]|\\{2}r\|\\{2}n|\\{2}n\|\\{2}r|\\{2}r\\{2}n\|\\{2}r\|\\{2}n|\\{2}r\\{2}n\|\\{2}n\|\\{2}r)(?:\))?[+*]?"$
+                ^"(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\{4}|\\{2}[^rn\\&\[\]"\r\n]|\\[tbf"']|[^\]\[&"\\\r\n])*(?:\\{1,2}r(?:\\{4}|\\{2}[^rn\\&\[\]"\r\n]|\\[tbf"']|[^\]\[&"\\\r\n])*\\{1,2}n|\\{1,2}n(?:\\{4}|\\{2}[^rn\\&\[\]"\r\n]|\\[tbf"']|[^\]\[&"\\\r\n])*\\{1,2}r)(?:\\{4}|\\{2}[^rn\\&\[\]"\r\n]|\\[tbf"']|[^\]\[&"\\\r\n])*\]|\\{2}[Rs]|\\{2}p\{Cntrl\}|\[\\{2}p\{Cntrl\}\]|\\{2}P\{Print\}|\[\^\\{2}p\{Print\}\]|\[\^\\{2}x20-\\{2}x7[eE]\]|\[\^(?:\\{2}(?:[wd\-./+\[\]\\])|[\x20\x21\x23-\x25\x27-\x5a\x5e-\x7e])+\]|\[(?!\^)(?:\\{4}|\\{2}[^\\&\[\]"\r\n]|\\[tbf"']|[^\]\[&"\\\r\n])*\\{2}x00-\\{2}x1[fF](?:\\{4}|\\{2}[^\\&\[\]"\r\n]|\\[tbf"']|[^\]\[&"\\\r\n])*\]|\\{2}r\|\\{2}n|\\{2}n\|\\{2}r|\\{2}r\\{2}n\|\\{2}r\|\\{2}n|\\{2}r\\{2}n\|\\{2}n\|\\{2}r)(?:\))?[+*]?"$
           - metavariable-regex:
               metavariable: $REPL
               regex: |-
                 ^"(?:[^"\\$\r\n]|\\t)*"$
     pattern-sinks:
-      # Single top-level sink with a framework-word prefilter anchor and fast anchored branches
-      # (never matching bare `$L.$M(...)` across an entire file). Message text and {} placeholders
-      # are all checked because none of them neutralize CR/LF.
+      # Classic and fluent logging sinks across SLF4J, Apache Log4j 2, java.util.logging, Apache
+      # Commons Logging, and Lombok (@Slf4j, @Log4j2, @Log, @CommonsLog). Message text and {}
+      # placeholders are all checked because none of them neutralize CR/LF.
       - patterns:
-          - pattern-regex: (?s)\A.*\b(?:slf4j|log4j|logging|CommonsLog)\b.*\z
           - pattern-either:
-              # 1. SLF4J classic methods (typed Logger, inline LoggerFactory, var LoggerFactory, Lombok @Slf4j).
+              # 1. SLF4J classic methods (typed Logger, inline LoggerFactory, Lombok @Slf4j).
               - patterns:
                   - pattern-either:
                       - pattern: (org.slf4j.Logger $L).$SLM(..., $X, ...)
                       - pattern: org.slf4j.LoggerFactory.getLogger(...).$SLM(..., $X, ...)
-                      - patterns:
-                          - pattern-inside: |
-                              var $L = org.slf4j.LoggerFactory.getLogger(...);
-                              ...
-                          - pattern: $L.$SLM(..., $X, ...)
                       - patterns:
                           - pattern: log.$SLM(..., $X, ...)
                           - pattern-not:
@@ -454,32 +448,33 @@ rules:
                   - metavariable-regex:
                       metavariable: $SLM
                       regex: ^(?=(?:trace|debug|info|warn|error)$)
-              # 2. SLF4J 2.0 fluent API (Logger.at*(), LoggingEventBuilder, Lombok @Slf4j).
+              # 2. SLF4J 2.0 fluent API (Logger.at*()/atLevel()/makeLoggingEventBuilder(),
+              #    LoggingEventBuilder, Lombok @Slf4j).
               - patterns:
                   - pattern-either:
-                      - pattern: (org.slf4j.Logger $L).$SLAT(). ... .$SLFM(..., $X, ...)
-                      - pattern: (org.slf4j.spi.LoggingEventBuilder $B).$SLFM(..., $X, ...)
                       - patterns:
-                          - pattern: log.$SLAT(). ... .$SLFM(..., $X, ...)
-                          - pattern-not:
-                              patterns:
-                                - pattern: log.$SLAT(). ... .$SLFM(..., $X, ...)
-                                - pattern-not-inside: |
-                                    @lombok.extern.slf4j.Slf4j(...)
-                                    class $C { ... }
+                          - pattern-either:
+                              - pattern: (org.slf4j.Logger $L).$SLAT(...). ... .$SLFM(..., $X, ...)
+                              - patterns:
+                                  - pattern: log.$SLAT(...). ... .$SLFM(..., $X, ...)
+                                  - pattern-not:
+                                      patterns:
+                                        - pattern: log.$SLAT(...). ... .$SLFM(..., $X, ...)
+                                        - pattern-not-inside: |
+                                            @lombok.extern.slf4j.Slf4j(...)
+                                            class $C { ... }
+                          - metavariable-regex:
+                              metavariable: $SLAT
+                              regex: ^(?=(?:at(?:Trace|Debug|Info|Warn|Error|Level)|makeLoggingEventBuilder)$)
+                      - pattern: (org.slf4j.spi.LoggingEventBuilder $B).$SLFM(..., $X, ...)
                   - metavariable-regex:
                       metavariable: $SLFM
                       regex: ^(?=(?:log|setMessage|addArgument|addKeyValue)$)
-              # 3. Apache Log4j 2 classic methods (typed Logger, inline/var LogManager, Lombok @Log4j2).
+              # 3. Apache Log4j 2 classic methods (typed Logger, inline LogManager, Lombok @Log4j2).
               - patterns:
                   - pattern-either:
                       - pattern: (org.apache.logging.log4j.Logger $L).$L4M(..., $X, ...)
                       - pattern: org.apache.logging.log4j.LogManager.getLogger(...).$L4M(..., $X, ...)
-                      - patterns:
-                          - pattern-inside: |
-                              var $L = org.apache.logging.log4j.LogManager.getLogger(...);
-                              ...
-                          - pattern: $L.$L4M(..., $X, ...)
                       - patterns:
                           - pattern: log.$L4M(..., $X, ...)
                           - pattern-not:
@@ -491,29 +486,30 @@ rules:
                   - metavariable-regex:
                       metavariable: $L4M
                       regex: ^(?=(?:trace|debug|info|warn|error|fatal|log|printf)$)
-              # 4. Apache Log4j 2 fluent LogBuilder (Logger.at*().log(), LogBuilder.log(), Lombok @Log4j2).
+              # 4. Apache Log4j 2 fluent LogBuilder (Logger.at*()/atLevel()/always().log(),
+              #    LogBuilder.log(), Lombok @Log4j2).
               - pattern-either:
-                  - pattern: (org.apache.logging.log4j.Logger $L).$L4AT(). ... .log(..., $X, ...)
-                  - pattern: (org.apache.logging.log4j.LogBuilder $B).log(..., $X, ...)
                   - patterns:
-                      - pattern: log.$L4AT(). ... .log(..., $X, ...)
-                      - pattern-not:
-                          patterns:
-                            - pattern: log.$L4AT(). ... .log(..., $X, ...)
-                            - pattern-not-inside: |
-                                @lombok.extern.log4j.Log4j2(...)
-                                class $C { ... }
+                      - pattern-either:
+                          - pattern: (org.apache.logging.log4j.Logger $L).$L4AT(...). ... .log(..., $X, ...)
+                          - patterns:
+                              - pattern: log.$L4AT(...). ... .log(..., $X, ...)
+                              - pattern-not:
+                                  patterns:
+                                    - pattern: log.$L4AT(...). ... .log(..., $X, ...)
+                                    - pattern-not-inside: |
+                                        @lombok.extern.log4j.Log4j2(...)
+                                        class $C { ... }
+                      - metavariable-regex:
+                          metavariable: $L4AT
+                          regex: &log4j-at ^(?=(?:at(?:Trace|Debug|Info|Warn|Error|Fatal|Level)|always)$)
+                  - pattern: (org.apache.logging.log4j.LogBuilder $B).log(..., $X, ...)
               # 5. java.util.logging.Logger and Lombok @Log.
               - patterns:
                   - pattern-either:
                       - pattern: (java.util.logging.Logger $L).$JULM(..., $X, ...)
                       - pattern: java.util.logging.Logger.getLogger(...).$JULM(..., $X, ...)
                       - pattern: java.util.logging.Logger.getGlobal().$JULM(..., $X, ...)
-                      - patterns:
-                          - pattern-inside: |
-                              var $L = java.util.logging.Logger.getLogger(...);
-                              ...
-                          - pattern: $L.$JULM(..., $X, ...)
                       - patterns:
                           - pattern: log.$JULM(..., $X, ...)
                           - pattern-not:
@@ -531,11 +527,6 @@ rules:
                       - pattern: (org.apache.commons.logging.Log $L).$JCLM(..., $X, ...)
                       - pattern: org.apache.commons.logging.LogFactory.getLog(...).$JCLM(..., $X, ...)
                       - patterns:
-                          - pattern-inside: |
-                              var $L = org.apache.commons.logging.LogFactory.getLog(...);
-                              ...
-                          - pattern: $L.$JCLM(..., $X, ...)
-                      - patterns:
                           - pattern: log.$JCLM(..., $X, ...)
                           - pattern-not:
                               patterns:
@@ -546,15 +537,90 @@ rules:
                   - metavariable-regex:
                       metavariable: $JCLM
                       regex: ^(?=(?:trace|debug|info|warn|error|fatal)$)
+              # 6b. Local `var`-declared loggers from SLF4J, Log4j 2, JUL, or Commons Logging factories.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $L = $FAC.getLogger(...);
+                          ...
+                      - pattern-inside: |
+                          var $L = $FAC.getLog(...);
+                          ...
+                  - metavariable-regex:
+                      metavariable: $FAC
+                      regex: ^(?=(?:(?:org\.slf4j\.)?LoggerFactory|(?:org\.apache\.logging\.log4j\.)?LogManager|(?:java\.util\.logging\.)?Logger|(?:org\.apache\.commons\.logging\.)?LogFactory)$)
+                  - pattern: $L.$VM(..., $X, ...)
+                  - metavariable-regex:
+                      metavariable: $VM
+                      regex: ^(?=(?:trace|debug|info|warn|error|fatal|log|printf|severe|warning|config|fine|finer|finest|logp|logrb)$)
           - focus-metavariable: $X
-      # 7. java.util.logging.Logger Supplier<String> lambdas (`logger.info(() -> ...)`,
-      #    `logger.log(Level.INFO, () -> ...)`, and `logger.log(Level.INFO, ex, () -> ...)`).
-      #    Kept as its own sink so focus-metavariable targets the lambda body expression directly
-      #    instead of the enclosing Supplier lambda node.
+      # 7. Zero-arg Supplier lambdas in java.util.logging.Logger (1..5 args, including logp and
+      #    Lombok @Log) and Apache Log4j 2 (classic, LogManager, var, Lombok @Log4j2, and fluent
+      #    LogBuilder). Kept as its own sink so focus-metavariable targets the lambda body
+      #    expression directly instead of the enclosing Supplier lambda node. Known limit: SLF4J
+      #    2.0 fluent Supplier lambdas (`addArgument(() -> x)`) are not matched.
       - patterns:
-          - pattern-regex: (?s)\A.*\b(?:logging|lombok\.extern\.java\.Log)\b.*\z
           - pattern-either:
-              - pattern: (java.util.logging.Logger $L).$JULM(() -> $X)
-              - pattern: (java.util.logging.Logger $L).$JULM($LVL, () -> $X)
-              - pattern: (java.util.logging.Logger $L).log($LVL, $EX, () -> $X)
+              # java.util.logging.Logger (info/log/logp/... with trailing Supplier<String>) and @Log.
+              - patterns:
+                  - pattern-either:
+                      - pattern: (java.util.logging.Logger $L).$JULM(..., () -> $X)
+                      - pattern: java.util.logging.Logger.getLogger(...).$JULM(..., () -> $X)
+                      - pattern: java.util.logging.Logger.getGlobal().$JULM(..., () -> $X)
+                      - patterns:
+                          - pattern: log.$JULM(..., () -> $X)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$JULM(..., () -> $X)
+                                - pattern-not-inside: |
+                                    @lombok.extern.java.Log(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $JULM
+                      regex: ^(?=(?:severe|warning|info|config|fine|finer|finest|log|logp)$)
+              # Apache Log4j 2 classic Supplier<?> lambdas (single Supplier or message + Supplier...).
+              - patterns:
+                  - pattern-either:
+                      - pattern: (org.apache.logging.log4j.Logger $L).$L4M(..., () -> $X, ...)
+                      - pattern: org.apache.logging.log4j.LogManager.getLogger(...).$L4M(..., () -> $X, ...)
+                      - patterns:
+                          - pattern: log.$L4M(..., () -> $X, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$L4M(..., () -> $X, ...)
+                                - pattern-not-inside: |
+                                    @lombok.extern.log4j.Log4j2(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $L4M
+                      regex: ^(?=(?:trace|debug|info|warn|error|fatal|log)$)
+              # Local `var`-declared JUL / Log4j 2 loggers with Supplier lambdas.
+              - patterns:
+                  - pattern-inside: |
+                      var $L = $FAC.getLogger(...);
+                      ...
+                  - metavariable-regex:
+                      metavariable: $FAC
+                      regex: ^(?=(?:(?:java\.util\.logging\.)?Logger|(?:org\.apache\.logging\.log4j\.)?LogManager)$)
+                  - pattern: $L.$VSM(..., () -> $X, ...)
+                  - metavariable-regex:
+                      metavariable: $VSM
+                      regex: ^(?=(?:trace|debug|info|warn|error|fatal|log|severe|warning|config|fine|finer|finest|logp)$)
+              # Apache Log4j 2 fluent LogBuilder Supplier<?> lambdas.
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern: (org.apache.logging.log4j.Logger $L).$L4AT(...). ... .log(..., () -> $X, ...)
+                          - patterns:
+                              - pattern: log.$L4AT(...). ... .log(..., () -> $X, ...)
+                              - pattern-not:
+                                  patterns:
+                                    - pattern: log.$L4AT(...). ... .log(..., () -> $X, ...)
+                                    - pattern-not-inside: |
+                                        @lombok.extern.log4j.Log4j2(...)
+                                        class $C { ... }
+                      - metavariable-regex:
+                          metavariable: $L4AT
+                          regex: *log4j-at
+                  - pattern: (org.apache.logging.log4j.LogBuilder $B).log(..., () -> $X, ...)
           - focus-metavariable: $X

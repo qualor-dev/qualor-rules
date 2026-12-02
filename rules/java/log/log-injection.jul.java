@@ -40,20 +40,32 @@ public class JulAuditController {
         // ruleid: java.log-injection
         LOGGER.log(Level.WARNING, new IllegalArgumentException("bad"), () -> "user=" + user);
         // ruleid: java.log-injection
+        LOGGER.logp(Level.WARNING, "JulAuditController", "handle", () -> "user=" + user);
+        // ok: java.log-injection
+        LOGGER.equals((java.util.function.Supplier<String>) () -> user);
+        // ruleid: java.log-injection
         LOGGER.log(Level.INFO, "user={0}", user);
         // ruleid: java.log-injection
         LOGGER.logp(Level.WARNING, "JulAuditController", "handle", "user=" + user);
         // ruleid: java.log-injection
         LOGGER.logrb(Level.SEVERE, "JulAuditController", "handle", "messages", "user={0}", user);
 
-        // Logger.getLogger / getGlobal inline and var-held.
+        // Logger.getLogger / getGlobal inline and var-held (classic and Supplier<String>).
         // ruleid: java.log-injection
         Logger.getLogger("audit").info("user=" + user);
         // ruleid: java.log-injection
+        Logger.getLogger("audit").info(() -> "user=" + user);
+        // ruleid: java.log-injection
         Logger.getGlobal().warning("user=" + user);
+        // ruleid: java.log-injection
+        Logger.getGlobal().warning(() -> "user=" + user);
         var dyn = Logger.getLogger("audit");
         // ruleid: java.log-injection
         dyn.severe("user=" + user);
+        // ruleid: java.log-injection
+        dyn.severe(() -> "user=" + user);
+        // ok: java.log-injection
+        dyn.equals((java.util.function.Supplier<String>) () -> user);
 
         // Safe: CR/LF removed or constant.
         // ok: java.log-injection
@@ -71,8 +83,25 @@ class LombokJulController {
         // ruleid: java.log-injection
         log.warning("user=" + user);
         // ruleid: java.log-injection
+        log.warning(() -> "user=" + user);
+        // ruleid: java.log-injection
         log.log(Level.INFO, "user={0}", user);
         // ok: java.log-injection
         log.info("user=" + user.replaceAll("[\\r\\n]+", "_"));
+    }
+}
+
+@RestController
+class LookalikeJulController {
+    private FakeJul log;
+
+    @GetMapping("/jul/lookalike")
+    void handle(@RequestParam String user) {
+        // ok: java.log-injection
+        log.warning(() -> "user=" + user);
+    }
+
+    static class FakeJul {
+        void warning(java.util.function.Supplier<String> s) {}
     }
 }

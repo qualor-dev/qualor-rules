@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
 import org.slf4j.MarkerFactory;
+import org.slf4j.event.Level;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.RequestEntity;
@@ -89,8 +90,11 @@ public class AuditServlet extends HttpServlet {
         var localLog = LoggerFactory.getLogger("audit");
         // ruleid: java.log-injection
         localLog.warn("user={}", user);
+        // ok: java.log-injection
+        localLog.equals(user);
 
-        // SLF4J 2.0 fluent API (atTrace/atDebug/atInfo/atWarn/atError + log/addArgument/setMessage/addKeyValue).
+        // SLF4J 2.0 fluent API (atTrace/atDebug/atInfo/atWarn/atError/atLevel/makeLoggingEventBuilder
+        // + log/addArgument/setMessage/addKeyValue, including Supplier<?> lambdas).
         // ruleid: java.log-injection
         LOGGER.atTrace().log("user={}", user);
         // ruleid: java.log-injection
@@ -98,12 +102,21 @@ public class AuditServlet extends HttpServlet {
         // ruleid: java.log-injection
         LOGGER.atInfo().log("user=" + user);
         // ruleid: java.log-injection
+        LOGGER.atLevel(Level.INFO).log("user={}", user);
+        // ruleid: java.log-injection
+        LOGGER.makeLoggingEventBuilder(Level.WARN).addArgument(user).log("user={}");
+        // ruleid: java.log-injection
         LOGGER.atWarn().addArgument(user).log("user={}");
+        // Known limit: SLF4J 2.0 fluent Supplier<?> lambdas (addArgument(() -> x)) are not matched.
+        // todoruleid: java.log-injection
+        LOGGER.atInfo().addArgument(() -> user).log("user={}");
         // ruleid: java.log-injection
         LOGGER.atError().addKeyValue("user", user).log("failed");
         LoggingEventBuilder eb = LOGGER.atInfo();
         // ruleid: java.log-injection
         eb.log("user={}", user);
+        // ok: java.log-injection
+        eb.addMarker(MarkerFactory.getMarker(user)).log("constant");
 
         // Safe: CR + LF stripped via chained replace (String, char, mixed) with safe literal replacements.
         // ok: java.log-injection
@@ -122,6 +135,12 @@ public class AuditServlet extends HttpServlet {
         LOGGER.info("user={}", user.replace("\n", ""));
         // ruleid: java.log-injection
         LOGGER.info("user={}", user.replace("\r", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replace("\t", "").replace("\n", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replace("\r", "").replace("\t", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replace("\r", repl).replace("\n", "_"));
         // ruleid: java.log-injection
         LOGGER.info("user={}", user.replace("\r", "_").replace("\n", "\r"));
         // ruleid: java.log-injection
@@ -143,6 +162,14 @@ public class AuditServlet extends HttpServlet {
         // ok: java.log-injection
         LOGGER.info("user={}", user.replaceAll("[\\x00-\\x1f]", ""));
         // ok: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[^\\x20-\\x7e]", "_"));
+        // ok: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[^\\x20-\\x7E]+", "_"));
+        // ok: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[^\\p{Print}]+", "_"));
+        // ok: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("\\P{Print}+", "_"));
+        // ok: java.log-injection
         LOGGER.info("user={}", user.replaceAll("[^a-zA-Z0-9._-]", "_"));
         // ok: java.log-injection
         LOGGER.info("user={}", user.replaceAll("\\r|\\n", ""));
@@ -162,6 +189,22 @@ public class AuditServlet extends HttpServlet {
         LOGGER.info("user={}", user.replaceAll("[^a-z\\n]", ""));
         // ruleid: java.log-injection
         LOGGER.info("user={}", user.replaceAll("[^\\W]", ""));
+        // Escaped backslash literals (`\\r` = literal backslash + 'r') and class intersection (`&&`)
+        // do NOT strip CR/LF and must still fire.
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[\\\\r\\\\n]", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[\\\\r\\\\n]+", "_"));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[\\\\r\\n]", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[a&&\\r\\n]", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[\\r&&\\n]", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[\\\\x00-\\\\x1f]", ""));
+        // ruleid: java.log-injection
+        LOGGER.info("user={}", user.replaceAll("[a&&\\x00-\\x1f]", ""));
 
         // Safe: URL encoding, Base64, escapeJava, OWASP Encode.forJava, UUID, numeric conversions.
         // ok: java.log-injection
@@ -202,6 +245,22 @@ public class AuditServlet extends HttpServlet {
         );
         // ok: java.log-injection
         LOGGER.info("encoded={}", encoded);
+
+        String cleanedRep = ((java.util.function.Supplier<String>) () -> {
+            // ruleid: java.log-injection
+            LOGGER.info("nested-rep={}", user);
+            return user;
+        }).get().replace("\r", "").replace("\n", "");
+        // ok: java.log-injection
+        LOGGER.info("cleanedRep={}", cleanedRep);
+
+        String cleanedRe = ((java.util.function.Supplier<String>) () -> {
+            // ruleid: java.log-injection
+            LOGGER.info("nested-re={}", user);
+            return user;
+        }).get().replaceAll("[\\r\\n]+", "_");
+        // ok: java.log-injection
+        LOGGER.info("cleanedRe={}", cleanedRe);
 
         // Known limit: two-statement sequential replace is not tracked as combined CR+LF stripping.
         String step1 = user.replace("\r", "");
@@ -266,6 +325,8 @@ class LombokSlf4jController {
         log.warn("trace=" + trace);
         // ruleid: java.log-injection
         log.atError().log("note={}", note);
+        // ruleid: java.log-injection
+        log.atLevel(Level.WARN).log("note={}", note);
 
         // StringBuilder / StringBuffer propagators.
         StringBuilder sb = new StringBuilder();
@@ -388,6 +449,36 @@ class LookalikeLogController {
         log.otherStep().log(msg);
         // ok: java.log-injection
         Math.log(Double.parseDouble(msg));
+    }
+}
+
+// @Slf4j class with a custom field named log calling a non-at* chain step (kills $SLAT regex mutant).
+@Slf4j
+@RestController
+class LombokSlf4jNonFluentStepController {
+    private CustomNotifier log;
+
+    @GetMapping("/audit/non-fluent-step")
+    void check(@RequestParam String msg) {
+        // ok: java.log-injection
+        log.otherStep().log(msg);
+    }
+}
+
+// Non-logger factory returning a var with .info() (kills $FAC regex mutant on var-bound loggers).
+@RestController
+class FakeFactoryController {
+    @GetMapping("/audit/fake-factory")
+    void check(@RequestParam String msg) {
+        var fake = FakeLogFactory.getLogger("audit");
+        // ok: java.log-injection
+        fake.info(msg);
+        // ok: java.log-injection
+        fake.info(() -> msg);
+    }
+
+    static class FakeLogFactory {
+        static CustomNotifier getLogger(String name) { return new CustomNotifier(); }
     }
 }
 
@@ -536,6 +627,7 @@ class AuditPayload {
 
 class CustomNotifier {
     void info(String s) {}
+    void info(java.util.function.Supplier<?> s) {}
     void warn(String s) {}
     void error(String s) {}
     void log(String s) {}
