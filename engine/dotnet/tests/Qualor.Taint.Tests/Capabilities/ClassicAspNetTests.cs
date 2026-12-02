@@ -238,6 +238,25 @@ public sealed class ClassicAspNetTests
                 Response.Write(q);
                 return View();
             }
+
+            public ActionResult EchoUnrelatedAndDynamic(string q, bool asJson)
+            {
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.example.com/data");
+                req.ContentType = "application/json";
+                Response.Write(q); /*sink*/
+                System.Web.HttpContext.Current?.Response.Write(q); /*sink*/
+                GetResponse().Write(q); /*sink*/
+                if (asJson)
+                {
+                    Response.ContentType = "application/json";
+                    return Content(q, "application/json");
+                }
+                Response.ContentType = "text/html";
+                Response.Write(q); /*sink*/
+                return View();
+            }
+
+            private HttpResponseBase GetResponse() => Response;
         }
         """, "csharp.xss");
 

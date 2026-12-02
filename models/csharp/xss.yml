@@ -130,12 +130,24 @@ sinks:
     when:
       - property: ContentType
         unless: '(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+/[a-z0-9.+-]+'
+  - method: System.Web.HttpResponse.Write
+    args: [0]
+    param-types: [System.String, System.Object, 'System.Char[]']
+    when:
+      - property: ContentType
+        matches: '(?i)^\s*(text/html|application/xhtml\+xml|image/svg\+xml)'
   - method: System.Web.HttpResponseBase.Write
     args: [0]
     param-types: [System.String, System.Object, 'System.Char[]']
     when:
       - property: ContentType
         unless: '(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+/[a-z0-9.+-]+'
+  - method: System.Web.HttpResponseBase.Write
+    args: [0]
+    param-types: [System.String, System.Object, 'System.Char[]']
+    when:
+      - property: ContentType
+        matches: '(?i)^\s*(text/html|application/xhtml\+xml|image/svg\+xml)'
   - method: System.Web.HtmlString..ctor
     args: [0]
   - method: System.Web.Mvc.MvcHtmlString..ctor

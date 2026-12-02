@@ -422,20 +422,30 @@ rules:
           - pattern: WebUtility.UrlEncode(...)
       # The request's Path and PathBase in ASP.NET Core are PathString values, which turn into text
       # escaped for a URI: '<', '>', '"' and spaces are percent-encoded, so they cannot open a tag
-      # or leave text or a double-quoted attribute. In classic ASP.NET (System.Web), Request.Path
-      # is a plain string and stays request data.
+      # or leave text or a double-quoted attribute. PathBase does not exist on classic System.Web
+      # HttpRequest, while Request.Path in a classic System.Web file (without Microsoft.AspNetCore
+      # imports) is a plain string and stays request data.
       - patterns:
-          - pattern-not-inside: |
-              using System.Web;
-              ...
-          - pattern-either:
-              - pattern: $PATHREQ.Path
-              - pattern: $PATHREQ.PathBase
+          - pattern: $PATHREQ.PathBase
+          - metavariable-regex:
+              metavariable: $PATHREQ
+              regex: ^((\w+\.)*Request|request|req)$
+          - pattern-not-inside: $PATHREQ.PathBase.Value
+      - patterns:
+          - pattern: $PATHREQ.Path
           - metavariable-regex:
               metavariable: $PATHREQ
               regex: ^((\w+\.)*Request|request|req)$
           - pattern-not-inside: $PATHREQ.Path.Value
-          - pattern-not-inside: $PATHREQ.PathBase.Value
+          - pattern-not:
+              patterns:
+                - pattern-inside: |
+                    using System.Web;
+                    ...
+                - pattern-not-inside: |
+                    using Microsoft.AspNetCore.$NS;
+                    ...
+                - pattern: $PATHREQ.Path
     pattern-sinks:
       # A file that names an HTML content type or an HTML content API: a whole-file anchor that
       # gives OpenGrep's prefilter a regex, since Content, Text, Write and WriteAsync are common.
@@ -518,17 +528,43 @@ rules:
                   - pattern: $RESPONSE.WriteAsync($HTML, ...)
                   - focus-metavariable: $HTML
               # Classic ASP.NET HttpResponse.Write: ContentType defaults to text/html, so Write is
-              # an HTML sink unless ContentType is set to a non-HTML MIME type in the method.
+              # an HTML sink unless ContentType is set to a non-HTML MIME type on the same response
+              # before the write, or when ContentType is explicitly set (or reset) to HTML/XHTML/SVG.
               - patterns:
                   - pattern-either:
-                      - pattern: Response.Write($HTML, ...)
-                      - pattern: $CTX.Response.Write($HTML, ...)
-                      - pattern: (HttpResponse $RESP).Write($HTML, ...)
-                      - pattern: (HttpResponseBase $RESP).Write($HTML, ...)
+                      - patterns:
+                          - pattern: $RESPONSE.Write($HTML, ...)
+                          - metavariable-regex:
+                              metavariable: $RESPONSE
+                              regex: ^((this\.)?Response|((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)\.Response)$
+                      - patterns:
+                          - pattern: $CTX?.Response.Write($HTML, ...)
+                          - metavariable-regex:
+                              metavariable: $CTX
+                              regex: ^((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)$
+                      - pattern: (HttpResponse $RESPONSE).Write($HTML, ...)
+                      - pattern: (HttpResponseBase $RESPONSE).Write($HTML, ...)
                   - pattern-not-inside: |
-                      $ANYRESP.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
+                      $RESPONSE.ContentType = "=~/(?i)^\s*(?!text/html\b|application/xhtml\+xml\b|image/svg\+xml\b)[a-z0-9.+-]+\/[a-z0-9.+-]+/";
                       ...
                   - pattern-not-inside: |
-                      $ANYRESP.ContentType = MediaTypeNames.Text.Plain;
+                      $RESPONSE.ContentType = MediaTypeNames.Text.Plain;
                       ...
+                  - focus-metavariable: $HTML
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $RESPONSE.ContentType = "=~/(?i)^\s*(text/html|application/xhtml\+xml|image/svg\+xml)/";
+                          ...
+                      - pattern-inside: |
+                          $RESPONSE.ContentType = MediaTypeNames.Text.Html;
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $RESPONSE.Write($HTML, ...)
+                          - metavariable-regex:
+                              metavariable: $RESPONSE
+                              regex: ^((this\.)?Response|((\w+\.)*HttpContext(\.Current)?|\w*[cC]ontext|ctx|Page)\.Response)$
+                      - pattern: (HttpResponse $RESPONSE).Write($HTML, ...)
+                      - pattern: (HttpResponseBase $RESPONSE).Write($HTML, ...)
                   - focus-metavariable: $HTML

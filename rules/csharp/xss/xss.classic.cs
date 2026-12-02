@@ -106,6 +106,54 @@ namespace ClassicXssMvc
             return View();
         }
 
+        public ActionResult UnrelatedContentTypeWrite(string q)
+        {
+            var upstream = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.example.com/data");
+            upstream.ContentType = "application/json";
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult JsonThenHtmlWrite(string q)
+        {
+            Response.ContentType = "application/json";
+            Response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult PlainThenMediaTypeHtmlWrite(string q)
+        {
+            Response.ContentType = "text/plain";
+            Response.ContentType = MediaTypeNames.Text.Html;
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult ConditionalHtmlBranch(string q, bool asJson)
+        {
+            if (asJson)
+            {
+                Response.ContentType = "application/json";
+                // ok: csharp.xss
+                return Content(q, "application/json");
+            }
+            Response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            Response.Write(q);
+            return View();
+        }
+
+        public ActionResult NullConditionalWrite(string q)
+        {
+            // ruleid: csharp.xss
+            System.Web.HttpContext.Current?.Response.Write(q);
+            return View();
+        }
+
         [NonAction]
         public void FormatInternal(string markup)
         {
@@ -140,6 +188,21 @@ namespace ClassicXssMvc
             response.Write(req["q"]);
             // ok: csharp.xss
             response.Write(server.HtmlEncode(req["q"]));
+        }
+
+        public void WriteBasePlain(HttpResponseBase response, HttpRequestBase req)
+        {
+            response.ContentType = "text/plain";
+            // ok: csharp.xss
+            response.Write(req["q"]);
+        }
+
+        public void WriteBaseJsonThenHtml(HttpResponseBase response, HttpRequestBase req)
+        {
+            response.ContentType = "application/json";
+            response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            response.Write(req["q"]);
         }
 
         public void RenderWithHelpers(HtmlHelper helper, HtmlHelper<string> typedHelper, HttpRequestBase req)
@@ -259,6 +322,45 @@ namespace ClassicXssWebForms
             response.Write(req["q"]);
             // ok: csharp.xss
             response.Write(server.HtmlEncode(req["q"]));
+        }
+
+        public void WriteConcretePlain(HttpResponse response, HttpRequest req)
+        {
+            response.ContentType = "text/plain";
+            // ok: csharp.xss
+            response.Write(req["q"]);
+        }
+
+        public void WriteConcreteJsonThenHtml(HttpResponse response, HttpRequest req)
+        {
+            response.ContentType = "application/json";
+            response.ContentType = "text/html";
+            // ruleid: csharp.xss
+            response.Write(req["q"]);
+        }
+    }
+}
+
+namespace CoreXssWithSystemWebImport
+{
+    using System.Web;
+    using Microsoft.AspNetCore.Html;
+    using Microsoft.AspNetCore.Mvc;
+
+    public class MixedImportsController : Microsoft.AspNetCore.Mvc.ControllerBase
+    {
+        public IActionResult Render()
+        {
+            var encoded = HttpUtility.HtmlEncode("x");
+            // ok: csharp.xss
+            var a = new Microsoft.AspNetCore.Html.HtmlString(Request.Path);
+            // ok: csharp.xss
+            var b = new Microsoft.AspNetCore.Html.HtmlString(Request.PathBase);
+            // ruleid: csharp.xss
+            var c = new Microsoft.AspNetCore.Html.HtmlString(Request.Path.Value);
+            // ruleid: csharp.xss
+            var d = new Microsoft.AspNetCore.Html.HtmlString(Request.PathBase.Value);
+            return Content(encoded, "text/plain");
         }
     }
 }

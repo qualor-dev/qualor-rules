@@ -79,7 +79,11 @@ internal sealed class SinkConditions
                 case SinkConditionKind.Property:
                 {
                     var key = c.Arg >= 0 ? facts.Key(ArgumentValue(original, c.Arg)) : self;
-                    if (key == null) return SinkDecision.No;
+                    if (key == null)
+                    {
+                        if (!c.Negated) return SinkDecision.No;
+                        break;
+                    }
                     // A path (`StartInfo.FileName`): the last name is the property of the object the rest leads to.
                     var dot = c.Property!.LastIndexOf('.');
                     if (dot > 0) key += "." + c.Property[..dot];
