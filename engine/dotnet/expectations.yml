@@ -102,7 +102,7 @@ must-find:
   - { rule: csharp.weak-cipher, line: 251, why: "DESCryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
   - { rule: csharp.weak-cipher, line: 255, why: "options.SelectedMode = CipherMode.ECB: engine checks CipherMode enum values on any field or property" }
   # Weak hash: target-typed new() (OpenGrep Known limit; engine matches constructor calls by type).
-  - { rule: csharp.weak-hash, line: 130, why: "MD5CryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
+  - { rule: csharp.weak-hash, line: 165, why: "MD5CryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
   # Insecure random: target-typed new() (OpenGrep Known limit; engine matches System.Random..ctor by type).
   - { rule: csharp.insecure-random, line: 145, why: "Random targetTyped = new(): engine matches target-typed constructor calls" }
   - { rule: csharp.insecure-random, line: 147, why: "Random targetSeeded = new(7): engine matches target-typed constructor calls" }

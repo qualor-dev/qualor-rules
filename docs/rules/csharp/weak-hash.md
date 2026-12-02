@@ -17,12 +17,14 @@ Uses of MD5 and SHA-1 in `System.Security.Cryptography`:
   `new MD5CryptoServiceProvider()`, and `new MD5Cng()`;
 - `SHA1.Create`, `SHA1.HashData`, `SHA1.HashDataAsync`, `SHA1.TryHashData`,
   `new SHA1CryptoServiceProvider()`, `new SHA1Managed()`, and `new SHA1Cng()`;
-- `HashAlgorithm.Create(...)` called with a constant name for MD5 or SHA-1;
+- `HashAlgorithm.Create()` (defaults to SHA-1) and `HashAlgorithm.Create(...)` called with a
+  constant name for MD5 or SHA-1;
 - `IncrementalHash.CreateHash(HashAlgorithmName.MD5)` and
   `IncrementalHash.CreateHash(HashAlgorithmName.SHA1)`.
 
-Strong hash algorithms (`SHA256`, `SHA384`, `SHA512`, `SHA3_256`) and HMAC classes (`HMACSHA1`,
-`HMACMD5`) are not reported. Test code is skipped.
+Strong hash algorithms (`SHA256`, `SHA384`, `SHA512`, `SHA3_256`), HMAC APIs (`HMACSHA1`,
+`HMACMD5`, `IncrementalHash.CreateHMAC`), PBKDF2 (`Rfc2898DeriveBytes.Pbkdf2`), and defensive
+`HashAlgorithmName` comparisons are not reported. Test code is skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -92,10 +94,11 @@ public class Checksum
 <!-- begin: known-limits -->
 Under `qualor dotnet end`, Qualor's Roslyn engine checks this rule in OpenGrep's place on compiled
 projects, matching by semantic types rather than syntax. It also catches target-typed `new()`
-provider allocations and reads of `HashAlgorithmName.MD5` / `HashAlgorithmName.SHA1` passed to any
-API, and reads all C# the compiler accepts. The engine's own limits are listed in the
-[models' README](../../../models/README.md), sections "Misuse rules" and "Known limits". The
-bullets below describe the OpenGrep rule:
+provider allocations and follows locals, constants, and ternaries passed to `HashAlgorithm.Create`
+or `IncrementalHash.CreateHash`, while keeping `IncrementalHash.CreateHMAC`, PBKDF2, and defensive
+`HashAlgorithmName` comparisons quiet, and reads all C# the compiler accepts. The engine's own
+limits are listed in the [models' README](../../../models/README.md), sections "Misuse rules" and
+"Known limits". The bullets below describe the OpenGrep rule:
 
 - Target-typed `new()` allocations (`MD5CryptoServiceProvider p = new();`) and non-constant
   algorithm names passed to `HashAlgorithm.Create(name)` or `IncrementalHash.CreateHash(name)` are

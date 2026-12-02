@@ -66,6 +66,8 @@ rules:
       - pattern: new System.Security.Cryptography.SHA1CryptoServiceProvider(...)
       - pattern: new System.Security.Cryptography.SHA1Managed(...)
       - pattern: new System.Security.Cryptography.SHA1Cng(...)
+      # Parameterless HashAlgorithm.Create() defaults to SHA-1 per Microsoft documentation.
+      - pattern: System.Security.Cryptography.HashAlgorithm.Create()
       # HashAlgorithm.Create(string) naming MD5 or SHA-1 (case-insensitive).
       - patterns:
           - pattern: System.Security.Cryptography.HashAlgorithm.Create("$ALG")

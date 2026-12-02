@@ -61,6 +61,11 @@ public class WeakHashes
 
     public HashAlgorithm? FactoryByName()
     {
+        // Parameterless HashAlgorithm.Create() defaults to SHA-1.
+        // ruleid: csharp.weak-hash
+        var def = HashAlgorithm.Create();
+        // ruleid: csharp.weak-hash
+        var defQualified = System.Security.Cryptography.HashAlgorithm.Create();
         // ruleid: csharp.weak-hash
         var a = HashAlgorithm.Create("MD5");
         // ruleid: csharp.weak-hash
@@ -73,7 +78,21 @@ public class WeakHashes
         var e = HashAlgorithm.Create("sha1");
         // ruleid: csharp.weak-hash
         var f = System.Security.Cryptography.HashAlgorithm.Create("System.Security.Cryptography.SHA1");
-        return a ?? b ?? c ?? d ?? e ?? f;
+        // ruleid: csharp.weak-hash
+        var g = HashAlgorithm.Create("MD5CryptoServiceProvider");
+        // ruleid: csharp.weak-hash
+        var h = HashAlgorithm.Create("MD5Cng");
+        // ruleid: csharp.weak-hash
+        var i = HashAlgorithm.Create("SHA1CryptoServiceProvider");
+        // ruleid: csharp.weak-hash
+        var j = HashAlgorithm.Create("SHA1Managed");
+        // ruleid: csharp.weak-hash
+        var k = HashAlgorithm.Create("SHA1Cng");
+        // ruleid: csharp.weak-hash
+        var l = HashAlgorithm.Create("Sha1");
+        // ruleid: csharp.weak-hash
+        var m = HashAlgorithm.Create("Md5");
+        return def ?? defQualified ?? a ?? b ?? c ?? d ?? e ?? f ?? g ?? h ?? i ?? j ?? k ?? l ?? m;
     }
 
     public byte[] Incremental(byte[] chunk)
@@ -114,12 +133,28 @@ public class SafeHashes
         // ok: csharp.weak-hash
         using var hmacMd5 = new HMACMD5(key);
         // ok: csharp.weak-hash
+        using var incHmac1 = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, key);
+        // ok: csharp.weak-hash
+        using var incHmacMd5 = IncrementalHash.CreateHMAC(HashAlgorithmName.MD5, key);
+        // ok: csharp.weak-hash
         var derived = Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA256, 32);
+        // ok: csharp.weak-hash
+        var derivedSha1 = Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA1, 32);
         // Look-alike helper class.
         // ok: csharp.weak-hash
         var custom = AcmeDigest.Create();
-        _ = (s256Alg, s384, s512, sha3, inc256, factory256, hmac1, hmac1Data, hmacMd5, derived, custom);
+        _ = (s256Alg, s384, s512, sha3, inc256, factory256, hmac1, hmac1Data, hmacMd5, incHmac1, incHmacMd5, derived, derivedSha1, custom);
         return s256;
+    }
+
+    public void DefensiveHashAlgorithmNameCheck(HashAlgorithmName alg)
+    {
+        // Defensive checks rejecting MD5 or SHA-1 must stay quiet in both engines.
+        // ok: csharp.weak-hash
+        if (alg == HashAlgorithmName.MD5 || alg == HashAlgorithmName.SHA1)
+        {
+            throw new NotSupportedException("Weak hash algorithms are not allowed.");
+        }
     }
 
     // Known limits.

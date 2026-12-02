@@ -81,12 +81,19 @@ public static class SymbolMatch
         var type = member.ContainingType;
         if (type == null) return false;
 
-        // Declared on T or on a class derived from it (overrides and hiding members have the member's own name).
+        // Declared on T or (for instance members) on a class derived from it (overrides and instance hiding members
+        // have the member's own name). Static members declared on a derived type (e.g. SHA256.Create hiding
+        // HashAlgorithm.Create) are distinct factory methods, not overrides of T's static member; an inherited static
+        // call already binds to T as its ContainingType.
         if (NameMatches(p, MemberName(member)))
         {
             if (type.TypeKind == TypeKind.Interface)
             {
                 if (MetadataName(type) == p.TypeName || type.AllInterfaces.Any(i => MetadataName(i) == p.TypeName)) return true;
+            }
+            else if (member.IsStatic)
+            {
+                if (MetadataName(type) == p.TypeName) return true;
             }
             else
             {

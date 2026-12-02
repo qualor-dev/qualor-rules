@@ -33,10 +33,12 @@ configuration.
 ## Matching
 
 - `T..ctor` matches the constructors of `T` only (constructors are not inherited).
-- Any other `T.M` matches a member `M` of the right kind declared on `T` or on a class derived from
-  `T` (an override, or a member hiding `T`'s with `new`), and every implementation of the member
-  `M` of an interface `T` (implicit or explicit, also through a base class's implementation that a
-  derived class overrides). `System.Data.Common.DbCommand.CommandText` thus matches
+- Any other `T.M` matches a member `M` of the right kind declared on `T` or (for instance members)
+  on a class derived from `T` (an override, or an instance member hiding `T`'s with `new`), and
+  every implementation of the member `M` of an interface `T` (implicit or explicit, also through a
+  base class's implementation that a derived class overrides). Static members declared on a derived
+  class (`SHA256.Create` hiding `HashAlgorithm.Create`) do not match `T.M`; an inherited static
+  call binds to `T` directly. `System.Data.Common.DbCommand.CommandText` thus matches
   `SqlCommand.CommandText`; `System.Data.Common.DbDataSource.CreateCommand` matches
   `NpgsqlDataSource.CreateCommand`.
 - A pattern on a derived type does not match a call through its base type

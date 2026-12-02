@@ -235,6 +235,19 @@ public sealed class SymbolMatchTests
     }
 
     [Fact]
+    public void A_static_member_declared_on_a_derived_type_does_not_match_the_base_pattern()
+    {
+        var c = Compiled.Value.Compilation;
+        var sha256Create = c.GetTypeByMetadataName("System.Security.Cryptography.SHA256")!
+            .GetMembers("Create").OfType<IMethodSymbol>().Single(m => m.Parameters.Length == 0);
+        var hashAlgCreate = c.GetTypeByMetadataName("System.Security.Cryptography.HashAlgorithm")!
+            .GetMembers("Create").OfType<IMethodSymbol>().Single(m => m.Parameters.Length == 0);
+        var pattern = P("System.Security.Cryptography.HashAlgorithm.Create", MemberKind.Method);
+        Assert.True(SymbolMatch.Matches(pattern, hashAlgCreate));
+        Assert.False(SymbolMatch.Matches(pattern, sha256Create));
+    }
+
+    [Fact]
     public void Prefix_and_any_member_patterns_and_overrides_of_object_members()
     {
         Assert.True(SymbolMatch.Matches(P("System.Text.StringBuilder.Append*", MemberKind.Method), Called("new StringBuilder().Append(q).Append(1).AppendLine")));
