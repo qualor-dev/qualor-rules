@@ -18,7 +18,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [servlet, spring-mvc, jax-rs]
+      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs]
       sources:
         - https://cwe.mitre.org/data/definitions/22.html
         - https://owasp.org/www-community/attacks/Path_Traversal
@@ -46,13 +46,23 @@ rules:
         - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html
         - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html
         - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html
+        - https://docs.spring.io/spring-framework/reference/web/webflux.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html
       since: 2026.10.1
     # Known limits (each has a `todo` line in the test file):
     # - A handler parameter without an annotation is not a source (the Jakarta REST entity
-    #   parameter, a Spring MVC simple-type parameter), except a Spring MVC HttpEntity or
+    #   parameter, a Spring MVC simple-type parameter), except a Spring MVC/WebFlux HttpEntity or
     #   RequestEntity (the request body and headers); and only the scalar types of the source
-    #   block count as safe: an enum, a `List<Long>` or an `Optional<Long>` parameter is still a
-    #   source, as in java.sql-injection.
+    #   block (and Mono/Flux of them) count as safe: an enum, a `List<Long>` or an `Optional<Long>`
+    #   parameter is still a source, as in java.sql-injection.
+    # - Reactor pipelines (Mono/Flux) propagate taint into inline lambda parameters (map, flatMap,
+    #   flatMapMany, flatMapIterable, concatMap, switchMap, filter, doOnNext, ...), not through
+    #   method references (`mono.flatMap(this::helper)` is missed).
     # - Conditions are not evaluated: a switch over a value computed from constants still counts
     #   its request-data branch.
     # - A MultipartFile's original file name is a source wherever the MultipartFile comes from.
@@ -86,10 +96,10 @@ rules:
           - metavariable-regex:
               metavariable: $GET
               regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getRequestURI|getRequestURL|getPathInfo|getReader|getInputStream|getPart|getParts)$
-      # Spring MVC and Jakarta REST: the controller-method parameters bound from the request
-      # (query, path, matrix, header, cookie, form, body, multipart part, model attribute).
-      # Numbers, booleans, UUIDs and dates are converted by the framework and cannot carry
-      # injected text.
+      # Spring MVC, Spring WebFlux and Jakarta REST: the controller-method parameters bound from
+      # the request (query, path, matrix, header, cookie, form, body, multipart part, model
+      # attribute). Numbers, booleans, UUIDs and dates (including Mono/Flux of them) are
+      # converted by the framework and cannot carry injected text.
       - patterns:
           # @$ANN(...) also matches an annotation written without parentheses.
           - pattern-inside: $RET $M(..., @$ANN(...) $T $P, ...) { ... }
@@ -98,9 +108,10 @@ rules:
               regex: ^(\w+\.)*(RequestParam|PathVariable|MatrixVariable|RequestHeader|CookieValue|RequestBody|RequestPart|ModelAttribute|PathParam|QueryParam|MatrixParam|HeaderParam|CookieParam|FormParam)$
           - metavariable-regex:
               metavariable: $T
-              regex: ^(?!(\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)$)
+              regex: ^(?!((\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)|(reactor\.core\.publisher\.)?(Mono|Flux)\s*<\s*(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\s*>)$)
           - pattern: $P
-      # Spring MVC: an HttpEntity or RequestEntity parameter holds the request body.
+      # Spring MVC and Spring WebFlux: an HttpEntity or RequestEntity parameter holds the request
+      # body.
       - patterns:
           # @$MAP(...) also matches a mapping annotation written without parentheses.
           - pattern-inside: |
@@ -113,13 +124,69 @@ rules:
               metavariable: $T
               regex: ^(org\.springframework\.http\.)?(HttpEntity|RequestEntity)\s*<
           - pattern: $P
+      # Spring WebFlux: ServerHttpRequest getters (typed, or reached through
+      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest()).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.http.server.reactive.ServerHttpRequest $R).$WF_GET(...)
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).getRequest().$WF_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest().$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.server.ServerWebExchange $E).getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+          - metavariable-regex:
+              metavariable: $WF_GET
+              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress|getLocalAddress)$
+          # RequestPath.contextPath() is the server-configured application base path (like Servlet
+          # getContextPath()), not attacker-controlled request data.
+          - pattern-not-inside: $ANY.getPath().contextPath()
+      # Spring WebFlux: ServerWebExchange form and multipart bodies (directly or through
+      # ServerRequest.exchange()).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).$EX_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().$EX_GET(...)
+          - metavariable-regex:
+              metavariable: $EX_GET
+              regex: ^(getFormData|getMultipartData)$
+      # Spring WebFlux functional endpoints: ServerRequest getters on a typed parameter or on the
+      # untyped lambda parameter of RouterFunctions.route(...). Scalar body targets
+      # (bodyToMono(Integer.class), etc.) are excluded.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).$SR_GET(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
+                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                  - pattern: $SR.$SR_GET(...)
+          - metavariable-regex:
+              metavariable: $SR_GET
+              regex: ^(queryParam|queryParams|pathVariable|pathVariables|headers|cookies|bodyToMono|bodyToFlux|body|formData|multipartData|uri|uriBuilder|path|pathContainer|remoteAddress)$
+          - pattern-not:
+              patterns:
+                - pattern: $SR.$SR_BODY($CLS)
+                - metavariable-regex:
+                    metavariable: $SR_BODY
+                    regex: ^(bodyToMono|bodyToFlux)$
+                - metavariable-regex:
+                    metavariable: $CLS
+                    regex: ^(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\.class$
+      # (End of the shared Java source block; the items below are this rule's own.)
       # Uploaded files: the file name the client sent (Spring MultipartFile, Servlet Part).
       - pattern: (org.springframework.web.multipart.MultipartFile $F).getOriginalFilename()
       - pattern: (jakarta.servlet.http.Part $F).getSubmittedFileName()
       - pattern: (javax.servlet.http.Part $F).getSubmittedFileName()
       - pattern: (Part $F).getSubmittedFileName()
     pattern-propagators:
-      # Path text assembled with a StringBuilder or StringBuffer.
+      # Text assembled with a StringBuilder or StringBuffer.
       - pattern: $SB.append($X)
         from: $X
         to: $SB
@@ -144,6 +211,22 @@ rules:
               types: [StringBuilder, StringBuffer]
         from: $X
         to: $SB
+      # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
+      # into its single-argument lambda parameter, and keep Optional.orElseGet tainted when the
+      # Optional itself holds request data.
+      - patterns:
+          - pattern: $M.$OP($X -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $X
+      - by-side-effect: false
+        patterns:
+          - pattern: $OUT
+          - pattern: $M.orElseGet(...)
+        from: $M
+        to: $OUT
     pattern-sanitizers:
       - pattern: Integer.parseInt(...)
       - pattern: Long.parseLong(...)

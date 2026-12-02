@@ -8,10 +8,11 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in a file path (Jakarta Servlet, Spring MVC, Jakarta REST): `new File(...)`, file
-streams and readers, `Paths.get`, `Path.of`, `Path.resolve`, the `Files` methods that use such a
-path, an upload written under a request-chosen name (`Part.write`, `MultipartFile.transferTo`),
-and Spring file resources (`FileSystemResource`, `UrlResource`, resource locations).
+HTTP request data in a file path (Jakarta Servlet, Spring MVC, Spring WebFlux, Jakarta REST):
+`new File(...)`, file streams and readers, `Paths.get`, `Path.of`, `Path.resolve`, the `Files`
+methods that use such a path, an upload written under a request-chosen name (`Part.write`,
+`MultipartFile.transferTo`), and Spring file resources (`FileSystemResource`, `UrlResource`,
+resource locations).
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -88,6 +89,7 @@ public class ReportController {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 
 ## Known limits
@@ -101,6 +103,8 @@ public class ReportController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Taint is followed through the methods of one file, not into other files: a helper in another
   file that returns a constant still passes request data on. Conditions are not evaluated.
 - Allow-list lookups are recognised as `Map.of(...)` of constants and as `valueOf` of an enum
@@ -140,6 +144,13 @@ public class ReportController {
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
 - <https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
