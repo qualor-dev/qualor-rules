@@ -1,0 +1,1046 @@
+rules:
+  - id: python.log-injection
+    mode: taint
+    languages: [python]
+    severity: INFO
+    message: >-
+      Data from the HTTP request reaches a Python logging message or format argument without
+      neutralizing line breaks. An attacker can inject CR/LF characters (`\r`, `\n`) to forge
+      log entries or corrupt line-oriented logs. Review whether the configured log handler emits
+      structured output (such as JSON); otherwise neutralize the value with `repr()`,
+      `json.dumps()`, `%r`/`!r` formatting, or remove both `\r` and `\n`.
+    metadata:
+      title: Log message built from HTTP request data (Python)
+      quality: security
+      cwe: ['CWE-117']
+      owasp: ['A09:2025', 'A09:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [django, flask, fastapi, starlette, logging]
+      sources:
+        - https://cwe.mitre.org/data/definitions/117.html
+        - https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/
+        - https://top10.owasp.org/2021/A09_2021-Security_Logging_and_Monitoring_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+        - https://docs.python.org/3/library/logging.html
+        - https://docs.python.org/3/library/stdtypes.html#printf-style-string-formatting
+        - https://docs.python.org/3/library/stdtypes.html#str.replace
+        - https://docs.python.org/3/library/stdtypes.html#str.translate
+        - https://docs.python.org/3/library/stdtypes.html#str.splitlines
+        - https://docs.python.org/3/library/re.html#re.sub
+        - https://docs.python.org/3/library/functions.html#repr
+        - https://docs.python.org/3/library/functions.html#ascii
+        - https://docs.python.org/3/library/json.html#json.dumps
+        - https://docs.python.org/3/library/urllib.parse.html#urllib.parse.quote
+        - https://docs.python.org/3/library/base64.html#base64.b64encode
+        - https://docs.python.org/3/library/hashlib.html
+        - https://docs.python.org/3/library/uuid.html#uuid.UUID
+        - https://docs.python.org/3/reference/lexical_analysis.html#f-strings
+        - https://peps.python.org/pep-0008/#constants
+        - https://flask.palletsprojects.com/en/stable/logging/
+        - https://flask.palletsprojects.com/en/stable/api/#flask.Request
+        - https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules
+        - https://docs.djangoproject.com/en/stable/topics/logging/
+        - https://docs.djangoproject.com/en/stable/topics/db/queries/
+        - https://docs.djangoproject.com/en/stable/ref/request-response/
+        - https://docs.djangoproject.com/en/stable/topics/http/urls/
+        - https://docs.djangoproject.com/en/stable/ref/class-based-views/base/
+        - https://fastapi.tiangolo.com/tutorial/body/
+        - https://fastapi.tiangolo.com/advanced/using-request-directly/
+        - https://starlette.dev/middleware/
+        - https://starlette.dev/requests/
+        - https://fastapi.tiangolo.com/tutorial/middleware/
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Hotspot: HTTP request data logged via Python's stdlib logging module, Logger/LoggerAdapter
+    # instances, or Flask's app.logger / current_app.logger without neutralizing CR/LF characters.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a todo line in the test file, unless it says otherwise):
+    # - A logger obtained from another module or returned by an untyped helper without a local
+    #   logging.getLogger() / logging.LoggerAdapter() binding or logging.Logger annotation is missed
+    #   so non-logger .info() / .error() / .log() methods stay quiet (todoruleid).
+    # - Two-statement sequential .replace("\r", "") then .replace("\n", "") across reassignments
+    #   is not tracked as combined CR+LF stripping (todook).
+    # - Opaque cross-file lookup helpers (unlike direct Django ORM Model.objects.get/filter/exclude
+    #   calls) propagate taint from a request lookup key to the returned stored record (todook).
+    # - A mixed format call such as logger.info("user=%r action=%s", req_val, "const") where the
+    #   tainted argument sits in a %r slot alongside a constant %s slot is reported because format
+    #   arguments are not matched per positional index.
+    # - An allow-list is recognised only as a lookup in a module-level upper-case dict literal of
+    #   literals that is never mutated; a membership check (if x not in ALLOWED: return) is not
+    #   recognised (todook).
+    # - A Flask route parameter with a typed converter (<int:order_id>) is still a source
+    #   (todook); in a Django module a helper whose first parameter is named request has its
+    #   later parameters treated as URL arguments (todook).
+    # - OpenGrep does not carry taint through a slice; slices of a variable reassigned after reading
+    #   request data or of an expression built from request data are missed (todoruleid).
+    # - After a get(), pop(), or setdefault() whose key or default is request data, or an item
+    #   assignment of request data, the container counts as request data for the rest of the
+    #   function (todook).
+    # - logging / Flask logger sinks require a top-level import of logging or flask; imports nested
+    #   inside try: or if TYPE_CHECKING: are missed (no test line: the fixture imports both at
+    #   the top level).
+    # - Test code (test_*.py, *_test.py, conftest.py, tests.py, tests/, test/) is excluded (no test
+    #   line: the fixture is named log-injection.py).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.args
+          - pattern: flask.request.form
+          - pattern: flask.request.values
+          - pattern: flask.request.headers
+          - pattern: flask.request.cookies
+          - pattern: flask.request.json
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.data
+          - pattern: flask.request.get_data(...)
+          - pattern: flask.request.files
+          - pattern: flask.request.view_args
+          - pattern: flask.request.path
+          - pattern: flask.request.full_path
+          - pattern: flask.request.url
+          - pattern: flask.request.query_string
+      # Flask "Variable Rules": the parameters of a view function registered with a URL rule.
+      # FastAPI path operations match too; their parameters annotated int, float or bool are
+      # converted by FastAPI, and those with a Depends()/Security() default are dependencies,
+      # not request data.
+      # (Each route decorator, and each Django handler method name below, is written out: a
+      # metavariable-regex on the name, like every condition of a source item, multiplies the
+      # formula OpenGrep builds its prefilter from, and past a size it gives up and matches
+      # every file. So the shared block binds each source shape with as few conditions as it
+      # can, and the Django shapes share one `import django` item.)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.route(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.get(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.post(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.put(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.patch(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.delete(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+          # (A parameter pattern without a type or default also matches a typed one, and one
+          # without a default also matches one with a default.)
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Depends(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Security(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: int, ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: float, ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: bool, ...):
+                ...
+          # The same in FastAPI's Annotated form, written in place or through a module-level
+          # alias (`SettingsDep = Annotated[Settings, Depends(get_settings)]`).
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Depends(...)], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Security(...)], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[int, ...], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[float, ...], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[bool, ...], ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Depends(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Security(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - focus-metavariable: $PARAM
+      # Slices: OpenGrep does not carry taint through a slice (`request.args["q"][:50]`), so a
+      # slice of request data is a source itself: of a request access chain (Flask's request;
+      # in a Django view, its request or json.loads(request.body), and in a class, self.request,
+      # self.args, self.kwargs; with their subscripts, attributes and method calls), in place
+      # ($INIT[...]) or through a variable assigned one in the function and not assigned again
+      # (`q = escape(q)`), or of a view parameter (and its attributes). The chain is checked by
+      # its text ($INIT) and, for Flask, by flask.request resolution.
+      - patterns:
+          - pattern-either: &chain-slices
+              - pattern: $INIT[$LOWER:]
+              - pattern: $INIT[:$UPPER]
+              - pattern: $INIT[$LOWER:$UPPER]
+              - pattern: $INIT[::$STEP]
+              - pattern: $INIT[$LOWER::$STEP]
+              - pattern: $INIT[:$UPPER:$STEP]
+              - pattern: $INIT[$LOWER:$UPPER:$STEP]
+              - pattern: $INIT[:]
+              - patterns:
+                  - pattern-inside: |
+                      $VALUE = $INIT
+                      ...
+                  - pattern-not-inside: |
+                      $VALUE = $INIT
+                      ...
+                      $VALUE = $OTHER
+                      ...
+                  - pattern-either:
+                      - pattern: $VALUE[$LOWER:]
+                      - pattern: $VALUE[:$UPPER]
+                      - pattern: $VALUE[$LOWER:$UPPER]
+                      - pattern: $VALUE[::$STEP]
+                      - pattern: $VALUE[$LOWER::$STEP]
+                      - pattern: $VALUE[:$UPPER:$STEP]
+                      - pattern: $VALUE[$LOWER:$UPPER:$STEP]
+                      - pattern: $VALUE[:]
+                      - pattern: $VALUE[$KEY][$LOWER:]
+                      - pattern: $VALUE[$KEY][:$UPPER]
+                      - pattern: $VALUE[$KEY][$LOWER:$UPPER]
+                      - pattern: $VALUE.$METHOD(...)[$LOWER:]
+                      - pattern: $VALUE.$METHOD(...)[:$UPPER]
+                      - pattern: $VALUE.$METHOD(...)[$LOWER:$UPPER]
+                      - pattern: $VALUE[$KEY].$METHOD(...)[$LOWER:]
+                      - pattern: $VALUE[$KEY].$METHOD(...)[:$UPPER]
+                      - pattern: $VALUE[$KEY].$METHOD(...)[$LOWER:$UPPER]
+          - metavariable-regex:
+              metavariable: $INIT
+              regex: ^((flask\.)?request\.(args|form|values|headers|cookies|json|data|files|view_args|path|full_path|url|query_string|get_json\([^()]*\)|get_data\([^()]*\))|json\.loads\((flask\.)?request\.(data|get_data\([^()]*\))\))(\[[^\[\]]*\]|\.\w+(\([^()]*\))?)*$
+          - metavariable-pattern:
+              metavariable: $INIT
+              pattern: flask.request.$ATTR
+          # Not a local named request (an outgoing urllib request in a helper).
+          - pattern-not-inside: |
+              request = $LOCAL
+              ...
+      # A view parameter: of a route-decorated view (Flask, FastAPI; not a dependency).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.route(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.get(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.post(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.put(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.patch(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.delete(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Depends(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Security(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Depends(...)], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Security(...)], ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Depends(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Security(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - pattern-either:
+              - pattern: $PARAM[$LOWER:]
+              - pattern: $PARAM[:$UPPER]
+              - pattern: $PARAM[$LOWER:$UPPER]
+              - pattern: $PARAM.$FIELD[$LOWER:]
+              - pattern: $PARAM.$FIELD[:$UPPER]
+              - pattern: $PARAM.$FIELD[$LOWER:$UPPER]
+      # Django, in a module that imports it: the HttpRequest a view receives, the URL arguments
+      # passed to the view after it, and what View.setup() keeps on a class-based view, with
+      # their slices. Only an import at the module's top level counts; one nested in
+      # `if TYPE_CHECKING:` or `try:` does not (no test line: a fixture is one module, and it
+      # imports Django at the top level).
+      - patterns:
+          # A module that imports Django. `import django` also matches `from django.x import y`
+          # and `import django.x as z`, and binds no metavariable: a finding counts
+          # once toward OpenGrep's match limit per file, however many names the
+          # module imports.
+          - pattern-inside: |
+              import django
+              ...
+          - pattern-either:
+              # The request: the first parameter of a function, the one after self of a method.
+              # The upper-case attributes exist only on Django's HttpRequest; the others count
+              # only on a parameter named request (the parameter itself, not a lambda, loop or
+              # comprehension variable of that name). Slices of its chains count in a function
+              # whose first parameter (after self) is named request.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW($REQ, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(self, $REQ, ...):
+                            ...
+                  - pattern-either:
+                      - pattern: $REQ.GET
+                      - pattern: $REQ.POST
+                      - pattern: $REQ.COOKIES
+                      - pattern: $REQ.META
+                      - pattern: $REQ.FILES
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $REQ.headers
+                              - pattern: $REQ.body
+                              - pattern: $REQ.path
+                              - pattern: $REQ.path_info
+                              - pattern: $REQ.get_full_path(...)
+                              - pattern: $REQ.get_full_path_info(...)
+                              - pattern: $REQ.build_absolute_uri(...)
+                              - pattern: $REQ.read(...)
+                              - pattern: $REQ.readline(...)
+                              - pattern: $REQ.readlines(...)
+                          - metavariable-regex:
+                              metavariable: $REQ
+                              regex: ^request$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW(request, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(self, request, ...):
+                            ...
+                  - pattern-either: *chain-slices
+                  - metavariable-regex:
+                      metavariable: $INIT
+                      regex: ^(request\.(GET|POST|COOKIES|META|FILES|headers|body|path|path_info|get_full_path\(\)|get_full_path_info\(\)|build_absolute_uri\([^()]*\))|json\.loads\(request\.body\))(\[[^\[\]]*\]|\.\w+(\([^()]*\))?)*$
+              # Class-based views: View.setup() keeps the request on self.request and the URL
+              # arguments on self.args and self.kwargs.
+              - patterns:
+                  - pattern-inside: |
+                      class $CLS(...):
+                        ...
+                  - pattern-either:
+                      - pattern: self.request.GET
+                      - pattern: self.request.POST
+                      - pattern: self.request.COOKIES
+                      - pattern: self.request.META
+                      - pattern: self.request.FILES
+                      - pattern: self.request.headers
+                      - pattern: self.request.body
+                      - pattern: self.request.path
+                      - pattern: self.request.path_info
+                      - pattern: self.request.get_full_path(...)
+                      - pattern: self.request.get_full_path_info(...)
+                      - pattern: self.request.build_absolute_uri(...)
+                      - pattern: self.args
+                      - pattern: self.kwargs
+                      - patterns:
+                          - pattern-either: *chain-slices
+                          - metavariable-regex:
+                              metavariable: $INIT
+                              regex: ^(self\.request\.(GET|POST|COOKIES|META|FILES|headers|body|path|path_info|get_full_path\(\)|get_full_path_info\(\)|build_absolute_uri\([^()]*\))|self\.(args|kwargs)|json\.loads\(self\.request\.body\))(\[[^\[\]]*\]|\.\w+(\([^()]*\))?)*$
+              # URL arguments: the parameters after the request of a function-based view, and of
+              # a class-based view's handler method (dispatch() calls get(), post(), ...): a
+              # function get(self, request, ...), post(...), ... (inside a class or not: a class
+              # condition, or the method written inside its class, would be one more condition
+              # to multiply, or would miss a method defined under an `if`).
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW(request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., **$PARAM):
+                            ...
+                  - focus-metavariable: $PARAM
+              # ... and their slices.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW(request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., $PARAM, ...):
+                            ...
+                  - pattern-either:
+                      - pattern: $PARAM[$LOWER:]
+                      - pattern: $PARAM[:$UPPER]
+                      - pattern: $PARAM[$LOWER:$UPPER]
+      # Starlette and FastAPI middleware (a BaseHTTPMiddleware's dispatch(), an
+      # @app.middleware("http") function) runs for every request and is not a view: the URL of
+      # the request it receives (its path, query, host, the whole URL; not its scheme, port or
+      # is_secure), its query parameters, path parameters, headers, cookies and body, and a
+      # slice of the path in place. (Flask's before_request hooks read flask.request, a source
+      # above.) The middleware is written as an exclusion, "not outside one", so that this item
+      # adds a single condition to the formula OpenGrep builds its prefilter from.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.url
+              - pattern: $REQ.query_params
+              - pattern: $REQ.path_params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.json()
+              - pattern: $REQ.body()
+              - pattern: $REQ.form()
+              - pattern: $REQ.stream()
+              - pattern: $REQ.url.path[$LOWER:]
+              - pattern: $REQ.url.path[:$UPPER]
+              - pattern: $REQ.url.path[$LOWER:$UPPER]
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $REQ.url
+                    - pattern: $REQ.query_params
+                    - pattern: $REQ.path_params
+                    - pattern: $REQ.headers
+                    - pattern: $REQ.cookies
+                    - pattern: $REQ.json()
+                    - pattern: $REQ.body()
+                    - pattern: $REQ.form()
+                    - pattern: $REQ.stream()
+                    - pattern: $REQ.url.path[$LOWER:]
+                    - pattern: $REQ.url.path[:$UPPER]
+                    - pattern: $REQ.url.path[$LOWER:$UPPER]
+                - pattern-not-inside: |
+                    class $MW(..., starlette.middleware.base.BaseHTTPMiddleware, ...):
+                      ...
+                      def dispatch(self, $REQ, $CALL_NEXT):
+                        ...
+                - pattern-not-inside: |
+                    @$APP.middleware("http")
+                    def $MW($REQ, $CALL_NEXT):
+                      ...
+          - pattern-not-inside: $REQ.url.scheme
+          - pattern-not-inside: $REQ.url.port
+          - pattern-not-inside: $REQ.url.is_secure
+    # dict.get(), pop() and setdefault(): the call carries the request data of its key and of its
+    # default; an item assignment (`d[k] = value`) carries the value's. OpenGrep's
+    # --taint-intrafile mode reads these calls as reads of the dict, and a later get() of an
+    # assigned item as a read of the whole dict, and would drop the request data, so the receiver
+    # takes it on (a constant allow-list is still cleaned by the sanitizer below).
+    pattern-propagators:
+      - pattern: $DICT.get($FROM, ...)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.get($KEY, $FROM)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT[$KEY] = $FROM
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.pop($FROM, ...)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.pop($KEY, $FROM)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.setdefault($FROM, ...)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.setdefault($KEY, $FROM)
+        from: $FROM
+        to: $DICT
+    pattern-sanitizers:
+      - pattern: int(...)
+      - pattern: float(...)
+      # An allow-list: a lookup in a dict literal whose keys are literals and whose values are
+      # literals or lists/tuples of literals (strings with r/b/u prefixes and backslash escapes,
+      # numbers, True/False/None; comments allowed between the items), assigned to an upper-case
+      # (constant) name that the module never changes (item assignment, update(), setdefault(),
+      # |=) or assigns again. A get() default must be a literal, a list/tuple of literals or a
+      # module constant. (The exclusions start where the name is assigned any `{...}` value, a
+      # dict, set or comprehension, rather than at every assignment, which made large modules
+      # slow; so a set and then the dict literal also count as assigning the name again.)
+      - patterns:
+          - pattern-inside: |
+              $ALLOWED = $LITERAL
+              ...
+          - metavariable-regex:
+              metavariable: $ALLOWED
+              regex: ^[A-Z][A-Z0-9_]*$
+          - metavariable-regex:
+              metavariable: $LITERAL
+              regex: ^\{(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*:(\s|#[^\n]*)*([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None|\[(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\]|\((\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\))(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*:(\s|#[^\n]*)*([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None|\[(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\]|\((\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\))(\s|#[^\n]*)*)?\}$
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED[$KEY] = $VALUE
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED.update(...)
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED.setdefault(...)
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED |= $VALUE
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED = $OTHER
+              ...
+          - pattern-either:
+              - pattern: $ALLOWED.get($LOOKUP)
+              - pattern: $ALLOWED[$LOOKUP]
+              - patterns:
+                  - pattern: $ALLOWED.get($LOOKUP, $DEFAULT)
+                  - metavariable-regex:
+                      metavariable: $DEFAULT
+                      regex: ^([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None|\[(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\]|\((\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\)|[A-Z][A-Z0-9_]*(\[("[^"\\\n]*"|'[^'\\\n]*')\])?)$
+                  # An upper-case name assigned in the function is a local, not a constant.
+                  - pattern-not-inside: |
+                      def $FUNCTION(...):
+                        ...
+                        $DEFAULT = $ANY
+                        ...
+      # (End of the shared Python sanitizers; the items below are this rule's own.)
+      # Every call/method sanitizer uses exact: true so a nested logging call inside an argument
+      # (such as repr(logger.info(user_input))) is never suppressed.
+      - exact: true
+        pattern: bool(...)
+      - exact: true
+        pattern: len(...)
+      - exact: true
+        pattern: repr(...)
+      - exact: true
+        pattern: ascii(...)
+      - exact: true
+        pattern: json.dumps(...)
+      - exact: true
+        pattern: uuid.UUID(...)
+      - exact: true
+        pattern: urllib.parse.quote(...)
+      - exact: true
+        pattern: urllib.parse.quote_plus(...)
+      - exact: true
+        pattern: base64.b64encode(...)
+      - exact: true
+        pattern: base64.urlsafe_b64encode(...)
+      - exact: true
+        pattern: hashlib.$HASH(...).hexdigest()
+      # Non-message keyword arguments of Python logging calls (extra=, exc_info=, stack_info=,
+      # stacklevel=) and the numeric level argument (arg 1) of .log(level, msg, *args).
+      # OpenGrep resolves from-imported logging functions to logging.<name>, matching $KWL.$LOGKWM.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $KWL.$LOGKWM(..., extra=$KWVAL, ...)
+              - pattern: $KWL.$LOGKWM(..., exc_info=$KWVAL, ...)
+              - pattern: $KWL.$LOGKWM(..., stack_info=$KWVAL, ...)
+              - pattern: $KWL.$LOGKWM(..., stacklevel=$KWVAL, ...)
+          - metavariable-regex:
+              metavariable: $LOGKWM
+              regex: ^(debug|info|warning|warn|error|critical|fatal|exception|log)$
+          - focus-metavariable: $KWVAL
+      - exact: true
+        patterns:
+          - pattern: $LVLL.log($LVLARG, ...)
+          - focus-metavariable: $LVLARG
+      # Django ORM read-only lookups return stored database records, counts, or booleans, not raw
+      # HTTP request strings; create()/get_or_create()/update_or_create() are intentionally not listed.
+      - exact: true
+        patterns:
+          - pattern-inside: |
+              import django
+              ...
+          - pattern-either:
+              - pattern: $ORM.objects.get(...)
+              - pattern: $ORM.objects.filter(...)
+              - pattern: $ORM.objects.exclude(...)
+      # Function parameters annotated with scalar stdlib types (int, float, bool, UUID, Decimal,
+      # datetime/date/time/timedelta, optionally nullable) cannot hold arbitrary CR/LF strings
+      # unless reassigned in the function body.
+      - exact: true
+        patterns:
+          - pattern-inside: |
+              def $SFN(..., $SCALAR: $STYPE, ...):
+                ...
+          - pattern-not-inside: |
+              def $SFN(..., $SCALAR: $STYPE, ...):
+                ...
+                $SCALAR = $REASSIGN
+                ...
+          - metavariable-regex:
+              metavariable: $STYPE
+              regex: ^(?:(?:typing\.)?Optional\[)?(?:int|float|bool|(?:uuid\.)?UUID|(?:decimal\.)?Decimal|(?:datetime\.)?(?:datetime|date|time|timedelta))(?:(?:\s*\|\s*None)?\]?|\s*\|\s*None)$
+          - pattern: $SCALAR
+      # Chained CR+LF replacement removing BOTH \r and \n (2-arg replace only, safe replacement literals).
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.replace("\r", $R1).replace("\n", $R2)
+              - pattern: $X.replace("\n", $R1).replace("\r", $R2)
+          - metavariable-regex:
+              metavariable: $R1
+              regex: &safe-repl-lit |-
+                ^(?:[uU]?"(?:\\\\|\\["'t]|[^"\\\r\n])*"|[uU]?'(?:\\\\|\\["'t]|[^'\\\r\n])*'|[rR]"[^"\r\n]*"|[rR]'[^'\r\n]*')$
+          - metavariable-regex:
+              metavariable: $R2
+              regex: *safe-repl-lit
+      # Regex substitution removing both \r and \n (module re.sub and compiled Pattern.sub, count=0/omitted).
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: re.sub($REPAT, $REPL, $VAL)
+              - pattern: re.sub($REPAT, $REPL, $VAL, count=0, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $CPAT = re.compile($REPAT, ...)
+                      ...
+                  - pattern-not-inside: |
+                      $CPAT = re.compile($REPAT, ...)
+                      ...
+                      $CPAT = $OTHER
+                      ...
+                  - pattern-either:
+                      - pattern: $CPAT.sub($REPL, $VAL)
+                      - pattern: $CPAT.sub($REPL, $VAL, count=0)
+          - metavariable-regex:
+              metavariable: $REPAT
+              regex: |-
+                ^[rRuU]{0,2}(?:"(?:\((?:\?:)?)?(?:\[(?!\^)[^\]\r\n]*(?:\\r[^\]\r\n]*\\n|\\n[^\]\r\n]*\\r)[^\]\r\n]*\]|\\s|\[\^[^\]\r\n\\]*(?:\\[^rns\r\n][^\]\r\n\\]*)*\]|\[\\x00-\\x1[fF][^\]\r\n]*\]|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r)(?:\))?[+*]?"|'(?:\((?:\?:)?)?(?:\[(?!\^)[^\]\r\n]*(?:\\r[^\]\r\n]*\\n|\\n[^\]\r\n]*\\r)[^\]\r\n]*\]|\\s|\[\^[^\]\r\n\\]*(?:\\[^rns\r\n][^\]\r\n\\]*)*\]|\[\\x00-\\x1[fF][^\]\r\n]*\]|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r)(?:\))?[+*]?')$
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: *safe-repl-lit
+      # str.translate removing or mapping both \r and \n (inline or via a constant maketrans table).
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.translate(str.maketrans($A, $B, $DEL))
+              - patterns:
+                  - pattern-inside: |
+                      $TBL = str.maketrans($A, $B, $DEL)
+                      ...
+                  - pattern-not-inside: |
+                      $TBL = str.maketrans(...)
+                      ...
+                      $TBL = $OTHER
+                      ...
+                  - pattern: $X.translate($TBL)
+          - metavariable-regex:
+              metavariable: $DEL
+              regex: |-
+                ^[uU]?(?:"[^"\r\n]*(?:\\r[^"\r\n]*\\n|\\n[^"\r\n]*\\r)[^"\r\n]*"|'[^'\r\n]*(?:\\r[^'\r\n]*\\n|\\n[^'\r\n]*\\r)[^'\r\n]*')$
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.translate(str.maketrans($FROM, $TO))
+              - patterns:
+                  - pattern-inside: |
+                      $TBL = str.maketrans($FROM, $TO)
+                      ...
+                  - pattern-not-inside: |
+                      $TBL = str.maketrans(...)
+                      ...
+                      $TBL = $OTHER
+                      ...
+                  - pattern: $X.translate($TBL)
+          - metavariable-regex:
+              metavariable: $FROM
+              regex: |-
+                ^[uU]?(?:"[^"\r\n]*(?:\\r[^"\r\n]*\\n|\\n[^"\r\n]*\\r)[^"\r\n]*"|'[^'\r\n]*(?:\\r[^'\r\n]*\\n|\\n[^'\r\n]*\\r)[^'\r\n]*')$
+          - metavariable-regex:
+              metavariable: $TO
+              regex: *safe-repl-lit
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.translate(str.maketrans($MAP))
+              - patterns:
+                  - pattern-inside: |
+                      $TBL = str.maketrans($MAP)
+                      ...
+                  - pattern-not-inside: |
+                      $TBL = str.maketrans(...)
+                      ...
+                      $TBL = $OTHER
+                      ...
+                  - pattern: $X.translate($TBL)
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: |-
+                ^\{(?=[^}]*(?:"\\r"|'\\r'|13|0x0[dD])\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'))(?=[^}]*(?:"\\n"|'\\n'|10|0x0[aA])\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'))[^}]*\}$
+      # str.splitlines() (default keepends=False) joined with a single-line literal or indexed.
+      - exact: true
+        patterns:
+          - pattern: $SEP.join($X.splitlines())
+          - metavariable-regex:
+              metavariable: $SEP
+              regex: *safe-repl-lit
+      - exact: true
+        pattern: $X.splitlines()[$IDX]
+      # Printf-style % formatting using only repr/ascii/numeric conversions (no %s or %c).
+      - exact: true
+        patterns:
+          - pattern: $PCTFMT % $VAL
+          - metavariable-regex:
+              metavariable: $PCTFMT
+              regex: &safe-pct-fmt |-
+                ^[rRbBuU]{0,2}(?:"(?=[^"\n]*%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu])(?:\\.|[^"\\\n%]|%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu%])*"|'(?=[^'\n]*%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu])(?:\\.|[^'\\\n%]|%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu%])*')$
+      # f-strings where every interpolation uses !r or !a conversion (repr/ascii).
+      # Uses pattern-regex instead of a bare $FSTR metavariable so non-f-string expressions are not scanned.
+      - exact: true
+        patterns:
+          - pattern: f"..."
+          - pattern-regex: |-
+              (?:[rRuU]?[fF]|[fF][rRuU]?)(?:"(?=[^"\n]*\{[^{}!:]+![ra])(?:\\.|[^{}"\\]|\{\{|\}\}|\{[^{}!:]+![ra](?::[^{}\r\n\\]*)?\})*"|'(?=[^'\n]*\{[^{}!:]+![ra])(?:\\.|[^{}'\\]|\{\{|\}\}|\{[^{}!:]+![ra](?::[^{}\r\n\\]*)?\})*')
+      # str.format() where every replacement field uses !r or !a conversion.
+      - exact: true
+        patterns:
+          - pattern: $BRFMT.format(...)
+          - metavariable-regex:
+              metavariable: $BRFMT
+              regex: |-
+                ^[rRuU]{0,2}(?:"(?=[^"\n]*\{[^{}!:]*![ra])(?:\\.|[^{}"\\]|\{\{|\}\}|\{[^{}!:]*![ra](?::[^{}\r\n\\]*)?\})*"|'(?=[^'\n]*\{[^{}!:]*![ra])(?:\\.|[^{}'\\]|\{\{|\}\}|\{[^{}!:]*![ra](?::[^{}\r\n\\]*)?\})*')$
+    pattern-sinks:
+      # Sink 1: level-named logging calls (debug, info, warning, warn, error, critical, fatal,
+      # exception) on the logging module, bound Logger/LoggerAdapter instances, class/self loggers,
+      # and Flask's app.logger / current_app.logger. Matches once per call so multi-argument calls
+      # do not emit duplicate findings; calls whose format string uses only safe %r/%a/numeric
+      # conversions are excluded, and non-message kwargs (extra=, exc_info=, stack_info=,
+      # stacklevel=) are sanitized above.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      import logging
+                      ...
+                  - pattern-either:
+                      - pattern: logging.$LOGLEVEL(...)
+                      - patterns:
+                          - pattern: $LOG.$LOGLEVEL(...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $LOG.$LOGLEVEL(...)
+                                - metavariable-regex:
+                                    metavariable: $LOGLEVEL
+                                    regex: &log-level-re ^(debug|info|warning|warn|error|critical|fatal|exception)$
+                                - pattern-not: logging.getLogger(...).$LOGLEVEL(...)
+                                - pattern-not: logging.LoggerAdapter(...).$LOGLEVEL(...)
+                                - pattern-not-inside: |
+                                    $LOG = logging.getLogger(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $LOG = logging.LoggerAdapter(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    def $LFN(..., $LOG: logging.Logger, ...):
+                                      ...
+                                - pattern-not-inside: |
+                                    def $LFN(..., $LOG: logging.LoggerAdapter, ...):
+                                      ...
+                      - patterns:
+                          - pattern: self.$LOGATTR.$LOGLEVEL(...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: self.$LOGATTR.$LOGLEVEL(...)
+                                - metavariable-regex:
+                                    metavariable: $LOGLEVEL
+                                    regex: *log-level-re
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      def __init__(self, ...):
+                                        ...
+                                        self.$LOGATTR = logging.getLogger(...)
+                                        ...
+                                      ...
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      def __init__(self, ...):
+                                        ...
+                                        self.$LOGATTR = logging.LoggerAdapter(...)
+                                        ...
+                                      ...
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      $LOGATTR = logging.getLogger(...)
+                                      ...
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      $LOGATTR = logging.LoggerAdapter(...)
+                                      ...
+              - patterns:
+                  - pattern-inside: |
+                      import flask
+                      ...
+                  - pattern-either:
+                      - pattern: flask.current_app.logger.$LOGLEVEL(...)
+                      - patterns:
+                          - pattern: $APP.logger.$LOGLEVEL(...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $APP.logger.$LOGLEVEL(...)
+                                - metavariable-regex:
+                                    metavariable: $LOGLEVEL
+                                    regex: *log-level-re
+                                - pattern-not: flask.Flask(...).logger.$LOGLEVEL(...)
+                                - pattern-not-inside: |
+                                    $APP = flask.Flask(...)
+                                    ...
+          - metavariable-regex:
+              metavariable: $LOGLEVEL
+              regex: *log-level-re
+          - pattern-not:
+              patterns:
+                - pattern: $ANYLOG.$LOGLEVEL($FMT, ...)
+                - metavariable-regex:
+                    metavariable: $LOGLEVEL
+                    regex: *log-level-re
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: *safe-pct-fmt
+          - pattern-not-inside: |
+              @unittest.mock.patch(...)
+              def $MOCKFN(...):
+                ...
+      # Sink 2: generic .log(level, msg, *args) on the logging module, bound Logger/LoggerAdapter
+      # instances, class/self loggers, and Flask's app.logger / current_app.logger. Arg 1 (level)
+      # and non-message kwargs are sanitized above; safe-only % format strings are excluded.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      import logging
+                      ...
+                  - pattern-either:
+                      - pattern: logging.log(...)
+                      - patterns:
+                          - pattern: $LOG.log(...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $LOG.log(...)
+                                - pattern-not: logging.getLogger(...).log(...)
+                                - pattern-not: logging.LoggerAdapter(...).log(...)
+                                - pattern-not-inside: |
+                                    $LOG = logging.getLogger(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $LOG = logging.LoggerAdapter(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    def $LFN(..., $LOG: logging.Logger, ...):
+                                      ...
+                                - pattern-not-inside: |
+                                    def $LFN(..., $LOG: logging.LoggerAdapter, ...):
+                                      ...
+                      - patterns:
+                          - pattern: self.$LOGATTR.log(...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: self.$LOGATTR.log(...)
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      def __init__(self, ...):
+                                        ...
+                                        self.$LOGATTR = logging.getLogger(...)
+                                        ...
+                                      ...
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      def __init__(self, ...):
+                                        ...
+                                        self.$LOGATTR = logging.LoggerAdapter(...)
+                                        ...
+                                      ...
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      $LOGATTR = logging.getLogger(...)
+                                      ...
+                                - pattern-not-inside: |
+                                    class $CLS:
+                                      ...
+                                      $LOGATTR = logging.LoggerAdapter(...)
+                                      ...
+              - patterns:
+                  - pattern-inside: |
+                      import flask
+                      ...
+                  - pattern-either:
+                      - pattern: flask.current_app.logger.log(...)
+                      - patterns:
+                          - pattern: $APP.logger.log(...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $APP.logger.log(...)
+                                - pattern-not: flask.Flask(...).logger.log(...)
+                                - pattern-not-inside: |
+                                    $APP = flask.Flask(...)
+                                    ...
+          - pattern-not:
+              patterns:
+                - pattern: $ANYLOG.log($LVL, $FMT, ...)
+                - metavariable-regex:
+                    metavariable: $FMT
+                    regex: *safe-pct-fmt
+          - pattern-not-inside: |
+              @unittest.mock.patch(...)
+              def $MOCKFN(...):
+                ...
