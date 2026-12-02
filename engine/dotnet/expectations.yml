@@ -288,3 +288,7 @@ unresolved-model-names:
   - { name: "System.Data.Entity.Database", reason: "Entity Framework 6 (.NET Framework System.Data.Entity); the classic-aspnet shim declares it" }
   - { name: "System.Data.Entity.DbSet", reason: "Entity Framework 6 (.NET Framework System.Data.Entity); the classic-aspnet shim declares it" }
   - { name: "System.Data.Entity.DbSet`1", reason: "Entity Framework 6 (.NET Framework System.Data.Entity); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpServerUtility", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpServerUtilityBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpResponse", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpResponseBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }

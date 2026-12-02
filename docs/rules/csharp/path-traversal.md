@@ -8,8 +8,8 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) that
-ends up in a file system path:
+HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) and
+classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) that ends up in a file system path:
 
 - `System.IO.File`: the path read, written, appended to, opened, created, deleted, copied, moved
   or replaced (`ReadAllText`, `WriteAllBytesAsync`, `OpenRead`, `Create`, `Delete`, `Copy`,
@@ -18,17 +18,20 @@ ends up in a file system path:
   `GetFiles`, `EnumerateFiles`, `Delete`, `Move`, ...);
 - the `FileStream`, `FileInfo` and `DirectoryInfo` constructors;
 - files sent from disk: `PhysicalFile(...)` in controllers and Razor Pages,
-  `Results.PhysicalFile`, `TypedResults.PhysicalFile`, `PhysicalFileResult`, and `Results.File`
-  with a path.
+  `Results.PhysicalFile`, `TypedResults.PhysicalFile`, `PhysicalFileResult`, `Results.File`
+  with a path, and classic ASP.NET `Server.MapPath`, `Response.TransmitFile` and
+  `Response.WriteFile` (`HttpServerUtility(Base)` and `HttpResponse(Base)`).
 
 The value may be used as it is, concatenated, interpolated, or joined with `Path.Combine` or
-`Path.Join`. Request data means the parameters of controller actions, Razor Pages handlers and
-Minimal API handlers (strings, string arrays, `StringValues`, forms, uploaded files and their
-`FileName`, the body stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`,
-`[FromForm]`, `[FromHeader]`, `[FromBody]` or `[AsParameters]`), `[BindProperty]` properties, and
-the request object itself (`Request.Query`, `Form`, `Headers`, `Cookies`, `RouteValues`, `Path`,
-`Body`, ...). Numbers, booleans, GUIDs, dates and enums declared earlier in the file are not
-reported.
+`Path.Join`. Request data means the parameters of controller actions (ASP.NET Core, classic MVC 5
+`Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
+excepted), Razor Pages handlers and Minimal API handlers (strings, string arrays, `StringValues`,
+forms, uploaded files and their `FileName`, the body stream, and any parameter bound with
+`[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or
+`[AsParameters]`), `[BindProperty]` properties, and the request object itself (ASP.NET Core
+`Request.*`, classic ASP.NET `Request` / `HttpContext.Current.Request` / `HttpRequestBase`,
+`Request["key"]`, `Unvalidated.*`, `HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`).
+Numbers, booleans, GUIDs, dates and enums declared earlier in the file are not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -108,6 +111,7 @@ public class DocumentsController : ControllerBase
 - ASP.NET Core MVC and Web API
 - ASP.NET Core Minimal APIs
 - ASP.NET Core Razor Pages
+- Classic ASP.NET (System.Web, MVC 5, Web API 2)
 - System.IO
 
 ## Known limits
@@ -165,6 +169,11 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpserverutility.mappath>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.transmitfile>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpresponse.writefile>
 - <https://learn.microsoft.com/en-us/aspnet/core/mvc/models/file-uploads>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.io.path.combine>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.io.path.join>

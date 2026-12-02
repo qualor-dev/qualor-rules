@@ -101,6 +101,25 @@ sinks:
   - method: Microsoft.AspNetCore.Http.Results.File
     args: [0]
     param-types: [System.String]
+  # Classic ASP.NET (System.Web): Server.MapPath resolves a virtual path on disk (a path starting with "/" or
+  # containing ".." escapes the intended subfolder), and HttpResponse.TransmitFile / WriteFile send a file from disk.
+  # WriteFile also has an IntPtr handle overload, so `param-types` limits it to the filename overloads.
+  # Sources (learn.microsoft.com): dotnet/api/system.web.httpserverutility.mappath,
+  # dotnet/api/system.web.httpresponse.transmitfile, dotnet/api/system.web.httpresponse.writefile.
+  - method: System.Web.HttpServerUtility.MapPath
+    args: [0]
+  - method: System.Web.HttpServerUtilityBase.MapPath
+    args: [0]
+  - method: System.Web.HttpResponse.TransmitFile
+    args: [0]
+  - method: System.Web.HttpResponseBase.TransmitFile
+    args: [0]
+  - method: System.Web.HttpResponse.WriteFile
+    args: [0]
+    param-types: [System.String]
+  - method: System.Web.HttpResponseBase.WriteFile
+    args: [0]
+    param-types: [System.String]
 # Shared C# sanitizers (as in every taint model; see sql-injection.yml), then the rule's own: Path.GetFileName
 # keeps only the last segment (no folder, no root); so does GetFileNameWithoutExtension, and GetExtension returns
 # only the extension.

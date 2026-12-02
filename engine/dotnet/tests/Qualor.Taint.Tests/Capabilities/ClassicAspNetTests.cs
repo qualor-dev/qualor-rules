@@ -159,4 +159,30 @@ public sealed class ClassicAspNetTests
             }
         }
         """, "csharp.sql-injection");
+
+    [Fact]
+    public void External_classic_path_traversal_sinks_and_sanitizers() => Expect("""
+        using System;
+        using System.IO;
+        using System.Web;
+        using System.Web.Mvc;
+
+        public class FilesController : Controller
+        {
+            private const string Root = "/srv/uploads";
+
+            public ActionResult Serve(string name)
+            {
+                Server.MapPath("~/uploads/" + name); /*sink*/
+                Response.TransmitFile(Path.Combine(Root, name)); /*sink*/
+                Response.WriteFile(Path.Combine(Root, name)); /*sink*/
+                Server.MapPath("~/uploads/" + Path.GetFileName(name));
+                Response.WriteFile(IntPtr.Zero, 0, 16);
+                var full = Path.GetFullPath(Path.Combine(Root, name));
+                if (!full.StartsWith(Root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return HttpNotFound();
+                Response.TransmitFile(full);
+                return View();
+            }
+        }
+        """, "csharp.path-traversal");
 }
