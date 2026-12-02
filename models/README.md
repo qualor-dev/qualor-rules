@@ -189,10 +189,12 @@ two successors the state as the condition leaves it on that branch.
   an assignment is a conditional (`c ? a : b`) each arm of which is a call of T.M, a string constant or a read-only field
   that holds no request data there. `arg: N, text: R` holds when argument N carries no request data and every text it may
   have matches R: the text built from constants, both sides of a string `+`, the text and holes of an interpolated
-  string, `Path.DirectorySeparatorChar` and `Path.AltDirectorySeparatorChar` as `/`, any other value as U+FFFC; since
-  Task 33 a local is each value it is assigned and a conditional each of its arms (at most 8 texts), and an arm `v` taken
-  where `Path.EndsInDirectorySeparator(v)` (or `v.EndsWith('/')`, `'\\'`, the separator fields) holds reads as a folder
-  and a separator (`EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar`). The parameters
+  string, `Path.DirectorySeparatorChar` and `Path.AltDirectorySeparatorChar` (and `.ToString()` on them) as `/`, any
+  other value as U+FFFC; since Task 33 a local is each value it is assigned and a conditional each of its arms (at most
+  8 texts), and an arm `v` taken where `Path.EndsInDirectorySeparator(v)` (or `v.EndsWith('/')`, `'\\'`, the separator
+  fields) holds reads as a folder and a separator (`EndsInDirectorySeparator(root) ? root : root +
+  Path.DirectorySeparatorChar`), as does a local or parameter guaranteed on every CFG path to end in a separator after a
+  non-root prefix (`if (!root.EndsWith(Path.DirectorySeparatorChar.ToString(), ...)) root += Path.DirectorySeparatorChar;`). The parameters
   argument N carries (a helper given its root) stay in the checked value for the guard's rule: it is clean there as far
   as the caller's root is (section "Guards in project code").
 - `clean-when: not-null`: where a null check (`x != null`, `x == null`, `x is null`, `x is not null`) says that a local
@@ -675,6 +677,8 @@ misuse:
 - `calls`: `method:` (a constructor too: `T..ctor`) or `property-get:` entries, matched as in "Matching" (by the
   receiver's type, wherever the object comes from). Reported at the member's name (`.Deserialize`), a constructor at
   its `new`. Optional predicates and `message:`:
+  - `param-count: N` (`method:` / `..ctor` only): match only overloads whose declaration has exactly `N` parameters
+    (e.g. `param-count: 0` for parameterless `HashAlgorithm.Create()`, skipping `HashAlgorithm.Create(string)`).
   - `non-constant-args: [0, ...]` (`method:` / `..ctor` only): skip reporting when every listed parameter ordinal is a
     compile-time constant (literals, `const`s, `null`, locals assigned only constants); non-constant or `dynamic`
     arguments are reported.
@@ -698,7 +702,9 @@ misuse:
   - `accepts-all: true`: the value may be a lambda or anonymous method that accepts all (below). A method group is
     not (its declaration is, under `accepts-all-methods`);
   - `constant: <value>`: the value may be a compile-time constant equal to `<value>` (boolean `true`/`false`, string,
-    or integer; `params` array and collection-expression elements are inspected too).
+    or integer; `params` array and collection-expression elements are inspected too);
+  - `matches: '<regex>'`: the value may be a compile-time string constant matching the .NET regular expression;
+  - `is: Type.Member`: the value may read the named field or property (e.g. `System.Security.Cryptography.HashAlgorithmName.MD5`).
 
   The value "may be" what it is directly, through conversions, both branches of `?:` and `??`, a delegate creation's
   target, array/collection elements, and a local's values: its initializer and the values assigned to it anywhere in the

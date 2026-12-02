@@ -182,12 +182,17 @@ internal sealed partial class MethodAnalyzer
         {
             if (guard.Kind != GuardKind.Result || guard.CleanWhen != outcome) continue;
             var checkedValue = guard.Arg < 0 ? ThisOperation(call) : SinkConditions.ArgumentValue(call, guard.Arg);
-            if (checkedValue == null || !Holds(guard, call, checkedValue, out var extra)) continue;
+            if (checkedValue == null || !Holds(guard, call, checkedValue, state, out var extra)) continue;
             var rules = new[] { rule };
             Clean(checkedValue, rules, state, ref refined, extra);
             // Task 33: the path a checked full path was made of (`GetFullPath(p)`) resolves to the same file.
             foreach (var source in FullPathSources(checkedValue, guard)) Clean(source, rules, state, ref refined, extra);
         }
+
+        // Trailing-separator check (`if (!root.EndsWith(Path.DirectorySeparatorChar.ToString(), ...)) root += ...;`):
+        // on the branch where the check holds, the variable ends in a directory separator.
+        if (outcome && Containments().Length > 0 && EndsInSeparator(call) is { Holds: true } sep)
+            RecordEndsWithSeparator(sep.Value, state, ref refined);
 
         if (outcome && _ctx.Sinks.AllowListRules.Length > 0 && method.Name is "Contains" or "ContainsKey" or "TryGetValue" && !SymbolKeys.InSource(method))
         {
@@ -233,11 +238,11 @@ internal sealed partial class MethodAnalyzer
         foreach (var (rule, guard) in _ctx.Sinks.Guards.Match(call.TargetMethod, Access.Call))
         {
             if (guard.Kind != GuardKind.NotNull || SinkConditions.ArgumentValue(call, guard.Arg) is not { } checkedValue) continue;
-            if (UnchangedAfter(checkedValue, call) && Holds(guard, call, checkedValue, out var extra))
+            if (UnchangedAfter(checkedValue, call) && Holds(guard, call, checkedValue, state, out var extra))
             {
                 Clean(checkedValue, new[] { rule }, state, ref refined, extra);
             }
-            else if (PathOf(checkedValue) is { } path && (refined ?? state).Fact(path) is { } fact && fact.Pending.Contains(call) && Holds(guard, call, checkedValue, out var memberExtra)
+            else if (PathOf(checkedValue) is { } path && (refined ?? state).Fact(path) is { } fact && fact.Pending.Contains(call) && Holds(guard, call, checkedValue, state, out var memberExtra)
                 && !memberExtra.Any)
             {
                 // A member given to the call and unchanged since (its pending fact survived every write and call).
@@ -333,7 +338,7 @@ internal sealed partial class MethodAnalyzer
     /// A guard's conditions (`when:`) at a call. `extra`: the parameter labels an `arg ... text` argument carries (Task 33:
     /// in a helper given its root, the check holds as far as the caller's root is clean; Clean keeps them, for the
     /// guard's rules, in the checked value).
-    private bool Holds(GuardModel guard, IInvocationOperation call, IOperation checkedValue, out TaintValue extra)
+    private bool Holds(GuardModel guard, IInvocationOperation call, IOperation checkedValue, TaintState state, out TaintValue extra)
     {
         extra = TaintValue.Clean;
         foreach (var c in guard.When)
@@ -357,7 +362,7 @@ internal sealed partial class MethodAnalyzer
                     if (!_guardArguments.TryGetValue(argument, out var argumentValue) && !_guardArgumentsBySyntax.TryGetValue(argument.Syntax, out argumentValue)) return false;
                     if (argumentValue.Request) return false;
                     // Every text the argument may have (Task 33: through locals and conditionals) must match.
-                    if (!GuardTexts(argument, 0, null).All(t => c.Pattern!.IsMatch(t))) return false;
+                    if (!GuardTexts(argument, state, 0, null).All(t => c.Pattern!.IsMatch(t))) return false;
                     extra = extra.Join(argumentValue.LabelPart.WithoutIdentity());
                     break;
                 }
@@ -368,12 +373,22 @@ internal sealed partial class MethodAnalyzer
 
     private const int MaxTexts = 8;
 
+    /// Pseudo-rule recorded as a must-hold fact on a string variable (local, parameter, or flow capture) when every
+    /// path reaching the point guarantees a trailing directory separator after a non-root prefix.
+    private const string EndsWithSeparator = "\u0001separator:ends-with";
+
+    private static readonly System.Text.RegularExpressions.Regex NonRootTrailingSeparator =
+        new(@"[^\\/:][\\/]$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private Dictionary<ISymbol, List<IOperation>>? _allAssignedValues;
+
     /// The texts a guard's argument may have, built from: constants, both sides of a string `+`, the text and holes of an
-    /// interpolated string, Path.DirectorySeparatorChar and AltDirectorySeparatorChar as '/'; and (Task 33) what a local is
+    /// interpolated string, Path.DirectorySeparatorChar and AltDirectorySeparatorChar (and `.ToString()` on them) as '/';
+    /// must-hold CFG trailing-separator facts (`if (!root.EndsWith(...)) root += ...;`); and (Task 33) what a local is
     /// assigned (each assignment an alternative) and both arms of a conditional, where an arm that is a value `v` taken
     /// when `Path.EndsInDirectorySeparator(v)` (or `v.EndsWith('/')`, ...) holds is a folder and a separator. Any other
     /// value is a Hole. Beyond MaxTexts alternatives, a Hole alone (which no separator pattern matches).
-    private List<string> GuardTexts(IOperation? op, int depth, HashSet<ISymbol>? seen)
+    private List<string> GuardTexts(IOperation? op, TaintState? state, int depth, HashSet<ISymbol>? seen)
     {
         while (op is IConversionOperation c) op = c.Operand;
         if (op == null || depth > 32) return new List<string> { "" };
@@ -382,32 +397,38 @@ internal sealed partial class MethodAnalyzer
         switch (op)
         {
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } b:
-                return Product(GuardTexts(b.LeftOperand, depth + 1, seen), GuardTexts(b.RightOperand, depth + 1, seen));
+                return Product(GuardTexts(b.LeftOperand, state, depth + 1, seen), GuardTexts(b.RightOperand, state, depth + 1, seen));
             case IInterpolatedStringOperation interpolated:
             {
                 var texts = new List<string> { "" };
                 foreach (var part in interpolated.Parts)
                 {
-                    if (part is IInterpolatedStringTextOperation t) texts = Product(texts, GuardTexts(t.Text, depth + 1, seen));
-                    else if (part is IInterpolationOperation hole) texts = Product(texts, GuardTexts(hole.Expression, depth + 1, seen));
+                    if (part is IInterpolatedStringTextOperation t) texts = Product(texts, GuardTexts(t.Text, state, depth + 1, seen));
+                    else if (part is IInterpolationOperation hole) texts = Product(texts, GuardTexts(hole.Expression, state, depth + 1, seen));
                 }
                 return texts;
             }
             case IFieldReferenceOperation { Field: { Name: "DirectorySeparatorChar" or "AltDirectorySeparatorChar", ContainingType: { } type } }
                 when SymbolMatch.MetadataName(type) == "System.IO.Path":
                 return new List<string> { "/" };
+            case IInvocationOperation { TargetMethod.Name: "ToString", Instance: { } inst } when IsSeparator(inst):
+                return new List<string> { "/" };
+            case ILocalReferenceOperation l when HasEndsWithSeparator(l.Local, state):
+                return new List<string> { Hole + "/" };
+            case IParameterReferenceOperation p when HasEndsWithSeparator(p.Parameter, state):
+                return new List<string> { Hole + "/" };
             case ILocalReferenceOperation l when Assignments(l.Local) is { Count: > 0 } all && (seen == null || !seen.Contains(l.Local)):
             {
                 seen = seen == null ? new HashSet<ISymbol>(SymbolEqualityComparer.Default) : new HashSet<ISymbol>(seen, SymbolEqualityComparer.Default);
                 seen.Add(l.Local);
                 var texts = new List<string>();
-                foreach (var a in all) texts.AddRange(GuardTexts(a is IFlowCaptureReferenceOperation ? WrittenAs(a) : a, depth + 1, seen));
+                foreach (var a in all) texts.AddRange(GuardTexts(a is IFlowCaptureReferenceOperation ? WrittenAs(a) : a, state, depth + 1, seen));
                 return Capped(texts);
             }
             case IConditionalOperation { WhenFalse: { } whenFalse } conditional:
             {
-                var texts = ArmTexts(conditional, conditional.WhenTrue, true, depth, seen);
-                texts.AddRange(ArmTexts(conditional, whenFalse, false, depth, seen));
+                var texts = ArmTexts(conditional, conditional.WhenTrue, true, state, depth, seen);
+                texts.AddRange(ArmTexts(conditional, whenFalse, false, state, depth, seen));
                 return Capped(texts);
             }
             default:
@@ -415,16 +436,16 @@ internal sealed partial class MethodAnalyzer
         }
     }
 
-    private List<string> ArmTexts(IConditionalOperation conditional, IOperation arm, bool whenTrue, int depth, HashSet<ISymbol>? seen)
+    private List<string> ArmTexts(IConditionalOperation conditional, IOperation arm, bool whenTrue, TaintState? state, int depth, HashSet<ISymbol>? seen)
     {
         if (EndsInSeparator(conditional.Condition) is { } check && check.Holds == whenTrue && SameVariable(arm, check.Value))
             return new List<string> { Hole + "/" };
-        return GuardTexts(arm, depth + 1, seen);
+        return GuardTexts(arm, state, depth + 1, seen);
     }
 
     /// `Path.EndsInDirectorySeparator(v)`, `v.EndsWith(c)` with c a separator (a constant '/' or '\', "/" or "\",
-    /// Path.DirectorySeparatorChar or AltDirectorySeparatorChar), or a negation of one: the value and whether the check
-    /// holds when the condition is true.
+    /// Path.DirectorySeparatorChar or AltDirectorySeparatorChar, or `.ToString()` on one), or a negation of one: the
+    /// value and whether the check holds when the condition is true.
     private static (IOperation Value, bool Holds)? EndsInSeparator(IOperation condition)
     {
         var holds = true;
@@ -448,15 +469,195 @@ internal sealed partial class MethodAnalyzer
             && IsSeparator(call.Arguments[0].Value))
             return (call.Instance, holds);
         return null;
+    }
 
-        static bool IsSeparator(IOperation op)
+    private static bool IsSeparator(IOperation op)
+    {
+        op = Unwrapped(op);
+        if (op.ConstantValue is { HasValue: true, Value: '/' or '\\' or "/" or "\\" }) return true;
+        if (op is IFieldReferenceOperation { Field: { Name: "DirectorySeparatorChar" or "AltDirectorySeparatorChar", ContainingType: { } t } }
+            && SymbolMatch.MetadataName(t) == "System.IO.Path")
+            return true;
+        return op is IInvocationOperation { TargetMethod.Name: "ToString", Instance: { } inst } && IsSeparator(inst);
+    }
+
+    private void RecordEndsWithSeparator(IOperation value, TaintState state, ref TaintState? refined)
+    {
+        var symbol = Unwrapped(value) switch
         {
-            op = Unwrapped(op);
-            if (op.ConstantValue is { HasValue: true, Value: '/' or '\\' or "/" or "\\" }) return true;
-            return op is IFieldReferenceOperation { Field: { Name: "DirectorySeparatorChar" or "AltDirectorySeparatorChar", ContainingType: { } t } }
-                && SymbolMatch.MetadataName(t) == "System.IO.Path";
+            ILocalReferenceOperation { Local.RefKind: RefKind.None } l => (ISymbol)l.Local,
+            IParameterReferenceOperation { Parameter.RefKind: RefKind.None } p => p.Parameter,
+            _ => null,
+        };
+        if (symbol == null || HasRootOnlyAssignment(symbol) || NestedWrites().Contains(symbol)) return;
+        var path = new AccessPath(symbol, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
+        var known = (refined ?? state).Fact(path)?.Rules ?? ImmutableHashSet<string>.Empty;
+        if (known.Contains(EndsWithSeparator)) return;
+        refined ??= state.Clone();
+        refined.AddFact(new MemberFact(path, false, known.Add(EndsWithSeparator), ImmutableHashSet<IOperation>.Empty));
+    }
+
+    private void MarkEndsWithSeparator(object root, TaintState state)
+    {
+        if (root is ISymbol symbol && (HasRootOnlyAssignment(symbol) || NestedWrites().Contains(symbol))) return;
+        var path = new AccessPath(root, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
+        var known = state.Fact(path)?.Rules ?? ImmutableHashSet<string>.Empty;
+        if (!known.Contains(EndsWithSeparator))
+            state.AddFact(new MemberFact(path, false, known.Add(EndsWithSeparator), ImmutableHashSet<IOperation>.Empty));
+    }
+
+    private bool HasEndsWithSeparator(object root, TaintState? state)
+    {
+        if (state == null || !state.HasFacts) return false;
+        if (root is ISymbol symbol && (HasRootOnlyAssignment(symbol) || NestedWrites().Contains(symbol))) return false;
+        var path = new AccessPath(root, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
+        return state.Fact(path)?.Rules.Contains(EndsWithSeparator) == true;
+    }
+
+    /// Whether `op` produces a string guaranteed to end in a directory separator after a non-root prefix (for CFG
+    /// propagation through `x += sep`, `x = x + sep`, `x = $"{x}{sep}"`, and copies/captures of such values).
+    private bool ValueEndsWithSeparator(IOperation? op, TaintState state)
+    {
+        if (op == null) return false;
+        op = Unwrapped(op);
+        if (op.ConstantValue is { HasValue: true, Value: string s })
+            return NonRootTrailingSeparator.IsMatch(s);
+        switch (op)
+        {
+            case ILocalReferenceOperation l:
+                return HasEndsWithSeparator(l.Local, state);
+            case IParameterReferenceOperation p:
+                return HasEndsWithSeparator(p.Parameter, state);
+            case IFlowCaptureReferenceOperation c:
+                return HasEndsWithSeparator(c.Id, state);
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String } b:
+                return TrailingSeparatorOperand(b.RightOperand, b.LeftOperand);
+            case IInterpolatedStringOperation { Parts.Length: >= 1 } interp:
+            {
+                var last = interp.Parts[^1];
+                if (last is IInterpolatedStringTextOperation t && t.Text.ConstantValue is { HasValue: true, Value: string ts })
+                {
+                    if (NonRootTrailingSeparator.IsMatch(ts)) return true;
+                    return ts.Length > 0 && ts[^1] is '/' or '\\' && interp.Parts.Length >= 2 && !AllRootOnlyParts(interp.Parts, interp.Parts.Length - 1);
+                }
+                if (last is IInterpolationOperation hole && IsSeparator(hole.Expression))
+                    return interp.Parts.Length >= 2 && !AllRootOnlyParts(interp.Parts, interp.Parts.Length - 1);
+                return false;
+            }
+            case IInvocationOperation { TargetMethod: { Name: "Concat", IsStatic: true, ContainingType.SpecialType: SpecialType.System_String }, Arguments.Length: >= 2 } concat:
+                return TrailingSeparatorOperand(concat.Arguments[^1].Value, concat.Arguments[0].Value);
+            default:
+                return false;
+        }
+
+        bool TrailingSeparatorOperand(IOperation right, IOperation left)
+        {
+            var r = Unwrapped(right);
+            if (r.ConstantValue is { HasValue: true, Value: string rs })
+            {
+                if (NonRootTrailingSeparator.IsMatch(rs)) return true;
+                return rs.Length > 0 && rs[^1] is '/' or '\\' && !IsRootOnlyExpr(left);
+            }
+            return IsSeparator(r) && !IsRootOnlyExpr(left);
+        }
+
+        bool AllRootOnlyParts(ImmutableArray<IInterpolatedStringContentOperation> parts, int count)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                if (parts[i] is IInterpolatedStringTextOperation text && text.Text.ConstantValue is { HasValue: true, Value: string s })
+                    sb.Append(s);
+                else if (parts[i] is IInterpolationOperation hole && !IsRootOnlyExpr(hole.Expression))
+                    return false;
+            }
+            return IsRootOnlyString(sb.ToString());
         }
     }
+
+    private static bool IsRootOnlyString(string s) =>
+        !NonRootTrailingSeparator.IsMatch(s.Length > 0 && s[^1] is '/' or '\\' ? s : s + "/");
+
+    private bool IsRootOnlyExpr(IOperation op)
+    {
+        op = Unwrapped(op);
+        if (op.ConstantValue is { HasValue: true, Value: string s }) return IsRootOnlyString(s);
+        if (op is ILocalReferenceOperation l) return HasRootOnlyAssignment(l.Local);
+        if (op is IParameterReferenceOperation p) return HasRootOnlyAssignment(p.Parameter);
+        return false;
+    }
+
+    /// Whether `symbol` is ever assigned an empty, drive-only, or root-only string constant (e.g. "", "/", "\\", "C:\\")
+    /// in this body, directly or through another local/parameter: such a prefix admits every path on the volume.
+    private bool HasRootOnlyAssignment(ISymbol symbol) => HasRootOnlyAssignment(symbol, 0);
+
+    private bool HasRootOnlyAssignment(ISymbol symbol, int depth)
+    {
+        if (depth > 8) return true;
+        if (_allAssignedValues == null)
+        {
+            _allAssignedValues = new Dictionary<ISymbol, List<IOperation>>(SymbolEqualityComparer.Default);
+            foreach (var block in _cfg.Blocks)
+            {
+                foreach (var root in block.Operations.Append(block.BranchValue))
+                {
+                    if (root == null) continue;
+                    foreach (var o in root.DescendantsAndSelf())
+                    {
+                        switch (o)
+                        {
+                            case ISimpleAssignmentOperation { Target: ILocalReferenceOperation l } a:
+                                AddAssigned(l.Local, a.Value);
+                                break;
+                            case ISimpleAssignmentOperation { Target: IParameterReferenceOperation p } a:
+                                AddAssigned(p.Parameter, a.Value);
+                                break;
+                            case IVariableDeclaratorOperation { Initializer: { } init } d:
+                                AddAssigned(d.Symbol, init.Value);
+                                break;
+                        }
+                    }
+                }
+            }
+        }
+        if (!_allAssignedValues.TryGetValue(symbol, out var list)) return false;
+        foreach (var v in list)
+            if (AssignsRootOnly(v, symbol, depth)) return true;
+        return false;
+
+        bool AssignsRootOnly(IOperation v, ISymbol self, int d)
+        {
+            var u = Unwrapped(v);
+            if (u.ConstantValue is { HasValue: true, Value: string s } && IsRootOnlyString(s)) return true;
+            if (u is ILocalReferenceOperation l && !SymbolEqualityComparer.Default.Equals(l.Local, self) && HasRootOnlyAssignment(l.Local, d + 1)) return true;
+            if (u is IParameterReferenceOperation p && !SymbolEqualityComparer.Default.Equals(p.Parameter, self) && HasRootOnlyAssignment(p.Parameter, d + 1)) return true;
+            if (u is IFlowCaptureReferenceOperation cap && _captured.TryGetValue(cap.Id, out var captured))
+                foreach (var c in captured)
+                    if (AssignsRootOnly(c, self, d + 1)) return true;
+            return false;
+        }
+
+        void AddAssigned(ISymbol sym, IOperation val)
+        {
+            if (!_allAssignedValues!.TryGetValue(sym, out var l)) _allAssignedValues[sym] = l = new List<IOperation>();
+            l.Add(val);
+        }
+    }
+
+    private ISymbol? VariableSymbol(IOperation target)
+    {
+        while (target is IConversionOperation c) target = c.Operand;
+        return target switch
+        {
+            ILocalReferenceOperation { Local.RefKind: RefKind.None } l => l.Local,
+            IParameterReferenceOperation { Parameter.RefKind: RefKind.None } p => p.Parameter,
+            IFlowCaptureReferenceOperation cap when _captured.TryGetValue(cap.Id, out var list) && list.Count == 1 => VariableSymbol(list[0]),
+            _ => null,
+        };
+    }
+
+    private static bool AppendsSeparator(IOperation op) =>
+        IsSeparator(op) || (Unwrapped(op).ConstantValue is { HasValue: true, Value: string s } && s.Length > 0 && s[^1] is '/' or '\\');
 
     private static List<string> Product(List<string> a, List<string> b)
     {

@@ -915,4 +915,83 @@ public sealed class ProjectGuardTests : ProbeModels
             }
         }
         """);
+
+    [Fact]
+    public void Conditional_trailing_separator_append_satisfies_containment_guard() => ExpectPath("""
+        public class ExtractController : ControllerBase
+        {
+            private readonly string _root = "/srv/extract";
+
+            public void CanonicalLocalToString(string rel)
+            {
+                var extractPath = Path.GetFullPath(_root);
+                if (!extractPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                    extractPath += Path.DirectorySeparatorChar;
+                var full = Path.GetFullPath(Path.Combine(extractPath, rel));
+                if (!full.StartsWith(extractPath, StringComparison.Ordinal)) throw new IOException("outside");
+                System.IO.File.Create(full);
+            }
+
+            public void CanonicalLocalSimpleAdd(string rel)
+            {
+                var extractPath = Path.GetFullPath(_root);
+                if (!Path.EndsInDirectorySeparator(extractPath))
+                    extractPath = extractPath + Path.DirectorySeparatorChar;
+                var full = Path.GetFullPath(Path.Combine(extractPath, rel));
+                if (full.StartsWith(extractPath, StringComparison.Ordinal))
+                    System.IO.File.Create(full);
+            }
+
+            public void CanonicalHelperParam(string rel) => ExtractInto(_root, rel);
+
+            private static void ExtractInto(string extractPath, string rel)
+            {
+                extractPath = Path.GetFullPath(extractPath);
+                if (!extractPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                    extractPath += Path.DirectorySeparatorChar;
+                var full = Path.GetFullPath(Path.Combine(extractPath, rel));
+                if (!full.StartsWith(extractPath, StringComparison.Ordinal)) return;
+                System.IO.File.Create(full);
+            }
+
+            public void NegativeControls(string rel, string chosenRoot)
+            {
+                // Forgot to append separator in the if-branch.
+                var missing = Path.GetFullPath(_root);
+                if (!missing.EndsWith(Path.DirectorySeparatorChar)) Console.WriteLine("no sep");
+                var f1 = Path.GetFullPath(Path.Combine(missing, rel));
+                if (!f1.StartsWith(missing, StringComparison.Ordinal)) return;
+                System.IO.File.Create(f1); /*sink*/
+
+                // Appended non-separator text instead of a directory separator.
+                var wrong = Path.GetFullPath(_root);
+                if (!wrong.EndsWith(Path.DirectorySeparatorChar)) wrong += "x";
+                var f2 = Path.GetFullPath(Path.Combine(wrong, rel));
+                if (!f2.StartsWith(wrong, StringComparison.Ordinal)) return;
+                System.IO.File.Create(f2); /*sink*/
+
+                // Reassigned without trailing separator after the conditional append.
+                var overwritten = Path.GetFullPath(_root);
+                if (!overwritten.EndsWith(Path.DirectorySeparatorChar)) overwritten += Path.DirectorySeparatorChar;
+                overwritten = Path.GetFullPath(_root);
+                var f3 = Path.GetFullPath(Path.Combine(overwritten, rel));
+                if (!f3.StartsWith(overwritten, StringComparison.Ordinal)) return;
+                System.IO.File.Create(f3); /*sink*/
+
+                // Root-only prefix "/" or "C:\\" must not guard even after conditional append.
+                var rootOnly = "/";
+                if (!rootOnly.EndsWith('/')) rootOnly += '/';
+                var f4 = Path.GetFullPath(Path.Combine(rootOnly, rel));
+                if (!f4.StartsWith(rootOnly, StringComparison.Ordinal)) return;
+                System.IO.File.Create(f4); /*sink*/
+
+                // Request-tainted destination root must not guard even with trailing separator.
+                var reqRoot = Path.GetFullPath(chosenRoot);
+                if (!reqRoot.EndsWith(Path.DirectorySeparatorChar)) reqRoot += Path.DirectorySeparatorChar;
+                var f5 = Path.GetFullPath(Path.Combine(reqRoot, rel));
+                if (!f5.StartsWith(reqRoot, StringComparison.Ordinal)) return;
+                System.IO.File.Create(f5); /*sink*/
+            }
+        }
+        """);
 }

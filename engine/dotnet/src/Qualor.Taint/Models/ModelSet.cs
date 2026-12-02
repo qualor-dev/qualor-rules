@@ -138,11 +138,14 @@ public sealed record MisuseModel(IReadOnlyList<string> TestCode)
 }
 
 /// `calls:` a call of Member (method or constructor) or a read of Member (property-get) is a finding, optionally
-/// gated by NonConstantArgs (skip when every listed parameter ordinal is a compile-time constant), OutsideIf (skip when
-/// guarded by a call to one of these methods), and WithCall (report only when one of these methods is invoked on the
-/// same receiver object or fluent chain in the enclosing body).
+/// gated by ParamCount (match only overloads with this exact parameter count), NonConstantArgs (skip when every listed
+/// parameter ordinal is a compile-time constant), OutsideIf (skip when guarded by a call to one of these methods), and
+/// WithCall (report only when one of these methods is invoked on the same receiver object or fluent chain in the
+/// enclosing body).
 public sealed record CallCheck(MemberPattern Member)
 {
+    public int? ParamCount { get; init; }
+
     public IReadOnlyList<int> NonConstantArgs { get; init; } = Array.Empty<int>();
 
     public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
@@ -171,8 +174,9 @@ public sealed record AttributeArgCheck(int Arg, object? Constant, System.Text.Re
 public sealed record EnumValueCheck(string Type, IReadOnlyList<string> Safe);
 
 /// `values:` the value given to Member (a property set: the assigned value; a method or constructor: the arguments at
-/// Args) is a finding when it is a creation of one of Created, (AcceptsAll) a callback whose every return is `true`, or
-/// (Constant) a compile-time constant equal to Constant (bool, string or int);
+/// Args) is a finding when it is a creation of one of Created, (AcceptsAll) a callback whose every return is `true`,
+/// (Constant) a compile-time constant equal to Constant (bool, string or int), (Matches) a compile-time string
+/// constant matching Matches, or (Is) a read of the field or property Is;
 /// With / Without: the object written to has (never has) the property set to one of the values in the same body;
 /// OutsideIf: skip when guarded by a call to one of these methods;
 /// WithCall: one of these methods is invoked on the same receiver object or fluent chain in the enclosing body;
@@ -184,6 +188,10 @@ public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
     public bool AcceptsAll { get; init; }
 
     public object? Constant { get; init; }
+
+    public System.Text.RegularExpressions.Regex? Matches { get; init; }
+
+    public MemberPattern? Is { get; init; }
 
     public PropertyValues? With { get; init; }
 

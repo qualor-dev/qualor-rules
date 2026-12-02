@@ -253,6 +253,7 @@ internal sealed class MisuseChecks
                 foreach (var c in m.Calls)
                 {
                     if (c.Member.Kind != MemberKind.Method || !SymbolMatch.Matches(c.Member, call.TargetMethod)) continue;
+                    if (c.ParamCount is { } count && (call.TargetMethod.ReducedFrom ?? call.TargetMethod).Parameters.Length != count) continue;
                     if (!CallPredicatesHold(c, call, syntax, receiver)) continue;
                     var desc = $"calls {_ctx.Name(call.TargetMethod)}";
                     Report(rule, at, c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
@@ -275,7 +276,7 @@ internal sealed class MisuseChecks
                 foreach (var c in rule.Misuse!.Calls)
                 {
                     if (c.Member.Kind != MemberKind.Method) continue;
-                    var match = candidates.FirstOrDefault(m => SymbolMatch.Matches(c.Member, m));
+                    var match = candidates.FirstOrDefault(m => SymbolMatch.Matches(c.Member, m) && (c.ParamCount is not { } count || (m.ReducedFrom ?? m).Parameters.Length == count));
                     if (match == null) continue;
                     if (c.NonConstantArgs.Count > 0 && AllDynamicArgsConstant(call, c.NonConstantArgs)) continue;
                     if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, call, c.OutsideIf)) continue;
@@ -305,6 +306,7 @@ internal sealed class MisuseChecks
                         foreach (var c in m.Calls)
                         {
                             if (c.Member.Kind != MemberKind.Constructor || !SymbolMatch.Matches(c.Member, ctor)) continue;
+                            if (c.ParamCount is { } count && ctor.Parameters.Length != count) continue;
                             if (!CallPredicatesHold(c, created, syntax, created)) continue;
                             var desc = $"creates {_ctx.Name(ctor.ContainingType)}";
                             Report(rule, syntax.GetLocation(), c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
@@ -380,6 +382,16 @@ internal sealed class MisuseChecks
                 if (check.Constant != null && Equals(Constant(candidate), check.Constant))
                 {
                     what = check.Message ?? FormatConstant(check.Constant);
+                    break;
+                }
+                if (check.Matches != null && Constant(candidate) is string str && check.Matches.IsMatch(str))
+                {
+                    what = check.Message ?? $"\"{str}\"";
+                    break;
+                }
+                if (check.Is != null && SinkConditions.Reads(candidate, check.Is))
+                {
+                    what = check.Message ?? check.Is.ToString();
                     break;
                 }
             }

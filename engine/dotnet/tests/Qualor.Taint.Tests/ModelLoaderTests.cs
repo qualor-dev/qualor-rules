@@ -422,6 +422,8 @@ public sealed class ModelLoaderTests : TempDirs
                       with-call:
                         - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
                       message: "allows any origin with credentials"
+                    - method: System.Security.Cryptography.HashAlgorithm.Create
+                      param-count: 0
                   values:
                     - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.RequireSignedTokens
                       constant: false
@@ -440,6 +442,12 @@ public sealed class ModelLoaderTests : TempDirs
                       with-call:
                         - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
                       message: "allows every origin with credentials"
+                    - method: System.Security.Cryptography.HashAlgorithm.Create
+                      args: [0]
+                      matches: '(?i)^(MD5|SHA1)$'
+                    - method: System.Security.Cryptography.IncrementalHash.CreateHash
+                      args: [0]
+                      is: System.Security.Cryptography.HashAlgorithmName.MD5
                   attributes:
                     - type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute
                     - type: System.Web.Http.Cors.EnableCorsAttribute
@@ -461,13 +469,14 @@ public sealed class ModelLoaderTests : TempDirs
         var cors = models.Rules.Single(r => r.RuleId == "csharp.cors-credentials");
         Assert.Equal(RuleKind.Misuse, cors.Kind);
         var m = cors.Misuse!;
-        Assert.Equal(3, m.Calls.Count);
+        Assert.Equal(4, m.Calls.Count);
         Assert.Equal(new[] { 0 }, m.Calls[0].NonConstantArgs);
         Assert.Equal("renders unencoded HTML", m.Calls[0].Message);
         Assert.Equal("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", Assert.Single(m.Calls[1].OutsideIf).ToString());
         Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Calls[2].WithCall).ToString());
+        Assert.Equal(0, m.Calls[3].ParamCount);
 
-        Assert.Equal(3, m.Values.Count);
+        Assert.Equal(5, m.Values.Count);
         Assert.Equal(false, m.Values[0].Constant);
         Assert.Equal(new[] { "Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment" }, m.Values[0].OutsideIf.Select(p => p.ToString()));
         Assert.Equal("disables signature verification", m.Values[0].Message);
@@ -475,6 +484,8 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Values[1].WithCall).ToString());
         Assert.True(m.Values[2].AcceptsAll);
         Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Values[2].WithCall).ToString());
+        Assert.Matches(m.Values[3].Matches!, "sha1");
+        Assert.Equal("System.Security.Cryptography.HashAlgorithmName.MD5", m.Values[4].Is!.ToString());
 
         Assert.Equal(2, m.Attributes.Count);
         Assert.Equal("Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute", m.Attributes[0].Type);
@@ -511,6 +522,11 @@ public sealed class ModelLoaderTests : TempDirs
     [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      constant: false\n      with-call: []\n", 8, "with-call")]
     [InlineData("misuse:\n  test-code: []\n  values:\n    - property-set: A.B\n      constant: false\n      with-call: [A..ctor]\n", 8, "methods")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - property-get: A.B\n      non-constant-args: [0]\n", 7, "non-constant-args")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - property-get: A.B\n      param-count: 0\n", 7, "param-count")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      param-count: -1\n", 7, "param-count")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - method: A.B\n      args: [0]\n      matches: '('\n", 8, "regular expression")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - method: A.B\n      args: [0]\n      is: A.B*\n", 8, "'*'")]
+    [InlineData("misuse:\n  test-code: []\n  values:\n    - method: A.B\n      args: [0]\n      constant: \"x\"\n      is: A.C\n", 6, "created or accepts-all")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      non-constant-args: []\n", 7, "non-constant-args")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      non-constant-args: [0, 0]\n", 7, "non-constant-args")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if: []\n", 7, "outside-if")]

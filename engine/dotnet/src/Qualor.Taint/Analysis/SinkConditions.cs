@@ -155,7 +155,7 @@ internal sealed class SinkConditions
     }
 
     /// Whether a value is a read of the field or property `member` (`is:`).
-    private static bool Reads(IOperation value, MemberPattern member) => Unwrap(value) switch
+    internal static bool Reads(IOperation value, MemberPattern member) => Unwrap(value) switch
     {
         IFieldReferenceOperation f => f.Field.Name == member.MemberName && SymbolMatch.MetadataName(f.Field.ContainingType) == member.TypeName,
         IPropertyReferenceOperation p => SymbolMatch.Matches(member, p.Property),

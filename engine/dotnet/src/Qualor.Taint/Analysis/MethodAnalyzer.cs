@@ -458,26 +458,35 @@ internal sealed partial class MethodAnalyzer
 
             case IFlowCaptureOperation capture:
             {
+                var endsWithSep = Containments().Length > 0 && capture.Value.Type?.SpecialType == SpecialType.System_String
+                    && ValueEndsWithSeparator(capture.Value, state);
                 var value = Value(capture.Value, state);
                 RecordCaptured(capture.Value, value);
                 if (state.HasFacts) state.Forget(p => SymbolOrCapture.Comparer.Equals(p.Root, capture.Id));
                 state.Set(capture.Id, value);
                 RecordIdentity(capture.Id, capture.Value.Type, value, state);
+                if (endsWithSep) MarkEndsWithSeparator(capture.Id, state);
                 return TaintValue.Clean;
             }
 
             case ISimpleAssignmentOperation assignment:
             {
+                var endsWithSep = Containments().Length > 0 && assignment.Type?.SpecialType == SpecialType.System_String
+                    && ValueEndsWithSeparator(assignment.Value, state);
                 var value = Value(assignment.Value, state);
                 Assign(assignment.Target, value, state, assignment);
+                if (endsWithSep && VariableSymbol(assignment.Target) is { } sym) MarkEndsWithSeparator(sym, state);
                 return value;
             }
             case ICompoundAssignmentOperation compound:
             {
+                var endsWithSep = Containments().Length > 0 && compound.OperatorKind == BinaryOperatorKind.Add
+                    && compound.Type?.SpecialType == SpecialType.System_String && AppendsSeparator(compound.Value);
                 var current = Read(compound.Target, state);
                 var value = current.Join(Value(compound.Value, state));
                 if (compound.Type is { } type && _ctx.Sources.IsScalar(type)) value = TaintValue.Clean;
                 Assign(compound.Target, value, state, compound);
+                if (endsWithSep && VariableSymbol(compound.Target) is { } sym) MarkEndsWithSeparator(sym, state);
                 return value;
             }
             case ICoalesceAssignmentOperation coalesce:
@@ -500,8 +509,11 @@ internal sealed partial class MethodAnalyzer
 
             case IVariableDeclaratorOperation declarator:
             {
+                var endsWithSep = Containments().Length > 0 && declarator.Symbol.Type.SpecialType == SpecialType.System_String
+                    && declarator.Initializer != null && ValueEndsWithSeparator(declarator.Initializer.Value, state);
                 var value = Value(declarator.Initializer?.Value, state);
                 SetLocal(declarator.Symbol, Named(LocalValue(declarator.Symbol, value), declarator, declarator.Symbol.Name), state);
+                if (endsWithSep) MarkEndsWithSeparator(declarator.Symbol, state);
                 return TaintValue.Clean;
             }
 

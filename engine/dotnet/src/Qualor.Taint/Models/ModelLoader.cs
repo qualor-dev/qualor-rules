@@ -437,7 +437,14 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(cn))
             {
-                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "non-constant-args", "outside-if", "with-call", "message");
+                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "non-constant-args", "outside-if", "with-call", "message");
+                int? paramCount = null;
+                if (c.Optional("param-count") is { } pcNode)
+                {
+                    if (pattern.Kind == MemberKind.PropertyGet)
+                        throw doc.Error(pcNode, "param-count belongs to a method or constructor call check");
+                    paramCount = doc.Ordinal(pcNode, "param-count");
+                }
                 IReadOnlyList<int> nonConstantArgs = Array.Empty<int>();
                 if (c.Optional("non-constant-args") is { } ncaNode)
                 {
@@ -453,6 +460,7 @@ public static class ModelLoader
                 var message = c.Optional("message") is { } msgNode ? doc.String(msgNode) : null;
                 calls.Add(new CallCheck(pattern)
                 {
+                    ParamCount = paramCount,
                     NonConstantArgs = nonConstantArgs,
                     OutsideIf = outsideIf,
                     WithCall = withCall,
@@ -476,9 +484,9 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(vn))
             {
-                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "constant", "with", "without", "outside-if", "with-call", "at", "message");
-                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0);
-                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or constant (one of them)");
+                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "constant", "matches", "is", "with", "without", "outside-if", "with-call", "at", "message");
+                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0) + (v.Optional("matches") != null ? 1 : 0) + (v.Optional("is") != null ? 1 : 0);
+                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or constant or matches or is (one of them)");
                 IReadOnlyList<int> args = Array.Empty<int>();
                 if (pattern.Kind == MemberKind.PropertySet)
                 {
@@ -495,6 +503,8 @@ public static class ModelLoader
                 }
                 var acceptsAll = v.Optional("accepts-all") is { } aa && (doc.Bool(aa) ? true : throw doc.Error(aa, "accepts-all: true, or leave it out"));
                 var constant = v.Optional("constant") is { } constNode ? doc.Constant(constNode) : null;
+                var matches = v.Optional("matches") is { } matchNode ? doc.Regex(matchNode) : null;
+                var isMember = v.Optional("is") is { } isNode ? ValuePattern(doc, isNode) : null;
                 var outsideIf = v.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
                 var withCall = v.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
                 var atObject = false;
@@ -509,6 +519,8 @@ public static class ModelLoader
                     Created = v.Optional("created") is { } c ? doc.Types(c) : Array.Empty<string>(),
                     AcceptsAll = acceptsAll,
                     Constant = constant,
+                    Matches = matches,
+                    Is = isMember,
                     With = v.Optional("with") is { } w ? ReadPropertyValues(doc, w) : null,
                     Without = v.Optional("without") is { } wo ? ReadPropertyValues(doc, wo) : null,
                     OutsideIf = outsideIf,

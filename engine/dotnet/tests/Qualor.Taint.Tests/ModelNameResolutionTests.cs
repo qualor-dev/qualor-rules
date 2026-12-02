@@ -83,6 +83,10 @@ public class ModelNameResolutionTests
                                 OutsideIf = new[] { new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsStaging", false, MemberKind.Method) },
                                 WithCall = new[] { new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowAnyHeader", false, MemberKind.Method) },
                             },
+                            new ValueCheck(new MemberPattern("System.Security.Cryptography.IncrementalHash", "CreateHash", false, MemberKind.Method), new[] { 0 })
+                            {
+                                Is = new MemberPattern("System.Security.Cryptography.HashAlgorithmName", "MD5", false, MemberKind.PropertyGet),
+                            },
                         },
                         Attributes = new[]
                         {
@@ -94,13 +98,16 @@ public class ModelNameResolutionTests
 
         var types = TypeNames(synthetic).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         var members = Members(synthetic).Select(x => x.Pattern.ToString()).ToHashSet(StringComparer.Ordinal);
+        var values = Values(synthetic).Select(x => x.Pattern.ToString()).ToHashSet(StringComparer.Ordinal);
 
         Assert.Contains("Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute", types);
         Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", types);
+        Assert.Contains("System.Security.Cryptography.HashAlgorithmName", types);
         Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", members);
         Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsStaging", members);
         Assert.Contains("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", members);
         Assert.Contains("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyHeader", members);
+        Assert.Contains("System.Security.Cryptography.HashAlgorithmName.MD5", values);
 
         var compilation = CSharpCompilation.Create("ModelNames", references: FixtureReferences.All);
         Assert.NotNull(Resolve(compilation, "Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute"));
@@ -172,13 +179,16 @@ public class ModelNameResolutionTests
         }
     }
 
-    /// The fields and properties the `is:` conditions and the `key-is:` sanitizers read, and the `known-text:` members
-    /// (Task 29).
+    /// The fields and properties the `is:` conditions, `misuse.values` `is:` checks, and `key-is:` sanitizers read,
+    /// and the `known-text:` members (Task 29).
     private static IEnumerable<(MemberPattern Pattern, string Where)> Values(ModelSet m) =>
         m.Rules.SelectMany(rule => rule.Sinks.SelectMany(s => s.When)
             .Where(c => c.Kind == SinkConditionKind.Argument && c.Member != null)
             .Select(c => (c.Member!, rule.RuleId + " when is"))
-            .Concat(rule.KeySanitizers.Where(k => k.Is != null).Select(k => (k.Is!, rule.RuleId + " key-is"))))
+            .Concat(rule.KeySanitizers.Where(k => k.Is != null).Select(k => (k.Is!, rule.RuleId + " key-is")))
+            .Concat(rule.Misuse == null
+                ? Array.Empty<(MemberPattern, string)>()
+                : rule.Misuse.Values.Where(v => v.Is != null).Select(v => (v.Is!, rule.RuleId + " values is"))))
         .Concat(m.KnownTexts.Keys.Select(k => (new MemberPattern(k[..k.LastIndexOf('.')], k[(k.LastIndexOf('.') + 1)..], false, MemberKind.PropertyGet), "known-text")));
 
     private static IEnumerable<(MemberPattern Pattern, string Where)> Members(ModelSet m)

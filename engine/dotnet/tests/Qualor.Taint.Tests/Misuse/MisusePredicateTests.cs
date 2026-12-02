@@ -596,4 +596,63 @@ public sealed class MisusePredicateTests : TempDirs
         var result = AnalyzeWith("cors-credentials.yml", yaml, code);
         Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.cors-credentials"));
     }
+
+    [Fact]
+    public void Value_is_matches_and_call_param_count_narrow_misuse_checks_precisely()
+    {
+        const string yaml = """
+            rule: csharp.hash-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: System.Security.Cryptography.HashAlgorithm.Create
+                  param-count: 0
+                  message: "parameterless HashAlgorithm.Create defaults to SHA-1"
+              values:
+                - method: System.Security.Cryptography.HashAlgorithm.Create
+                  args: [0]
+                  matches: '(?i)^(MD5|SHA-?1)$'
+                - method: System.Security.Cryptography.IncrementalHash.CreateHash
+                  args: [0]
+                  is: System.Security.Cryptography.HashAlgorithmName.MD5
+                - method: System.Security.Cryptography.IncrementalHash.CreateHash
+                  args: [0]
+                  is: System.Security.Cryptography.HashAlgorithmName.SHA1
+            """;
+
+        const string code = """
+            using System;
+            using System.Security.Cryptography;
+
+            public class DigestUsage
+            {
+                public void Cases(byte[] key, byte[] password, byte[] salt, HashAlgorithmName alg, bool legacy)
+                {
+                    using var def = HashAlgorithm.Create(); /*sink*/
+                    using var mixed = HashAlgorithm.Create("Sha-1"); /*sink*/
+                    var algName = "Md5";
+                    using var fromLocal = HashAlgorithm.Create(algName); /*sink*/
+                    using var safe256 = HashAlgorithm.Create("SHA256");
+
+                    using var incMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5); /*sink*/
+                    var chosen = HashAlgorithmName.SHA1;
+                    using var incLocal = IncrementalHash.CreateHash(chosen); /*sink*/
+                    using var incTernary = IncrementalHash.CreateHash(legacy ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256); /*sink*/
+
+                    // Safe uses of HashAlgorithmName.MD5 / SHA1 must stay quiet.
+                    using var inc256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    using var hmacSha1 = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, key);
+                    using var hmacMd5 = IncrementalHash.CreateHMAC(HashAlgorithmName.MD5, key);
+                    var pbkdf2 = Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA1, 32);
+                    if (alg == HashAlgorithmName.MD5 || alg == HashAlgorithmName.SHA1)
+                        throw new NotSupportedException();
+                    _ = (def, mixed, fromLocal, safe256, incMd5, incLocal, incTernary, inc256, hmacSha1, hmacMd5, pbkdf2);
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("hash-check.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.hash-check"));
+    }
 }
