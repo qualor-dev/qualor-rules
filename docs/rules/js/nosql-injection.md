@@ -9,7 +9,7 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data in a MongoDB query, on a collection of the MongoDB Node.js driver or a Mongoose
-model (Express, Fastify, Next.js):
+model (Express, Fastify, Next.js, NestJS, Koa):
 
 - as the whole filter, or as a field value of a filter (also inside `$or`, `$and` and `$nor`, and
   in Mongoose's `where()`), where it can carry query operators;
@@ -77,6 +77,8 @@ app.post('/orders/search', async (req, res) => {
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - MongoDB Node.js driver
 - Mongoose
 
@@ -95,8 +97,12 @@ app.post('/orders/search', async (req, res) => {
   `mongoose.model(...)` in the same file or an import from a `models` path. After
   `mongoose.set('sanitizeFilter', true)` the whole file is taken as safe, also for driver
   collections.
-- Request handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`,
-  `next`, ...): a handler written as `(request, out)` is not checked.
+- Request sources cover Express, Fastify, Next.js, NestJS controller parameter decorators
+  (excluding scalar `Parse*Pipe` parameters; `@Body()`, `@Query()` and `@Req()`/`@Request()` carry
+  object taint) and Koa (`ctx.request.body` carries object taint; `ctx.query` is flat). Handlers
+  are recognised by the name of their second parameter (`res`, `reply`, `ctx`, ...; or `(ctx,
+  next)` for Koa): a handler written as `(request, out)` and destructured NestJS parameter
+  decorators (`@Body() { x }`) are not checked.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -112,6 +118,14 @@ app.post('/orders/search', async (req, res) => {
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
 - <https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://www.mongodb.com/docs/drivers/node/current/crud/query/query-document/>
 - <https://www.mongodb.com/docs/manual/reference/operator/query/where/>
 - <https://www.mongodb.com/docs/manual/reference/operator/aggregation/function/>
