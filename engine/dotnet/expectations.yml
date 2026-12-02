@@ -131,14 +131,14 @@ must-find:
   - { rule: csharp.razor-raw-html, line: 388, why: "helper.Raw(bio): engine resolves IHtmlHelper type on var local returned from helper" }
   - { rule: csharp.razor-raw-html, line: 401, why: "Html.Raw(safe): engine tracks reassignment inside while loop" }
   # Log injection: shared C# source limits + expression-bodied/property summaries + reassigned allow-list + untyped inherited Logger.
-  - { rule: csharp.log-injection, line: 496, why: "QueryOf(Request): an expression-bodied helper that reads the request" }
-  - { rule: csharp.log-injection, line: 498, why: "ActorProp: an expression-bodied property that reads the request" }
-  - { rule: csharp.log-injection, line: 500, why: "ChannelProp: a property getter that reads the request" }
-  - { rule: csharp.log-injection, line: 505, why: "other = Request.Query[...] after if (!EventLabels.ContainsKey(other)) return" }
-  - { rule: csharp.log-injection, line: 609, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.log-injection, line: 630, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.log-injection, line: 648, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
-  - { rule: csharp.log-injection, file: log-injection.no-import.cs, line: 32, why: "Logger.LogInformation(...): engine resolves inherited ILogger property across files without Microsoft.Extensions.Logging using" }
+  - { rule: csharp.log-injection, line: 541, why: "QueryOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.log-injection, line: 543, why: "ActorProp: an expression-bodied property that reads the request" }
+  - { rule: csharp.log-injection, line: 545, why: "ChannelProp: a property getter that reads the request" }
+  - { rule: csharp.log-injection, line: 550, why: "other = Request.Query[...] after if (!EventLabels.ContainsKey(other)) return" }
+  - { rule: csharp.log-injection, line: 664, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
+  - { rule: csharp.log-injection, line: 685, why: "a handler declared in another class: the engine follows the mapped method group" }
+  - { rule: csharp.log-injection, line: 703, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.log-injection, file: log-injection.no-import.cs, line: 34, why: "Logger.LogInformation(...): engine resolves inherited ILogger property across files without Microsoft.Extensions.Logging using" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -191,11 +191,12 @@ must-stay-quiet:
   - { rule: csharp.debug-enabled, line: 553, why: "custom.UseDeveloperExceptionPage(): engine binds by DeveloperExceptionPageExtensions declaring type" }
   # Razor raw HTML: cross-class const string (OpenGrep does not resolve cross-class const; engine checks ConstantValue).
   - { rule: csharp.razor-raw-html, line: 408, why: "Html.Raw(SharedHtmlConstants.SafeFooter): engine evaluates compile-time const across classes" }
-  # Log injection: enum parameter, equality guard, static Enumerable.Contains, and chained Replace feeding the second target.
-  - { rule: csharp.log-injection, line: 508, why: "SeverityRank rank: enum is a scalar by type in the engine" }
-  - { rule: csharp.log-injection, line: 515, why: "after if (region != \"eu\" && region != \"us\") return" }
-  - { rule: csharp.log-injection, line: 519, why: "Enumerable.Contains(AllowedActions, action) ? action : \"view\"" }
-  - { rule: csharp.log-injection, line: 529, why: "feed.Replace(\"\\r\", \"\\n\").Replace(\"\\n\", \" \"): chained Replace replay tracks both characters removed" }
+  # Log injection: enum parameter, equality guard, static Enumerable.Contains, chained Replace feeding second target, and non-ILogger receiver named `logger`.
+  - { rule: csharp.log-injection, line: 553, why: "SeverityRank rank: enum is a scalar by type in the engine" }
+  - { rule: csharp.log-injection, line: 560, why: "after if (region != \"eu\" && region != \"us\") return" }
+  - { rule: csharp.log-injection, line: 564, why: "Enumerable.Contains(AllowedActions, action) ? action : \"view\"" }
+  - { rule: csharp.log-injection, line: 574, why: "feed.Replace(\"\\r\", \"\\n\").Replace(\"\\n\", \" \"): chained Replace replay tracks both characters removed" }
+  - { rule: csharp.log-injection, line: 584, why: "logger.LogInformation(other) on CustomAuditSink: engine binds sinks by Microsoft.Extensions.Logging.ILogger type" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:
@@ -215,7 +216,7 @@ reported-todook:
   - { rule: csharp.zip-slip, line: 771, why: "an inline Path.GetFullPath containment check on a path built again at the sink" }
   - { rule: csharp.jwt-unverified, line: 678, why: "handler.ReadJwtToken(rawToken) in a helper whose caller verifies the token" }
   - { rule: csharp.insecure-cookie, line: 460, why: "new CookieOptions { Path = \"/\" } whose Secure/HttpOnly flags are set inside helper HardenCookie(delegated)" }
-  - { rule: csharp.log-injection, line: 525, why: "two-statement sequential Replace(\"\\r\", \"\") then Replace(\"\\n\", \"\"): character stripping is tracked on chained calls only" }
+  - { rule: csharp.log-injection, line: 570, why: "two-statement sequential Replace(\"\\r\", \"\") then Replace(\"\\n\", \"\"): character stripping is tracked on chained calls only" }
 # Fixture lines that cannot compile in any form (an intentionally invalid shape); excluded from the engine comparison.
 uncompilable:
   - { rule: csharp.open-redirect, file: open-redirect.cs, line: 51, reason: "RedirectHttpResult.IsLocalUrl is not public in the ASP.NET Core 8 reference assemblies (added in .NET 10); the call does not bind" }

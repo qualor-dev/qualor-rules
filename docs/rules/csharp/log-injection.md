@@ -140,13 +140,22 @@ the fallback when the engine cannot finish.
 - Only `Microsoft.Extensions.Logging.ILogger` and `LoggerExtensions` sinks are covered; third-party
   loggers (Serilog, NLog, log4net) and `Console.Write*` are out of scope in both OpenGrep and the
   Roslyn engine.
+- ASP.NET Core `Request.Path` and `Request.PathBase` (`PathString`) are sanitized on read while
+  in-place `.Value` reads stay tainted; a `PathString` stored in a local variable before reading
+  `.Value` (`var p = Request.Path; ... p.Value`) is missed by both OpenGrep and the Roslyn engine.
+- The Roslyn engine targets `message`, `args` and `state` parameters, leaving `exception` and
+  `eventId` arguments out (OpenGrep checks any argument of `Log*`, and both engines report
+  `ex.Message` logged directly in a message template or argument).
 - Two-statement sequential `.Replace("\r", "")` then `.Replace("\n", "")` across separate
   assignments is not tracked as combined CR/LF stripping by OpenGrep or the Roslyn engine. Chained
   `.Replace("\r", "\n").Replace("\n", " ")`, where the first replacement feeds the second target,
   is still reported by OpenGrep (the Roslyn engine tracks it accurately).
 - Inherited `_logger`, `logger` or `Logger` members declared in another file are matched by
   OpenGrep only when `using Microsoft.Extensions.Logging;` appears in the file; files relying solely
-  on implicit global usings without an in-file `ILogger` type declaration are missed.
+  on implicit global usings without an in-file `ILogger` type declaration are missed. Conversely, in
+  a file importing `Microsoft.Extensions.Logging`, a non-`ILogger` receiver literally named
+  `_logger`, `logger` or `Logger` with a `LogInformation`..`LogCritical` method is still reported
+  by OpenGrep (the Roslyn engine binds by `ILogger` type and stays quiet).
 - Taint is followed through the methods of one file, not into other files; request data read inside
   an expression-bodied method (`=> ...`) or a property getter is missed.
 - Minimal APIs: a complex-type parameter bound from the JSON body without `[FromBody]` and a

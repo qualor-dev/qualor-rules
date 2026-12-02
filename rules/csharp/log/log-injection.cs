@@ -83,9 +83,13 @@ public partial class AuditController : ControllerBase
 
     private static readonly Regex CrLfRegex = new Regex(@"[\r\n]+", RegexOptions.Compiled);
     private static readonly Regex TargetTypedCrLf = new(@"[\r\n]+");
+    private static readonly Regex IgnoreWsFieldRx = new(@"[\r\n]+", RegexOptions.Compiled | RegexOptions.IgnorePatternWhitespace);
 
     [GeneratedRegex(@"[\r\n]+")]
     private static partial Regex GeneratedCrLfRegex();
+
+    [GeneratedRegex(@"[\r\n]+", RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex GeneratedIgnoreWsRegex();
 
     private readonly ILogger<AuditController> _logger;
     private readonly ILogger _plainLogger;
@@ -190,6 +194,14 @@ public partial class AuditController : ControllerBase
         // ruleid: csharp.log-injection
         genericLocal.LogWarning("Factory generic {User}", user);
         // ruleid: csharp.log-injection
+        genericLocal.Log(LogLevel.Error, "Factory generic local log {User}", user);
+        var namedLocal = _factory.CreateLogger("LocalCat");
+        // ruleid: csharp.log-injection
+        namedLocal.Log(LogLevel.Warning, "Factory named local log {User}", user);
+        var dynamicLevel = LogLevel.Warning;
+        // ruleid: csharp.log-injection
+        _plainLogger.Log(dynamicLevel, "Dynamic level {User}", user);
+        // ruleid: csharp.log-injection
         _factory.CreateLogger("Inline").LogInformation("Factory inline {User}", user);
         // ruleid: csharp.log-injection
         _factory.CreateLogger("Inline").Log(LogLevel.Warning, "Factory inline log {User}", user);
@@ -228,15 +240,19 @@ public partial class AuditController : ControllerBase
         // ok: csharp.log-injection
         _logger.LogInformation("User {User}", user.Replace("\n", " ", StringComparison.OrdinalIgnoreCase).Replace("\r", " ", StringComparison.OrdinalIgnoreCase));
 
-        // Safe ReplaceLineEndings with explicit CR/LF-free replacement.
+        // Safe ReplaceLineEndings with explicit CR/LF-free replacement, and safe 3-step chains.
         // ok: csharp.log-injection
         _logger.LogInformation("User {User}", user.ReplaceLineEndings(""));
         // ok: csharp.log-injection
         _logger.LogInformation("User {User}", user.ReplaceLineEndings(" "));
         // ok: csharp.log-injection
         _logger.LogInformation("User {User}", user.ReplaceLineEndings(string.Empty));
+        // ok: csharp.log-injection
+        _logger.LogInformation("Safe3 {User}", user.Replace("\r", "").Replace("\n", "").Replace("\t", " "));
+        // ok: csharp.log-injection
+        _logger.LogInformation("SafeLineEnd3 {User}", user.ReplaceLineEndings("").Replace("\t", " "));
 
-        // Incomplete or unsafe replacements must still fire.
+        // Incomplete or unsafe replacements (including 3-step chains re-introducing CR/LF) must still fire.
         // ruleid: csharp.log-injection
         _logger.LogInformation("User {User}", user.Replace("\n", ""));
         // ruleid: csharp.log-injection
@@ -259,6 +275,18 @@ public partial class AuditController : ControllerBase
         _logger.LogInformation("User {User}", user.ReplaceLineEndings(repl));
         // ruleid: csharp.log-injection
         _logger.LogInformation("User {User}", user.Replace("\r", "", StringComparison.CurrentCulture).Replace("\n", "", StringComparison.CurrentCulture));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ReintroLf {User}", user.Replace("\r", "").Replace("\n", "").Replace(" ", "\n"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ReintroCr {User}", user.Replace("\r", "").Replace("\n", "").Replace("a", "\r"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ReintroNr {User}", user.Replace("\n", "").Replace("\r", "").Replace(" ", "\n"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ReintroOrdRn {User}", user.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal).Replace(" ", "\n"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ReintroOrdNr {User}", user.Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal).Replace("a", "\r"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ReintroLineEnd {User}", user.ReplaceLineEndings("").Replace(" ", "\n"));
 
         // Sanitizer must be exact: a sink inside an argument to a sanitizer still fires.
         var nested = new Func<string>(() =>
@@ -401,6 +429,15 @@ public partial class AuditController : ControllerBase
         _logger.LogInformation("User {User}", reassignedRx.Replace(user, ""));
         // ruleid: csharp.log-injection
         _logger.LogInformation("User {User}", Regex.Replace(user, @"[\r\n]+", "", RegexOptions.IgnorePatternWhitespace));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("InlineIgnoreWs {User}", new Regex(@"[\r\n]+", RegexOptions.Compiled | RegexOptions.IgnorePatternWhitespace).Replace(user, ""));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("FieldIgnoreWs {User}", IgnoreWsFieldRx.Replace(user, ""));
+        var localIgnoreWs = new Regex(@"[\r\n]+", RegexOptions.IgnorePatternWhitespace);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("LocalIgnoreWs {User}", localIgnoreWs.Replace(user, ""));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("GenIgnoreWs {User}", GeneratedIgnoreWsRegex().Replace(user, ""));
         var nestedRx = Regex.Replace(new Func<string>(() =>
         {
             // ruleid: csharp.log-injection
@@ -440,6 +477,14 @@ public partial class AuditController : ControllerBase
         _logger.LogInformation("Hex {V}", Convert.ToHexString(Encoding.UTF8.GetBytes(raw)));
         // ok: csharp.log-injection
         _logger.LogInformation("Json {V}", JsonSerializer.Serialize(raw));
+
+        // HTML encoding does not escape CR/LF and must still fire.
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("HtmlWeb {V}", WebUtility.HtmlEncode(raw));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("HtmlHttp {V}", HttpUtility.HtmlEncode(raw));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("HtmlEnc {V}", HtmlEncoder.Default.Encode(raw));
 
         // Scalar parameters and shared parsers.
         // ok: csharp.log-injection
@@ -527,6 +572,16 @@ public partial class AuditController : ControllerBase
         // Chained Replace("\r", "\n").Replace("\n", " ") where the first replacement feeds the second target.
         // todook: csharp.log-injection
         _logger.LogInformation("FeedingReplace {F}", feed.Replace("\r", "\n").Replace("\n", " "));
+
+        // PathString stored in a local variable before reading unescaped .Value (shared limit of OpenGrep and Roslyn).
+        var heldPath = Request.Path;
+        // todoruleid: csharp.log-injection
+        _logger.LogInformation("HeldPath {P}", heldPath.Value);
+
+        // Non-ILogger receiver named `logger` in a file importing Microsoft.Extensions.Logging (OpenGrep limit).
+        var logger = new CustomAuditSink();
+        // todook: csharp.log-injection
+        logger.LogInformation(other);
 
         return Ok();
     }
@@ -697,6 +752,46 @@ public class CustomAuditSink
     public void Log(string message) { }
     public void Log(int level, string message) { }
     public void LogInformation(string message) { }
+}
+
+// Readonly Regex fields overwritten in static or instance constructors are not sanitizers.
+public class StaticCtorRegexController : ControllerBase
+{
+    private static readonly Regex OverwrittenRx = new(@"[\r\n]+");
+    private readonly ILogger<StaticCtorRegexController> _logger;
+
+    static StaticCtorRegexController()
+    {
+        OverwrittenRx = new Regex("a");
+    }
+
+    public StaticCtorRegexController(ILogger<StaticCtorRegexController> logger) => _logger = logger;
+
+    public IActionResult Track(string user)
+    {
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("StaticCtorRx {U}", OverwrittenRx.Replace(user, ""));
+        return Ok();
+    }
+}
+
+public class InstanceCtorRegexController : ControllerBase
+{
+    private readonly Regex _instanceRx = new(@"[\r\n]+");
+    private readonly ILogger<InstanceCtorRegexController> _logger;
+
+    public InstanceCtorRegexController(ILogger<InstanceCtorRegexController> logger)
+    {
+        _logger = logger;
+        _instanceRx = new Regex("a");
+    }
+
+    public IActionResult Track(string user)
+    {
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("InstanceCtorRx {U}", _instanceRx.Replace(user, ""));
+        return Ok();
+    }
 }
 
 public static class LogRunner

@@ -19,12 +19,24 @@
 # Differences from the OpenGrep rule:
 # - Binds ILogger / ILogger<T> and LoggerExtensions by semantic type across files and implicit
 #   global usings (OpenGrep misses inherited Logger properties when `using Microsoft.Extensions.Logging;`
-#   is absent from the file).
+#   is absent from the file, and may match a non-ILogger receiver literally named `_logger`,
+#   `logger`, or `Logger` when `Microsoft.Extensions.Logging` is imported).
 # - `strip-chars: "\r\n"` tracks exact removed-character transitions across chained string.Replace
 #   calls (so `.Replace("\r", "\n").Replace("\n", " ")` is clean), 1-arg string.ReplaceLineEndings,
 #   and Regex.Replace using .NET's own Regex engine.
 # - `TextEncoder.Encode` with `receiver-type: UrlEncoder` / `JavaScriptEncoder` covers Default,
 #   Create(...), and injected encoder instances alike.
+# - Sinks target `message` and `args` (plus `ILogger.Log`'s `state`), leaving `exception` and
+#   `eventId` out because `Exception` subclasses and `EventId` constructors are not propagated in
+#   `propagators.yml`. OpenGrep's `..., $X, ...` matches any argument (including `new Exception(x)`
+#   or `new EventId(1, x)` constructed in the same file). Both engines report `ex.Message` when
+#   logged directly in a message template or argument.
+# - `Request.Path` and `Request.PathBase` are sanitized on read (`property-get`) because `ILogger`
+#   boxes `PathString` into `params object?[]` and formats it via `PathString.ToString()` (which
+#   percent-encodes CR/LF), while in-place `.Value` reads (`Request.Path.Value`,
+#   `Request.PathBase.Value`) stay sources. As in the OpenGrep rule (and `models/csharp/xss.yml` for
+#   `PathBase`), a `PathString` stored in a local variable before reading `.Value` (`var p =
+#   Request.Path; _logger.LogInformation("{P}", p.Value);`) is missed by both engines (Known limit).
 rule: csharp.log-injection
 kind: taint
 # Hotspot rule: skip C# test code (same globs as rules/csharp/log/log-injection.yml `paths: exclude`,

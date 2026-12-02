@@ -65,7 +65,12 @@ rules:
     # - Inherited `_logger` / `logger` / `Logger` receivers declared in another file are matched
     #   only when `using Microsoft.Extensions.Logging;` appears in the file; files relying solely
     #   on implicit global usings without an in-file ILogger type declaration are missed
-    #   (`todoruleid:` in log-injection.no-import.cs).
+    #   (`todoruleid:` in log-injection.no-import.cs). Conversely, in a file importing
+    #   `Microsoft.Extensions.Logging`, a non-ILogger receiver literally named `_logger`, `logger`,
+    #   or `Logger` with a `LogInformation`..`LogCritical` method is still reported (`todook:`).
+    # - ASP.NET Core `Request.Path` and `Request.PathBase` (`PathString`) are sanitized on read
+    #   except for in-place `.Value` reads; a `PathString` stored in a local variable before
+    #   reading `.Value` (`var p = Request.Path; ... p.Value`) is missed (`todoruleid:`).
     # - Two-statement sequential `.Replace("\r", "")` then `.Replace("\n", "")` across separate
     #   assignments is not tracked as combined CR+LF stripping (`todook:`), and chained
     #   `.Replace("\r", "\n").Replace("\n", " ")` where the first replacement feeds the second
@@ -428,7 +433,7 @@ rules:
           - pattern: $PATHREQ.Path
           - metavariable-regex:
               metavariable: $PATHREQ
-              regex: ^((\w+\.)*Request|request|req)$
+              regex: ^(?!.*HttpContext\.Current\.Request$)((\w+\.)*Request|request|req)$
           - pattern-not-inside: $PATHREQ.Path.Value
           - pattern-not:
               patterns:
@@ -455,8 +460,17 @@ rules:
               metavariable: $REPL
               regex: &safe-csharp-str-repl |-
                 ^(?:string\.Empty|String\.Empty|"(?:\\\\|\\["'0abftv]|[^"\\\r\n])*"|@"(?:""|[^"\r\n])*")$
+          - pattern-not:
+              patterns:
+                - pattern-inside: $CHAIN.Replace($OLD3, $NEW3, ...)
+                - metavariable-regex:
+                    metavariable: $NEW3
+                    regex: &unsafe-csharp-repl |-
+                      ^(?!string\.Empty$|String\.Empty$|null$|"(?:\\\\|\\["'0abftv]|[^"\\\r\n])*"$|@"(?:""|[^"\r\n])*"$|'(?:\\\\|\\['"0abftv]|[^'\\\r\n])'$)
+                - pattern: $S.ReplaceLineEndings($REPL)
       # Chained CR+LF stripping with string.Replace (both orders, string/char overloads, safe
-      # replacement literals without CR or LF). Single-character Replace alone stays tainted.
+      # replacement literals without CR or LF). Single-character Replace alone, or a later chained
+      # Replace that re-introduces CR/LF, stays tainted.
       - exact: true
         patterns:
           - pattern: $S.Replace($OLD1, $NEW1).Replace($OLD2, $NEW2)
@@ -473,6 +487,13 @@ rules:
           - metavariable-regex:
               metavariable: $NEW2
               regex: *safe-csharp-repl
+          - pattern-not: &unsafe-outer-replace-2arg
+              patterns:
+                - pattern-inside: $CHAIN.Replace($OLD3, $NEW3, ...)
+                - metavariable-regex:
+                    metavariable: $NEW3
+                    regex: *unsafe-csharp-repl
+                - pattern: $S.Replace($OLD1, $NEW1).Replace($OLD2, $NEW2)
       - exact: true
         patterns:
           - pattern: $S.Replace($OLD1, $NEW1).Replace($OLD2, $NEW2)
@@ -488,6 +509,7 @@ rules:
           - metavariable-regex:
               metavariable: $NEW2
               regex: *safe-csharp-repl
+          - pattern-not: *unsafe-outer-replace-2arg
       - exact: true
         patterns:
           - pattern: $S.Replace($OLD1, $NEW1, $CMP1).Replace($OLD2, $NEW2, $CMP2)
@@ -509,6 +531,13 @@ rules:
           - metavariable-regex:
               metavariable: $NEW2
               regex: *safe-csharp-repl
+          - pattern-not: &unsafe-outer-replace-3arg
+              patterns:
+                - pattern-inside: $CHAIN.Replace($OLD3, $NEW3, ...)
+                - metavariable-regex:
+                    metavariable: $NEW3
+                    regex: *unsafe-csharp-repl
+                - pattern: $S.Replace($OLD1, $NEW1, $CMP1).Replace($OLD2, $NEW2, $CMP2)
       - exact: true
         patterns:
           - pattern: $S.Replace($OLD1, $NEW1, $CMP1).Replace($OLD2, $NEW2, $CMP2)
@@ -530,6 +559,7 @@ rules:
           - metavariable-regex:
               metavariable: $NEW2
               regex: *safe-csharp-repl
+          - pattern-not: *unsafe-outer-replace-3arg
       # Regex.Replace (static, inline new Regex, compiled Regex field/local, [GeneratedRegex]):
       # pattern must remove both \r and \n unconditionally, and replacement must contain no CR/LF
       # and no '$' substitution backreferences ($0, $&, $1, etc.).
@@ -539,15 +569,26 @@ rules:
               - pattern: Regex.Replace($VAL, $REPAT, $REPL)
               - pattern: Regex.Replace($VAL, $REPAT, $REPL, $OPTS)
               - pattern: Regex.Replace($VAL, $REPAT, $REPL, $OPTS, $TIMEOUT)
-              - pattern: new Regex($REPAT, ...).Replace($VAL, $REPL)
+              - patterns:
+                  - pattern: new Regex($REPAT, ...).Replace($VAL, $REPL)
+                  - pattern-not: new Regex($REPAT, <... RegexOptions.IgnorePatternWhitespace ...>, ...).Replace($VAL, $REPL)
               - patterns:
                   - pattern-either:
-                      - pattern-inside: |
-                          static readonly Regex $RX = new($REPAT, ...);
-                          ...
+                      - patterns:
+                          - pattern-inside: |
+                              static readonly Regex $RX = new($REPAT, ...);
+                              ...
+                          - pattern-not-inside: |
+                              static readonly Regex $RX = new($REPAT, <... RegexOptions.IgnorePatternWhitespace ...>, ...);
+                              ...
+                          - pattern-not-inside: |
+                              class $CLS { ... static $CLS() { ... } ... }
                       - patterns:
                           - pattern-inside: |
                               var $RX = new Regex($REPAT, ...);
+                              ...
+                          - pattern-not-inside: |
+                              var $RX = new Regex($REPAT, <... RegexOptions.IgnorePatternWhitespace ...>, ...);
                               ...
                           - pattern-not-inside: |
                               var $RX = new Regex($REPAT, ...);
@@ -558,6 +599,10 @@ rules:
               - patterns:
                   - pattern-inside: |
                       [GeneratedRegex($REPAT, ...)]
+                      partial Regex $RX();
+                      ...
+                  - pattern-not-inside: |
+                      [GeneratedRegex($REPAT, <... RegexOptions.IgnorePatternWhitespace ...>, ...)]
                       partial Regex $RX();
                       ...
                   - pattern: $RX().Replace($VAL, $REPL)
@@ -603,8 +648,10 @@ rules:
               metavariable: $LM
               regex: ^Log(?:Information|Warning|Error|Debug|Trace|Critical)$
           - focus-metavariable: $X
-      # ILogger.Log / LoggerExtensions.Log: anchor on LogLevel enum + ILogger receiver so Math.Log
-      # and non-logger .Log methods are skipped by the prefilter and never match.
+      # ILogger.Log / LoggerExtensions.Log: typed ILogger / ILogger<T>, CreateLogger, and
+      # WebApplication.Logger accept any LogLevel expression (enum literal or variable); untyped
+      # logger-named receivers require a LogLevel.* enum argument so Math.Log and custom .Log
+      # methods stay quiet.
       - patterns:
           - pattern-either:
               - pattern: (ILogger $L).Log($LVL, ..., $X, ...)
@@ -613,6 +660,15 @@ rules:
               - pattern: $F.CreateLogger<$LT>().Log($LVL, ..., $X, ...)
               - pattern: $APP.Logger.Log($LVL, ..., $X, ...)
               - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $L = $F.CreateLogger(...);
+                          ...
+                      - pattern-inside: |
+                          var $L = $F.CreateLogger<$LT>();
+                          ...
+                  - pattern: $L.Log($LVL, ..., $X, ...)
+              - patterns:
                   - pattern-inside: |
                       using Microsoft.Extensions.Logging;
                       ...
@@ -620,9 +676,9 @@ rules:
                   - metavariable-regex:
                       metavariable: $L
                       regex: ^(?:this\.)?(?:_?logger|Logger)$
-          - metavariable-regex:
-              metavariable: $LVL
-              regex: ^(?:Microsoft\.Extensions\.Logging\.)?LogLevel\.\w+$
+                  - metavariable-regex:
+                      metavariable: $LVL
+                      regex: ^(?:Microsoft\.Extensions\.Logging\.)?LogLevel\.\w+$
           - focus-metavariable: $X
       # Static LoggerExtensions.Log* calls (first argument is the ILogger instance).
       - patterns:

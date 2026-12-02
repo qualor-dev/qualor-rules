@@ -19,6 +19,8 @@ public class ImplicitUsingController : ControllerBase
     {
         // ruleid: csharp.log-injection
         _logger.LogInformation("Implicit using {User}", user);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ClassicCurrentPath {P}", System.Web.HttpContext.Current.Request.Path);
         return Ok();
     }
 }

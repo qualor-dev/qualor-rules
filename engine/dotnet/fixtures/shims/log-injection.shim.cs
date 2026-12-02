@@ -5,4 +5,5 @@ using System.Text.RegularExpressions;
 public partial class AuditController
 {
     private static partial Regex GeneratedCrLfRegex() => null;
+    private static partial Regex GeneratedIgnoreWsRegex() => null;
 }

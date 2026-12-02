@@ -11,17 +11,20 @@ namespace Qualor.Taint;
 /// neutralized with a safe constant replacement.
 ///
 /// Recognises three .NET APIs (learn.microsoft.com: system.string.replace, system.string.replacelineendings,
-/// system.text.regularexpressions.regex.replace, substitutions-in-regular-expressions):
+/// system.text.regularexpressions.regex.replace, substitutions-in-regular-expressions,
+/// character-classes-in-regular-expressions):
 /// - `string.ReplaceLineEndings(replacementText)` (1-argument overload only; 0-argument inserts Environment.NewLine):
 ///   removes all seven Unicode line-break sequences (\r, \n, \f, U+0085, U+2028, U+2029) when `replacementText` is a
-///   constant (or `string.Empty`) free of the required characters.
+///   constant (or `string.Empty`) free of the required characters. Deferred when chained into an outer `string.Replace`.
 /// - Chained `string.Replace(...)` calls (char or single-character string targets, ordinal or omitted comparison,
-///   constant or `string.Empty`/`null` replacements): replays the chain in execution order, adding each replaced
-///   single character and removing any character introduced by a later replacement.
+///   constant or `string.Empty`/`null` replacements, optionally starting from a 1-arg `ReplaceLineEndings`): deferred to
+///   the outermost `string.Replace` call of the chain and replayed in execution order, adding each replaced single
+///   character and removing any character introduced by a later replacement.
 /// - `Regex.Replace` (static overloads and 2-argument instance `.Replace(input, replacement)` on inline `new Regex`,
-///   readonly fields, single-assignment locals, and `[GeneratedRegex]` methods): requires a constant replacement free
-///   of the required characters and of `$` substitution sequences (except literal `$$`), and an anchor-free,
-///   lookaround-free, backreference-free pattern that unconditionally matches and removes every required character.
+///   `static readonly` fields in types without a static constructor, single-assignment locals, and `[GeneratedRegex]`
+///   methods): requires a constant replacement free of the required characters and of `$` substitution sequences (except
+///   literal `$$`), and an anchor-free, lookaround-free, backreference-free pattern that unconditionally matches and
+///   removes every required character.
 internal sealed partial class MethodAnalyzer
 {
     private const string LineEndingChars = "\r\n\f\u0085\u2028\u2029";
@@ -36,9 +39,9 @@ internal sealed partial class MethodAnalyzer
         if (type.SpecialType == SpecialType.System_String)
         {
             if (method.Name == "ReplaceLineEndings" && !method.IsStatic && method.Parameters.Length == 1 && call is IInvocationOperation lineInv)
-                return SanitizeReplaceLineEndings(lineInv);
+                return IsReceiverOfStringReplace(lineInv) ? Array.Empty<string>() : SanitizeReplaceLineEndings(lineInv);
             if (method.Name == "Replace" && !method.IsStatic && call is IInvocationOperation replaceInv)
-                return SanitizeStringReplaceChain(replaceInv);
+                return IsReceiverOfStringReplace(replaceInv) ? Array.Empty<string>() : SanitizeStringReplaceChain(replaceInv);
             return Array.Empty<string>();
         }
 
@@ -46,6 +49,35 @@ internal sealed partial class MethodAnalyzer
             return SanitizeRegexReplace(regexInv, method, instance);
 
         return Array.Empty<string>();
+    }
+
+    /// Defers cleaning intermediate links of a `string.Replace` chain (or `ReplaceLineEndings(...).Replace(...)`) to the
+    /// outermost `string.Replace` call so any later step re-introducing stripped characters is evaluated on the full chain.
+    private static bool IsReceiverOfStringReplace(IOperation op)
+    {
+        var cur = op;
+        var parent = cur.Parent;
+        while (parent is IParenthesizedOperation or IConversionOperation { IsImplicit: true })
+        {
+            cur = parent;
+            parent = cur.Parent;
+        }
+        return parent is IInvocationOperation outer
+            && !outer.TargetMethod.IsStatic
+            && outer.TargetMethod.Name == "Replace"
+            && outer.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String
+            && ReferenceEquals(outer.Instance, cur);
+    }
+
+    private static IOperation? UnwrapChainReceiver(IOperation? op)
+    {
+        while (op != null)
+        {
+            if (op is IConversionOperation { IsImplicit: true, Operand: { } convInner }) op = convInner;
+            else if (op is IParenthesizedOperation { Operand: { } parenInner }) op = parenInner;
+            else break;
+        }
+        return op;
     }
 
     private IReadOnlyCollection<string> SanitizeReplaceLineEndings(IInvocationOperation invocation)
@@ -71,12 +103,24 @@ internal sealed partial class MethodAnalyzer
             && inv.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String)
         {
             chain.Add(inv);
-            cur = inv.Instance;
-            while (cur is IConversionOperation { IsImplicit: true, Operand: { } inner }) cur = inner;
+            cur = UnwrapChainReceiver(inv.Instance);
         }
         if (chain.Count == 0) return Array.Empty<string>();
 
         var absent = new HashSet<char>();
+        // Seed `absent` when the chain starts with 1-arg `string.ReplaceLineEndings(repl)`.
+        if (cur is IInvocationOperation lineInv
+            && !lineInv.TargetMethod.IsStatic
+            && lineInv.TargetMethod.Name == "ReplaceLineEndings"
+            && lineInv.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String
+            && lineInv.TargetMethod.Parameters.Length == 1
+            && lineInv.Arguments.Length == 1
+            && TryConstantString(lineInv.Arguments[0].Value, allowNullAsEmpty: false) is { } lineRepl)
+        {
+            foreach (var c in LineEndingChars)
+                if (lineRepl.IndexOf(c) < 0) absent.Add(c);
+        }
+
         for (var i = chain.Count - 1; i >= 0; i--)
         {
             var step = chain[i];
@@ -206,7 +250,9 @@ internal sealed partial class MethodAnalyzer
                 return Unwrapped(assigned[0]) is IObjectCreationOperation created
                     && TryExtractRegexCreation(created, out pattern, out options);
             }
-            case IFieldReferenceOperation { Field: { IsReadOnly: true } field }:
+            // Only `static readonly` fields in types without a static constructor (matches KeyedStores.NamedConstant):
+            // an instance readonly field can be overwritten by any constructor, and a static readonly field by a static constructor.
+            case IFieldReferenceOperation { Field: { IsStatic: true, IsReadOnly: true } field }:
                 return TryExtractRegexField(field, out pattern, out options);
             case IInvocationOperation inv:
                 return TryExtractGeneratedRegex(inv.TargetMethod, out pattern, out options);
@@ -239,18 +285,15 @@ internal sealed partial class MethodAnalyzer
     {
         pattern = null;
         options = RegexOptions.None;
+        if (!field.IsStatic || !field.IsReadOnly || field.DeclaringSyntaxReferences.Length != 1) return false;
+        if (field.ContainingType is { } containing && containing.StaticConstructors.Any(c => !c.IsImplicitlyDeclared)) return false;
         var compilation = Model()?.Compilation;
         if (compilation == null) return false;
-        foreach (var syntaxRef in field.DeclaringSyntaxReferences)
-        {
-            if (syntaxRef.GetSyntax() is not VariableDeclaratorSyntax { Initializer.Value: { } init }) continue;
-            if (!compilation.SyntaxTrees.Contains(init.SyntaxTree)) continue;
-            if (compilation.GetSemanticModel(init.SyntaxTree).GetOperation(init) is not { } rawOp) continue;
-            var initOp = Unwrapped(rawOp);
-            if (initOp is IObjectCreationOperation created)
-                return TryExtractRegexCreation(created, out pattern, out options);
-        }
-        return false;
+        if (field.DeclaringSyntaxReferences[0].GetSyntax() is not VariableDeclaratorSyntax { Initializer.Value: { } init }) return false;
+        if (!compilation.ContainsSyntaxTree(init.SyntaxTree)) return false;
+        if (compilation.GetSemanticModel(init.SyntaxTree).GetOperation(init) is not { } rawOp) return false;
+        return Unwrapped(rawOp) is IObjectCreationOperation created
+            && TryExtractRegexCreation(created, out pattern, out options);
     }
 
     private static bool TryExtractGeneratedRegex(IMethodSymbol method, out string? pattern, out RegexOptions options)
@@ -313,9 +356,10 @@ internal sealed partial class MethodAnalyzer
         Regex rx;
         try
         {
-            rx = new Regex(pattern, options & ~RegexOptions.RightToLeft, TimeSpan.FromSeconds(1));
+            // Strip Compiled so untrusted patterns never emit dynamic IL, and RightToLeft for single-char probing.
+            rx = new Regex(pattern, options & ~(RegexOptions.RightToLeft | RegexOptions.Compiled), TimeSpan.FromSeconds(1));
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or RegexMatchTimeoutException)
         {
             return false;
         }
@@ -332,7 +376,7 @@ internal sealed partial class MethodAnalyzer
                 if (rx.Replace(single + single, "").IndexOf(c) >= 0) return false;
             }
         }
-        catch (RegexMatchTimeoutException)
+        catch (Exception ex) when (ex is NotSupportedException or RegexMatchTimeoutException)
         {
             return false;
         }
@@ -426,32 +470,75 @@ internal sealed partial class MethodAnalyzer
         return false;
     }
 
+    private enum CharClassState { Start, AfterAtom, PendingMinus, AfterRange, SubtractionOnly }
+
+    /// Advances past a .NET character class starting at `start` (`[`), returning the index of its closing `]` or -1 if
+    /// malformed. Tracks literal `-` at the start of the class (`[-[a]`) and `-` ending a range (`[!--[a]`) separately
+    /// from character-class subtraction (`-[...]`), which in .NET must be immediately followed by the enclosing `]`.
     private static int SkipCharClass(string p, int start)
     {
         var j = start + 1;
         if (j < p.Length && p[j] == '^') j++;
-        if (j < p.Length && p[j] == ']') j++;
-        var dash = false;
+        var state = CharClassState.Start;
         while (j < p.Length)
         {
             var ch = p[j];
-            if (ch == '\\')
-            {
-                j += 2;
-                dash = false;
-                continue;
-            }
-            var afterDash = dash;
-            dash = ch == '-';
-            if (ch == '[' && afterDash)
+            if (ch == ']' && state != CharClassState.Start) return j;
+
+            if (ch == '[' && state is CharClassState.PendingMinus or CharClassState.SubtractionOnly)
             {
                 var inner = SkipCharClass(p, j);
-                if (inner < 0) return -1;
-                j = inner + 1;
+                return inner >= 0 && inner + 1 < p.Length && p[inner + 1] == ']' ? inner + 1 : -1;
+            }
+
+            if (ch == '-' && state == CharClassState.AfterAtom)
+            {
+                state = CharClassState.PendingMinus;
+                j++;
                 continue;
             }
-            if (ch == ']') return j;
-            j++;
+            if (ch == '-' && state == CharClassState.AfterRange)
+            {
+                state = CharClassState.SubtractionOnly;
+                j++;
+                continue;
+            }
+
+            bool isShorthand = false;
+            if (ch == '\\')
+            {
+                if (j + 1 >= p.Length) return -1;
+                var d = p[j + 1];
+                if (d is 'p' or 'P')
+                {
+                    var end = p.IndexOf('}', j + 2);
+                    if (end < 0) return -1;
+                    j = end + 1;
+                    isShorthand = true;
+                }
+                else if (d == 'c')
+                {
+                    if (j + 2 >= p.Length) return -1;
+                    j += 3;
+                }
+                else if (d is 'd' or 'D' or 'w' or 'W' or 's' or 'S')
+                {
+                    j += 2;
+                    isShorthand = true;
+                }
+                else
+                {
+                    j += 2;
+                }
+            }
+            else
+            {
+                j++;
+            }
+
+            state = state == CharClassState.PendingMinus || isShorthand
+                ? CharClassState.AfterRange
+                : CharClassState.AfterAtom;
         }
         return -1;
     }
