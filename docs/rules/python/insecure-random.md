@@ -15,15 +15,18 @@ Uses of Python's `random` module (and `random.Random()` instances) that produce 
 pseudo-random values in security-sensitive contexts:
 
 - `random.randbytes()` (and `Random().randbytes()`), wherever called;
+- standalone `"".join(...)` alphabet builders calling `random` (such as
+  `"".join(random.choice(...) for ...)` or `"".join(random.choices(..., k=...))`), even outside
+  security-named variables or functions;
 - `choice()`, `choices()`, `randint()`, `randrange()`, `sample()`, `getrandbits()`, and `random()`
   when assigned to a security-named variable, attribute, or mapping key (such as `token`, `secret`,
   `password`, `api_key`, `nonce`, `salt`, `otp`, `pin`, `csrf_token`, `session_id`, `reset_code`,
   or `oauth_state`), placed in a matching dict literal entry or keyword argument, or called inside a
   secret-generator function.
 
-Calls to `secrets.*`, `random.SystemRandom()`, `os.urandom()`, `uuid.uuid4()`, and non-security uses
-of `random` such as retry backoff jitter, shuffling, sampling, and display order are not reported.
-Test code is not scanned.
+Calls to `secrets.*`, `random.SystemRandom()`, `os.urandom()`, `uuid.uuid4()`, retry jitter inside
+`time.sleep()` or `asyncio.sleep()`, and other non-security uses of `random` (shuffling, sampling,
+display order) are not reported. Test code is not scanned.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -88,8 +91,8 @@ def generate_reset_token() -> str:
 - Dynamic attribute lookups such as `getattr(random, "randbytes")` are not followed.
 - A `random.*` call stored in a generic temporary variable and only later assigned to a
   security-named field outside a secret-generator function is missed.
-- A `random.Random()` variable used inside a dict literal value or keyword argument outside a
-  secret-generator function is missed.
+- A `random.Random()` variable used inside a non-`"".join(...)` dict literal value or keyword
+  argument outside a secret-generator function is missed.
 - Test code (`test_*.py`, `*_test.py`, `conftest.py`, `tests.py`, `tests/`, `test/`) is not
   scanned.
 <!-- end: known-limits -->

@@ -1,8 +1,10 @@
+import asyncio
 import os
 import random
 import random as rnd
 import secrets
 import string
+import time
 import uuid
 from random import (
     Random,
@@ -211,6 +213,62 @@ def security_structures(user, session, create_account):
     return payload
 
 
+def security_structures_non_join(create_account, pool):
+    # Non-"".join(...) values in dict literals and keyword arguments, plus multiline "".join(...)
+    # deduplication check (the dict value line stays ok; only the inner random call reports).
+    payload = {
+        # ruleid: python.insecure-random
+        "token": random.choice(pool),
+        # ruleid: python.insecure-random
+        "api_key": "-".join(random.choices(ALPHABET, k=4)),
+        # ruleid: python.insecure-random
+        "password": str(random.sample(ALPHABET, 16)),
+        # ok: python.insecure-random
+        "csrf_token": "".join(
+            # ruleid: python.insecure-random
+            random.choices(ALPHABET, k=32)
+        ),
+    }
+    create_account(
+        # ruleid: python.insecure-random
+        password=random.Random().choice(pool),
+        # ruleid: python.insecure-random
+        invite_token="-".join(random.Random().choices(ALPHABET, k=4)),
+        # ruleid: python.insecure-random
+        secret=str(random.Random().sample(ALPHABET, 16)),
+    )
+    return payload
+
+
+# --- Unsafe: standalone "".join(...) alphabet builders outside security-named contexts ---
+
+
+def gen_str(n: int = 32) -> str:
+    # ruleid: python.insecure-random
+    return "".join(random.choice(ALPHABET) for _ in range(n))
+
+
+def make_code(n: int = 16) -> str:
+    # ruleid: python.insecure-random
+    return "".join([random.choice(ALPHABET) for _ in range(n)])
+
+
+def get_csrf_token() -> str:
+    # ruleid: python.insecure-random
+    return "".join(random.choices(ALPHABET, k=32))
+
+
+def standalone_alphabet_builders():
+    # ruleid: python.insecure-random
+    code = "".join(random.sample(ALPHABET, 12))
+    # ruleid: python.insecure-random
+    s = "".join(random.Random().choices(ALPHABET, k=20))
+    rng = random.Random()
+    # ruleid: python.insecure-random
+    v = "".join(rng.choice(ALPHABET) for _ in range(24))
+    return code, s, v
+
+
 # --- Unsafe: security-named generator functions and methods ---
 
 
@@ -402,6 +460,20 @@ def make_basalt_tile() -> str:
     return random.choice(["dark", "light"])
 
 
+def rotate_api_key_with_backoff() -> str:
+    # Retry backoff jitter inside time.sleep() in a rotation helper is not secret generation.
+    # ok: python.insecure-random
+    time.sleep(0.5 + random.random())
+    return secrets.token_urlsafe(32)
+
+
+async def refresh_oauth_token_with_backoff() -> str:
+    # Retry backoff jitter inside asyncio.sleep() in a token refresh helper stays quiet.
+    # ok: python.insecure-random
+    await asyncio.sleep(random.randint(1, 3))
+    return secrets.token_urlsafe(32)
+
+
 # --- Safe: look-alike objects and shadowed local/parameter names ---
 
 
@@ -454,10 +526,10 @@ def indirect_var_assignment(user):
 
 
 def instance_in_dict_literal():
-    # A random.Random() instance variable inside a dict literal outside a generator function.
+    # A random.Random() variable inside a non-"".join() dict literal outside a generator function.
     rng = random.Random()
     return {
         # todoruleid: python.insecure-random
-        "token": "".join(rng.choices(ALPHABET, k=32)),
+        "token": str(rng.randint(100000, 999999)),
     }
 

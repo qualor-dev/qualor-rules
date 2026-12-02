@@ -33,9 +33,11 @@ rules:
     # security-sensitive contexts. Raw `random.randbytes()` is always flagged because raw random
     # byte streams are almost exclusively keys, nonces, salts, or tokens. Other `random` methods
     # (`choice`, `choices`, `randint`, `randrange`, `sample`, `getrandbits`, `random`, and calls on
-    # `random.Random()` instances) are scoped to security-named variable/attribute/subscript
-    # assignments, dict literal entries, keyword arguments, and secret-generator functions so
-    # non-security backoff jitter, shuffling, sampling, and display order stay quiet.
+    # `random.Random()` instances) are scoped to standalone `"".join(...)` alphabet builders,
+    # security-named variable/attribute/subscript assignments, dict literal entries, keyword
+    # arguments, and secret-generator functions so non-security backoff jitter, shuffling,
+    # sampling, and display order stay quiet. Calls inside `time.sleep()` and `asyncio.sleep()`
+    # are excluded so retry backoff jitter inside token-refresh or key-rotation helpers stays quiet.
     # `secrets.*` and `random.SystemRandom()` are backed by os.urandom() and are not reported.
     # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
     # Django's tests.py, and tests/ or test/ directories.
@@ -45,8 +47,9 @@ rules:
     # - Dynamic attribute lookup (`getattr(random, "randbytes")`) is not followed (`todoruleid:`).
     # - A `random.*` call assigned to a generic temporary variable and only later stored in a
     #   security-named field outside a generator function is missed (`todoruleid:`).
-    # - A `random.Random()` variable (`rng = random.Random()`) used inside a dict literal value or
-    #   keyword argument outside a security-named generator function is missed (`todoruleid:`).
+    # - A `random.Random()` variable (`rng = random.Random()`) used inside a non-`"".join(...)`
+    #   dict literal value or keyword argument outside a security-named generator function is
+    #   missed (`todoruleid:`).
     paths:
       exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
     patterns:
@@ -59,6 +62,8 @@ rules:
       - pattern-not-inside: |
           def $FN(..., random, ...):
             ...
+      - pattern-not-inside: time.sleep(...)
+      - pattern-not-inside: asyncio.sleep(...)
       - pattern-either:
           # randbytes() anywhere: raw random byte streams are typically keys, nonces, tokens, or salts.
           - pattern: random.randbytes(...)
@@ -68,9 +73,11 @@ rules:
                   $RNG = random.Random(...)
                   ...
               - pattern: $RNG.randbytes(...)
-          # Security-named assignments, subscript assignments, and secret-generator functions.
+          # Standalone "".join(...) alphabet builders, security-named assignments, subscript
+          # assignments, and secret-generator functions.
           - patterns:
               - pattern-either:
+                  - pattern-inside: '"".join(...)'
                   - patterns:
                       - pattern-either:
                           - pattern-inside: $SEC = $RHS
@@ -120,7 +127,8 @@ rules:
                           - pattern: $RNG.getrandbits(...)
                           - pattern: $RNG.random()
           # Security-named dict literal entries and keyword arguments (value only, so sibling
-          # entries and keyword arguments do not leak).
+          # entries and keyword arguments do not leak; "".join(...) values are already reported on
+          # the inner random call above).
           - patterns:
               - pattern-either:
                   - patterns:
@@ -136,18 +144,20 @@ rules:
               - focus-metavariable: $VAL
               - metavariable-pattern:
                   metavariable: $VAL
-                  pattern-either:
-                    - pattern: <... random.choice(...) ...>
-                    - pattern: <... random.choices(...) ...>
-                    - pattern: <... random.randint(...) ...>
-                    - pattern: <... random.randrange(...) ...>
-                    - pattern: <... random.sample(...) ...>
-                    - pattern: <... random.getrandbits(...) ...>
-                    - pattern: <... random.random() ...>
-                    - pattern: <... random.Random(...).choice(...) ...>
-                    - pattern: <... random.Random(...).choices(...) ...>
-                    - pattern: <... random.Random(...).randint(...) ...>
-                    - pattern: <... random.Random(...).randrange(...) ...>
-                    - pattern: <... random.Random(...).sample(...) ...>
-                    - pattern: <... random.Random(...).getrandbits(...) ...>
-                    - pattern: <... random.Random(...).random() ...>
+                  patterns:
+                    - pattern-not-inside: '"".join(...)'
+                    - pattern-either:
+                        - pattern: <... random.choice(...) ...>
+                        - pattern: <... random.choices(...) ...>
+                        - pattern: <... random.randint(...) ...>
+                        - pattern: <... random.randrange(...) ...>
+                        - pattern: <... random.sample(...) ...>
+                        - pattern: <... random.getrandbits(...) ...>
+                        - pattern: <... random.random() ...>
+                        - pattern: <... random.Random(...).choice(...) ...>
+                        - pattern: <... random.Random(...).choices(...) ...>
+                        - pattern: <... random.Random(...).randint(...) ...>
+                        - pattern: <... random.Random(...).randrange(...) ...>
+                        - pattern: <... random.Random(...).sample(...) ...>
+                        - pattern: <... random.Random(...).getrandbits(...) ...>
+                        - pattern: <... random.Random(...).random() ...>
