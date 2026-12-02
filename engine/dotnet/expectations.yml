@@ -107,8 +107,8 @@ must-find:
   - { rule: csharp.insecure-random, line: 145, why: "Random targetTyped = new(): engine matches target-typed constructor calls" }
   - { rule: csharp.insecure-random, line: 147, why: "Random targetSeeded = new(7): engine matches target-typed constructor calls" }
   # Zip slip: expression-bodied helper and cross-method field flow (OpenGrep Known limits; engine follows both).
-  - { rule: csharp.zip-slip, line: 425, why: "BuildPath(entry, destDir): expression-bodied helper returning entry.FullName" }
-  - { rule: csharp.zip-slip, line: 442, why: "WritePending(entry): archive entry path passed across methods through field _pending" }
+  - { rule: csharp.zip-slip, line: 717, why: "BuildPath(entry, destDir): expression-bodied helper returning entry.FullName" }
+  - { rule: csharp.zip-slip, line: 734, why: "WritePending(entry): archive entry path passed across methods through field _pending" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -148,8 +148,8 @@ must-stay-quiet:
   - { rule: csharp.ldap-injection, line: 315, why: "new DirectorySearcher(RootFor(ou)): a DirectoryEntry parameter is no filter" }
   - { rule: csharp.ldap-injection, line: 500, why: "new Acme.Catalog.SearchRequest { Filter = term }: another library's type" }
   # Zip slip: separator check and interpolated prefix separator (OpenGrep Known limits; engine handles both on the CFG).
-  - { rule: csharp.zip-slip, line: 453, why: "if (name.Contains('/') || name.Contains('\\\\')) continue: engine recognises both-separator checks" }
-  - { rule: csharp.zip-slip, line: 467, why: "full.StartsWith($\"{root}{Path.DirectorySeparatorChar}\"): engine reads interpolated prefix text" }
+  - { rule: csharp.zip-slip, line: 745, why: "if (name.Contains('/') || name.Contains('\\\\')) continue: engine recognises both-separator checks" }
+  - { rule: csharp.zip-slip, line: 759, why: "full.StartsWith($\"{root}{Path.DirectorySeparatorChar}\"): engine reads interpolated prefix text" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:
@@ -165,7 +165,7 @@ reported-todook:
   - { rule: csharp.unsafe-deserialization, line: 256, why: "TypeNameHandling.Auto with an allow-list SerializationBinder: the binder is not looked at" }
   - { rule: csharp.weak-cipher, line: 269, why: "single-block ECB usage is reported like any other CipherMode.ECB assignment" }
   - { rule: csharp.xxe, line: 255, why: "an XmlUrlResolver on a document loaded only through a reader that refuses DTDs" }
-  - { rule: csharp.zip-slip, line: 479, why: "an inline Path.GetFullPath containment check on a path built again at the sink" }
+  - { rule: csharp.zip-slip, line: 771, why: "an inline Path.GetFullPath containment check on a path built again at the sink" }
 # Fixture lines that cannot compile in any form (an intentionally invalid shape); excluded from the engine comparison.
 uncompilable:
   - { rule: csharp.open-redirect, file: open-redirect.cs, line: 51, reason: "RedirectHttpResult.IsLocalUrl is not public in the ASP.NET Core 8 reference assemblies (added in .NET 10); the call does not bind" }

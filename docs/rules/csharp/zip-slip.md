@@ -15,7 +15,8 @@ API without validating that the resolved path stays under the target folder:
 - `ZipArchiveEntry.ExtractToFile(...)` and `ZipFileExtensions.ExtractToFile(...)`;
 - `File.Create`, `File.CreateText`, `File.OpenWrite`, `File.Open`, `File.WriteAll*`,
   `File.AppendAll*`, and `File.AppendText`;
-- `new FileStream(path, ...)` and `Directory.CreateDirectory(path)`.
+- `new FileStream(path, ...)`, `new StreamWriter(path, ...)`, `new FileInfo(path)`,
+  `new DirectoryInfo(path)`, and `Directory.CreateDirectory(path)`.
 
 `ZipFile.ExtractToDirectory` and `ZipArchive.ExtractToDirectory` already check for directory
 traversal and throw `IOException`, so they are not reported. Extraction paths reduced to a single
@@ -69,13 +70,16 @@ public class ArchiveExtractor
 {
     public void Extract(string zipPath, string destDir)
     {
-        var root = Path.GetFullPath(destDir);
-        var prefix = root + Path.DirectorySeparatorChar;
+        var extractPath = Path.GetFullPath(destDir);
+        if (!extractPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+        {
+            extractPath += Path.DirectorySeparatorChar;
+        }
         using var archive = ZipFile.OpenRead(zipPath);
         foreach (ZipArchiveEntry entry in archive.Entries)
         {
-            var full = Path.GetFullPath(Path.Combine(root, entry.FullName));
-            if (!full.StartsWith(prefix, StringComparison.Ordinal))
+            var full = Path.GetFullPath(Path.Combine(extractPath, entry.FullName));
+            if (!full.StartsWith(extractPath, StringComparison.Ordinal))
             {
                 throw new IOException("Entry is outside the target directory.");
             }
@@ -110,10 +114,11 @@ public class ArchiveExtractor
 Under `qualor dotnet end`, Qualor's Roslyn taint engine runs this rule in OpenGrep's place on
 compiled projects using `own-sources-only: true`: it tracks `ZipArchiveEntry.FullName` across
 methods, files, fields, and expression-bodied helpers while keeping shared HTTP request sources
-separate, and recognises containment checks with interpolated prefixes, `Path.EndsInDirectorySeparator`
-conditionals, and separator checks (`Contains('/') || Contains('\\')`) on the control-flow graph.
-The engine's own limits are listed in the [models' README](../../../models/README.md), section
-"Known limits". The bullets below describe the OpenGrep rule:
+separate, and recognises containment checks with interpolated prefixes, conditional trailing-
+separator appends, `Path.EndsInDirectorySeparator` conditionals, and separator checks
+(`Contains('/') || Contains('\\')`) on the control-flow graph. The engine's own limits are listed
+in the [models' README](../../../models/README.md), section "Known limits". The bullets below
+describe the OpenGrep rule:
 
 - Taint is followed within one file (`--taint-intrafile`), not across files, fields, or
   expression-bodied helpers.
@@ -137,6 +142,9 @@ The engine's own limits are listed in the [models' README](../../../models/READM
 - <https://learn.microsoft.com/en-us/dotnet/api/system.io.path.getfilename>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.io.file>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.io.streamwriter.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.io.fileinfo.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.io.directoryinfo.-ctor>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory>
 
 ## Tests

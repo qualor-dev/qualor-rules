@@ -2,6 +2,7 @@
 // (`System.IO.*`) forms are tested apart so files relying on implicit global usings are covered.
 using System;
 using System.IO.Compression;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 
@@ -69,6 +70,83 @@ public class VulnerableZipExtraction
         }
     }
 
+    public void AdditionalArchiveSourceShapes(ZipArchive typedArchive, string zipPath, string destDir)
+    {
+        using (var a1 = ZipFile.OpenRead(zipPath))
+        {
+            foreach (var entry in a1.Entries)
+            {
+                // ruleid: csharp.zip-slip
+                entry.ExtractToFile(Path.Combine(destDir, entry.FullName));
+            }
+        }
+
+        using var a2 = ZipFile.Open(zipPath, ZipArchiveMode.Read);
+        foreach (var entry in a2.Entries.Where(e => !e.FullName.EndsWith('/')))
+        {
+            // ruleid: csharp.zip-slip
+            entry.ExtractToFile(Path.Combine(destDir, entry.FullName));
+        }
+
+        var a3 = ZipFile.OpenRead(zipPath);
+        try
+        {
+            var first = a3.Entries[0];
+            // ruleid: csharp.zip-slip
+            first.ExtractToFile(Path.Combine(destDir, first.FullName));
+
+            var byName = a3.GetEntry("payload.txt");
+            if (byName != null)
+            {
+                // ruleid: csharp.zip-slip
+                byName.ExtractToFile(Path.Combine(destDir, byName.FullName));
+            }
+
+            // ruleid: csharp.zip-slip
+            File.Create(Path.Combine(destDir, a3.Entries[0].FullName));
+
+            if (a3.GetEntry("direct.txt") != null)
+            {
+                // ruleid: csharp.zip-slip
+                File.Create(Path.Combine(destDir, a3.GetEntry("direct.txt")!.FullName));
+                // ruleid: csharp.zip-slip
+                File.Create(Path.Combine(destDir, a3.GetEntry("direct.txt").FullName));
+            }
+        }
+        finally
+        {
+            a3.Dispose();
+        }
+
+        foreach (var entry in typedArchive.Entries.Where(e => e.Length > 0))
+        {
+            // ruleid: csharp.zip-slip
+            entry.ExtractToFile(Path.Combine(destDir, entry.FullName));
+        }
+
+        var indexed = typedArchive.Entries[0];
+        // ruleid: csharp.zip-slip
+        indexed.ExtractToFile(Path.Combine(destDir, indexed.FullName));
+
+        var named = typedArchive.GetEntry("item.txt");
+        if (named != null)
+        {
+            // ruleid: csharp.zip-slip
+            named.ExtractToFile(Path.Combine(destDir, named.FullName));
+        }
+
+        // ruleid: csharp.zip-slip
+        File.Create(Path.Combine(destDir, typedArchive.Entries[0].FullName));
+
+        if (typedArchive.GetEntry("other.txt") != null)
+        {
+            // ruleid: csharp.zip-slip
+            File.Create(Path.Combine(destDir, typedArchive.GetEntry("other.txt")!.FullName));
+            // ruleid: csharp.zip-slip
+            File.Create(Path.Combine(destDir, typedArchive.GetEntry("other.txt").FullName));
+        }
+    }
+
     public void StaticExtensionCall(ZipArchiveEntry entry, string destDir)
     {
         var destPath = Path.Combine(destDir, entry.FullName);
@@ -103,6 +181,19 @@ public class VulnerableZipExtraction
             using var qualifiedStream = new System.IO.FileStream(destPath, FileMode.Create);
             // ruleid: csharp.zip-slip
             System.IO.Directory.CreateDirectory(destPath);
+            // ruleid: csharp.zip-slip
+            using var writer = new StreamWriter(destPath);
+            // ruleid: csharp.zip-slip
+            using var qWriter = new System.IO.StreamWriter(destPath);
+            // ruleid: csharp.zip-slip
+            var fileInfo = new FileInfo(destPath);
+            // ruleid: csharp.zip-slip
+            var qFileInfo = new System.IO.FileInfo(destPath);
+            // ruleid: csharp.zip-slip
+            var dirInfo = new DirectoryInfo(destPath);
+            // ruleid: csharp.zip-slip
+            var qDirInfo = new System.IO.DirectoryInfo(destPath);
+            _ = (fileInfo, qFileInfo, dirInfo, qDirInfo);
         }
     }
 
@@ -204,6 +295,65 @@ public class VulnerableZipExtraction
             {
                 continue;
             }
+            // ruleid: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+    }
+
+    public void RootOnlyPrefixesAndPostGuardReassignment(ZipArchive archive, string destDir)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine("/", entry.FullName));
+            if (!full.StartsWith("/", StringComparison.Ordinal)) throw new IOException("Traversal");
+            // Root-only "/" admits every Unix path.
+            // ruleid: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine("C:\\", entry.FullName));
+            if (!full.StartsWith("C:\\", StringComparison.Ordinal)) throw new IOException("Traversal");
+            // Drive root "C:\" admits every path on the drive.
+            // ruleid: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        var root = Path.GetFullPath(destDir);
+        var prefix = root + Path.DirectorySeparatorChar;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (!full.StartsWith(prefix, StringComparison.Ordinal)) throw new IOException("Traversal");
+            full = Path.Combine(root, entry.FullName);
+            // Reassigned after the guard: no longer checked.
+            // ruleid: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (full.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                full = Path.Combine(root, entry.FullName);
+                // Reassigned inside the positive branch: no longer checked.
+                // ruleid: csharp.zip-slip
+                entry.ExtractToFile(full);
+            }
+        }
+
+        // Checking EndsWith for a non-separator does not guarantee a trailing directory separator.
+        var badPrefix = Path.GetFullPath(destDir);
+        if (!badPrefix.EndsWith(".zip", StringComparison.Ordinal))
+        {
+            badPrefix += Path.DirectorySeparatorChar;
+        }
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(badPrefix, entry.FullName));
+            if (!full.StartsWith(badPrefix, StringComparison.Ordinal)) throw new IOException("Traversal");
             // ruleid: csharp.zip-slip
             entry.ExtractToFile(full);
         }
@@ -374,6 +524,145 @@ public class SafeZipExtraction
             // ok: csharp.zip-slip
             entry.ExtractToFile(full);
         }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (!full.StartsWith(prefix, StringComparison.Ordinal)) return;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (!full.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                Console.WriteLine("skip");
+                continue;
+            }
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (!full.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                Console.WriteLine("abort");
+                return;
+            }
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var target = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (target.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                // ok: csharp.zip-slip
+                entry.ExtractToFile(target);
+            }
+        }
+    }
+
+    public void GuardedWithConditionalSeparatorAppend(ZipArchive archive, string extractPath)
+    {
+        // Canonical Microsoft ExtractToFile containment pattern (parameter + EndsWith(ToString) + +=).
+        extractPath = Path.GetFullPath(extractPath);
+        if (!extractPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+            extractPath += Path.DirectorySeparatorChar;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(extractPath, entry.FullName));
+            if (!full.StartsWith(extractPath, StringComparison.Ordinal))
+                throw new IOException("Entry is outside the target directory.");
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        // Local with EndsWith(char) + simple addition and positive branch.
+        var dest1 = Path.GetFullPath(extractPath);
+        if (!dest1.EndsWith(Path.DirectorySeparatorChar))
+            dest1 = dest1 + Path.DirectorySeparatorChar;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            string full;
+            full = Path.GetFullPath(Path.Combine(dest1, entry.FullName));
+            if (full.StartsWith(dest1, StringComparison.Ordinal))
+            {
+                // ok: csharp.zip-slip
+                entry.ExtractToFile(full);
+            }
+        }
+
+        // Path.EndsInDirectorySeparator with += and simple addition.
+        var dest2 = Path.GetFullPath(extractPath);
+        if (!Path.EndsInDirectorySeparator(dest2))
+            dest2 += Path.DirectorySeparatorChar;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(dest2, entry.FullName));
+            if (!full.StartsWith(dest2, StringComparison.Ordinal)) continue;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        var dest3 = Path.GetFullPath(extractPath);
+        if (!Path.EndsInDirectorySeparator(dest3))
+            dest3 = dest3 + Path.AltDirectorySeparatorChar;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(dest3, entry.FullName));
+            if (!full.StartsWith(dest3, StringComparison.Ordinal)) return;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+    }
+
+    public void GuardedWithAlternateSeparators(ZipArchive archive, string destDir)
+    {
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(destDir, entry.FullName));
+            if (!full.StartsWith(destDir + Path.AltDirectorySeparatorChar, StringComparison.Ordinal)) continue;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(destDir, entry.FullName));
+            if (!full.StartsWith(destDir + Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)) continue;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(destDir, entry.FullName));
+            if (!full.StartsWith(destDir + '/', StringComparison.Ordinal)) continue;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(destDir, entry.FullName));
+            if (!full.StartsWith(destDir + '\\', StringComparison.Ordinal)) continue;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            var full = Path.GetFullPath(Path.Combine(destDir, entry.FullName));
+            if (!full.StartsWith(destDir + "\\", StringComparison.Ordinal)) continue;
+            // ok: csharp.zip-slip
+            entry.ExtractToFile(full);
+        }
     }
 
     public void NonArchiveFullNameLookAlikes(FileInfo fileInfo, DirectoryInfo dirInfo, CustomItem item)
@@ -393,6 +682,9 @@ public class SafeZipExtraction
             var candidate = Path.Combine(destDir, entry.FullName);
             // ok: csharp.zip-slip
             var exists = File.Exists(candidate);
+            // StreamWriter(Stream) overload using the entry stream directly is not a path sink.
+            // ok: csharp.zip-slip
+            using var sw = new StreamWriter(entry.Open());
             Console.WriteLine($"{entry.FullName}: {exists}");
         }
     }

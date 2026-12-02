@@ -32,6 +32,9 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/api/system.io.path.getfilename
         - https://learn.microsoft.com/en-us/dotnet/api/system.io.file
         - https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.streamwriter.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.fileinfo.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.io.directoryinfo.-ctor
         - https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory
       since: 2026.12.1
     # Taint from ZipArchiveEntry.FullName only (not HTTP request sources, which are handled by
@@ -50,9 +53,9 @@ rules:
     pattern-sources:
       # Explicitly typed ZipArchiveEntry (parameter, local, field, or typed foreach variable).
       - pattern: (System.IO.Compression.ZipArchiveEntry $E).FullName
-      # Implicitly typed `var` entry iterated from a ZipArchive's Entries collection (single
-      # positive pattern with an exclusion for everything outside the known archive bindings,
-      # keeping OpenGrep's prefilter small).
+      # Implicitly typed `var` entry from a ZipArchive (foreach, LINQ filter, indexer, or GetEntry)
+      # across typed parameters, `new ZipArchive`, and `ZipFile.Open*` (`using var`, `using (...)`,
+      # plain `var`, sync or awaited). Single outer pattern keeps OpenGrep's prefilter small.
       - patterns:
           - pattern-regex: (?s)\A.*\b(ZipArchive|ZipFile)\b.*\z
           - pattern: $E.FullName
@@ -63,17 +66,47 @@ rules:
                     patterns:
                       - pattern: $E.FullName
                       - pattern-either:
+                          # Typed ZipArchive (parameter, local, or `new ZipArchive(...)`).
                           - pattern-inside: |
                               foreach (var $E in (System.IO.Compression.ZipArchive $A).Entries) { ... }
                           - pattern-inside: |
-                              using var $A = System.IO.Compression.ZipFile.OpenRead(...);
-                              ...
-                              foreach (var $E in $A.Entries) { ... }
+                              foreach (var $E in (System.IO.Compression.ZipArchive $A).Entries.$M(...)) { ... }
                           - pattern-inside: |
-                              using (var $A = System.IO.Compression.ZipFile.Open(...)) {
-                                ...
-                                foreach (var $E in $A.Entries) { ... }
-                              }
+                              var $E = (System.IO.Compression.ZipArchive $A).Entries[$I];
+                              ...
+                          - pattern-inside: |
+                              var $E = (System.IO.Compression.ZipArchive $A).GetEntry(...);
+                              ...
+                          - pattern: (System.IO.Compression.ZipArchive $A).Entries[$I].FullName
+                          - pattern: (System.IO.Compression.ZipArchive $A).GetEntry(...).FullName
+                          - pattern: (System.IO.Compression.ZipArchive $A).GetEntry(...)!.FullName
+                          # ZipFile.Open / OpenRead / OpenReadAsync bound to `var`, `using var`, or `using (...)`.
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      var $A = <... System.IO.Compression.ZipFile.$OPEN(...) ...>;
+                                      ...
+                                  - pattern-inside: |
+                                      using (var $A = <... System.IO.Compression.ZipFile.$OPEN(...) ...>) {
+                                        ...
+                                      }
+                              - metavariable-regex:
+                                  metavariable: $OPEN
+                                  regex: ^Open(Read)?(Async)?$
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      foreach (var $E in $A.Entries) { ... }
+                                  - pattern-inside: |
+                                      foreach (var $E in $A.Entries.$M(...)) { ... }
+                                  - pattern-inside: |
+                                      var $E = $A.Entries[$I];
+                                      ...
+                                  - pattern-inside: |
+                                      var $E = $A.GetEntry(...);
+                                      ...
+                                  - pattern: $A.Entries[$I].FullName
+                                  - pattern: $A.GetEntry(...).FullName
+                                  - pattern: $A.GetEntry(...)!.FullName
     pattern-sanitizers:
       # Keeping only the final file name segment strips any directory components and root.
       - pattern-either:
@@ -83,13 +116,16 @@ rules:
           - pattern: System.IO.Path.GetFileName(...)
           - pattern: System.IO.Path.GetFileNameWithoutExtension(...)
           - pattern: System.IO.Path.GetExtension(...)
-      # Containment guard with early exit (throw, continue, return) after Path.GetFullPath(...),
-      # checking that the resolved path starts with a prefix ending in a directory separator.
+      # Containment guard with early exit and inline separator-terminated prefix.
       - patterns:
-          - pattern-inside: |
-              var $FULL = Path.GetFullPath(...);
-              ...
-          - pattern-either:
+          - pattern-either: &zip-full-path
+              - pattern-inside: |
+                  var $FULL = Path.GetFullPath(...);
+                  ...
+              - pattern-inside: |
+                  $FULL = Path.GetFullPath(...);
+                  ...
+          - pattern-either: &zip-early-exit
               - pattern-inside: |
                   if (!$FULL.StartsWith($PREFIX, ...)) throw $EX;
                   ...
@@ -98,37 +134,15 @@ rules:
                   ...
               - pattern-inside: |
                   if (!$FULL.StartsWith($PREFIX, ...)) continue;
+                  ...
+              - pattern-inside: |
+                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; continue; }
                   ...
               - pattern-inside: |
                   if (!$FULL.StartsWith($PREFIX, ...)) return ...;
                   ...
-          - metavariable-pattern:
-              metavariable: $PREFIX
-              patterns:
-                - pattern-either:
-                    - pattern: '"=~/[\\/]$/"'
-                    - pattern: $BASE + Path.DirectorySeparatorChar
-          - pattern-not-inside: |
-              if (!$FULL.StartsWith(...)) { ... }
-          - pattern: $FULL
-      # Containment guard with early exit where the separator-terminated prefix is held in a local
-      # (including disjunctions `a || !full.StartsWith(prefix) || b` that continue on failure).
-      - patterns:
-          - pattern-inside: |
-              var $PREFIX = $BASE + Path.DirectorySeparatorChar;
-              ...
-          - pattern-inside: |
-              var $FULL = Path.GetFullPath(...);
-              ...
-          - pattern-either:
               - pattern-inside: |
-                  if (!$FULL.StartsWith($PREFIX, ...)) throw $EX;
-                  ...
-              - pattern-inside: |
-                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; throw $EX; }
-                  ...
-              - pattern-inside: |
-                  if (!$FULL.StartsWith($PREFIX, ...)) continue;
+                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; return ...; }
                   ...
               - pattern-inside: |
                   if ($C1 || !$FULL.StartsWith($PREFIX, ...)) continue;
@@ -139,14 +153,77 @@ rules:
               - pattern-inside: |
                   if ($C1 || !$FULL.StartsWith($PREFIX, ...) || $C2) continue;
                   ...
+          - metavariable-pattern:
+              metavariable: $PREFIX
+              patterns:
+                - pattern-either: &zip-prefix-expr
+                    - pattern: '"=~/[^\\/:][\\/]$/"'
+                    - pattern: $BASE + Path.DirectorySeparatorChar
+                    - pattern: $BASE + Path.AltDirectorySeparatorChar
+                    - pattern: $BASE + Path.DirectorySeparatorChar.ToString()
+                    - pattern: $BASE + "/"
+                    - pattern: $BASE + "\\"
+                    - pattern: "$BASE + '/'"
+                    - pattern: "$BASE + '\\\\'"
           - pattern-not-inside: |
               if (<... !$FULL.StartsWith(...) ...>) { ... }
-          - pattern: $FULL
-      # Positive containment branch (without an else) after Path.GetFullPath(...).
-      - patterns:
-          - pattern-inside: |
-              var $FULL = Path.GetFullPath(...);
+          - pattern-not-inside: |
+              if (<... !$FULL.StartsWith(...) ...>) { ... }
               ...
+              $FULL = ...;
+              ...
+          - pattern: $FULL
+      # Containment guard with early exit and local/parameter separator-terminated prefix
+      # (direct assignment or Microsoft's conditional trailing-separator append).
+      - patterns:
+          - pattern-either: *zip-full-path
+          - pattern-either: *zip-early-exit
+          - pattern-either: &zip-local-prefix
+              - patterns:
+                  - pattern-inside: |
+                      var $PREFIX = $PVAL;
+                      ...
+                  - metavariable-pattern:
+                      metavariable: $PVAL
+                      patterns:
+                        - pattern-either: *zip-prefix-expr
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (!$PREFIX.EndsWith($SEP, ...)) $PREFIX += $SEP2;
+                          ...
+                      - pattern-inside: |
+                          if (!$PREFIX.EndsWith($SEP, ...)) $PREFIX = $PREFIX + $SEP2;
+                          ...
+                  - metavariable-regex:
+                      metavariable: $SEP
+                      regex: &zip-sep ^((System\.IO\.)?Path\.(Alt)?DirectorySeparatorChar(\.ToString\(\))?|['"](/|\\\\)['"])$
+                  - metavariable-regex:
+                      metavariable: $SEP2
+                      regex: *zip-sep
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (!Path.EndsInDirectorySeparator($PREFIX)) $PREFIX += $SEP2;
+                          ...
+                      - pattern-inside: |
+                          if (!Path.EndsInDirectorySeparator($PREFIX)) $PREFIX = $PREFIX + $SEP2;
+                          ...
+                  - metavariable-regex:
+                      metavariable: $SEP2
+                      regex: *zip-sep
+          - pattern-not-inside: |
+              if (<... !$FULL.StartsWith(...) ...>) { ... }
+          - pattern-not-inside: |
+              if (<... !$FULL.StartsWith(...) ...>) { ... }
+              ...
+              $FULL = ...;
+              ...
+          - pattern: $FULL
+      # Positive containment branch (without an else) with inline separator-terminated prefix.
+      - patterns:
+          - pattern-either: *zip-full-path
+          - pattern-inside: |
               if ($FULL.StartsWith($PREFIX, ...)) {
                 ...
               }
@@ -159,13 +236,38 @@ rules:
           - metavariable-pattern:
               metavariable: $PREFIX
               patterns:
-                - pattern-either:
-                    - pattern: '"=~/[\\/]$/"'
-                    - pattern: $BASE + Path.DirectorySeparatorChar
+                - pattern-either: *zip-prefix-expr
+          - pattern-not-inside: |
+              if ($FULL.StartsWith(...)) {
+                ...
+                $FULL = ...;
+                ...
+              }
+          - pattern: $FULL
+      # Positive containment branch (without an else) with local/parameter separator-terminated prefix.
+      - patterns:
+          - pattern-either: *zip-full-path
+          - pattern-inside: |
+              if ($FULL.StartsWith($PREFIX, ...)) {
+                ...
+              }
+          - pattern-not-inside: |
+              if ($FULL.StartsWith($PREFIX, ...)) {
+                ...
+              } else {
+                ...
+              }
+          - pattern-either: *zip-local-prefix
+          - pattern-not-inside: |
+              if ($FULL.StartsWith(...)) {
+                ...
+                $FULL = ...;
+                ...
+              }
           - pattern: $FULL
     pattern-sinks:
       - patterns:
-          - pattern-regex: (?s)\A.*\b(ExtractToFile|File|Directory|FileStream)\b.*\z
+          - pattern-regex: (?s)\A.*\b(ExtractToFile|ExtractToFileAsync|File|Directory|FileStream|StreamWriter|FileInfo|DirectoryInfo)\b.*\z
           - pattern-either:
               # ZipFileExtensions.ExtractToFile (extension method or static call).
               - patterns:
@@ -182,11 +284,17 @@ rules:
                       metavariable: $FILEOP
                       regex: ^(Create|CreateText|OpenWrite|Open|WriteAllBytes|WriteAllBytesAsync|WriteAllText|WriteAllTextAsync|WriteAllLines|WriteAllLinesAsync|AppendAllText|AppendAllTextAsync|AppendAllLines|AppendAllLinesAsync|AppendText)$
                   - focus-metavariable: $PATH
-              # FileStream and Directory.CreateDirectory sinks.
+              # FileStream, StreamWriter, FileInfo, DirectoryInfo, and Directory.CreateDirectory sinks.
               - patterns:
                   - pattern-either:
                       - pattern: new FileStream($PATH, ...)
                       - pattern: new System.IO.FileStream($PATH, ...)
+                      - pattern: new StreamWriter($PATH, ...)
+                      - pattern: new System.IO.StreamWriter($PATH, ...)
+                      - pattern: new FileInfo($PATH)
+                      - pattern: new System.IO.FileInfo($PATH)
+                      - pattern: new DirectoryInfo($PATH)
+                      - pattern: new System.IO.DirectoryInfo($PATH)
                       - pattern: Directory.CreateDirectory($PATH)
                       - pattern: System.IO.Directory.CreateDirectory($PATH)
                   - focus-metavariable: $PATH

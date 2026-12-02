@@ -8,21 +8,24 @@
 # system.io.compression.zipfileextensions.extracttofile, system.io.compression.zipfile.extracttodirectory,
 # system.io.compression.ziparchive.extracttodirectory, system.io.path.getfullpath,
 # system.io.path.getfilename, system.io.file, system.io.filestream.-ctor,
+# system.io.streamwriter.-ctor, system.io.fileinfo.-ctor, system.io.directoryinfo.-ctor,
 # system.io.directory.createdirectory.
 #
 # Differences from the OpenGrep rule:
 # - Follows archive entry taint across methods, expression-bodied helpers, and fields.
+# - `StreamWriter..ctor` matches only `string` path overloads (`param-types: [System.String]`).
 # - The containment guard recognises interpolated trailing separators, prefix locals/conditionals
-#   (`Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar`), positive
-#   `if` branches, and separator checks (`Contains('/') || Contains('\\')`) on the CFG.
+#   (`Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar`), conditional
+#   trailing-separator appends (`if (!root.EndsWith(...)) root += ...;`), positive `if` branches,
+#   and separator checks (`Contains('/') || Contains('\\')`) on the CFG.
 rule: csharp.zip-slip
 kind: taint
 own-sources-only: true
 sources:
   - property-get: System.IO.Compression.ZipArchiveEntry.FullName
 sinks:
-  # ZipFileExtensions.ExtractToFile(this ZipArchiveEntry source, string destinationFileName[, bool overwrite])
-  - method: System.IO.Compression.ZipFileExtensions.ExtractToFile
+  # ZipFileExtensions.ExtractToFile*(this ZipArchiveEntry source, string destinationFileName[, bool overwrite])
+  - method: System.IO.Compression.ZipFileExtensions.ExtractToFile*
     args: [1]
   # System.IO.File write and creation sinks (not File.Exists).
   - method: System.IO.File.Create*
@@ -37,10 +40,17 @@ sinks:
     args: [0]
   - method: System.IO.File.AppendText
     args: [0]
-  # FileStream constructor (string path overloads only) and Directory.CreateDirectory.
+  # FileStream, StreamWriter (string path overloads only), FileInfo, DirectoryInfo, and Directory.CreateDirectory.
   - method: System.IO.FileStream..ctor
     args: [0]
     param-types: [System.String]
+  - method: System.IO.StreamWriter..ctor
+    args: [0]
+    param-types: [System.String]
+  - method: System.IO.FileInfo..ctor
+    args: [0]
+  - method: System.IO.DirectoryInfo..ctor
+    args: [0]
   - method: System.IO.Directory.CreateDirectory
     args: [0]
 sanitizers:
