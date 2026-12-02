@@ -607,7 +607,12 @@ rules:
                         - pattern-either:
                             - pattern: $REQ.query
                             - pattern: $REQ.body
-                            - pattern: 'var {..., $F: $V, ...} = $REQ;'
+                            - patterns:
+                                - pattern: 'var {..., $F: $V, ...} = $REQ;'
+                                - focus-metavariable: $V
+                            - patterns:
+                                - pattern: 'var {..., $F: $V, ...} = $REQ;'
+                                - focus-metavariable: $F
                         - pattern-not-inside:
                             pattern-either:
                               - patterns:
@@ -788,8 +793,18 @@ rules:
                       patterns:
                         - pattern-either:
                             - pattern: $KCTX.request.body
-                            - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
-                            - pattern: 'var {..., request: {..., $KF: $KV, ...}, ...} = $KCTX;'
+                            - patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                                - focus-metavariable: $KV
+                            - patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                                - focus-metavariable: $KF
+                            - patterns:
+                                - pattern: 'var {..., request: {..., $KF: $KV, ...}, ...} = $KCTX;'
+                                - focus-metavariable: $KV
+                            - patterns:
+                                - pattern: 'var {..., request: {..., $KF: $KV, ...}, ...} = $KCTX;'
+                                - focus-metavariable: $KF
                         - pattern-not-inside:
                             pattern-either:
                               - pattern-inside: function ($KCTX, next, ...) { ... }

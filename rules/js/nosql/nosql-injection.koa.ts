@@ -81,4 +81,41 @@ export async function typedSearch(ctx: Context) {
   return posts.findOne({ author: ctx.request.body.author });
 }
 
+// Non-handler helpers destructuring ctx.request / ctx must not be treated as OBJ sources.
+export async function helper4(ctx: { request: { body: { a: string } } }) {
+  const { body } = ctx.request;
+  // ok: js.nosql-injection
+  return posts.findOne({ a: body.a });
+}
+
+export async function helper5(ctx: { request: { body: { a: string } } }) {
+  const { body: payload } = ctx.request;
+  // ok: js.nosql-injection
+  return posts.findOne({ a: payload.a });
+}
+
+export async function helper6(ctx: { request: { body: { a: string } } }) {
+  const { request: { body } } = ctx;
+  // ok: js.nosql-injection
+  return posts.findOne({ a: body.a });
+}
+
+export async function helper7(ctx: { request: { body: { a: string } } }) {
+  const { request: { body: payload } } = ctx;
+  // ok: js.nosql-injection
+  return posts.findOne({ a: payload.a });
+}
+
+export async function helper8(ctx: { request: { body: { nested: string } } }) {
+  const { body: { nested } } = ctx.request;
+  // ok: js.nosql-injection
+  return posts.findOne({ nested });
+}
+
+export async function helper9(ctx: { request: { body: { deep: string } } }) {
+  const { request: { body: { deep } } } = ctx;
+  // ok: js.nosql-injection
+  return posts.findOne({ deep });
+}
+
 export { app, router };

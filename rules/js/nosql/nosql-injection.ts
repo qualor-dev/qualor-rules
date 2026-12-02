@@ -78,6 +78,24 @@ export async function findPost(request: { author: string }) {
   return posts.findOne({ author: request.author });
 }
 
+export async function helper1(obj: { body: { a: string } }) {
+  const { body } = obj;
+  // ok: js.nosql-injection
+  return posts.findOne({ a: body.a });
+}
+
+export async function helper2(obj: { query: { a: string } }) {
+  const { query: q } = obj;
+  // ok: js.nosql-injection
+  return posts.findOne({ a: q.a });
+}
+
+export async function helper3(obj: { body: { nested: string } }) {
+  const { body: { nested } } = obj;
+  // ok: js.nosql-injection
+  return posts.findOne({ nested });
+}
+
 // Fastify with TypeScript route generics.
 const server = Fastify();
 
