@@ -81,6 +81,16 @@ router.get('/safe/:slug', async (ctx) => {
   ctx.redirect(new URL('/login', ctx.href).toString());
   // ok: js.open-redirect
   ctx.redirect('back');
+  // Local `res` variable inside a Koa (ctx) handler must not be treated as a response sink.
+  const res = { redirect: (_u: string) => {} };
+  // ok: js.open-redirect
+  res.redirect(String(ctx.query.next));
+});
+
+// Known limit: ctx.request.path stays a request source even inside a route with a fixed prefix.
+router.get('/callback/:provider', async (ctx) => {
+  // todook: js.open-redirect
+  ctx.set('Location', ctx.request.path + '?done=1');
 });
 
 function nonKoaRedirect(ctx: { query: { next: string }; redirect: (u: string) => void }) {

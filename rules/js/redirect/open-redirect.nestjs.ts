@@ -123,5 +123,41 @@ export class AuthRedirectController {
     res.redirect(encodeURIComponent(slug));
     // ok: js.open-redirect
     res.redirect(ROUTES[key] ?? '/');
+    const ctx = { redirect: (_u: string) => {} };
+    // Local ctx variable inside a @Res() handler is not a Koa redirect sink.
+    // ok: js.open-redirect
+    ctx.redirect(slug);
+  }
+
+  // 1-parameter callbacks naming their item `res` or `response` are not HTTP response sinks.
+  @Get('safe-callbacks')
+  safeCallbacks(@Query('next') next: string) {
+    const items = [{ location: (_u: string) => '' }];
+    const list = [{ redirect: (_u: string) => {} }];
+    // ok: js.open-redirect
+    const mapped = items.map((res) => res.location(next));
+    list.forEach((response) => {
+      // ok: js.open-redirect
+      response.redirect(next);
+    });
+    return mapped;
+  }
+
+  // Known limit: a route with a fixed leading path prefix still treats req.url as request data.
+  @Get('media/:id')
+  mediaRedirect(@Req() req: any, @Res() res: any) {
+    const cleanPath = req.url.split('?', 2)[0];
+    // todook: js.open-redirect
+    res.redirect(cleanPath);
+  }
+
+  // Known limit: synchronous helper methods on an injected service propagate taint into @Redirect().
+  constructor(private readonly helperService: { buildMobileRedirect: (u: string) => string }) {}
+
+  @Get('mobile-callback')
+  @Redirect()
+  mobileCallback(@Req() req: any) {
+    // todook: js.open-redirect
+    return { url: this.helperService.buildMobileRedirect(req.url) };
   }
 }

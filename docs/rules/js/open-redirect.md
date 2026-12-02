@@ -82,15 +82,19 @@ to another host.
 <!-- begin: known-limits -->
 - A check before the call ("starts with `/` but not `//`", a comparison of the parsed host,
   `[...].includes(x) ? x : '/'`) is not recognised: the checked value is still reported.
-- Headers count as request data, so a redirect to `'https://' + req.headers.host + req.originalUrl`
-  or to the `Referer` is reported.
+- Headers and request paths count as request data, so a redirect to
+  `'https://' + req.headers.host + req.originalUrl`, to the `Referer`, or to `req.url` /
+  `ctx.request.path` inside a route with a fixed leading path prefix (such as `/callback/:provider`)
+  is reported.
 - A target built in a variable first is taken as safe only when it starts with a recognisable
   fixed origin or path (an upper-case constant, `process.env`, a config object, a `const` literal);
   concatenations of more than six parts are not checked.
 - Results of awaited calls on other objects (a database lookup by a request value) are taken for
   stored data, so a helper that returns the request value it is given is missed; so is a function
   called through a module object (`await helpers.nextTarget(req.query.next)`). An awaited helper
-  that is given the response object is taken to write its own answer.
+  that is given the response object is taken to write its own answer. Synchronous (non-awaited)
+  helper methods on another object (such as `this.service.buildRedirect(req.url)` returned from a
+  NestJS `@Redirect()` method) still propagate taint and are reported.
 - When a function is passed to one of these awaited calls (`await cache.wrap(key, async () =>
   ...)`, `await db.transaction(async (t) => { ... })`), only the value of the call is taken for
   stored data; a redirect written inside the callback is checked as usual.
