@@ -169,9 +169,19 @@ rules:
                 - pattern-not-inside: |
                     $ENG = new org.bouncycastle.crypto.engines.ARIAEngine();
                     ...
-          - pattern-not-inside: |
-              $ENG = new org.bouncycastle.crypto.modes.$MODE(...);
-              ...
-          - pattern-not-inside: |
-              $ENG = org.bouncycastle.crypto.modes.$MODE.newInstance(...);
-              ...
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: new org.bouncycastle.crypto.BufferedBlockCipher($ENG)
+                    - pattern: new org.bouncycastle.crypto.DefaultBufferedBlockCipher($ENG)
+                    - pattern: new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher($ENG, ...)
+                - pattern-either:
+                    - pattern-inside: |
+                        $ENG = new $MODE(...);
+                        ...
+                    - pattern-inside: |
+                        $ENG = $MODE.newInstance(...);
+                        ...
+                - metavariable-regex:
+                    metavariable: $MODE
+                    regex: ^(org\.bouncycastle\.crypto\.modes\.)?(CBC|CFB|OFB|SIC|CTR|GCM|CCM|EAX|OCB|CTS|OldCTS|NISTCTS|KCCM|KGCM|GCFB|GOFB|KCTR|OpenPGPCFB|PGPCFB)BlockCipher$
