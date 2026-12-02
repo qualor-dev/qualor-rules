@@ -9,27 +9,36 @@
 
 <!-- begin: what-it-finds -->
 SQL text built from HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs,
-Razor Pages) and run through:
+Razor Pages) and classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) and run through:
 
 - ADO.NET: the command text of `SqlCommand`, `SqlDataAdapter`, `NpgsqlCommand`,
   `NpgsqlBatchCommand`, `SqliteCommand` and `MySqlCommand`, a `CommandText` assignment, and
   `DbDataSource.CreateCommand(text)`;
 - Entity Framework Core: `FromSqlRaw`, `ExecuteSqlRaw`, `ExecuteSqlRawAsync`, `SqlQueryRaw`, and the
   older `FromSql` and `ExecuteSqlCommand(Async)` given a plain string;
+- Entity Framework 6: `Database.SqlQuery`, `Database.ExecuteSqlCommand`,
+  `Database.ExecuteSqlCommandAsync`, and `DbSet.SqlQuery` (including interpolated strings, which
+  EF6 treats as plain SQL strings rather than `FormattableString`);
 - Dapper: `Query`, `QueryAsync`, `QueryFirst`, `QuerySingle`, `QueryMultiple`, `Execute`,
   `ExecuteScalar`, `ExecuteReader` (and their variants) and `CommandDefinition`, in a file that
   imports Dapper.
 
 Request data means the parameters of controller actions (classes derived from a `*Controller` or
-`ControllerBase` class, base-less classes named `*Controller`, and `[ApiController]` or
-`[Controller]` classes), of Razor Pages handlers and of Minimal API
-handlers (strings, string arrays, `StringValues`, forms, uploaded files, the body stream, and any
-parameter bound with `[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`, `[FromBody]` or
-`[AsParameters]`), `[BindProperty]` properties, and the request object itself: `Request.Query`,
-`Form`, `Headers`, `Cookies`, `RouteValues`, `Path`, `PathBase`, `QueryString`, `Body`,
-`BodyReader`, `ReadFormAsync()` and `ReadFromJsonAsync()`. Numbers, booleans, GUIDs and dates are
-converted by the framework and are not reported; neither are enums declared earlier in the file,
-nor DI services.
+`ControllerBase` class, including classic MVC 5 `Controller`/`AsyncController` and Web API 2
+`ApiController`, base-less classes named `*Controller`, and `[ApiController]` or `[Controller]`
+classes; `[NonAction]` and `[ChildActionOnly]` methods excepted), of Razor Pages handlers and of
+Minimal API handlers (strings, string arrays, `StringValues`, forms, uploaded files, the body
+stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`,
+`[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]` properties, and the request object
+itself: ASP.NET Core `Request.Query`, `Form`, `Headers`, `Cookies`, `RouteValues`, `Path`,
+`PathBase`, `QueryString`, `Body`, `BodyReader`, `ReadFormAsync()` and `ReadFromJsonAsync()`,
+classic ASP.NET `Request` / `HttpContext.Current.Request` / `HttpRequestBase` properties
+(`QueryString`, `Form`, `Params`, `Headers`, `Cookies`, `RawUrl`, `Url`, `Path`, `PathInfo`,
+`FilePath`, `UserAgent`, `UserHostAddress`, `UserHostName`, `UrlReferrer`, `InputStream`, `Files`,
+`Unvalidated.*`), the `Request["key"]` indexer, `HttpPostedFile`/`HttpPostedFileBase` (`FileName`,
+`InputStream`, `ContentType`), and Web API 2 `ApiController.Request` (`RequestUri`, `Headers`,
+`Content`). Numbers, booleans, GUIDs and dates are converted by the framework and are not reported;
+neither are enums declared earlier in the file, nor DI services.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -101,8 +110,9 @@ public record Product(int Id, string Name);
 <!-- begin: how-to-fix -->
 - Keep the SQL text constant and pass values as parameters: `command.Parameters.AddWithValue`
   (or an `SqlParameter`) with ADO.NET, a parameter object with Dapper
-  (`conn.Query<T>(sql, new { name })`), `FromSqlRaw(sql, args)` with `{0}` placeholders, or EF Core's
-  `FromSql`, `ExecuteSql` and `SqlQuery` with an interpolated string, which become parameters.
+  (`conn.Query<T>(sql, new { name })`), positional `{0}` placeholders or `SqlParameter` arguments
+  with EF Core `FromSqlRaw` and EF6 `SqlQuery` / `ExecuteSqlCommand`, or EF Core's `FromSql`,
+  `ExecuteSql` and `SqlQuery` with an interpolated string, which become parameters.
 - For identifiers (a column to sort by), choose from a fixed allow-list: a lookup in a
   `static readonly` dictionary of literals, a check against a `static readonly` set or array of
   literals (`Allowed.Contains(sort) ? sort : "name"`, or `if (!Allowed.Contains(sort)) return
@@ -116,8 +126,10 @@ public record Product(int Id, string Name);
 - ASP.NET Core MVC and Web API
 - ASP.NET Core Minimal APIs
 - ASP.NET Core Razor Pages
+- Classic ASP.NET (System.Web, MVC 5, Web API 2)
 - ADO.NET
 - Entity Framework Core
+- Entity Framework 6
 - Dapper
 
 ## Known limits
@@ -179,6 +191,10 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlcommand>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbdatasource.createcommand>
 - <https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/parameters>
@@ -186,6 +202,8 @@ cannot finish.
 - <https://mysqlconnector.net/tutorials/basic-api/>
 - <https://learn.microsoft.com/en-us/ef/core/querying/sql-queries>
 - <https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-3.x/breaking-changes>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.entity.database.sqlquery>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.entity.database.executesqlcommand>
 - <https://github.com/DapperLib/Dapper/blob/main/Readme.md>
 
 ## Tests

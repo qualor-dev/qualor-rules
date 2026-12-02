@@ -75,6 +75,26 @@ sinks:
   - method: Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlCommandAsync
     args: [1]
     param-types: [System.String, Microsoft.EntityFrameworkCore.RawSqlString]
+  # Entity Framework 6 (System.Data.Entity): Database.SqlQuery, ExecuteSqlCommand, ExecuteSqlCommandAsync and
+  # DbSet.SqlQuery take a plain SQL string (not FormattableString; positional {0} arguments in `params object[]` are
+  # parameters). Database overloads that take a leading Type or TransactionalBehavior put the SQL string at ordinal 1.
+  # Sources (learn.microsoft.com): dotnet/api/system.data.entity.database.sqlquery,
+  # dotnet/api/system.data.entity.database.executesqlcommand, dotnet/api/system.data.entity.dbset-1.sqlquery.
+  - method: System.Data.Entity.Database.SqlQuery
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.Data.Entity.Database.ExecuteSqlCommand
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.Data.Entity.Database.ExecuteSqlCommandAsync
+    args: [0, 1]
+    param-types: [System.String]
+  - method: System.Data.Entity.DbSet.SqlQuery
+    args: [0]
+    param-types: [System.String]
+  - method: System.Data.Entity.DbSet`1.SqlQuery
+    args: [0]
+    param-types: [System.String]
   # Dapper: the SQL text of its connection extension methods (Query, QueryAsync, QueryFirst(OrDefault)(Async),
   # QuerySingle(OrDefault)(Async), QueryMultiple(Async), QueryUnbufferedAsync, Execute(Async),
   # ExecuteScalar(Async), ExecuteReader(Async): SqlMapper's Query* and Execute* methods) and of a

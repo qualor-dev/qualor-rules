@@ -1,5 +1,5 @@
-# The ASP.NET Core request sources of the engine (format v1, models/README.md), shared by every taint
-# model. They follow the shared C# source block of the OpenGrep rules (rules/csharp/sql/sql-injection.yml,
+# The ASP.NET Core and classic ASP.NET request sources of the engine (format v1, models/README.md), shared by every
+# taint model. They follow the shared C# source block of the OpenGrep rules (rules/csharp/sql/sql-injection.yml,
 # `pattern-sources` up to "End of the shared C# source block"; COVERAGE.md "Source blocks", csharp). Where
 # OpenGrep had to guess from names and the engine knows the types, the engine uses the types; each such
 # difference is written next to its item.
@@ -8,7 +8,10 @@
 #   aspnet/core/mvc/controllers/actions, aspnet/core/mvc/models/model-binding,
 #   aspnet/core/fundamentals/minimal-apis/parameter-binding, .../minimal-apis/route-handlers,
 #   aspnet/core/razor-pages/, dotnet/api/microsoft.aspnetcore.http.httprequest,
-#   dotnet/api/microsoft.aspnetcore.http.httprequestjsonextensions.
+#   dotnet/api/microsoft.aspnetcore.http.httprequestjsonextensions,
+#   dotnet/api/system.web.httprequest, dotnet/api/system.web.httprequestbase,
+#   dotnet/api/system.web.unvalidatedrequestvalues, dotnet/api/system.web.httppostedfile,
+#   dotnet/api/system.web.mvc.controller, dotnet/api/system.web.http.apicontroller.
 
 # (1) MVC and Web API controllers: the parameters of their public methods (actions).
 # A class is a controller when it derives from one of `bases`, when one of its base classes (at any depth) has a
@@ -23,12 +26,19 @@
 #   the base list holds interfaces only (the documented condition is the name; a class with another base class,
 #   such as a game engine's script, still is not one).
 controllers:
-  bases: [Microsoft.AspNetCore.Mvc.ControllerBase]
+  bases:
+    - Microsoft.AspNetCore.Mvc.ControllerBase
+    - System.Web.Mvc.ControllerBase
+    - System.Web.Http.ApiController
   base-name-suffixes: [Controller, ControllerBase]
   name-suffixes: [Controller]
   class-attributes: [Microsoft.AspNetCore.Mvc.ApiControllerAttribute, Microsoft.AspNetCore.Mvc.ControllerAttribute]
   not-class-attributes: [Microsoft.AspNetCore.Mvc.NonControllerAttribute]
-  not-method-attributes: [Microsoft.AspNetCore.Mvc.NonActionAttribute]
+  not-method-attributes:
+    - Microsoft.AspNetCore.Mvc.NonActionAttribute
+    - System.Web.Mvc.NonActionAttribute
+    - System.Web.Mvc.ChildActionOnlyAttribute
+    - System.Web.Http.NonActionAttribute
   public-methods-only: true
 
 # (2) Razor Pages: the parameters of the public handler methods (names starting with one of `handler-prefixes`:
@@ -140,6 +150,8 @@ binding-attributes:
   - Microsoft.AspNetCore.Mvc.FromHeaderAttribute
   - Microsoft.AspNetCore.Mvc.FromBodyAttribute
   - Microsoft.AspNetCore.Http.AsParametersAttribute
+  - System.Web.Http.FromUriAttribute
+  - System.Web.Http.FromBodyAttribute
 
 # Parameters with one of these attributes are DI services, never sources, wherever they are.
 # Difference: OpenGrep excepts [FromKeyedServices] in controllers only and [FromServices] in controllers and
@@ -227,6 +239,71 @@ members:
   - property-get: Microsoft.AspNetCore.Http.HttpRequest.BodyReader
   - method: Microsoft.AspNetCore.Http.HttpRequest.ReadFormAsync
   - method: Microsoft.AspNetCore.Http.HttpRequestJsonExtensions.ReadFromJsonAsync
+  # Classic ASP.NET (System.Web, Web Forms, IHttpHandler, MVC 5, Web API 2): HttpRequest, HttpRequestBase,
+  # UnvalidatedRequestValues(Base), HttpPostedFile(Base), and ApiController.Request (HttpRequestMessage).
+  - property-get: System.Web.HttpRequest.QueryString
+  - property-get: System.Web.HttpRequest.Form
+  - property-get: System.Web.HttpRequest.Params
+  - property-get: System.Web.HttpRequest.Headers
+  - property-get: System.Web.HttpRequest.Cookies
+  - property-get: System.Web.HttpRequest.RawUrl
+  - property-get: System.Web.HttpRequest.Url
+  - property-get: System.Web.HttpRequest.Path
+  - property-get: System.Web.HttpRequest.PathInfo
+  - property-get: System.Web.HttpRequest.FilePath
+  - property-get: System.Web.HttpRequest.UserAgent
+  - property-get: System.Web.HttpRequest.UserHostAddress
+  - property-get: System.Web.HttpRequest.UserHostName
+  - property-get: System.Web.HttpRequest.UrlReferrer
+  - property-get: System.Web.HttpRequest.InputStream
+  - property-get: System.Web.HttpRequest.Files
+  - property-get: System.Web.HttpRequest.Unvalidated
+  - property-get: System.Web.HttpRequest.Item
+  - property-get: System.Web.HttpRequestBase.QueryString
+  - property-get: System.Web.HttpRequestBase.Form
+  - property-get: System.Web.HttpRequestBase.Params
+  - property-get: System.Web.HttpRequestBase.Headers
+  - property-get: System.Web.HttpRequestBase.Cookies
+  - property-get: System.Web.HttpRequestBase.RawUrl
+  - property-get: System.Web.HttpRequestBase.Url
+  - property-get: System.Web.HttpRequestBase.Path
+  - property-get: System.Web.HttpRequestBase.PathInfo
+  - property-get: System.Web.HttpRequestBase.FilePath
+  - property-get: System.Web.HttpRequestBase.UserAgent
+  - property-get: System.Web.HttpRequestBase.UserHostAddress
+  - property-get: System.Web.HttpRequestBase.UserHostName
+  - property-get: System.Web.HttpRequestBase.UrlReferrer
+  - property-get: System.Web.HttpRequestBase.InputStream
+  - property-get: System.Web.HttpRequestBase.Files
+  - property-get: System.Web.HttpRequestBase.Unvalidated
+  - property-get: System.Web.HttpRequestBase.Item
+  - property-get: System.Web.UnvalidatedRequestValues.QueryString
+  - property-get: System.Web.UnvalidatedRequestValues.Form
+  - property-get: System.Web.UnvalidatedRequestValues.Cookies
+  - property-get: System.Web.UnvalidatedRequestValues.Headers
+  - property-get: System.Web.UnvalidatedRequestValues.RawUrl
+  - property-get: System.Web.UnvalidatedRequestValues.Url
+  - property-get: System.Web.UnvalidatedRequestValues.Path
+  - property-get: System.Web.UnvalidatedRequestValues.PathInfo
+  - property-get: System.Web.UnvalidatedRequestValues.Files
+  - property-get: System.Web.UnvalidatedRequestValues.Item
+  - property-get: System.Web.UnvalidatedRequestValuesBase.QueryString
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Form
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Cookies
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Headers
+  - property-get: System.Web.UnvalidatedRequestValuesBase.RawUrl
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Url
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Path
+  - property-get: System.Web.UnvalidatedRequestValuesBase.PathInfo
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Files
+  - property-get: System.Web.UnvalidatedRequestValuesBase.Item
+  - property-get: System.Web.HttpPostedFile.FileName
+  - property-get: System.Web.HttpPostedFile.InputStream
+  - property-get: System.Web.HttpPostedFile.ContentType
+  - property-get: System.Web.HttpPostedFileBase.FileName
+  - property-get: System.Web.HttpPostedFileBase.InputStream
+  - property-get: System.Web.HttpPostedFileBase.ContentType
+  - property-get: System.Web.Http.ApiController.Request
 
 # (7) Model validation (Task 31, decision R-12; models/README.md "Model validation"): where validation is known to
 # hold, a bound value is clean for the rules whose metacharacters (a rule model's `validation:`) its validation

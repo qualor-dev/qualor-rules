@@ -268,3 +268,23 @@ unresolved-model-names:
   - { name: "System.Web.Mvc.HtmlHelper", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the razor-raw-html shim declares it" }
   - { name: "System.Web.Mvc.MvcHtmlString", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the razor-raw-html shim declares it" }
   - { name: "System.Web.Security.AntiXss.AntiXssEncoder", reason: "classic ASP.NET AntiXSS (.NET Framework System.Web); the razor-raw-html shim declares it" }
+  - { name: "System.Web.HttpRequest", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpRequestBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.UnvalidatedRequestValues", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.UnvalidatedRequestValuesBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpCookieCollection", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpFileCollection", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpFileCollectionBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpPostedFile", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.HttpPostedFileBase", reason: "classic ASP.NET (.NET Framework System.Web); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Mvc.ControllerBase", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Mvc.NonActionAttribute", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Mvc.ChildActionOnlyAttribute", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Mvc.UrlHelper", reason: "classic ASP.NET MVC 5 (.NET Framework System.Web.Mvc); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Http.ApiController", reason: "classic ASP.NET Web API 2 (.NET Framework System.Web.Http); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Http.NonActionAttribute", reason: "classic ASP.NET Web API 2 (.NET Framework System.Web.Http); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Http.FromUriAttribute", reason: "classic ASP.NET Web API 2 (.NET Framework System.Web.Http); the classic-aspnet shim declares it" }
+  - { name: "System.Web.Http.FromBodyAttribute", reason: "classic ASP.NET Web API 2 (.NET Framework System.Web.Http); the classic-aspnet shim declares it" }
+  - { name: "System.Data.Entity.Database", reason: "Entity Framework 6 (.NET Framework System.Data.Entity); the classic-aspnet shim declares it" }
+  - { name: "System.Data.Entity.DbSet", reason: "Entity Framework 6 (.NET Framework System.Data.Entity); the classic-aspnet shim declares it" }
+  - { name: "System.Data.Entity.DbSet`1", reason: "Entity Framework 6 (.NET Framework System.Data.Entity); the classic-aspnet shim declares it" }

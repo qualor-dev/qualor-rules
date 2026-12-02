@@ -94,6 +94,63 @@ propagators:
     from: [4, 5, 6]
   - method: Microsoft.AspNetCore.Mvc.UrlHelperExtensions.RouteUrl
     from: [3, 4, 5]
+  # Classic ASP.NET MVC 5 UrlHelper (instance methods, so `this` is not ordinal 0): Action takes protocol and hostName
+  # at ordinals 3 and 4, RouteUrl at ordinals 2 and 3 (learn.microsoft.com dotnet/api/system.web.mvc.urlhelper).
+  - method: System.Web.Mvc.UrlHelper.Action
+    from: [3, 4]
+  - method: System.Web.Mvc.UrlHelper.RouteUrl
+    from: [2, 3]
+  # Classic ASP.NET request collections (NameValueCollection, HttpCookieCollection, HttpFileCollection(Base)) and Web
+  # API 2 HttpRequestMessage members (learn.microsoft.com dotnet/api/system.collections.specialized.namevaluecollection,
+  # system.web.httpcookiecollection, system.web.httpfilecollection, system.net.http.httprequestmessage).
+  - property-get: System.Collections.Specialized.NameValueCollection.Item
+    from: [this]
+    key: [0]
+  - method: System.Collections.Specialized.NameValueCollection.Get
+    from: [this]
+    key: [0]
+  - method: System.Collections.Specialized.NameValueCollection.GetValues
+    from: [this]
+    key: [0]
+  - property-get: System.Web.HttpCookieCollection.Item
+    from: [this]
+    key: [0]
+  - method: System.Web.HttpCookieCollection.Get
+    from: [this]
+    key: [0]
+  - property-get: System.Web.HttpCookie.Value
+  - property-get: System.Web.HttpCookie.Values
+  - property-get: System.Web.HttpCookie.Item
+    from: [this]
+    key: [0]
+  - property-get: System.Web.HttpFileCollection.Item
+    from: [this]
+    key: [0]
+  - method: System.Web.HttpFileCollection.Get
+    from: [this]
+    key: [0]
+  - property-get: System.Web.HttpFileCollectionBase.Item
+    from: [this]
+    key: [0]
+  - method: System.Web.HttpFileCollectionBase.Get
+    from: [this]
+    key: [0]
+  - property-get: System.Net.Http.HttpRequestMessage.RequestUri
+  - property-get: System.Net.Http.HttpRequestMessage.Headers
+  - property-get: System.Net.Http.HttpRequestMessage.Content
+  - method: System.Net.Http.HttpContent.ReadAsStringAsync
+    from: [this]
+  - method: System.Net.Http.HttpContent.ReadAsByteArrayAsync
+    from: [this]
+  - method: System.Net.Http.HttpContent.ReadAsStream*
+    from: [this]
+  - method: System.Net.Http.Headers.HttpHeaders.GetValues
+    from: [this]
+    key: [0]
+  - method: System.Net.Http.Headers.HttpHeaders.TryGetValues
+    from: [this]
+    key: [0]
+    to: [out]
   # Request collections and their values. Element reads (ruling R-E9, narrowed by R-E18): the element of a tainted
   # collection, and the element found by a tainted key when it can carry an injection by itself (`key:`: a string, a
   # number, a sequence or array of them; a settings object, an entity or a content item found by a request key is not

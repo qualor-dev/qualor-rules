@@ -60,6 +60,8 @@ public static class FixtureRunner
         files.AddRange(Directory.GetFiles(dir, name + ".*.cs").OrderBy(f => f, StringComparer.Ordinal));
         var shim = Path.Combine(Repo.EngineDir, "fixtures", "shims", name + ".shim.cs");
         if (File.Exists(shim)) files.Add(shim);
+        if (File.Exists(Path.Combine(dir, name + ".classic.cs")))
+            files.Add(Path.Combine(Repo.EngineDir, "fixtures", "shims", "classic-aspnet.shim.cs"));
         return files;
     }
 
