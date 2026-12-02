@@ -25,8 +25,9 @@ Commons Lang:
   `Xoshiro256PlusPlus`, or any `L*X*Random` LXM algorithm).
 - **Apache Commons Lang (`lang3` and legacy `lang`):** `RandomStringUtils.insecure()`,
   `RandomUtils.insecure()`, deprecated static `RandomStringUtils.random*` methods (except the
-  7-argument `random(..., secureRandom)` overload passing a `SecureRandom`), and deprecated static
-  `RandomUtils.next*` methods (except legacy Lang 2 overloads passing a `SecureRandom`).
+  7-argument `random(..., secureRandom)` overload passing a `SecureRandom`), deprecated static
+  `RandomUtils.next*` methods (except legacy Lang 2 overloads passing a `SecureRandom`), and legacy
+  Commons Lang 2 `RandomUtils.JVM_RANDOM` and `new JVMRandom()`.
 
 `java.security.SecureRandom`, `UUID.randomUUID()`, `Random.from(secureRandom)`,
 `RandomGenerator.of("SecureRandom")`, `RandomStringUtils.secure()` / `secureStrong()`, and
@@ -110,12 +111,17 @@ public class TokenGenerator {
 - For `RandomGenerator.of` and `RandomGeneratorFactory.of`, only constant algorithm names (string
   literals and local or static final constants) are checked; algorithm names read from parameters
   or external configuration are missed.
-- Unqualified `Math.random()` and `StrictMath.random()` are matched by name because OpenGrep does
-  not implicitly resolve `java.lang.*`, so a nested or local class named `Math` or `StrictMath`
-  with a static `random()` method in the same file is also reported.
-- Passing the result of a helper method whose declared return type is `Random` (even when it
-  returns a `SecureRandom`) into `RandomStringUtils.random(..., r)` is still reported; declare the
-  return type as `SecureRandom` or use `RandomStringUtils.secure()`.
+- Java method and constructor references (`Math::random`, `Random::new`) are missed.
+- Unqualified `Math.random()` and `StrictMath.random()` are matched by name when the file does not
+  explicitly import another `Math` or `StrictMath` class (because OpenGrep does not implicitly
+  resolve `java.lang.*`), so a nested or local class named `Math` or `StrictMath` with a static
+  `random()` method in the same file is still reported.
+- For `RandomStringUtils.random(..., r)` and legacy Commons Lang 2 `RandomUtils.next*(r, ...)`, a
+  helper method whose declared return type is `Random` (even when returning `SecureRandom`), a
+  cross-file getter (`provider.getSecureRandom()`), or a `Random`-typed variable or field assigned
+  a `SecureRandom` in a separate `try` block or constructor is still reported; declare a
+  `SecureRandom` variable or field, use a same-class `SecureRandom`-returning helper, or switch to
+  `RandomStringUtils.secure()` / `RandomUtils.secure()`.
 - Skipping test code by file name also skips a production class whose name ends in `Test` or `IT`.
 <!-- end: known-limits -->
 
@@ -140,6 +146,7 @@ public class TokenGenerator {
 - <https://commons.apache.org/proper/commons-lang/apidocs/org/apache/commons/lang3/RandomUtils.html>
 - <https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/RandomStringUtils.html>
 - <https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/math/RandomUtils.html>
+- <https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/math/JVMRandom.html>
 - <https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html>
 - <https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes>
 - <https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes>

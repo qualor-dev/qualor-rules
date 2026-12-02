@@ -10,6 +10,8 @@ import java.util.Random;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import java.util.random.RandomGeneratorFactory;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -254,9 +256,11 @@ public class InsecureRandomExamples {
         // 7-arg varargs char... overload (7th arg is char, not SecureRandom).
         // ruleid: java.insecure-random
         RandomStringUtils.random(16, 0, 0, true, true, 'a', 'b');
-        // 7-arg Random overload with a non-SecureRandom java.util.Random parameter.
+        // 7-arg Random overload with a non-SecureRandom java.util.Random parameter or helper.
         // ruleid: java.insecure-random
         RandomStringUtils.random(16, 0, 0, true, true, null, rng);
+        // ruleid: java.insecure-random
+        RandomStringUtils.random(16, 0, 0, true, true, null, makeInsecureRandom(rng));
         // ruleid: java.insecure-random
         RandomStringUtils.randomAlphabetic(16);
         // ruleid: java.insecure-random
@@ -324,10 +328,24 @@ public class InsecureRandomExamples {
         // ok: java.insecure-random
         RandomStringUtils.random(32, 0, 0, true, true, null, SECURE_AS_RANDOM_FIELD);
 
+        // Same-class helper method declared returning SecureRandom (unqualified and this-qualified).
+        // ok: java.insecure-random
+        RandomStringUtils.random(32, 0, 0, true, true, null, makeSecureRandom());
+        // ok: java.insecure-random
+        RandomStringUtils.random(32, 0, 0, true, true, null, this.makeSecureRandom());
+
         // ok: java.insecure-random
         RandomUtils.secure().randomBytes(32);
         // ok: java.insecure-random
         RandomUtils.secureStrong().randomBytes(32);
+    }
+
+    private SecureRandom makeSecureRandom() {
+        return SECURE_FIELD;
+    }
+
+    private Random makeInsecureRandom(Random r) {
+        return r;
     }
 
     // -------------------------------------------------------------------------
@@ -338,6 +356,8 @@ public class InsecureRandomExamples {
         // ruleid: java.insecure-random
         org.apache.commons.lang.RandomStringUtils.random(16);
         // ruleid: java.insecure-random
+        org.apache.commons.lang.RandomStringUtils.random(16, 0, 0, true, true, null, makeInsecureRandom(rng));
+        // ruleid: java.insecure-random
         org.apache.commons.lang.RandomStringUtils.randomAlphabetic(16);
         // ruleid: java.insecure-random
         org.apache.commons.lang.RandomStringUtils.randomAlphanumeric(16);
@@ -345,6 +365,11 @@ public class InsecureRandomExamples {
         org.apache.commons.lang.RandomStringUtils.randomAscii(16);
         // ruleid: java.insecure-random
         org.apache.commons.lang.RandomStringUtils.randomNumeric(6);
+
+        // ruleid: java.insecure-random
+        org.apache.commons.lang.math.RandomUtils.JVM_RANDOM.nextInt(100);
+        // ruleid: java.insecure-random
+        new org.apache.commons.lang.math.JVMRandom().nextLong();
 
         // ruleid: java.insecure-random
         org.apache.commons.lang.math.RandomUtils.nextBoolean();
@@ -360,6 +385,8 @@ public class InsecureRandomExamples {
         org.apache.commons.lang.math.RandomUtils.nextInt(100);
         // ruleid: java.insecure-random
         org.apache.commons.lang.math.RandomUtils.nextInt(rng, 100);
+        // ruleid: java.insecure-random
+        org.apache.commons.lang.math.RandomUtils.nextInt(makeInsecureRandom(rng), 100);
         // ruleid: java.insecure-random
         org.apache.commons.lang.math.RandomUtils.nextLong();
     }
@@ -383,6 +410,10 @@ public class InsecureRandomExamples {
         Random r3 = SecureRandom.getInstanceStrong();
         // ok: java.insecure-random
         org.apache.commons.lang.RandomStringUtils.random(32, 0, 0, true, true, null, r3);
+        // ok: java.insecure-random
+        org.apache.commons.lang.RandomStringUtils.random(32, 0, 0, true, true, null, makeSecureRandom());
+        // ok: java.insecure-random
+        org.apache.commons.lang.RandomStringUtils.random(32, 0, 0, true, true, null, this.makeSecureRandom());
 
         // Commons Lang 2 RandomUtils overloads accepting a SecureRandom instance.
         // ok: java.insecure-random
@@ -407,6 +438,10 @@ public class InsecureRandomExamples {
         org.apache.commons.lang.math.RandomUtils.nextInt(r2, 100);
         // ok: java.insecure-random
         org.apache.commons.lang.math.RandomUtils.nextInt(r3, 100);
+        // ok: java.insecure-random
+        org.apache.commons.lang.math.RandomUtils.nextInt(makeSecureRandom(), 100);
+        // ok: java.insecure-random
+        org.apache.commons.lang.math.RandomUtils.nextInt(this.makeSecureRandom(), 100);
     }
 
     // -------------------------------------------------------------------------
@@ -471,6 +506,16 @@ public class InsecureRandomExamples {
         return RandomGenerator.of(alg);
     }
 
+    // Java method and constructor references are not matched.
+    void methodReferenceLimits() {
+        // todoruleid: java.insecure-random
+        DoubleSupplier mathRef = Math::random;
+        // todoruleid: java.insecure-random
+        Supplier<Random> ctorRef = Random::new;
+        mathRef.getAsDouble();
+        ctorRef.get();
+    }
+
     // A helper returning a SecureRandom typed as Random is not followed into RandomStringUtils.random.
     private Random helperSecureRandom() {
         return new SecureRandom();
@@ -479,6 +524,24 @@ public class InsecureRandomExamples {
     String randomHelperReturnLimit() {
         // todook: java.insecure-random
         return RandomStringUtils.random(32, 0, 0, true, true, null, helperSecureRandom());
+    }
+
+    // Cross-file getter returning SecureRandom is not resolved by return type across files.
+    String crossFileGetterLimit(ExternalSecureRandomProvider provider) {
+        // todook: java.insecure-random
+        return RandomStringUtils.random(32, 0, 0, true, true, null, provider.getSecureRandom());
+    }
+
+    // Random-typed variable assigned a SecureRandom inside a separate try block is not tracked.
+    String tryBlockAssignedLimit() {
+        Random r;
+        try {
+            r = SecureRandom.getInstanceStrong();
+        } catch (NoSuchAlgorithmException e) {
+            r = new SecureRandom();
+        }
+        // todook: java.insecure-random
+        return RandomStringUtils.random(32, 0, 0, true, true, null, r);
     }
 }
 

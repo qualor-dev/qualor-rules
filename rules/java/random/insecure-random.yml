@@ -39,6 +39,7 @@ rules:
         - https://commons.apache.org/proper/commons-lang/apidocs/org/apache/commons/lang3/RandomUtils.html
         - https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/RandomStringUtils.html
         - https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/math/RandomUtils.html
+        - https://commons.apache.org/proper/commons-lang/javadocs/api-2.6/org/apache/commons/lang/math/JVMRandom.html
         - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
         - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
         - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
@@ -53,11 +54,16 @@ rules:
     # - For RandomGenerator.of / RandomGeneratorFactory.of, only constant algorithm names (literals
     #   and static/local final constants) are checked; algorithm names read from parameters or
     #   configuration are missed (`todoruleid:`).
+    # - Java method and constructor references (`Math::random`, `Random::new`) are missed
+    #   (`todoruleid:`).
     # - Because OpenGrep does not implicitly resolve java.lang.*, unqualified Math.random() and
-    #   StrictMath.random() are matched by name, so a local/nested class named Math or StrictMath
-    #   with a static random() method in the same file is also reported (`todook:`).
-    # - A helper method returning a SecureRandom with static return type Random passed to
-    #   RandomStringUtils.random(..., helper()) is still reported (`todook:`).
+    #   StrictMath.random() are matched by name (excluding explicit non-java.lang imports), so a
+    #   local/nested class named Math or StrictMath with a static random() method in the same file
+    #   is still reported (`todook:`).
+    # - For RandomStringUtils.random(..., r) and legacy Commons Lang 2 RandomUtils.next*(r, ...),
+    #   a helper method whose declared return type is Random (even when returning SecureRandom), a
+    #   cross-file getter (`provider.getSecureRandom()`), or a Random-typed variable/field assigned
+    #   a SecureRandom in a separate try block or constructor is still reported (`todook:`).
     paths:
       exclude:
         - 'src/test/'
@@ -75,9 +81,15 @@ rules:
       - pattern: new java.util.Random(...) { ... }
       # 2. java.lang.Math.random() and java.lang.StrictMath.random().
       - pattern: java.lang.Math.random()
-      - pattern: Math.random()
+      - patterns:
+          - pattern: Math.random()
+          - pattern-not-inside:
+              pattern-regex: '(?sm)\A.*^\s*import\s+(?!java\.lang\.)[\w.]+\.Math\s*;.*\z'
       - pattern: java.lang.StrictMath.random()
-      - pattern: StrictMath.random()
+      - patterns:
+          - pattern: StrictMath.random()
+          - pattern-not-inside:
+              pattern-regex: '(?sm)\A.*^\s*import\s+(?!java\.lang\.)[\w.]+\.StrictMath\s*;.*\z'
       # 3. java.util.concurrent.ThreadLocalRandom.current().
       - pattern: java.util.concurrent.ThreadLocalRandom.current()
       # 4. java.util.SplittableRandom.
@@ -117,6 +129,17 @@ rules:
                     - pattern-inside: |
                         $SR = java.security.SecureRandom.getInstanceStrong();
                         ...
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: org.apache.commons.lang3.RandomStringUtils.random($A, $B, $C, $D, $E, $F, $FN(...))
+                    - pattern: org.apache.commons.lang3.RandomStringUtils.random($A, $B, $C, $D, $E, $F, this.$FN(...))
+                - pattern-inside: |
+                    class $CL {
+                      ...
+                      java.security.SecureRandom $FN(...) { ... }
+                      ...
+                    }
       - pattern: org.apache.commons.lang3.RandomStringUtils.randomAlphabetic(...)
       - pattern: org.apache.commons.lang3.RandomStringUtils.randomAlphanumeric(...)
       - pattern: org.apache.commons.lang3.RandomStringUtils.randomAscii(...)
@@ -130,7 +153,7 @@ rules:
       - pattern: org.apache.commons.lang3.RandomUtils.nextFloat(...)
       - pattern: org.apache.commons.lang3.RandomUtils.nextInt(...)
       - pattern: org.apache.commons.lang3.RandomUtils.nextLong(...)
-      # 7. Legacy Apache Commons Lang 2 RandomStringUtils & math.RandomUtils.
+      # 7. Legacy Apache Commons Lang 2 RandomStringUtils, math.RandomUtils & JVMRandom.
       - patterns:
           - pattern: org.apache.commons.lang.RandomStringUtils.random(...)
           - pattern-not: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, (java.security.SecureRandom $SR))
@@ -149,10 +172,23 @@ rules:
                     - pattern-inside: |
                         $SR = java.security.SecureRandom.getInstanceStrong();
                         ...
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, $FN(...))
+                    - pattern: org.apache.commons.lang.RandomStringUtils.random($A, $B, $C, $D, $E, $F, this.$FN(...))
+                - pattern-inside: |
+                    class $CL {
+                      ...
+                      java.security.SecureRandom $FN(...) { ... }
+                      ...
+                    }
       - pattern: org.apache.commons.lang.RandomStringUtils.randomAlphabetic(...)
       - pattern: org.apache.commons.lang.RandomStringUtils.randomAlphanumeric(...)
       - pattern: org.apache.commons.lang.RandomStringUtils.randomAscii(...)
       - pattern: org.apache.commons.lang.RandomStringUtils.randomNumeric(...)
+      - pattern: org.apache.commons.lang.math.RandomUtils.JVM_RANDOM
+      - pattern: new org.apache.commons.lang.math.JVMRandom()
       - patterns:
           - pattern-either:
               - pattern: org.apache.commons.lang.math.RandomUtils.nextBoolean(...)
@@ -176,3 +212,14 @@ rules:
                     - pattern-inside: |
                         $SR = java.security.SecureRandom.getInstanceStrong();
                         ...
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: org.apache.commons.lang.math.RandomUtils.$M($FN(...), ...)
+                    - pattern: org.apache.commons.lang.math.RandomUtils.$M(this.$FN(...), ...)
+                - pattern-inside: |
+                    class $CL {
+                      ...
+                      java.security.SecureRandom $FN(...) { ... }
+                      ...
+                    }
