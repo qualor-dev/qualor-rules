@@ -13,6 +13,9 @@ Redirects whose target is decided by HTTP request data:
 - Servlet: `sendRedirect` and the `Location` header;
 - Spring MVC: a `redirect:` view name (returned, or given to a `ModelAndView`), `RedirectView`, and
   a `Location` set on a `ResponseEntity` or `HttpHeaders`;
+- Spring WebFlux: `ServerResponse.seeOther`, `temporaryRedirect`, `permanentRedirect`, a `Location`
+  set on a `ServerResponse` builder (including `headers(h -> ...)`), and a `Location` set on
+  `ServerHttpResponse.getHeaders()`;
 - Jakarta REST: `seeOther`, `temporaryRedirect`, and a `Location` set on a response builder.
 
 Targets that start with a fixed local path or a fixed origin are not reported.
@@ -86,6 +89,7 @@ public class AfterLoginServlet extends HttpServlet {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 
 ## Known limits
@@ -107,6 +111,8 @@ public class AfterLoginServlet extends HttpServlet {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Allow-list lookups are recognised as `Map.of(...)` of constants read with `get` or `getOrDefault`,
   and as `valueOf` of an enum declared in the same file; an enum nested in a nested class and named
   from outside that class (`Inner.Kind.valueOf`) may still pass the request data on, and a lookup in
@@ -143,6 +149,15 @@ public class AfterLoginServlet extends HttpServlet {
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
 - <https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpResponse.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerResponse.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
