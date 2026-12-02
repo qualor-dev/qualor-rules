@@ -1,0 +1,140 @@
+rules:
+  - id: js.weak-hash
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      MD5, MD4, MD2, SHA-1, and RIPEMD-160 are cryptographically broken hash functions: collisions
+      can be crafted intentionally. Review this use: non-cryptographic checksums, cache keys, or
+      ETags may be acceptable, while integrity checks against tampering, signatures, tokens, or
+      fingerprints need SHA-256 or SHA-512 (`crypto.createHash('sha256')` or
+      `crypto.subtle.digest('SHA-256', data)`), and passwords need a password KDF such as `scrypt`.
+    metadata:
+      title: Weak cryptographic hash algorithm (JavaScript / TypeScript)
+      quality: security
+      cwe: ['CWE-328']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [node-crypto, web-crypto]
+      sources:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+        - https://nodejs.org/api/crypto.html#cryptocreatehashalgorithm-options
+        - https://nodejs.org/api/crypto.html#cryptohashalgorithm-data-outputencoding
+        - https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest
+      since: 2026.12.1
+    # Hotspot (test code skipped, COVERAGE.md "Test code"):
+    # - Node.js `crypto` / `node:crypto`: `createHash()` and `hash()` with MD5, MD4, MD2, SHA-1,
+    #   or RIPEMD-160 (case-insensitive string literals and propagated constants).
+    # - Web Crypto API: `subtle.digest('SHA-1', ...)` and `subtle.digest({ name: 'SHA-1' }, ...)`
+    #   on `crypto.subtle`, `globalThis.crypto.subtle`, `window.crypto.subtle`, `webcrypto.subtle`,
+    #   or destructured/imported `subtle`.
+    # `createHmac('sha1', ...)` / `createHmac('md5', ...)` are intentionally excluded (TOTP,
+    # webhook signatures, and legacy OAuth compatibility). Strong hashes (`sha256`, `sha384`,
+    # `sha512`, `sha3-256`, `blake2b512`), dynamic configuration values, and look-alike libraries
+    # stay quiet.
+    # Known limits (each has a `todoruleid:` line in the test file):
+    # - An algorithm name chosen at runtime (ternary, helper return, or configuration fallback) is
+    #   not followed (`todoruleid:`).
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    pattern-either:
+      # Branch 1: Node.js crypto / node:crypto `createHash` and `hash`.
+      - patterns:
+          - pattern-regex: (?s)\A.*\bcrypto\b.*\z
+          - pattern-either:
+              # Resolved 'crypto' (require, destructured, ESM named/ns).
+              - patterns:
+                  - pattern-either:
+                      - pattern: crypto.createHash("$ALG", ...)
+                      - pattern: crypto.hash("$ALG", ...)
+                  - metavariable-regex: &weak-hash-re
+                      metavariable: $ALG
+                      regex: (?i)^(?:md2|md4|md5|sha-?1|ripemd-?160|rmd160)$
+              # Inline require('crypto' | 'node:crypto').createHash / hash.
+              - patterns:
+                  - pattern-either:
+                      - pattern: require($M).createHash("$ALG", ...)
+                      - pattern: require($M).hash("$ALG", ...)
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^["'`]?(?:node:)?crypto["'`]?$
+                  - metavariable-regex: *weak-hash-re
+              # Module object for 'node:crypto' or ES default import for 'crypto' / 'node:crypto'.
+              - patterns:
+                  - pattern-either: &hash-member-calls
+                      - pattern: $MOD.createHash("$ALG", ...)
+                      - pattern: $MOD.hash("$ALG", ...)
+                  - metavariable-regex: *weak-hash-re
+                  - pattern-not:
+                      patterns:
+                        - pattern-either: *hash-member-calls
+                        - pattern-not-inside:
+                            pattern-either:
+                              - pattern-inside: |
+                                  $MOD = require('node:crypto');
+                                  ...
+                              - pattern-inside: |
+                                  import $MOD from 'crypto';
+                                  ...
+                              - pattern-inside: |
+                                  import $MOD from 'node:crypto';
+                                  ...
+                              - pattern-inside: |
+                                  import * as $MOD from 'node:crypto';
+                                  ...
+              # Named createHash / hash imported from 'node:crypto'.
+              - patterns:
+                  - pattern-either: &hash-named-calls
+                      - pattern: createHash("$ALG", ...)
+                      - pattern: hash("$ALG", ...)
+                  - metavariable-regex: *weak-hash-re
+                  - pattern-not:
+                      patterns:
+                        - pattern-either: *hash-named-calls
+                        - pattern-not-inside:
+                            pattern-either:
+                              - patterns:
+                                  - pattern-inside: |
+                                      import {..., createHash, ...} from 'node:crypto';
+                                      ...
+                                  - pattern-inside: createHash("$ALG", ...)
+                              - patterns:
+                                  - pattern-inside: |
+                                      import {..., hash, ...} from 'node:crypto';
+                                      ...
+                                  - pattern-inside: hash("$ALG", ...)
+              # Renamed imports `import { createHash as mkHash } from 'node:crypto'`.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import {..., createHash as $HFN, ...} from 'node:crypto';
+                          ...
+                      - pattern-inside: |
+                          import {..., hash as $HFN, ...} from 'node:crypto';
+                          ...
+                  - pattern: $HFN("$ALG", ...)
+                  - metavariable-regex: *weak-hash-re
+
+      # Branch 2: Web Crypto API `subtle.digest('SHA-1', ...)` and `subtle.digest({ name: 'SHA-1' }, ...)`.
+      - patterns:
+          - pattern-regex: (?si)\A.*\bsubtle\b.*\z
+          - pattern-either:
+              - pattern: $C.subtle.digest("$WALG", ...)
+              - pattern: '$C.subtle.digest({..., name: "$WALG", ...}, ...)'
+              - patterns:
+                  - pattern-either: &subtle-bare-calls
+                      - pattern: $S.digest("$WALG", ...)
+                      - pattern: '$S.digest({..., name: "$WALG", ...}, ...)'
+                  - pattern-not:
+                      patterns:
+                        - pattern-either: *subtle-bare-calls
+                        - pattern-not-inside: |
+                            const {..., subtle: $S, ...} = $C;
+                            ...
+          - metavariable-regex:
+              metavariable: $WALG
+              regex: (?i)^sha-?1$
