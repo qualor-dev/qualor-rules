@@ -1,0 +1,61 @@
+# The engine's model of csharp.debug-enabled (format v1, models/README.md): the misuse checks of
+# rules/csharp/debug/debug-enabled.yml with types in place of names.
+#
+# Sources (learn.microsoft.com): aspnet/core/fundamentals/error-handling,
+# aspnet/core/fundamentals/environments,
+# dotnet/api/microsoft.aspnetcore.builder.developerexceptionpageextensions.usedeveloperexceptionpage,
+# microsoft.aspnetcore.diagnostics.developerexceptionpagemiddleware,
+# microsoft.aspnetcore.builder.migrationsendpointextensions.usemigrationsendpoint,
+# microsoft.aspnetcore.builder.databaseerrorpageextensions.usedatabaseerrorpage,
+# microsoft.extensions.hosting.hostenvironmentenvextensions,
+# microsoft.aspnetcore.hosting.hostingenvironmentextensions.
+#
+# Differences from the OpenGrep rule:
+# - Matches DeveloperExceptionPageExtensions, MigrationsEndPointExtensions,
+#   DatabaseErrorPageExtensions, and UseMiddlewareExtensions by semantic declaring type, so
+#   unrelated builders with a UseDeveloperExceptionPage() method stay quiet.
+# - `values` with `typeof:` follows local variables holding typeof(DeveloperExceptionPageMiddleware).
+# - `outside-if` also recognises active `#if DEBUG` preprocessor blocks (in both Debug and Release
+#   builds), arbitrary early-return/throw guard blocks, and `is` pattern environment checks.
+rule: csharp.debug-enabled
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions.UseDeveloperExceptionPage
+      outside-if: &dev-guards
+        - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+        - Microsoft.Extensions.Hosting.HostingEnvironmentExtensions.IsDevelopment
+        - Microsoft.AspNetCore.Hosting.HostingEnvironmentExtensions.IsDevelopment
+        - { method: Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsEnvironment, arg: 1, matches: '(?i)^(dev(elopment)?|local)$' }
+        - { method: Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsEnvironment, arg: 1, is: Microsoft.Extensions.Hosting.Environments.Development }
+        - { method: Microsoft.Extensions.Hosting.HostingEnvironmentExtensions.IsEnvironment, arg: 1, matches: '(?i)^(dev(elopment)?|local)$' }
+        - { method: Microsoft.Extensions.Hosting.HostingEnvironmentExtensions.IsEnvironment, arg: 1, is: Microsoft.Extensions.Hosting.EnvironmentName.Development }
+        - { method: Microsoft.AspNetCore.Hosting.HostingEnvironmentExtensions.IsEnvironment, arg: 1, matches: '(?i)^(dev(elopment)?|local)$' }
+        - { method: Microsoft.AspNetCore.Hosting.HostingEnvironmentExtensions.IsEnvironment, arg: 1, is: Microsoft.AspNetCore.Hosting.EnvironmentName.Development }
+        - { property: Microsoft.Extensions.Hosting.IHostEnvironment.EnvironmentName, matches: '(?i)^(dev(elopment)?|local)$' }
+        - { property: Microsoft.Extensions.Hosting.IHostEnvironment.EnvironmentName, is: Microsoft.Extensions.Hosting.Environments.Development }
+        - { property: Microsoft.Extensions.Hosting.IHostingEnvironment.EnvironmentName, matches: '(?i)^(dev(elopment)?|local)$' }
+        - { property: Microsoft.Extensions.Hosting.IHostingEnvironment.EnvironmentName, is: Microsoft.Extensions.Hosting.EnvironmentName.Development }
+        - { property: Microsoft.AspNetCore.Hosting.IHostingEnvironment.EnvironmentName, matches: '(?i)^(dev(elopment)?|local)$' }
+        - { property: Microsoft.AspNetCore.Hosting.IHostingEnvironment.EnvironmentName, is: Microsoft.AspNetCore.Hosting.EnvironmentName.Development }
+        - { preprocessor: DEBUG }
+      message: "enables the developer exception page outside a Development environment check"
+    - method: Microsoft.AspNetCore.Builder.UseMiddlewareExtensions.UseMiddleware
+      type-args:
+        - { arg: 0, type: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware }
+      outside-if: *dev-guards
+      message: "registers DeveloperExceptionPageMiddleware outside a Development environment check"
+    - method: Microsoft.AspNetCore.Builder.MigrationsEndPointExtensions.UseMigrationsEndPoint
+      outside-if: *dev-guards
+      message: "enables the EF Core migrations endpoint outside a Development environment check"
+    - method: Microsoft.AspNetCore.Builder.DatabaseErrorPageExtensions.UseDatabaseErrorPage
+      outside-if: *dev-guards
+      message: "enables the database error page outside a Development environment check"
+  values:
+    - method: Microsoft.AspNetCore.Builder.UseMiddlewareExtensions.UseMiddleware
+      args: [1]
+      typeof: [Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware]
+      outside-if: *dev-guards
+      message: "registers DeveloperExceptionPageMiddleware outside a Development environment check"

@@ -1,0 +1,224 @@
+rules:
+  - id: csharp.debug-enabled
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      ASP.NET Core developer diagnostic middleware (`UseDeveloperExceptionPage`,
+      `UseMigrationsEndPoint`, or `UseDatabaseErrorPage`) is enabled outside a Development
+      environment check. In production, the developer exception page exposes stack traces,
+      request headers, cookies, and internal application details, and the migrations endpoint
+      allows applying database migrations over HTTP. Guard the call with
+      `if (app.Environment.IsDevelopment())` and use `UseExceptionHandler("/Error")` for
+      non-development environments.
+    metadata:
+      title: Developer exception page or debug middleware enabled unconditionally (C#)
+      quality: security
+      cwe: ['CWE-489', 'CWE-215']
+      owasp: ['A02:2025', 'A10:2025', 'A05:2021']
+      kind: hotspot
+      severity: medium
+      confidence: high
+      frameworks: [aspnetcore]
+      sources:
+        - https://cwe.mitre.org/data/definitions/489.html
+        - https://cwe.mitre.org/data/definitions/215.html
+        - https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/
+        - https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/
+        - https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/
+        - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling
+        - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/environments
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.developerexceptionpageextensions.usedeveloperexceptionpage
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.diagnostics.developerexceptionpagemiddleware
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.migrationsendpointextensions.usemigrationsendpoint
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.databaseerrorpageextensions.usedatabaseerrorpage
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.hosting.hostenvironmentenvextensions
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.hosting.hostingenvironmentextensions
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.exceptionhandlerextensions.useexceptionhandler
+      since: 2026.12.1
+    # Hotspot: enabling ASP.NET Core developer diagnostic middleware (UseDeveloperExceptionPage,
+    # UseMiddleware<DeveloperExceptionPageMiddleware>, UseMigrationsEndPoint, UseDatabaseErrorPage)
+    # outside a Development environment check. Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - A `typeof(DeveloperExceptionPageMiddleware)` stored in a local variable before being passed
+    #   to `UseMiddleware(...)` is missed by the OpenGrep rule (`todoruleid:`).
+    # - Preprocessor `#if DEBUG` guards are stripped by OpenGrep's C# parser, so calls guarded only
+    #   by `#if DEBUG` are reported by the OpenGrep rule (`todook:`).
+    # - An unrelated type with a `UseDeveloperExceptionPage()` method is reported by the OpenGrep
+    #   rule (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    patterns:
+      - pattern-either:
+          - pattern: $APP.UseDeveloperExceptionPage(...)
+          - pattern: $APP.UseMiddleware<Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware>(...)
+          - pattern: $APP.UseMiddleware(typeof(Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware), ...)
+          - pattern: $APP.UseMigrationsEndPoint(...)
+          - pattern: $APP.UseDatabaseErrorPage(...)
+      # Positive `if (env.IsDevelopment())` (block or single statement, optional conjunction, static
+      # extension form), matching only the `then` branch so the `else` branch is still reported.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if ($ENV.IsDevelopment()) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.IsDevelopment()) $CALL;
+                - pattern-inside: |
+                    if ($ENV.IsDevelopment() && $OTHER) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($OTHER && $ENV.IsDevelopment()) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if (Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment($ENV)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if (Microsoft.AspNetCore.Hosting.HostingEnvironmentExtensions.IsDevelopment($ENV)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+            - pattern: $CALL
+      # `else` branch of `if (!env.IsDevelopment())` (the `then` branch is still reported).
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if (!$ENV.IsDevelopment()) {
+                      ...
+                    } else {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if (!$ENV.IsDevelopment()) {
+                      ...
+                    } else $CALL;
+            - pattern: $CALL
+      # Early-return / early-throw guards `if (!env.IsDevelopment()) return/throw;` before the call.
+      - pattern-not-inside: |
+          if (!$ENV.IsDevelopment()) return;
+          ...
+      - pattern-not-inside: |
+          if (!$ENV.IsDevelopment()) return $RET;
+          ...
+      - pattern-not-inside: |
+          if (!$ENV.IsDevelopment()) throw $EX;
+          ...
+      - pattern-not-inside: |
+          if (!$ENV.IsDevelopment()) {
+            $S1;
+            return;
+          }
+          ...
+      # Single bool local initialized from `IsDevelopment()` (`var` also matches `bool`).
+      - pattern-not:
+          patterns:
+            - pattern-inside: |
+                var $ISDEV = $ENV.IsDevelopment();
+                ...
+                if ($ISDEV) {
+                  ...
+                  $CALL;
+                  ...
+                }
+            - pattern: $CALL
+      # `IsEnvironment("Development" | "Local" | "Dev")` or `IsEnvironment(Environments.Development)`.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if ($ENV.IsEnvironment($NAME)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.IsDevelopment() || $ENV.IsEnvironment($NAME)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+            - metavariable-regex:
+                metavariable: $NAME
+                regex: (?i)^"(dev(elopment)?|local)"$
+            - pattern: $CALL
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if ($ENV.IsEnvironment(Microsoft.Extensions.Hosting.Environments.Development)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.IsEnvironment(Microsoft.AspNetCore.Hosting.EnvironmentName.Development)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+            - pattern: $CALL
+      # `EnvironmentName == "Development" / Environments.Development` or `string.Equals(...)`.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName == $NAME) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if (string.Equals($ENV.EnvironmentName, $NAME, ...)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+            - metavariable-regex:
+                metavariable: $NAME
+                regex: (?i)^"(dev(elopment)?|local)"$
+            - pattern: $CALL
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName == Microsoft.Extensions.Hosting.Environments.Development) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if (string.Equals($ENV.EnvironmentName, Microsoft.Extensions.Hosting.Environments.Development, ...)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+            - pattern: $CALL

@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 112 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 113 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -136,6 +136,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:csharp/command-injection`](csharp/command-injection.md) | OS command built from HTTP request data (C#) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
 | [`qualor:csharp/cors-credentials`](csharp/cors-credentials.md) | Permissive CORS origin with credentials allowed (C#) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
 | [`qualor:csharp/csrf-disabled`](csharp/csrf-disabled.md) | Antiforgery (CSRF) validation disabled (C#) | Hotspot | Medium | [CWE-352](https://cwe.mitre.org/data/definitions/352.html) |
+| [`qualor:csharp/debug-enabled`](csharp/debug-enabled.md) | Developer exception page or debug middleware enabled unconditionally (C#) | Hotspot | Medium | [CWE-489](https://cwe.mitre.org/data/definitions/489.html), [CWE-215](https://cwe.mitre.org/data/definitions/215.html) |
 | [`qualor:csharp/insecure-cookie`](csharp/insecure-cookie.md) | Cookie without Secure or HttpOnly (C#) | Hotspot | Low | [CWE-614](https://cwe.mitre.org/data/definitions/614.html), [CWE-1004](https://cwe.mitre.org/data/definitions/1004.html) |
 | [`qualor:csharp/insecure-random`](csharp/insecure-random.md) | Non-cryptographic random number generator System.Random (C#) | Hotspot | Low | [CWE-330](https://cwe.mitre.org/data/definitions/330.html), [CWE-338](https://cwe.mitre.org/data/definitions/338.html) |
 | [`qualor:csharp/jwt-unverified`](csharp/jwt-unverified.md) | JWT signature verification disabled or skipped (C#) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
