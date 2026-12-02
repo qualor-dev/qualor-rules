@@ -9,7 +9,7 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data that reaches an operating-system command through `child_process` (Express,
-Fastify, Next.js):
+Fastify, Next.js, NestJS, Koa):
 
 - the command of `exec()` and `execSync()`, which a shell runs;
 - the program of `execFile()`, `spawn()`, `fork()` and their `Sync` forms;
@@ -77,6 +77,8 @@ app.get('/log', (req, res) => {
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - Node.js child_process
 
 ## Known limits
@@ -102,8 +104,11 @@ app.get('/log', (req, res) => {
   script after its switches (`-NoProfile x.ps1 <request>`) is not followed.
 - `child_process` functions are recognised through `require()` and `import`, destructured or not,
   and `util.promisify()`; renamed imports (`exec as run`) are not.
-- Request handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`,
-  `next`, ...): a handler written as `(request, out)` is not checked.
+- Request sources cover Express, Fastify, Next.js, NestJS controller parameter decorators
+  (excluding scalar `Parse*Pipe` parameters) and Koa (`(ctx, next)`, `@koa/router`/`koa-router`
+  routes, `app.use` and typed `Context` handlers in files importing Koa). Handlers are recognised
+  by the name of their second parameter (`res`, `reply`, `ctx`, ...): a handler written as
+  `(request, out)` and destructured NestJS parameter decorators (`@Body() { x }`) are not checked.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -122,6 +127,14 @@ app.get('/log', (req, res) => {
 - <https://nextjs.org/docs/app/api-reference/file-conventions/route>
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring>
 
 ## Tests
