@@ -1,0 +1,134 @@
+rules:
+  - id: python.insecure-cookie
+    languages: [python]
+    severity: INFO
+    message: >-
+      This cookie is set without `secure=True` or without `httponly=True` (or disables
+      `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_SECURE`, or Starlette
+      `SessionMiddleware` `https_only`). Without `Secure` the browser sends the cookie over plain
+      HTTP; without `HttpOnly` scripts on the page can read it. Review what the cookie holds: a
+      session id, token, or other sensitive data needs both `secure=True` and `httponly=True`.
+    metadata:
+      title: Cookie without Secure or HttpOnly (Python)
+      quality: security
+      cwe: ['CWE-614', 'CWE-1004']
+      owasp: ['A02:2025', 'A05:2021']
+      kind: hotspot
+      severity: low
+      confidence: medium
+      frameworks: [django, flask, fastapi, starlette]
+      sources:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/
+        - https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+        - https://docs.djangoproject.com/en/stable/ref/request-response/#django.http.HttpResponse.set_cookie
+        - https://docs.djangoproject.com/en/stable/ref/settings/#session-cookie-secure
+        - https://docs.djangoproject.com/en/stable/ref/settings/#session-cookie-httponly
+        - https://docs.djangoproject.com/en/stable/ref/settings/#csrf-cookie-secure
+        - https://docs.djangoproject.com/en/stable/ref/settings/#csrf-cookie-httponly
+        - https://flask.palletsprojects.com/en/stable/api/#flask.Response.set_cookie
+        - https://flask.palletsprojects.com/en/stable/config/#SESSION_COOKIE_SECURE
+        - https://fastapi.tiangolo.com/advanced/response-cookies/
+        - https://www.starlette.io/middleware/#sessionmiddleware
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Hotspot: setting cookies without Secure or HttpOnly in Django, Flask, FastAPI, or Starlette.
+    # Django `CSRF_COOKIE_HTTPONLY = False` is intentionally NOT reported because Django documents
+    # JavaScript/AJAX clients reading the CSRF cookie. A flag given a non-False dynamic expression
+    # (such as `secure=settings.SESSION_COOKIE_SECURE` or `request.is_secure()`) counts as decided
+    # elsewhere. Cookie deletions (`max_age=0`, `max_age=-1`, `expires=0`, epoch dates, and
+    # `delete_cookie`) and single-object `CookieJar.set_cookie(cookie)` calls are excluded.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - Options unpacked via **kwargs (`resp.set_cookie(..., **opts)`,
+    #   `add_middleware(SessionMiddleware, **opts)`) are not read (`todoruleid:`).
+    # - Raw `Set-Cookie` headers written manually (`resp.headers["Set-Cookie"] = ...`) are not
+    #   parsed (`todoruleid:`).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    # Performance: top-level word gate matches every file naming any covered API or setting and
+    # skips all other Python files before parsing.
+    patterns:
+      - pattern-regex: (?s)\A(?=.*?\b(?:set_cookie|set_signed_cookie|SESSION_COOKIE_SECURE|SESSION_COOKIE_HTTPONLY|CSRF_COOKIE_SECURE|SessionMiddleware)\b).*\z
+      - pattern-either:
+          # Flask / Django / FastAPI / Starlette: response.set_cookie(...) with explicit False or
+          # missing secure/httponly, excluding cookie deletions and single-argument
+          # CookieJar.set_cookie(cookie).
+          - patterns:
+              - pattern-either:
+                  - pattern: $R.set_cookie(..., secure=False, ...)
+                  - pattern: $R.set_cookie(..., httponly=False, ...)
+                  - patterns:
+                      - pattern-either:
+                          - pattern: $R.set_cookie($K, $V, ...)
+                          - pattern: $R.set_cookie("...", ...)
+                          - pattern: $R.set_cookie(..., key=$K, ...)
+                      - pattern-not: $R.set_cookie(..., secure=$S, ..., httponly=$H, ...)
+                      - pattern-not: $R.set_cookie(..., **$KW)
+                      - pattern-not: $R.set_cookie(..., *$ARGS, ...)
+                      - pattern-not: $R.set_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, ...)
+              - pattern-not: $R.set_cookie(..., max_age=0, ...)
+              - pattern-not: $R.set_cookie(..., max_age=-1, ...)
+              - pattern-not: $R.set_cookie(..., max_age=datetime.timedelta(0), ...)
+              - pattern-not: $R.set_cookie(..., expires=0, ...)
+              - pattern-not: $R.set_cookie(..., expires="=~/1970/", ...)
+              - pattern-not: $R.set_cookie(..., expires=datetime.datetime.fromtimestamp(0, ...), ...)
+          # Django: response.set_signed_cookie(...) with explicit False or missing secure/httponly.
+          - patterns:
+              - pattern-either:
+                  - pattern: $R.set_signed_cookie(..., secure=False, ...)
+                  - pattern: $R.set_signed_cookie(..., httponly=False, ...)
+                  - patterns:
+                      - pattern: $R.set_signed_cookie(...)
+                      - pattern-not: $R.set_signed_cookie(..., secure=$S, ..., httponly=$H, ...)
+                      - pattern-not: $R.set_signed_cookie(..., **$KW)
+                      - pattern-not: $R.set_signed_cookie(..., *$ARGS, ...)
+                      - pattern-not: $R.set_signed_cookie($A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, ...)
+              - pattern-not: $R.set_signed_cookie(..., max_age=0, ...)
+              - pattern-not: $R.set_signed_cookie(..., max_age=-1, ...)
+              - pattern-not: $R.set_signed_cookie(..., max_age=datetime.timedelta(0), ...)
+              - pattern-not: $R.set_signed_cookie(..., expires=0, ...)
+              - pattern-not: $R.set_signed_cookie(..., expires="=~/1970/", ...)
+              - pattern-not: $R.set_signed_cookie(..., expires=datetime.datetime.fromtimestamp(0, ...), ...)
+          # Django / Flask cookie settings (intentionally excluding CSRF_COOKIE_HTTPONLY = False).
+          - pattern: SESSION_COOKIE_SECURE = False
+          - pattern: SESSION_COOKIE_HTTPONLY = False
+          - pattern: CSRF_COOKIE_SECURE = False
+          - pattern: '$CFG["SESSION_COOKIE_SECURE"] = False'
+          - pattern: '$CFG["SESSION_COOKIE_HTTPONLY"] = False'
+          - pattern: '$CFG["CSRF_COOKIE_SECURE"] = False'
+          - pattern: $CFG.update(..., SESSION_COOKIE_SECURE=False, ...)
+          - pattern: $CFG.update(..., SESSION_COOKIE_HTTPONLY=False, ...)
+          - pattern: $CFG.update(..., CSRF_COOKIE_SECURE=False, ...)
+          - pattern: '$CFG.update(..., {..., "SESSION_COOKIE_SECURE": False, ...}, ...)'
+          - pattern: '$CFG.update(..., {..., "SESSION_COOKIE_HTTPONLY": False, ...}, ...)'
+          - pattern: '$CFG.update(..., {..., "CSRF_COOKIE_SECURE": False, ...}, ...)'
+          - pattern: $CFG.from_mapping(..., SESSION_COOKIE_SECURE=False, ...)
+          - pattern: $CFG.from_mapping(..., SESSION_COOKIE_HTTPONLY=False, ...)
+          - pattern: $CFG.from_mapping(..., CSRF_COOKIE_SECURE=False, ...)
+          - pattern: '$CFG.from_mapping(..., {..., "SESSION_COOKIE_SECURE": False, ...}, ...)'
+          - pattern: '$CFG.from_mapping(..., {..., "SESSION_COOKIE_HTTPONLY": False, ...}, ...)'
+          - pattern: '$CFG.from_mapping(..., {..., "CSRF_COOKIE_SECURE": False, ...}, ...)'
+          - pattern: '$CFG.setdefault("SESSION_COOKIE_SECURE", False)'
+          - pattern: '$CFG.setdefault("SESSION_COOKIE_HTTPONLY", False)'
+          - pattern: '$CFG.setdefault("CSRF_COOKIE_SECURE", False)'
+          # Starlette / FastAPI SessionMiddleware: https_only=False or omitted (defaults to False).
+          - pattern: $APP.add_middleware(starlette.middleware.sessions.SessionMiddleware, ..., https_only=False, ...)
+          - pattern: starlette.middleware.Middleware(starlette.middleware.sessions.SessionMiddleware, ..., https_only=False, ...)
+          - pattern: starlette.middleware.sessions.SessionMiddleware(..., https_only=False, ...)
+          - patterns:
+              - pattern: $APP.add_middleware(starlette.middleware.sessions.SessionMiddleware, ...)
+              - pattern-not: $APP.add_middleware(starlette.middleware.sessions.SessionMiddleware, ..., https_only=$H, ...)
+              - pattern-not: $APP.add_middleware(starlette.middleware.sessions.SessionMiddleware, ..., **$KW)
+          - patterns:
+              - pattern: starlette.middleware.Middleware(starlette.middleware.sessions.SessionMiddleware, ...)
+              - pattern-not: starlette.middleware.Middleware(starlette.middleware.sessions.SessionMiddleware, ..., https_only=$H, ...)
+              - pattern-not: starlette.middleware.Middleware(starlette.middleware.sessions.SessionMiddleware, ..., **$KW)
+          - patterns:
+              - pattern: starlette.middleware.sessions.SessionMiddleware(...)
+              - pattern-not: starlette.middleware.sessions.SessionMiddleware(..., https_only=$H, ...)
+              - pattern-not: starlette.middleware.sessions.SessionMiddleware(..., **$KW)
