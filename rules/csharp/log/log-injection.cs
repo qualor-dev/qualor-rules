@@ -251,6 +251,13 @@ public partial class AuditController : ControllerBase
         _logger.LogInformation("Safe3 {User}", user.Replace("\r", "").Replace("\n", "").Replace("\t", " "));
         // ok: csharp.log-injection
         _logger.LogInformation("SafeLineEnd3 {User}", user.ReplaceLineEndings("").Replace("\t", " "));
+        // Template substitution passing a sanitized value as the replacement argument stays clean.
+        // ok: csharp.log-injection
+        _logger.LogInformation("Tpl2 {User}", "User={u}".Replace("{u}", user.Replace("\r", "").Replace("\n", "")));
+        // ok: csharp.log-injection
+        _logger.LogInformation("TplLineEnd {User}", "User={u}".Replace("{u}", user.ReplaceLineEndings("")));
+        // ok: csharp.log-injection
+        _logger.LogInformation("Tpl3 {User}", "User={u}".Replace("{u}", user.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal)));
 
         // Incomplete or unsafe replacements (including 3-step chains re-introducing CR/LF) must still fire.
         // ruleid: csharp.log-injection
@@ -287,6 +294,12 @@ public partial class AuditController : ControllerBase
         _logger.LogInformation("ReintroOrdNr {User}", user.Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal).Replace("a", "\r"));
         // ruleid: csharp.log-injection
         _logger.LogInformation("ReintroLineEnd {User}", user.ReplaceLineEndings("").Replace(" ", "\n"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Reintro4_2arg {User}", user.Replace("\r", "").Replace("\n", "").Replace("\t", " ").Replace(" ", "\n"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Reintro4_3arg {User}", user.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal).Replace("\t", " ").Replace(" ", "\n"));
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Reintro4_LineEnd {User}", user.ReplaceLineEndings("").Replace("\t", " ").Replace(" ", "\n"));
 
         // Sanitizer must be exact: a sink inside an argument to a sanitizer still fires.
         var nested = new Func<string>(() =>

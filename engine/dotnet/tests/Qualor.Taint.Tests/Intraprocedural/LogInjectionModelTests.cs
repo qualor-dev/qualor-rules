@@ -111,6 +111,9 @@ public sealed class LogInjectionModelTests
                 _logger.LogInformation("ReintroCr {U}", user.Replace("\r", "").Replace("\n", "").Replace("a", "\r")); /*sink*/
                 _logger.LogInformation("Paren {U}", (user.Replace("\r", "").Replace("\n", "")).Replace(" ", "\n")); /*sink*/
                 _logger.LogInformation("LineEndReintro {U}", user.ReplaceLineEndings("").Replace(" ", "\n")); /*sink*/
+                _logger.LogInformation("ReplaceThenLineEndBad {U}", user.Replace("\r", "").Replace("\n", "").ReplaceLineEndings("\n")); /*sink*/
+                _logger.LogInformation("ReplaceThenLineEndZero {U}", user.Replace("\r", "").Replace("\n", "").ReplaceLineEndings()); /*sink*/
+                _logger.LogInformation("ReplaceThenLineEndSafe {U}", user.Replace("\r", "").Replace("\n", "").ReplaceLineEndings(" "));
                 _logger.LogInformation("Safe3 {U}", user.Replace("\r", "").Replace("\n", "").Replace("\t", " "));
                 _logger.LogInformation("SafeLineEnd {U}", user.ReplaceLineEndings("").Replace("\t", " "));
                 return Ok();

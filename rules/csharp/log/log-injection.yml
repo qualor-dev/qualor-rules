@@ -462,7 +462,7 @@ rules:
                 ^(?:string\.Empty|String\.Empty|"(?:\\\\|\\["'0abftv]|[^"\\\r\n])*"|@"(?:""|[^"\r\n])*")$
           - pattern-not:
               patterns:
-                - pattern-inside: $CHAIN.Replace($OLD3, $NEW3, ...)
+                - pattern-inside: $S.ReplaceLineEndings($REPL). ... .Replace($OLD3, $NEW3, ...)
                 - metavariable-regex:
                     metavariable: $NEW3
                     regex: &unsafe-csharp-repl |-
@@ -489,7 +489,7 @@ rules:
               regex: *safe-csharp-repl
           - pattern-not: &unsafe-outer-replace-2arg
               patterns:
-                - pattern-inside: $CHAIN.Replace($OLD3, $NEW3, ...)
+                - pattern-inside: $S.Replace($OLD1, $NEW1).Replace($OLD2, $NEW2). ... .Replace($OLD3, $NEW3, ...)
                 - metavariable-regex:
                     metavariable: $NEW3
                     regex: *unsafe-csharp-repl
@@ -533,7 +533,7 @@ rules:
               regex: *safe-csharp-repl
           - pattern-not: &unsafe-outer-replace-3arg
               patterns:
-                - pattern-inside: $CHAIN.Replace($OLD3, $NEW3, ...)
+                - pattern-inside: $S.Replace($OLD1, $NEW1, $CMP1).Replace($OLD2, $NEW2, $CMP2). ... .Replace($OLD3, $NEW3, ...)
                 - metavariable-regex:
                     metavariable: $NEW3
                     regex: *unsafe-csharp-repl

@@ -51,8 +51,9 @@ internal sealed partial class MethodAnalyzer
         return Array.Empty<string>();
     }
 
-    /// Defers cleaning intermediate links of a `string.Replace` chain (or `ReplaceLineEndings(...).Replace(...)`) to the
-    /// outermost `string.Replace` call so any later step re-introducing stripped characters is evaluated on the full chain.
+    /// Defers cleaning intermediate links of a `string.Replace` / `string.ReplaceLineEndings` chain to the outermost
+    /// call so any later step re-introducing stripped characters (including 0-arg or unsafe `ReplaceLineEndings`) is
+    /// evaluated on the full chain.
     private static bool IsReceiverOfStringReplace(IOperation op)
     {
         var cur = op;
@@ -64,7 +65,7 @@ internal sealed partial class MethodAnalyzer
         }
         return parent is IInvocationOperation outer
             && !outer.TargetMethod.IsStatic
-            && outer.TargetMethod.Name == "Replace"
+            && outer.TargetMethod.Name is "Replace" or "ReplaceLineEndings"
             && outer.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String
             && ReferenceEquals(outer.Instance, cur);
     }
