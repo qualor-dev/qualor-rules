@@ -8,12 +8,13 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data that reaches a file-system path (Express, Fastify, Next.js):
+HTTP request data that reaches a file-system path (Express, Fastify, Next.js, NestJS, Koa):
 
 - the path of the `fs` and `fs/promises` functions that read, write, create, list, delete, move or
   change files (`readFile`, `writeFile`, `createReadStream`, `unlink`, `rm`, `readdir`, ...), and
   the second path of `copyFile`, `rename` and `link`;
-- Express's `res.sendFile()` and `res.download()` without the `root` option.
+- Express's and NestJS `@Res()`/`@Response()` `res.sendFile()` and `res.download()` without the
+  `root` option.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -69,6 +70,8 @@ app.get('/reports', (req, res) => {
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - Node.js fs
 
 ## Known limits
@@ -84,12 +87,14 @@ app.get('/reports', (req, res) => {
 - `fs` functions are recognised through `require()` and `import` of `fs` and `fs/promises`;
   `fs-extra` and other file libraries are not checked.
 - `res.sendFile()`/`res.download()` are checked on a second handler parameter named `res`,
-  `resp`, `response`, `_res` or `_response`; a `root` that itself comes from the request is not
-  checked.
+  `resp`, `response`, `_res` or `_response`, and on a NestJS `@Res()`/`@Response()` parameter; a
+  `root` that itself comes from the request is not checked.
 - An allow-list lookup is recognised only in a `const` table with literal keys and values in the
   same file.
-- Request handlers are recognised by the name of their second parameter: a handler written as
-  `(request, out)` is not checked.
+- Request sources cover Express, Fastify, Next.js, NestJS controller parameter decorators
+  (excluding scalar `Parse*Pipe` parameters) and Koa (`(ctx, next)`, `@koa/router`/`koa-router`
+  routes, `app.use` and typed `Context` handlers in files importing Koa). A handler written as
+  `(request, out)` and destructured NestJS parameter decorators (`@Body() { x }`) are not checked.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -109,6 +114,14 @@ app.get('/reports', (req, res) => {
 - <https://nextjs.org/docs/app/api-reference/file-conventions/route>
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring>
 
 ## Tests
