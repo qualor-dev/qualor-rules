@@ -9,7 +9,7 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data that reaches an operating-system command started with `Runtime.exec` or
-`ProcessBuilder` (Jakarta Servlet, Spring MVC, Jakarta REST):
+`ProcessBuilder` (Jakarta Servlet, Spring MVC, Spring WebFlux, Jakarta REST):
 
 - a command string, which `Runtime.exec(String)` splits at white space;
 - the script a shell runs (`sh -c`, `cmd /c`, PowerShell `-Command`);
@@ -86,6 +86,7 @@ public class PingController {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 
 ## Known limits
@@ -94,6 +95,8 @@ public class PingController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - A shell is recognised when its name is a string literal first in the command, in a list that gets
   a shell literal added, or in a variable assigned a shell literal in the same method; a shell
   chosen by a ternary, or put into an array element by element, is missed.
@@ -152,6 +155,13 @@ public class PingController {
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
 - <https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
