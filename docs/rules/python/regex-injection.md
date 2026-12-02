@@ -11,17 +11,21 @@
 HTTP request data used as a regular expression pattern: the pattern argument of `re` and
 third-party `regex` functions (`compile()`, `Regex()`, `search()`, `match()`, `fullmatch()`,
 `sub()`, `subn()`, `subf()`, `subfn()`, `split()`, `splititer()`, `findall()`, and `finditer()`),
-in Flask, Django, and FastAPI applications. Request data used as the text to search or replace is
-fine and not reported.
+and Django ORM `__regex` and `__iregex` field lookups in `filter()`, `exclude()`, `get()`, and
+`Q()` (keyword arguments and inline unpacked dicts), in Flask, Django, and FastAPI applications.
+Request data used as the text to search or replace, or in non-regex Django lookups such as
+`__icontains`, is fine and not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
 
 <!-- begin: why-it-matters -->
-Python's regular expression engine backtracks. A crafted pattern such as `(a+)+$` can take
-exponential time on a short input and keep a worker busy for minutes, so a handful of requests can
-make the service unavailable (ReDoS). A pattern from the client can also simply match more than
-intended, for example `.*` in a search that should match one name.
+Python's regular expression engine — and the database regex engine invoked by Django's `__regex`
+and `__iregex` lookups — can backtrack or run slowly on crafted patterns. A pattern such as
+`(a+)+$` can take exponential time on a short input and keep a worker or database thread busy for
+minutes, so a handful of requests can make the service unavailable (ReDoS). A pattern from the
+client can also simply match more than intended, for example `.*` in a search that should match
+one name.
 <!-- end: why-it-matters -->
 
 ## Example
@@ -69,6 +73,8 @@ def search():
 <!-- begin: how-to-fix -->
 - Escape request text with `re.escape()` (or `regex.escape()` when using the third-party `regex`
   module) before building a pattern from it.
+- In Django ORM queries, prefer plain substring lookups such as `__icontains` or `__startswith`,
+  or escape request text with `re.escape()` before passing it to `__regex` or `__iregex`.
 - If users choose between a few patterns, pick the pattern from a fixed allow-list.
 - For plain substring search, skip regular expressions: `term in text`.
 - Match request data against a constant pattern instead: `re.fullmatch(r"[a-z]+", value)`.
@@ -106,6 +112,10 @@ def search():
   rest of the function, whatever it is (a dict, `os.environ`, a cache, a client): a later lookup of
   a constant entry in it is reported, as is `os.environ.get("HOME")` after
   `os.environ.get(request.args["k"])`.
+- Django ORM `__regex` and `__iregex` lookups are recognised in a module with a top-level Django
+  import, as keyword arguments or inline unpacked dicts (`**{"name__regex": x}`) on `filter()`,
+  `exclude()`, `get()`, and `Q()`; a lookup dict built in a variable and unpacked later
+  (`**filters`) is missed.
 <!-- end: known-limits -->
 
 ## References
@@ -122,6 +132,9 @@ def search():
 - <https://docs.djangoproject.com/en/stable/ref/request-response/>
 - <https://docs.djangoproject.com/en/stable/topics/http/urls/>
 - <https://docs.djangoproject.com/en/stable/ref/class-based-views/base/>
+- <https://docs.djangoproject.com/en/stable/ref/models/querysets/#regex>
+- <https://docs.djangoproject.com/en/stable/ref/models/querysets/#iregex>
+- <https://docs.djangoproject.com/en/stable/topics/db/queries/#complex-lookups-with-q-objects>
 - <https://fastapi.tiangolo.com/tutorial/body/>
 - <https://fastapi.tiangolo.com/advanced/using-request-directly/>
 - <https://starlette.dev/middleware/>

@@ -12,6 +12,8 @@ from regex import (
 )
 from typing import Annotated
 
+from django.db.models import Q
+import django.db.models
 from django.http import HttpResponse, JsonResponse
 from django.views import View
 from fastapi import Depends, FastAPI, Path, Query, Request
@@ -627,5 +629,110 @@ def regex_param_shadow_escape(regex):
     # A shadowed parameter `regex` object's `.escape()` must not sanitize an `re` sink.
     # ruleid: python.regex-injection
     return re.compile(regex.escape(request.args["q"]))
+
+
+# Django ORM __regex and __iregex lookups: filter(), exclude(), get(), Q(), and dict unpacking.
+class Article:
+    objects = None
+
+
+def django_orm_regex_unsafe(request, slug):
+    q = request.GET["q"]
+    qs = Article.objects.all()
+    # ruleid: python.regex-injection
+    a1 = Article.objects.filter(title__regex=q)
+    # ruleid: python.regex-injection
+    a2 = Article.objects.filter(author__bio__iregex="^" + q)
+    # ruleid: python.regex-injection
+    a3 = qs.exclude(email__regex=f"^{q}")
+    # ruleid: python.regex-injection
+    a4 = qs.exclude(email__iregex=request.POST["p"])
+    # ruleid: python.regex-injection
+    a5 = Article.objects.get(slug__regex=slug)
+    # ruleid: python.regex-injection
+    a6 = Article.objects.get(slug__iregex=q)
+    # ruleid: python.regex-injection
+    a7 = Article.objects.filter(Q(title__regex=q))
+    # ruleid: python.regex-injection
+    a8 = Q(body__iregex=request.GET["b"])
+    # ruleid: python.regex-injection
+    a9 = django.db.models.Q(code__regex=q)
+    # ruleid: python.regex-injection
+    a10 = Article.objects.filter(**{"title__regex": q})
+    # ruleid: python.regex-injection
+    a11 = qs.exclude(**{"author__bio__iregex": q})
+    # ruleid: python.regex-injection
+    a12 = Article.objects.get(**{"slug__regex": slug})
+    # ruleid: python.regex-injection
+    a13 = Q(**{"email__iregex": q})
+    return HttpResponse(str((a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13)))
+
+
+class ArticleSearchView(View):
+    def get(self, request):
+        q = self.request.GET.get("q", "")
+        # ruleid: python.regex-injection
+        items = Article.objects.filter(title__iregex=q)
+        return HttpResponse(str(items))
+
+
+@app.route("/django-orm-flask")
+def flask_django_orm():
+    q = request.args["q"]
+    # ruleid: python.regex-injection
+    return str(Article.objects.filter(title__regex=q))
+
+
+@api.get("/django-orm-fastapi")
+async def fastapi_django_orm(pattern: str):
+    # ruleid: python.regex-injection
+    return {"items": str(Article.objects.filter(title__iregex=pattern))}
+
+
+def django_orm_regex_safe(request, kind):
+    q = request.GET["q"]
+    qs = Article.objects.all()
+    # Escaped with re.escape or regex.escape.
+    # ok: python.regex-injection
+    s1 = Article.objects.filter(title__regex=re.escape(q))
+    # ok: python.regex-injection
+    s2 = qs.exclude(bio__iregex=regex.escape(q))
+    # ok: python.regex-injection
+    s3 = Q(email__regex=re.escape(q))
+    # ok: python.regex-injection
+    s4 = Article.objects.filter(**{"title__regex": re.escape(q)})
+    # Non-regex Django ORM lookups.
+    # ok: python.regex-injection
+    s5 = Article.objects.filter(title__icontains=q)
+    # ok: python.regex-injection
+    s6 = Article.objects.filter(title__exact=q)
+    # ok: python.regex-injection
+    s7 = Article.objects.filter(title__startswith=q)
+    # ok: python.regex-injection
+    s8 = qs.exclude(body__contains=q)
+    # ok: python.regex-injection
+    s9 = Q(title__icontains=q)
+    # ok: python.regex-injection
+    s10 = Article.objects.filter(**{"title__icontains": q})
+    # Constant regex literals and allow-list lookups.
+    # ok: python.regex-injection
+    s11 = Article.objects.filter(title__regex=r"^\d+$")
+    # ok: python.regex-injection
+    s12 = Q(title__iregex=SLUG)
+    # ok: python.regex-injection
+    s13 = Article.objects.filter(title__regex=FILTERS.get(kind, FILTERS["words"]))
+    # ok: python.regex-injection
+    s14 = Article.objects.filter(**{"title__regex": r"^\d+$"})
+    # Keyword argument without a Django lookup suffix (`__regex`/`__iregex`).
+    # ok: python.regex-injection
+    s15 = Article.objects.get(regex=q)
+    # A lookup dict built in a variable and unpacked later is missed (Known limits).
+    filters = {"title__regex": q}
+    # todoruleid: python.regex-injection
+    m1 = Article.objects.filter(**filters)
+    return HttpResponse(
+        str((s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, m1))
+    )
+
 
 

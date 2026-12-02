@@ -4,12 +4,12 @@ rules:
     languages: [python]
     severity: WARNING
     message: >-
-      Data from the HTTP request is used as a regular expression pattern (`re` or third-party
-      `regex`: compile(), Regex(), search(), match(), fullmatch(), sub(), subn(), subf(), subfn(),
-      split(), splititer(), findall(), finditer()). A crafted pattern such as `(a+)+$` can make
-      matching take exponential time and tie up the server (ReDoS), or match more than intended.
-      Escape request text with `re.escape()` or `regex.escape()` before building a pattern, pick
-      the pattern from a fixed allow-list, or match request data against a constant pattern.
+      Data from the HTTP request is used as a regular expression pattern (`re`, third-party `regex`,
+      or a Django ORM `__regex`/`__iregex` query lookup). A crafted pattern such as `(a+)+$` can
+      make matching take exponential time and tie up the server or database (ReDoS), or match more
+      than intended. Escape request text with `re.escape()` or `regex.escape()` before building a
+      pattern, pick the pattern from a fixed allow-list, use a plain substring lookup such as
+      `__icontains`, or match request data against a constant pattern.
     metadata:
       title: Regular expression built from HTTP request data (Python)
       quality: security
@@ -32,6 +32,9 @@ rules:
         - https://docs.djangoproject.com/en/stable/ref/request-response/
         - https://docs.djangoproject.com/en/stable/topics/http/urls/
         - https://docs.djangoproject.com/en/stable/ref/class-based-views/base/
+        - https://docs.djangoproject.com/en/stable/ref/models/querysets/#regex
+        - https://docs.djangoproject.com/en/stable/ref/models/querysets/#iregex
+        - https://docs.djangoproject.com/en/stable/topics/db/queries/#complex-lookups-with-q-objects
         - https://fastapi.tiangolo.com/tutorial/body/
         - https://fastapi.tiangolo.com/advanced/using-request-directly/
         - https://starlette.dev/middleware/
@@ -63,6 +66,10 @@ rules:
     #   data for the rest of the function, whatever it is (a dict, os.environ, a cache, a client):
     #   a later lookup of a constant entry in it is reported (todook), as is a later
     #   `os.environ.get("HOME")` after `os.environ.get(request.args["k"])`.
+    # - Django ORM `__regex` and `__iregex` lookups are recognised in a module with a top-level
+    #   Django import, as keyword arguments or inline unpacked dicts (`**{"name__regex": x}`) on
+    #   `filter()`, `exclude()`, `get()`, and `Q()`; a lookup dict built in a variable and unpacked
+    #   later (`**filters`) is missed (todoruleid).
     # Inherited from the request source block (python.sql-injection), each with a `todook` line:
     # - A Flask route parameter with a typed converter (`<int:n>`) is still a source.
     # - A Django URL argument is still a source when its converter (`<int:pk>`, in urls.py) or a
@@ -730,4 +737,33 @@ rules:
               - pattern: regex.splititer(..., pattern=$PATTERN, ...)
               - pattern: regex.findall(..., pattern=$PATTERN, ...)
               - pattern: regex.finditer(..., pattern=$PATTERN, ...)
+          - focus-metavariable: $PATTERN
+      # Django ORM __regex and __iregex field lookups in filter(), exclude(), get() and Q()
+      # (keyword arguments and unpacked dict literals), gated on a top-level Django import so
+      # non-Django keyword arguments ending in __regex stay quiet. The whole-file regex anchor
+      # lets OpenGrep's prefilter skip Django files that never use __regex or __iregex.
+      - patterns:
+          - pattern-inside: |
+              import django
+              ...
+          - pattern-regex: '(?s)\A.*(?:__regex|__iregex)\b.*\z'
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $QS.filter(..., $LOOKUP=$PATTERN, ...)
+                      - pattern: $QS.exclude(..., $LOOKUP=$PATTERN, ...)
+                      - pattern: $QS.get(..., $LOOKUP=$PATTERN, ...)
+                      - pattern: django.db.models.Q(..., $LOOKUP=$PATTERN, ...)
+                  - metavariable-regex:
+                      metavariable: $LOOKUP
+                      regex: ^[A-Za-z_]\w*__i?regex$
+              - patterns:
+                  - pattern-either:
+                      - pattern: '$QS.filter(..., **{..., $DICTKEY: $PATTERN, ...}, ...)'
+                      - pattern: '$QS.exclude(..., **{..., $DICTKEY: $PATTERN, ...}, ...)'
+                      - pattern: '$QS.get(..., **{..., $DICTKEY: $PATTERN, ...}, ...)'
+                      - pattern: 'django.db.models.Q(..., **{..., $DICTKEY: $PATTERN, ...}, ...)'
+                  - metavariable-regex:
+                      metavariable: $DICTKEY
+                      regex: ^['"][A-Za-z_]\w*__i?regex['"]$
           - focus-metavariable: $PATTERN
