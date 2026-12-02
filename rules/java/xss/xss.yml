@@ -17,7 +17,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [servlet, spring-mvc, jax-rs]
+      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs]
       sources:
         - https://cwe.mitre.org/data/definitions/79.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
@@ -58,13 +58,26 @@ rules:
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.net.http/java/net/http/HttpRequest.html
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.net.http/java/net/http/HttpResponse.html
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/net/URI.html
+        - https://docs.spring.io/spring-framework/reference/web/webflux.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpResponse.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerResponse.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html
+        - https://jsoup.org/apidocs/org/jsoup/Jsoup.html
       since: 2026.10.1
     # Known limits (each has a `todo` line in the test file):
     # - A handler parameter without an annotation is not a source (the Jakarta REST entity
-    #   parameter, a Spring MVC simple-type parameter), except a Spring MVC HttpEntity or
+    #   parameter, a Spring MVC simple-type parameter), except a Spring MVC/WebFlux HttpEntity or
     #   RequestEntity (the request body and headers); and only the scalar types of the source
-    #   block count as safe: an enum, a `List<Long>` or an `Optional<Long>` parameter is still a
-    #   source, as in java.sql-injection.
+    #   block (and Mono/Flux of them) count as safe: an enum, a `List<Long>` or an `Optional<Long>`
+    #   parameter is still a source, as in java.sql-injection.
+    # - Reactor pipelines (Mono/Flux) propagate taint into inline lambda parameters (map, flatMap,
+    #   flatMapMany, flatMapIterable, concatMap, switchMap, filter, doOnNext, ...), not through
+    #   method references (`mono.flatMap(this::helper)` is missed).
     # - Results of calls that other rules check as sinks are not request data (see the sanitizers
     #   below): only the JDBC, Spring JDBC, JPA and Hibernate, Runtime.exec with a command string,
     #   java.nio.file.Files and java.io file stream, java.net.URL, RestTemplate and java.net.http
@@ -133,10 +146,10 @@ rules:
           - metavariable-regex:
               metavariable: $GET
               regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getRequestURI|getRequestURL|getPathInfo|getReader|getInputStream|getPart|getParts)$
-      # Spring MVC and Jakarta REST: the controller-method parameters bound from the request
-      # (query, path, matrix, header, cookie, form, body, multipart part, model attribute).
-      # Numbers, booleans, UUIDs and dates are converted by the framework and cannot carry
-      # injected text.
+      # Spring MVC, Spring WebFlux and Jakarta REST: the controller-method parameters bound from
+      # the request (query, path, matrix, header, cookie, form, body, multipart part, model
+      # attribute). Numbers, booleans, UUIDs and dates (including Mono/Flux of them) are
+      # converted by the framework and cannot carry injected text.
       - patterns:
           # @$ANN(...) also matches an annotation written without parentheses.
           - pattern-inside: $RET $M(..., @$ANN(...) $T $P, ...) { ... }
@@ -145,9 +158,10 @@ rules:
               regex: ^(\w+\.)*(RequestParam|PathVariable|MatrixVariable|RequestHeader|CookieValue|RequestBody|RequestPart|ModelAttribute|PathParam|QueryParam|MatrixParam|HeaderParam|CookieParam|FormParam)$
           - metavariable-regex:
               metavariable: $T
-              regex: ^(?!(\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)$)
+              regex: ^(?!((\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)|(reactor\.core\.publisher\.)?(Mono|Flux)\s*<\s*(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\s*>)$)
           - pattern: $P
-      # Spring MVC: an HttpEntity or RequestEntity parameter holds the request body.
+      # Spring MVC and Spring WebFlux: an HttpEntity or RequestEntity parameter holds the request
+      # body.
       - patterns:
           # @$MAP(...) also matches a mapping annotation written without parentheses.
           - pattern-inside: |
@@ -160,8 +174,63 @@ rules:
               metavariable: $T
               regex: ^(org\.springframework\.http\.)?(HttpEntity|RequestEntity)\s*<
           - pattern: $P
+      # Spring WebFlux: ServerHttpRequest getters (typed, or reached through
+      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest()).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.http.server.reactive.ServerHttpRequest $R).$WF_GET(...)
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).getRequest().$WF_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest().$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.server.ServerWebExchange $E).getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+          - metavariable-regex:
+              metavariable: $WF_GET
+              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress|getLocalAddress)$
+          # RequestPath.contextPath() is the server-configured application base path (like Servlet
+          # getContextPath()), not attacker-controlled request data.
+          - pattern-not-inside: $ANY.getPath().contextPath()
+      # Spring WebFlux: ServerWebExchange form and multipart bodies (directly or through
+      # ServerRequest.exchange()).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).$EX_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().$EX_GET(...)
+          - metavariable-regex:
+              metavariable: $EX_GET
+              regex: ^(getFormData|getMultipartData)$
+      # Spring WebFlux functional endpoints: ServerRequest getters on a typed parameter or on the
+      # untyped lambda parameter of RouterFunctions.route(...). Scalar body targets
+      # (bodyToMono(Integer.class), etc.) are excluded.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).$SR_GET(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
+                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                  - pattern: $SR.$SR_GET(...)
+          - metavariable-regex:
+              metavariable: $SR_GET
+              regex: ^(queryParam|queryParams|pathVariable|pathVariables|headers|cookies|bodyToMono|bodyToFlux|body|formData|multipartData|uri|uriBuilder|path|pathContainer|remoteAddress)$
+          - pattern-not:
+              patterns:
+                - pattern: $SR.$SR_BODY($CLS)
+                - metavariable-regex:
+                    metavariable: $SR_BODY
+                    regex: ^(bodyToMono|bodyToFlux)$
+                - metavariable-regex:
+                    metavariable: $CLS
+                    regex: ^(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\.class$
     pattern-propagators:
-      # HTML assembled with a StringBuilder or StringBuffer.
+      # Text assembled with a StringBuilder or StringBuffer.
       - pattern: $SB.append($X)
         from: $X
         to: $SB
@@ -186,6 +255,22 @@ rules:
               types: [StringBuilder, StringBuffer]
         from: $X
         to: $SB
+      # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
+      # into its single-argument lambda parameter, and keep Optional.orElseGet tainted when the
+      # Optional itself holds request data.
+      - patterns:
+          - pattern: $M.$OP($X -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $X
+      - by-side-effect: false
+        patterns:
+          - pattern: $OUT
+          - pattern: $M.orElseGet(...)
+        from: $M
+        to: $OUT
     pattern-sanitizers:
       - pattern: Integer.parseInt(...)
       - pattern: Long.parseLong(...)
@@ -296,6 +381,8 @@ rules:
           - metavariable-regex:
               metavariable: $ENC
               regex: ^encodeFor(HTML|HTMLAttribute|XML|XMLAttribute|URL)$
+      # HTML sanitization with jsoup.
+      - pattern: org.jsoup.Jsoup.clean(...)
       # Results of calls that other rules check as sinks are data from that store, not request
       # data: rows of a database query, the output of a command, the content of a file, the body
       # of a response the server fetched, directory entries, nodes an XPath expression selects.
@@ -786,9 +873,16 @@ rules:
                         - pattern: return $X;
                         - pattern-not-inside:
                             patterns:
-                              - pattern-inside: |
-                                  @$MAP($...MARGS)
-                                  String $M(...) { ... }
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      @$MAP($...MARGS)
+                                      String $M(...) { ... }
+                                  - pattern-inside: |
+                                      @$MAP($...MARGS)
+                                      reactor.core.publisher.Mono<String> $M(...) { ... }
+                                  - pattern-inside: |
+                                      @$MAP($...MARGS)
+                                      reactor.core.publisher.Flux<String> $M(...) { ... }
                               - metavariable-regex:
                                   metavariable: $MAP
                                   regex: ^(\w+\.)*(Get|Post|Put|Delete|Patch|Request)Mapping$
@@ -822,6 +916,180 @@ rules:
                 - metavariable-regex:
                     metavariable: $B
                     regex: (?s)^(?!(org\.springframework\.http\.)?ResponseEntity\s*\..*\.\s*(contentType\s*\(|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,)[^)]*(?i:html|xml|svg))
+          - focus-metavariable: $X
+      # Spring WebFlux: ServerResponse body declared with an HTML, XHTML, XML or SVG content type
+      # (and not overridden afterwards to a non-HTML type). A bare ServerResponse.ok().bodyValue(x)
+      # defaults to JSON or plain text and stays clean.
+      - patterns:
+          - pattern-either: &webflux-sr-body
+              - pattern: $SRB.bodyValue($X)
+              - pattern: $SRB.body($X, ...)
+          - pattern-not:
+              patterns:
+                - pattern-either: *webflux-sr-body
+                - metavariable-regex:
+                    metavariable: $SRB
+                    regex: (?s)^(?!(org\.springframework\.web\.reactive\.function\.server\.)?ServerResponse\s*\..*\.\s*(contentType\s*\(|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,)[^)]*(?i:html|xml|svg))
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-inside: |
+                          $SRB = $SRINIT;
+                          ...
+                      - metavariable-regex:
+                          metavariable: $SRINIT
+                          regex: (?s)^(org\.springframework\.web\.reactive\.function\.server\.)?ServerResponse\s*\..*\.\s*(contentType\s*\(|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,)[^)]*(?i:html|xml|svg)
+          - pattern-not:
+              patterns:
+                - pattern-either: *webflux-sr-body
+                - metavariable-regex:
+                    metavariable: $SRB
+                    regex: (?s).*\.\s*(contentType\s*\(|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,)[^)]*(?i:html|xml|svg)[^)]*\).*\.\s*(contentType\s*\(|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,)(?![^)]*(?i:html|xml|svg))
+          - focus-metavariable: $X
+      # Spring WebFlux: ServerHttpResponse.writeWith / writeAndFlushWith when an HTML, XHTML, XML
+      # or SVG Content-Type is set on that response's headers earlier in the method and not
+      # overridden afterwards to a non-HTML type.
+      - patterns:
+          - pattern-either: &webflux-shr-write
+              - pattern: (org.springframework.http.server.reactive.ServerHttpResponse $RESP).writeWith($X)
+              - pattern: (org.springframework.http.server.reactive.ServerHttpResponse $RESP).writeAndFlushWith($X)
+              - patterns:
+                  - pattern-inside: |
+                      $RESP = (org.springframework.web.server.ServerWebExchange $EX).getResponse();
+                      ...
+                  - pattern-either:
+                      - pattern: $RESP.writeWith($X)
+                      - pattern: $RESP.writeAndFlushWith($X)
+          - pattern-not:
+              patterns:
+                - pattern-either: *webflux-shr-write
+                - pattern-not-inside:
+                    pattern-either:
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $RESP.getHeaders().setContentType($MT);
+                                  ...
+                              - pattern-inside: |
+                                  $HDR = $RESP.getHeaders();
+                                  ...
+                                  $HDR.setContentType($MT);
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $MT
+                              regex: (?is).*(html|xml|svg)
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $RESP.getHeaders().$HSET($HN, $HV);
+                                  ...
+                              - pattern-inside: |
+                                  $HDR = $RESP.getHeaders();
+                                  ...
+                                  $HDR.$HSET($HN, $HV);
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $HSET
+                              regex: ^(set|add)$
+                          - metavariable-regex:
+                              metavariable: $HN
+                              regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
+                          - metavariable-regex:
+                              metavariable: $HV
+                              regex: (?is).*(html|xml|svg)
+          - pattern-not:
+              patterns:
+                - pattern-either: *webflux-shr-write
+                - pattern-either:
+                    - patterns:
+                        - pattern-either:
+                            - pattern-inside: |
+                                $RESP.getHeaders().setContentType($MT_H);
+                                ...
+                                $RESP.getHeaders().setContentType($MT_O);
+                                ...
+                            - pattern-inside: |
+                                $HDR = $RESP.getHeaders();
+                                ...
+                                $HDR.setContentType($MT_O);
+                                ...
+                        - metavariable-regex:
+                            metavariable: $MT_O
+                            regex: (?is)^(?!(.*(html|xml|svg)))
+                    - patterns:
+                        - pattern-inside: |
+                            $RESP.getHeaders().set($HN_O, $HV_O);
+                            ...
+                        - metavariable-regex:
+                            metavariable: $HN_O
+                            regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
+                        - metavariable-regex:
+                            metavariable: $HV_O
+                            regex: (?is)^(?!(.*(html|xml|svg)))
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either: &webflux-ex-write
+              - pattern: (org.springframework.web.server.ServerWebExchange $EX).getResponse().writeWith($X)
+              - pattern: (org.springframework.web.server.ServerWebExchange $EX).getResponse().writeAndFlushWith($X)
+          - pattern-not:
+              patterns:
+                - pattern-either: *webflux-ex-write
+                - pattern-not-inside:
+                    pattern-either:
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $EX.getResponse().getHeaders().setContentType($MT);
+                                  ...
+                              - pattern-inside: |
+                                  $HDR = $EX.getResponse().getHeaders();
+                                  ...
+                                  $HDR.setContentType($MT);
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $MT
+                              regex: (?is).*(html|xml|svg)
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $EX.getResponse().getHeaders().$HSET($HN, $HV);
+                                  ...
+                              - pattern-inside: |
+                                  $HDR = $EX.getResponse().getHeaders();
+                                  ...
+                                  $HDR.$HSET($HN, $HV);
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $HSET
+                              regex: ^(set|add)$
+                          - metavariable-regex:
+                              metavariable: $HN
+                              regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
+                          - metavariable-regex:
+                              metavariable: $HV
+                              regex: (?is).*(html|xml|svg)
+          - pattern-not:
+              patterns:
+                - pattern-either: *webflux-ex-write
+                - pattern-either:
+                    - patterns:
+                        - pattern-inside: |
+                            $EX.getResponse().getHeaders().setContentType($MT_H);
+                            ...
+                            $EX.getResponse().getHeaders().setContentType($MT_O);
+                            ...
+                        - metavariable-regex:
+                            metavariable: $MT_O
+                            regex: (?is)^(?!(.*(html|xml|svg)))
+                    - patterns:
+                        - pattern-inside: |
+                            $EX.getResponse().getHeaders().set($HN_O, $HV_O);
+                            ...
+                        - metavariable-regex:
+                            metavariable: $HN_O
+                            regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
+                        - metavariable-regex:
+                            metavariable: $HV_O
+                            regex: (?is)^(?!(.*(html|xml|svg)))
           - focus-metavariable: $X
       # Jakarta REST: a String returned, or a Response entity, from a method that produces
       # text/html, or from a class that does and a method without its own @Produces; and, under

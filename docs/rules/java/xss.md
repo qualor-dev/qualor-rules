@@ -13,6 +13,10 @@ HTTP request data written into an HTML response without encoding:
 - Servlet: the response's writer or output stream, unless a non-HTML content type was set first;
 - Spring MVC: the `String` a `@RestController` or `@ResponseBody` handler returns, and the body of
   a `ResponseEntity<String>`, unless the handler produces JSON or plain text;
+- Spring WebFlux: a `ServerResponse` body declared with an HTML, XHTML, XML or SVG content type,
+  `ServerHttpResponse.writeWith` / `writeAndFlushWith` when such a content type was set earlier on
+  that response's headers, and a `@RestController` or `@ResponseBody` handler returning
+  `Mono<String>` or `Flux<String>` with an explicit HTML, XML or SVG `produces` media type;
 - Jakarta REST: a `String` (or a `Response` built from one) under an HTML, XML or SVG media type.
 
 Values the code reads back from another system are not request data, even when request data chose
@@ -86,15 +90,18 @@ public class HelloServlet extends HttpServlet {
 <!-- begin: how-to-fix -->
 - Encode request data for its HTML context: OWASP Java Encoder `Encode.forHtml(x)` (or
   `forHtmlAttribute`, `forJavaScript`, ... for other contexts), Spring `HtmlUtils.htmlEscape(x)`.
+- When rich HTML must be kept, sanitise it with jsoup (`Jsoup.clean(x, Safelist.basic())`).
 - Render pages through an escaping template engine (Thymeleaf, JSP with `<c:out>`).
 - Where no HTML is meant, send JSON or plain text: `produces = "application/json"` or
-  `MediaType.TEXT_PLAIN_VALUE`, or `response.setContentType("application/json")` before writing.
+  `MediaType.TEXT_PLAIN_VALUE`, `ServerResponse.ok().contentType(MediaType.APPLICATION_JSON)`, or
+  `response.setContentType("application/json")` before writing.
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 
 ## Known limits
@@ -105,6 +112,12 @@ public class HelloServlet extends HttpServlet {
   a helper or a filter is not seen.
 - Spring MVC: `@ResponseBody` on a `@Controller` class, a `ResponseEntity<Object>` body and a
   content type set through an `HttpHeaders` object are not seen. XML and SVG types count as HTML.
+- Spring WebFlux: a bare `ServerResponse.ok().bodyValue(...)` or a `Mono<String>` / `Flux<String>`
+  handler without an explicit HTML, XML or SVG content type is treated as non-HTML API output. For
+  `ServerHttpResponse.writeWith` / `writeAndFlushWith`, a content type set in a filter or helper
+  method is not seen.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Jakarta REST: a `String` without `@Produces` or an explicit type is not reported (its type is
   negotiated). Under an XML or SVG type only markup the code builds is reported: a `String` return,
   or an entity that is a concatenation or `String.format` (in place or in a variable). Request text
@@ -177,6 +190,16 @@ public class HelloServlet extends HttpServlet {
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.net.http/java/net/http/HttpRequest.html>
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.net.http/java/net/http/HttpResponse.html>
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/net/URI.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpResponse.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerResponse.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
+- <https://jsoup.org/apidocs/org/jsoup/Jsoup.html>
 
 ## Tests
 
