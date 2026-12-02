@@ -1480,6 +1480,24 @@ func ConditionalDeletionUnsafe(w http.ResponseWriter, r *http.Request, cs *sessi
 	}
 	ginSess.Options(vGinTagless)
 
+	// ruleid: go.insecure-cookie
+	var vGinSwMulti ginsessions.Options
+	switch action {
+	case "logout":
+		vGinSwMulti.Path = "/"
+		vGinSwMulti.MaxAge = -1
+	}
+	ginSess.Options(vGinSwMulti)
+
+	// ruleid: go.insecure-cookie
+	var vGinTaglessMulti ginsessions.Options
+	switch {
+	case logout:
+		vGinTaglessMulti.Path = "/"
+		vGinTaglessMulti.MaxAge = -1
+	}
+	ginSess.Options(vGinTaglessMulti)
+
 	// Explicit .Options.Secure/HttpOnly = false followed by conditional deletion.
 	sessCond1, _ := cs.Get(r, "cond-1")
 	// ruleid: go.insecure-cookie
@@ -1519,6 +1537,28 @@ func ConditionalDeletionUnsafe(w http.ResponseWriter, r *http.Request, cs *sessi
 	switch {
 	case logout:
 		sessCond4.Options.MaxAge = -1
+	}
+
+	sessCond5, _ := cs.Get(r, "cond-5")
+	// ruleid: go.insecure-cookie
+	sessCond5.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sessCond5.Options.HttpOnly = false
+	switch action {
+	case "logout":
+		sessCond5.Options.Path = "/"
+		sessCond5.Options.MaxAge = -1
+	}
+
+	sessCond6, _ := cs.Get(r, "cond-6")
+	// ruleid: go.insecure-cookie
+	sessCond6.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sessCond6.Options.HttpOnly = false
+	switch {
+	case logout:
+		sessCond6.Options.Path = "/"
+		sessCond6.Options.MaxAge = -1
 	}
 
 	// Local-var .Secure/.HttpOnly = false followed by conditional deletion.
@@ -1564,6 +1604,30 @@ func ConditionalDeletionUnsafe(w http.ResponseWriter, r *http.Request, cs *sessi
 	switch {
 	case logout:
 		oLoc4.MaxAge = -1
+	}
+
+	// ok: go.insecure-cookie
+	oLoc5 := &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	oLoc5.Secure = false
+	// ruleid: go.insecure-cookie
+	oLoc5.HttpOnly = false
+	switch action {
+	case "logout":
+		oLoc5.Path = "/"
+		oLoc5.MaxAge = -1
+	}
+
+	// ok: go.insecure-cookie
+	oLoc6 := ginsessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	oLoc6.Secure = false
+	// ruleid: go.insecure-cookie
+	oLoc6.HttpOnly = false
+	switch {
+	case logout:
+		oLoc6.Path = "/"
+		oLoc6.MaxAge = -1
 	}
 
 	_ = sess.Save(r, w)

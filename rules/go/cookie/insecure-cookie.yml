@@ -693,9 +693,27 @@ rules:
                                             - pattern-not-inside: |
                                                 var $OPTS sessions.Options
                                                 ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
                                                 switch {
                                                 case ...:
                                                   $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
                                                 }
                                             - pattern: var $OPTS sessions.Options
                                       - pattern-either:
@@ -763,9 +781,27 @@ rules:
                                             - pattern-not-inside: |
                                                 $OPTS.Secure = false
                                                 ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.Secure = false
+                                                ...
                                                 switch {
                                                 case ...:
                                                   $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.Secure = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
                                                 }
                                             - pattern: $OPTS.Secure = false
                                       - pattern-not:
@@ -802,9 +838,27 @@ rules:
                                             - pattern-not-inside: |
                                                 $OPTS.HttpOnly = false
                                                 ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
                                                 switch {
                                                 case ...:
                                                   $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
                                                 }
                                             - pattern: $OPTS.HttpOnly = false
                           # gorilla/sessions store constructors and .Options.Secure/.HttpOnly = false.
@@ -955,9 +1009,27 @@ rules:
                                             - pattern-not-inside: |
                                                 $X.Options.Secure = false
                                                 ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.Secure = false
+                                                ...
                                                 switch {
                                                 case ...:
                                                   $X.Options.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.Secure = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
                                                 }
                                             - pattern: $X.Options.Secure = false
                                       - pattern-not:
@@ -994,9 +1066,27 @@ rules:
                                             - pattern-not-inside: |
                                                 $X.Options.HttpOnly = false
                                                 ...
+                                                switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
                                                 switch {
                                                 case ...:
                                                   $X.Options.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
                                                 }
                                             - pattern: $X.Options.HttpOnly = false
                           # gin-contrib/sessions/cookie store without store.Options(...).
