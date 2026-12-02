@@ -30,6 +30,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/labstack/echo/v4"
 	"github.com/microcosm-cc/bluemonday"
@@ -1746,4 +1748,467 @@ func fixtureHandler(w http.ResponseWriter, r *http.Request) {
 func TestFixtureHandler(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(fixtureHandler))
 	defer srv.Close()
+}
+
+// Fiber v2 & v3: HTML responses only when an HTML content type is set (SendString defaults to
+// text/plain and Send sets no Content-Type).
+type FiberPost struct {
+	Body string `json:"body" query:"body" form:"body"`
+	Page int    `json:"page" query:"page" form:"page"`
+}
+
+func FiberV2ChainedHTML(c *fiber.Ctx) error {
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + c.Query("name") + "</p>")
+	// ruleid: go.xss
+	c.Type("html", "utf-8").Send([]byte("<p>" + c.Params("bio") + "</p>"))
+	// ruleid: go.xss
+	c.Type("html").Status(fiber.StatusOK).SendString("<p>" + c.FormValue("note") + "</p>")
+	// ruleid: go.xss
+	c.Type("html").Status(fiber.StatusOK).Send([]byte("<p>" + c.Get("X-Title") + "</p>"))
+	// ruleid: go.xss
+	c.Status(fiber.StatusOK).Type("html").SendString("<p>" + c.Cookies("theme") + "</p>")
+	// ruleid: go.xss
+	c.Status(fiber.StatusOK).Type("svg").Send([]byte(string(c.Body())))
+	// Safe forms with chained calls, escaped HTML, and scalar helpers.
+	// ok: go.xss
+	c.JSON(fiber.Map{"name": c.Query("name")})
+	// ok: go.xss
+	c.Type("json").SendString(`{"name":"` + c.Query("name") + `"}`)
+	// ok: go.xss
+	c.Type("txt").SendString(c.Query("name"))
+	// ok: go.xss
+	c.Type("html").SendString("<p>" + html.EscapeString(c.Query("name")) + "</p>")
+	// ok: go.xss
+	c.Type("html").SendString(fmt.Sprintf("<p>Page %d</p>", c.QueryInt("page")))
+	paramPage, _ := c.ParamsInt("page")
+	// ok: go.xss
+	c.Type("html").SendString(fmt.Sprintf("<p>Page %d</p>", paramPage))
+	return nil
+}
+
+func FiberV2BareSendSafe(c *fiber.Ctx) error {
+	// Safe forms: bare SendString/Send default to text/plain or no Content-Type.
+	if c.Query("fmt") == "html" {
+		return c.Type("html").SendString("<p>static</p>")
+	}
+	// ok: go.xss
+	c.SendString("<p>" + c.Query("name") + "</p>")
+	// ok: go.xss
+	c.Send([]byte("<p>" + c.Query("name") + "</p>"))
+	// ok: go.xss
+	c.Status(fiber.StatusOK).SendString("<p>" + c.Query("name") + "</p>")
+	// ok: go.xss
+	c.Status(fiber.StatusOK).Send([]byte("<p>" + c.Query("name") + "</p>"))
+	// ok: go.xss
+	c.WriteString("<p>" + c.Query("name") + "</p>")
+	// ok: go.xss
+	c.Write([]byte("<p>" + c.Query("name") + "</p>"))
+	return nil
+}
+
+func FiberV2SetTypeHTML(c *fiber.Ctx) error {
+	c.Type("html")
+	// ruleid: go.xss
+	c.SendString("<p>" + c.Query("name") + "</p>")
+	// ruleid: go.xss
+	c.Send([]byte("<p>" + c.Params("bio") + "</p>"))
+	// ruleid: go.xss
+	c.WriteString("<p>" + c.FormValue("note") + "</p>")
+	// ruleid: go.xss
+	c.Write([]byte("<p>" + string(c.Request().Body()) + "</p>"))
+	// ruleid: go.xss
+	c.Status(fiber.StatusOK).SendString("<p>" + string(c.Request().Header.Peek("X-Title")) + "</p>")
+	// ruleid: go.xss
+	c.Status(fiber.StatusOK).Send([]byte("<p>" + c.Get("X-Bio") + "</p>"))
+	var buf bytes.Buffer
+	greeting.Execute(&buf, c.Query("name"))
+	// ruleid: go.xss
+	c.Send(buf.Bytes())
+	// ok: go.xss
+	c.SendString("<p>" + html.EscapeString(c.Query("name")) + "</p>")
+	return nil
+}
+
+func FiberV2SetHeaderHTML(c *fiber.Ctx) error {
+	c.Set("Content-Type", "text/html; charset=utf-8")
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberV2SetHeaderConstLit(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, "text/html; charset=utf-8")
+	// ruleid: go.xss
+	return c.Send([]byte("<p>" + c.Query("name") + "</p>"))
+}
+
+func FiberV2SetLitMimeHTML(c *fiber.Ctx) error {
+	c.Set("Content-Type", fiber.MIMETextHTML)
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberV2SetLitMimeHTMLUTF8(c *fiber.Ctx) error {
+	c.Set("Content-Type", fiber.MIMETextHTMLCharsetUTF8)
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberV2SetConstMimeHTML(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMETextHTML)
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberV2SetConstMimeHTMLUTF8(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberV2SetPlainText(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
+	// ok: go.xss
+	c.SendString(c.Query("name"))
+	// ok: go.xss
+	c.WriteString(c.Query("name"))
+	// ok: go.xss
+	c.Write([]byte(c.Query("name")))
+	return nil
+}
+
+func FiberV2BindersHTML(c *fiber.Ctx) error {
+	c.Type("html")
+	var b1 FiberPost
+	if err := c.BodyParser(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.xss
+	c.SendString("<p>" + b1.Body + "</p>")
+	// ok: go.xss
+	c.SendString(fmt.Sprintf("<p>%d</p>", b1.Page))
+	var b2 FiberPost
+	if c.QueryParser(&b2) == nil {
+		// ruleid: go.xss
+		c.SendString(b2.Body)
+	}
+	var b3 FiberPost
+	c.ParamsParser(&b3)
+	// ruleid: go.xss
+	c.SendString(b3.Body)
+	var b4 FiberPost
+	c.ReqHeaderParser(&b4)
+	// ruleid: go.xss
+	c.SendString(b4.Body)
+	var b5 FiberPost
+	c.CookieParser(&b5)
+	// ruleid: go.xss
+	c.SendString(b5.Body)
+	p1 := new(FiberPost)
+	c.BodyParser(p1)
+	// ruleid: go.xss
+	c.SendString(p1.Body)
+	p2 := &FiberPost{}
+	c.QueryParser(p2)
+	// ruleid: go.xss
+	c.SendString(p2.Body)
+	p3 := new(FiberPost)
+	c.ParamsParser(p3)
+	// ruleid: go.xss
+	c.SendString(p3.Body)
+	p4 := &FiberPost{}
+	c.ReqHeaderParser(p4)
+	// ruleid: go.xss
+	c.SendString(p4.Body)
+	p5 := new(FiberPost)
+	c.CookieParser(p5)
+	// ruleid: go.xss
+	c.SendString(p5.Body)
+	return nil
+}
+
+func FiberV3ChainedHTML(c fiberv3.Ctx) error {
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + c.Query("name") + "</p>")
+	// ruleid: go.xss
+	c.Type("html", "utf-8").Send([]byte("<p>" + c.Params("bio") + "</p>"))
+	// ruleid: go.xss
+	c.Type("html").Status(fiberv3.StatusOK).SendString("<p>" + c.FormValue("note") + "</p>")
+	// ruleid: go.xss
+	c.Type("html").Status(fiberv3.StatusOK).Send([]byte("<p>" + c.Get("X-Title") + "</p>"))
+	// ruleid: go.xss
+	c.Status(fiberv3.StatusOK).Type("html").SendString("<p>" + c.Cookies("theme") + "</p>")
+	// ruleid: go.xss
+	c.Status(fiberv3.StatusOK).Type("html").Send([]byte(string(c.Body())))
+	// Safe forms: JSON and scalar helpers.
+	// ok: go.xss
+	c.JSON(fiberv3.Map{"name": c.Query("name")})
+	// ok: go.xss
+	c.Type("html").SendString(fmt.Sprintf("<p>Page %d</p>", c.QueryInt("page")))
+	return nil
+}
+
+func FiberV3BareSendSafe(c fiberv3.Ctx) error {
+	if c.Query("fmt") == "html" {
+		return c.Type("html").SendString("<p>static</p>")
+	}
+	// ok: go.xss
+	c.SendString("<p>" + c.Query("name") + "</p>")
+	// ok: go.xss
+	c.Send([]byte("<p>" + c.Query("name") + "</p>"))
+	// ok: go.xss
+	c.Status(fiberv3.StatusOK).SendString("<p>" + c.Query("name") + "</p>")
+	// ok: go.xss
+	c.WriteString("<p>" + c.Query("name") + "</p>")
+	// ok: go.xss
+	c.Write([]byte("<p>" + c.Query("name") + "</p>"))
+	return nil
+}
+
+func FiberV3SetHTMLAndBinders(c fiberv3.Ctx) error {
+	c.Set(fiberv3.HeaderContentType, fiberv3.MIMETextHTMLCharsetUTF8)
+	// ruleid: go.xss
+	c.SendString("<p>" + c.Query("name") + "</p>")
+	// ruleid: go.xss
+	c.Send([]byte("<p>" + c.Params("bio") + "</p>"))
+	// ruleid: go.xss
+	c.WriteString("<p>" + string(c.Request().Body()) + "</p>")
+	// ruleid: go.xss
+	c.Write([]byte("<p>" + string(c.Request().Header.Peek("X-Title")) + "</p>"))
+	// ruleid: go.xss
+	c.Status(fiberv3.StatusOK).SendString("<p>" + c.Get("X-Name") + "</p>")
+	// ruleid: go.xss
+	c.Status(fiberv3.StatusOK).Send([]byte("<p>" + c.FormValue("note") + "</p>"))
+	var in FiberPost
+	if err := c.Bind().Body(&in); err != nil {
+		return err
+	}
+	// ruleid: go.xss
+	c.SendString(in.Body)
+	// ok: go.xss
+	c.SendString(fmt.Sprintf("<p>%d</p>", in.Page))
+	var auto FiberPost
+	if c.Bind().WithAutoHandling().Query(&auto) == nil {
+		// ruleid: go.xss
+		c.SendString(auto.Body)
+	}
+	p1 := new(FiberPost)
+	c.Bind().JSON(p1)
+	// ruleid: go.xss
+	c.SendString(p1.Body)
+	p2 := &FiberPost{}
+	c.Bind().WithAutoHandling().All(p2)
+	// ruleid: go.xss
+	c.SendString(p2.Body)
+	// RespHeader reads response headers, not request input.
+	var r1 FiberPost
+	c.Bind().RespHeader(&r1)
+	// ok: go.xss
+	c.SendString(r1.Body)
+	var r2 FiberPost
+	c.Bind().WithAutoHandling().RespHeader(&r2)
+	// ok: go.xss
+	c.SendString(r2.Body)
+	pr1 := new(FiberPost)
+	c.Bind().RespHeader(pr1)
+	// ok: go.xss
+	c.SendString(pr1.Body)
+	pr2 := &FiberPost{}
+	c.Bind().WithAutoHandling().RespHeader(pr2)
+	// ok: go.xss
+	c.SendString(pr2.Body)
+	return nil
+}
+
+func TestFiberXSS(t *testing.T) {
+	app := fiber.New()
+	app.Get("/greet", func(c *fiber.Ctx) error {
+		// ok: go.xss
+		return c.Type("html").SendString("<p>" + c.Query("name") + "</p>")
+	})
+}
+
+// Numeric conversions and literal allow-list switches sanitize values for HTML/SVG responses.
+type FiberMetric int64
+
+func FiberNumericConversionSafe(c *fiber.Ctx, lookup func(string) FiberMetric) error {
+	raw := lookup(c.Params("id"))
+	val := float64(raw)
+	c.Set("Content-Type", "image/svg+xml")
+	// ok: go.xss
+	return c.Status(fiber.StatusOK).SendString(fmt.Sprintf("<svg><text>%.1f</text></svg>", val))
+}
+
+func FiberSwitchAllowListSafe(c *fiber.Ctx) error {
+	period := c.Params("period")
+	switch period {
+	case "day":
+		_ = 1
+	case "week", "month":
+		_ = 2
+	default:
+		return c.Status(fiber.StatusBadRequest).SendString("invalid period")
+	}
+	c.Set("Content-Type", "image/svg+xml")
+	// ok: go.xss
+	return c.Status(fiber.StatusOK).Send([]byte("<svg><text>" + period + "</text></svg>"))
+}
+
+func FiberSwitchAllowListOneStmtDefault(c *fiber.Ctx) error {
+	period := c.Params("period")
+	switch period {
+	case `day`:
+		_ = 1
+	default:
+		c.Status(fiber.StatusBadRequest)
+		return c.SendString("invalid")
+	}
+	// ok: go.xss
+	return c.Type("html").SendString("<p>" + period + "</p>")
+}
+
+func FiberSwitchAllowListTwoStmtDefault(c *fiber.Ctx) error {
+	period := c.Params("period")
+	switch period {
+	case "day":
+		_ = 1
+	default:
+		c.Set("X-Err", "bad")
+		c.Status(fiber.StatusBadRequest)
+		return c.SendString("invalid")
+	}
+	// ok: go.xss
+	return c.Type("html").SendString("<p>" + period + "</p>")
+}
+
+func FiberSwitchUnsafeCases(c *fiber.Ctx, extra string, flag bool) error {
+	// Missing default branch stays tainted.
+	p1 := c.Params("p1")
+	switch p1 {
+	case "day":
+		_ = 1
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p1 + "</p>")
+
+	// Default branch that does not return stays tainted.
+	p2 := c.Params("p2")
+	switch p2 {
+	case "day":
+		_ = 1
+	default:
+		_ = 0
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p2 + "</p>")
+
+	// Conditional return inside default stays tainted.
+	p3 := c.Params("p3")
+	switch p3 {
+	case "day":
+		_ = 1
+	default:
+		if flag {
+			return nil
+		}
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p3 + "</p>")
+
+	// Sink inside default branch itself stays tainted.
+	p4 := c.Params("p4")
+	switch p4 {
+	case "day":
+		_ = 1
+	default:
+		// ruleid: go.xss
+		return c.Type("html").SendString("<p>bad: " + p4 + "</p>")
+	}
+
+	// Non-literal case values (single, first, last, middle) stay tainted.
+	p5 := c.Params("p5")
+	switch p5 {
+	case extra:
+		_ = 1
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p5 + "</p>")
+
+	p6 := c.Params("p6")
+	switch p6 {
+	case extra, "day":
+		_ = 1
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p6 + "</p>")
+
+	p7 := c.Params("p7")
+	switch p7 {
+	case "day", extra:
+		_ = 1
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p7 + "</p>")
+
+	p8 := c.Params("p8")
+	switch p8 {
+	case "day", extra, "week":
+		_ = 1
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p8 + "</p>")
+
+	// Variable reassigned in a case (only, first, last) or after switch stays tainted.
+	p9 := c.Params("p9")
+	switch p9 {
+	case "day":
+		p9 = c.Query("override")
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p9 + "</p>")
+
+	p10 := c.Params("p10")
+	switch p10 {
+	case "day":
+		p10 = c.Query("override")
+		_ = 1
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p10 + "</p>")
+
+	p11 := c.Params("p11")
+	switch p11 {
+	case "day":
+		_ = 1
+		p11 = c.Query("override")
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p11 + "</p>")
+
+	p12 := c.Params("p12")
+	switch p12 {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	p12 = c.Query("override")
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + p12 + "</p>")
+
+	return nil
 }

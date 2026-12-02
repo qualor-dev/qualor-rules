@@ -17,7 +17,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [net/http, html/template, text/template, encoding/json, os/exec, gin, echo, chi, gorilla/mux, bluemonday]
+      frameworks: [net/http, html/template, text/template, encoding/json, os/exec, gin, echo, fiber, chi, gorilla/mux, bluemonday]
       sources:
         - https://cwe.mitre.org/data/definitions/79.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
@@ -76,6 +76,11 @@ rules:
         - https://echo.labstack.com/guide/request/
         - https://echo.labstack.com/guide/response/
         - https://echo.labstack.com/guide/binding/
+        - https://docs.gofiber.io/api/ctx/
+        - https://pkg.go.dev/github.com/gofiber/fiber/v2
+        - https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.SendString
+        - https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.Type
+        - https://pkg.go.dev/github.com/gofiber/fiber/v3
         - https://pkg.go.dev/github.com/go-chi/chi/v5
         - https://pkg.go.dev/github.com/gorilla/mux
         - https://pkg.go.dev/testing
@@ -142,13 +147,15 @@ rules:
       # A map lookup keyed by request data (an allow-list of snippets) yields the map's values.
       taint_assume_safe_indexes: true
     pattern-sources:
-      # The request: net/http's *http.Request, and the same request through Gin and Echo.
+      # The request: net/http's *http.Request, and the same request through Gin, Echo and Fiber.
       - patterns:
           - pattern-either:
               - pattern: '($R : *http.Request).$F'
               - pattern: '($C : *gin.Context).Request.$F'
               - pattern: '($C : echo.Context).Request().$F'
               - pattern: '($C : *echo.Context).Request().$F'
+              - pattern: '($C : *fiber.Ctx).Request().$F'
+              - pattern: '($C : fiber.Ctx).Request().$F'
           - metavariable-regex:
               metavariable: $F
               regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|RequestURI)$
@@ -158,9 +165,11 @@ rules:
               - pattern: '($C : *gin.Context).Request.$F(...)'
               - pattern: '($C : echo.Context).Request().$F(...)'
               - pattern: '($C : *echo.Context).Request().$F(...)'
+              - pattern: '($C : *fiber.Ctx).Request().$F(...)'
+              - pattern: '($C : fiber.Ctx).Request().$F(...)'
           - metavariable-regex:
               metavariable: $F
-              regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|Referer|UserAgent)$
+              regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|Referer|UserAgent|Body|URI|PostArgs)$
       - pattern-either:
           # Route variables of routers built on net/http.
           - pattern: chi.URLParam(...)
@@ -179,7 +188,16 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(Param|ParamValues|QueryParam|QueryParams|QueryString|FormValue|FormParams|Cookie|Cookies)$
-      # Gin and Echo binding: the struct the request is bound into.
+      # Fiber (v2 and v3): path parameters, query strings, forms, headers, cookies, body and URL
+      # details. Scalar helpers (QueryInt, QueryFloat, QueryBool, ParamsInt) are not sources.
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).$M(...)'
+              - pattern: '($C : fiber.Ctx).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|Queries|Params|AllParams|Get|GetReqHeaders|GetHeaders|Cookies|Body|BodyRaw|FormValue|MultipartForm|OriginalURL|Path|BaseURL|IP|IPs|Hostname|Subdomains)$
+      # Gin, Echo and Fiber binding: the struct the request is bound into.
       - by-side-effect: true
         patterns:
           - pattern: '($C : *gin.Context).$BIND(&$X, ...)'
@@ -193,18 +211,13 @@ rules:
               - pattern: '($C : echo.Context).Bind(&$X)'
               - pattern: '($C : *echo.Context).Bind(&$X)'
           - focus-metavariable: $X
-      - by-side-effect: true
-        patterns:
-          - pattern: echo.$BIND($C, &$X)
-          - metavariable-regex:
-              metavariable: $BIND
-              regex: ^(BindBody|BindQueryParams|BindPathParams|BindPathValues|BindHeaders)$
-          - focus-metavariable: $X
-      # Echo's DefaultBinder used directly: a *echo.DefaultBinder value, `new(echo.DefaultBinder)`
-      # or `&echo.DefaultBinder{}`, made in the same function or typed.
+      # Echo's package bind functions and DefaultBinder used directly: a *echo.DefaultBinder
+      # value, `new(echo.DefaultBinder)` or `&echo.DefaultBinder{}`, made in the same function
+      # or typed.
       - by-side-effect: true
         patterns:
           - pattern-either:
+              - pattern: echo.$BIND($C, &$X)
               - pattern: '($B : *echo.DefaultBinder).$BIND($C, &$X)'
               - pattern: '($B : echo.DefaultBinder).$BIND($C, &$X)'
               - pattern: (&echo.DefaultBinder{}).$BIND($C, &$X)
@@ -238,6 +251,28 @@ rules:
                           ...
                   - pattern: $B.Bind(&$X, $C)
           - focus-metavariable: $X
+      # Fiber v2 parsers and Fiber v3 unified Bind API (direct and chained options such as
+      # WithAutoHandling). Keep the v3 method filter in a pattern-not so Bind() + regex does not
+      # multiply the prefilter CNF.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).BodyParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
       # The same binders given a pointer made with new(T) or &T{} in the same function, passed
       # without `&` (Echo's request guide: `u := new(User); c.Bind(u)`).
       - by-side-effect: true
@@ -269,6 +304,21 @@ rules:
               - pattern: '($B : *echo.DefaultBinder).Bind($X, $C)'
               - pattern: '($B : echo.DefaultBinder).Bind($X, $C)'
               - pattern: (&echo.DefaultBinder{}).Bind($X, $C)
+              - pattern: '($C : *fiber.Ctx).BodyParser($X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser($X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser($X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser($X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
           - focus-metavariable: $X
     pattern-propagators:
       # encoding/json: decoding a tainted body taints the value it fills.
@@ -512,6 +562,97 @@ rules:
           - metavariable-type:
               metavariable: $E
               types: [int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool]
+      # Go numeric type conversions (`int(x)`, `int64(x)`, `float64(x)`): the result is a number
+      # and cannot carry markup. Exact so a sink inside the argument is still reported.
+      - exact: true
+        patterns:
+          - pattern: $CONV($X)
+          - metavariable-regex:
+              metavariable: $CONV
+              regex: ^(int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64)$
+      # A switch allow-list on a variable where every case matches string literals and the
+      # default branch returns (directly, or after at most two statements): after the switch, the
+      # variable holds only one of the fixed case strings. The default branch itself, a switch
+      # with a non-literal case, or a variable reassigned in a case or after the switch stays
+      # request data.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  switch $X {
+                  default:
+                    return ...
+                  }
+                  ...
+              - pattern-inside: |
+                  switch $X {
+                  default:
+                    $A1
+                    return ...
+                  }
+                  ...
+              - pattern-inside: |
+                  switch $X {
+                  default:
+                    $A1
+                    $A2
+                    return ...
+                  }
+                  ...
+          - pattern-not-inside: |
+              switch $X {
+              default:
+                ...
+              }
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        switch $X {
+                        case $CASE:
+                          ...
+                        }
+                        ...
+                    - pattern: |
+                        switch $X {
+                        case $CASE, ...:
+                          ...
+                        }
+                        ...
+                    - pattern: |
+                        switch $X {
+                        case ..., $CASE:
+                          ...
+                        }
+                        ...
+                    - pattern: |
+                        switch $X {
+                        case ..., $CASE, ...:
+                          ...
+                        }
+                        ...
+                - metavariable-regex:
+                    metavariable: $CASE
+                    regex: ^(?!"(?:[^"\\]|\\.)*"$)(?!`[^`]*`$)
+          - pattern-not-inside: |
+              switch $X {
+              case $C:
+                $X = $V
+              }
+              ...
+          - pattern-not-inside: |
+              switch $X {
+              case $C:
+                ...
+                $X = $V
+              }
+              ...
+          - pattern-not-inside: |
+              switch $X {
+              }
+              ...
+              $X = $V
+              ...
+          - pattern: $X
       # Escaping: html.EscapeString and html/template's escapers turn <, >, &, ' and " into
       # entities or escapes (URLQueryEscaper into %XX).
       - pattern: html.EscapeString(...)
@@ -1018,4 +1159,64 @@ rules:
           - metavariable-regex:
               metavariable: $SEND
               regex: ^(Blob|Stream)$
+          - focus-metavariable: $DATA
+      # Fiber (v2 and v3): chained c.Type("html", ...).SendString/Send (also with Status).
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).SendString($DATA)'
+              - pattern: '($C : fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).SendString($DATA)'
+              - pattern: '($C : *fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Send($DATA)'
+              - pattern: '($C : fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Send($DATA)'
+              - pattern: '($C : *fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Status(...).SendString($DATA)'
+              - pattern: '($C : fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Status(...).SendString($DATA)'
+              - pattern: '($C : *fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Status(...).Send($DATA)'
+              - pattern: '($C : fiber.Ctx).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Status(...).Send($DATA)'
+              - pattern: '($C : *fiber.Ctx).Status(...).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).SendString($DATA)'
+              - pattern: '($C : fiber.Ctx).Status(...).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).SendString($DATA)'
+              - pattern: '($C : *fiber.Ctx).Status(...).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Send($DATA)'
+              - pattern: '($C : fiber.Ctx).Status(...).Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...).Send($DATA)'
+          - focus-metavariable: $DATA
+      # Fiber (v2 and v3): SendString, Send, WriteString and Write after an HTML content type was
+      # set earlier in the handler (SendString defaults to text/plain and Send sets no type).
+      # Require the HTML content type via double negation so the prefilter CNF is not multiplied.
+      - patterns:
+          - pattern-either: &fiber-html-writes
+              - pattern: '($C : *fiber.Ctx).SendString($DATA)'
+              - pattern: '($C : fiber.Ctx).SendString($DATA)'
+              - pattern: '($C : *fiber.Ctx).Send($DATA)'
+              - pattern: '($C : fiber.Ctx).Send($DATA)'
+              - pattern: '($C : *fiber.Ctx).WriteString($DATA)'
+              - pattern: '($C : fiber.Ctx).WriteString($DATA)'
+              - pattern: '($C : *fiber.Ctx).Write($DATA)'
+              - pattern: '($C : fiber.Ctx).Write($DATA)'
+              - pattern: '($C : *fiber.Ctx).Status(...).SendString($DATA)'
+              - pattern: '($C : fiber.Ctx).Status(...).SendString($DATA)'
+              - pattern: '($C : *fiber.Ctx).Status(...).Send($DATA)'
+              - pattern: '($C : fiber.Ctx).Status(...).Send($DATA)'
+          - pattern-not:
+              patterns:
+                - pattern-either: *fiber-html-writes
+                - pattern-not-inside:
+                    pattern-either:
+                      - pattern-inside: |
+                          $C.Type("=~/(?i)^\.?x?html?$|^\.?svg$|^\.?xml$/", ...)
+                          ...
+                      - pattern-inside: |
+                          $C.Set("=~/^[cC]ontent-[tT]ype$/", "=~/(?i)html|svg|xml/")
+                          ...
+                      - pattern-inside: |
+                          $C.Set(fiber.HeaderContentType, "=~/(?i)html|svg|xml/")
+                          ...
+                      - pattern-inside: |
+                          $C.Set("=~/^[cC]ontent-[tT]ype$/", fiber.MIMETextHTML)
+                          ...
+                      - pattern-inside: |
+                          $C.Set("=~/^[cC]ontent-[tT]ype$/", fiber.MIMETextHTMLCharsetUTF8)
+                          ...
+                      - pattern-inside: |
+                          $C.Set(fiber.HeaderContentType, fiber.MIMETextHTML)
+                          ...
+                      - pattern-inside: |
+                          $C.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+                          ...
           - focus-metavariable: $DATA

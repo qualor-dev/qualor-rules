@@ -13,7 +13,9 @@ HTTP request data written into an HTML response without escaping:
 - written to the response with `fmt.Fprint*`, `io.WriteString` or `Write` on an
   `http.ResponseWriter` (also Gin's `c.Writer` and Echo's `c.Response()`), unless the handler set a
   non-HTML content type first;
-- sent with Gin's `c.Data` or Echo's `c.HTML`, `c.HTMLBlob`, `c.Blob` or `c.Stream` as HTML;
+- sent with Gin's `c.Data`, Echo's `c.HTML`, `c.HTMLBlob`, `c.Blob` or `c.Stream` as HTML, or
+  Fiber's `c.SendString`, `c.Send`, `c.WriteString` or `c.Write` when the handler sets an HTML
+  content type;
 - executed by a `text/template`, which does not escape, into the response or into a buffer that
   is then written to it (its `Bytes()` or `String()`, `WriteTo`, or `io.Copy`; files and other
   readers sent this way are not reported);
@@ -102,6 +104,7 @@ func Hello(w http.ResponseWriter, r *http.Request) {
 - `os/exec`
 - Gin
 - Echo
+- Fiber (Go)
 - chi
 - gorilla/mux
 - bluemonday
@@ -109,10 +112,14 @@ func Hello(w http.ResponseWriter, r *http.Request) {
 ## Known limits
 
 <!-- begin: known-limits -->
-- A write counts as HTML unless the handler first sets a content type browsers do not render as
-  HTML, as a literal or one of Echo's JSON, JavaScript, text and binary constants. Other constants
-  (Gin's `binding.MIME*`, say) are not recognised, and the order of writes, which decides the type
-  `net/http` sniffs, is not followed.
+- A write to an `http.ResponseWriter` counts as HTML unless the handler first sets a content type
+  browsers do not render as HTML, as a literal or one of Echo's JSON, JavaScript, text and binary
+  constants. Other constants (Gin's `binding.MIME*`, say) are not recognised, and the order of
+  writes, which decides the type `net/http` sniffs, is not followed. Fiber's `c.SendString`,
+  `c.Send`, `c.WriteString` and `c.Write` count only when the handler chains `c.Type` or sets an
+  HTML, SVG or XML content type earlier in the handler.
+- A `switch` allow-list on a variable counts as safe only when every `case` is a string literal and
+  the `default` branch returns in at most two statements.
 - A `text/template` is recognised by its import and must be assigned to a variable in the same
   function or package, be a parameter, or be a field reached through the method's receiver.
   Templates built and executed in one expression (`template.Must(...).Execute(...)`), built in
@@ -194,6 +201,11 @@ func Hello(w http.ResponseWriter, r *http.Request) {
 - <https://echo.labstack.com/guide/request/>
 - <https://echo.labstack.com/guide/response/>
 - <https://echo.labstack.com/guide/binding/>
+- <https://docs.gofiber.io/api/ctx/>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.SendString>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.Type>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v3>
 - <https://pkg.go.dev/github.com/go-chi/chi/v5>
 - <https://pkg.go.dev/github.com/gorilla/mux>
 - <https://pkg.go.dev/testing>
