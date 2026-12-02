@@ -60,15 +60,19 @@ rules:
     # Django's tests.py, and tests/ or test/ directories.
     # Known limits (each has a todo line in the test file, unless it says otherwise):
     # - A logger obtained from another module or returned by an untyped helper without a local
-    #   logging.getLogger() / logging.LoggerAdapter() binding or logging.Logger annotation is missed
-    #   so non-logger .info() / .error() / .log() methods stay quiet (todoruleid).
+    #   logging.getLogger() / logging.LoggerAdapter() / logging.getLogger().getChild() /
+    #   logging.root.getChild() binding or logging.Logger annotation is missed so non-logger
+    #   .info() / .error() / .log() methods stay quiet; two-hop child loggers derived from a
+    #   parent variable (parent = logging.getLogger(...); child = parent.getChild(...)) are also
+    #   missed to keep large-module scans fast (todoruleid).
     # - Two-statement sequential .replace("\r", "") then .replace("\n", "") across reassignments
-    #   is not tracked as combined CR+LF stripping (todook).
+    #   is not tracked as combined CR+LF stripping (todook); chained .replace("\r", "\n").replace("\n", " ")
+    #   where the first replacement feeds the second target is also reported (todook).
     # - Opaque cross-file lookup helpers (unlike direct Django ORM Model.objects.get/filter/exclude
     #   calls) propagate taint from a request lookup key to the returned stored record (todook).
     # - A mixed format call such as logger.info("user=%r action=%s", req_val, "const") where the
     #   tainted argument sits in a %r slot alongside a constant %s slot is reported because format
-    #   arguments are not matched per positional index.
+    #   arguments are not matched per positional index (todook).
     # - An allow-list is recognised only as a lookup in a module-level upper-case dict literal of
     #   literals that is never mutated; a membership check (if x not in ALLOWED: return) is not
     #   recognised (todook).
@@ -723,7 +727,7 @@ rules:
                 ...
           - metavariable-regex:
               metavariable: $STYPE
-              regex: ^(?:(?:typing\.)?Optional\[)?(?:int|float|bool|(?:uuid\.)?UUID|(?:decimal\.)?Decimal|(?:datetime\.)?(?:datetime|date|time|timedelta))(?:(?:\s*\|\s*None)?\]?|\s*\|\s*None)$
+              regex: ^(?:(?:(?:typing\.)?Optional\[(?:int|float|bool|(?:uuid\.)?UUID|(?:decimal\.)?Decimal|(?:datetime\.)?(?:datetime|date|time|timedelta))\]|(?:None\s*\|\s*)?(?:int|float|bool|(?:uuid\.)?UUID|(?:decimal\.)?Decimal|(?:datetime\.)?(?:datetime|date|time|timedelta))(?:\s*\|\s*None)?)|(?:typing\.)?Annotated\[(?:(?:typing\.)?Optional\[(?:int|float|bool|(?:uuid\.)?UUID|(?:decimal\.)?Decimal|(?:datetime\.)?(?:datetime|date|time|timedelta))\]|(?:None\s*\|\s*)?(?:int|float|bool|(?:uuid\.)?UUID|(?:decimal\.)?Decimal|(?:datetime\.)?(?:datetime|date|time|timedelta))(?:\s*\|\s*None)?),[^\]]*\])$
           - pattern: $SCALAR
       # Chained CR+LF replacement removing BOTH \r and \n (2-arg replace only, safe replacement literals).
       - exact: true
@@ -738,12 +742,17 @@ rules:
           - metavariable-regex:
               metavariable: $R2
               regex: *safe-repl-lit
-      # Regex substitution removing both \r and \n (module re.sub and compiled Pattern.sub, count=0/omitted).
+      # Regex substitution removing both \r and \n (module re.sub and compiled Pattern.sub,
+      # count=0/omitted). Unlike str.replace, re.sub interprets backslash escapes and backreferences
+      # (\n, \r, \x0a, \1, \g<0>) even in raw strings, so $REPL uses a stricter no-backslash regex.
       - exact: true
         patterns:
           - pattern-either:
               - pattern: re.sub($REPAT, $REPL, $VAL)
               - pattern: re.sub($REPAT, $REPL, $VAL, count=0, ...)
+              - pattern: re.sub($REPAT, $REPL, $VAL, flags=$FLAGS)
+              - pattern: re.sub($REPAT, $REPL, $VAL, 0)
+              - pattern: re.sub($REPAT, $REPL, $VAL, 0, $FLAGS)
               - patterns:
                   - pattern-inside: |
                       $CPAT = re.compile($REPAT, ...)
@@ -756,13 +765,15 @@ rules:
                   - pattern-either:
                       - pattern: $CPAT.sub($REPL, $VAL)
                       - pattern: $CPAT.sub($REPL, $VAL, count=0)
+                      - pattern: $CPAT.sub($REPL, $VAL, 0)
           - metavariable-regex:
               metavariable: $REPAT
               regex: |-
-                ^[rRuU]{0,2}(?:"(?:\((?:\?:)?)?(?:\[(?!\^)[^\]\r\n]*(?:\\r[^\]\r\n]*\\n|\\n[^\]\r\n]*\\r)[^\]\r\n]*\]|\\s|\[\^[^\]\r\n\\]*(?:\\[^rns\r\n][^\]\r\n\\]*)*\]|\[\\x00-\\x1[fF][^\]\r\n]*\]|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r)(?:\))?[+*]?"|'(?:\((?:\?:)?)?(?:\[(?!\^)[^\]\r\n]*(?:\\r[^\]\r\n]*\\n|\\n[^\]\r\n]*\\r)[^\]\r\n]*\]|\\s|\[\^[^\]\r\n\\]*(?:\\[^rns\r\n][^\]\r\n\\]*)*\]|\[\\x00-\\x1[fF][^\]\r\n]*\]|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r)(?:\))?[+*]?')$
+                ^[rRuU]{0,2}(?:"(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\[^rn\r\n]|[^\]"\\\r\n])*(?:\\r(?:\\[^rn\r\n]|[^\]"\\\r\n])*\\n|\\n(?:\\[^rn\r\n]|[^\]"\\\r\n])*\\r)(?:\\[^rn\r\n]|[^\]"\\\r\n])*\]|\\s|\[\^(?:\\(?:[wd\-./+\[\]\\])|[\x20\x21\x23-\x5b\x5e-\x7e])+\]|\[(?!\^)(?:\\[^\]\r\n]|[^\]"\\\r\n])*\\x00-\\x1[fF](?:\\[^\]\r\n]|[^\]"\\\r\n])*\]|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r)(?:\))?[+*]?"|'(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\[^rn\r\n]|[^\]'\\\r\n])*(?:\\r(?:\\[^rn\r\n]|[^\]'\\\r\n])*\\n|\\n(?:\\[^rn\r\n]|[^\]'\\\r\n])*\\r)(?:\\[^rn\r\n]|[^\]'\\\r\n])*\]|\\s|\[\^(?:\\(?:[wd\-./+\[\]\\])|[\x20-\x26\x28-\x5b\x5e-\x7e])+\]|\[(?!\^)(?:\\[^\]\r\n]|[^\]'\\\r\n])*\\x00-\\x1[fF](?:\\[^\]\r\n]|[^\]'\\\r\n])*\]|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r)(?:\))?[+*]?')$
           - metavariable-regex:
               metavariable: $REPL
-              regex: *safe-repl-lit
+              regex: |-
+                ^(?:[uU]?"(?:\\["'t]|[^"\\\r\n])*"|[uU]?'(?:\\["'t]|[^'\\\r\n])*'|[rR]"[^"\\\r\n]*"|[rR]'[^'\\\r\n]*')$
       # str.translate removing or mapping both \r and \n (inline or via a constant maketrans table).
       - exact: true
         patterns:
@@ -779,9 +790,12 @@ rules:
                       ...
                   - pattern: $X.translate($TBL)
           - metavariable-regex:
+              metavariable: $B
+              regex: *safe-repl-lit
+          - metavariable-regex:
               metavariable: $DEL
-              regex: |-
-                ^[uU]?(?:"[^"\r\n]*(?:\\r[^"\r\n]*\\n|\\n[^"\r\n]*\\r)[^"\r\n]*"|'[^'\r\n]*(?:\\r[^'\r\n]*\\n|\\n[^'\r\n]*\\r)[^'\r\n]*')$
+              regex: &crlf-char-lit |-
+                ^[uU]?(?:"(?:\\\\|\\[^rn\r\n]|[^"\\\r\n])*(?:\\r(?:\\\\|\\[^rn\r\n]|[^"\\\r\n])*\\n|\\n(?:\\\\|\\[^rn\r\n]|[^"\\\r\n])*\\r)(?:\\\\|\\[^rn\r\n]|[^"\\\r\n])*"|'(?:\\\\|\\[^rn\r\n]|[^'\\\r\n])*(?:\\r(?:\\\\|\\[^rn\r\n]|[^'\\\r\n])*\\n|\\n(?:\\\\|\\[^rn\r\n]|[^'\\\r\n])*\\r)(?:\\\\|\\[^rn\r\n]|[^'\\\r\n])*')$
       - exact: true
         patterns:
           - pattern-either:
@@ -798,8 +812,7 @@ rules:
                   - pattern: $X.translate($TBL)
           - metavariable-regex:
               metavariable: $FROM
-              regex: |-
-                ^[uU]?(?:"[^"\r\n]*(?:\\r[^"\r\n]*\\n|\\n[^"\r\n]*\\r)[^"\r\n]*"|'[^'\r\n]*(?:\\r[^'\r\n]*\\n|\\n[^'\r\n]*\\r)[^'\r\n]*')$
+              regex: *crlf-char-lit
           - metavariable-regex:
               metavariable: $TO
               regex: *safe-repl-lit
@@ -820,16 +833,22 @@ rules:
           - metavariable-regex:
               metavariable: $MAP
               regex: |-
-                ^\{(?=[^}]*(?:"\\r"|'\\r'|13|0x0[dD])\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'))(?=[^}]*(?:"\\n"|'\\n'|10|0x0[aA])\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'))[^}]*\}$
-      # str.splitlines() (default keepends=False) joined with a single-line literal or indexed.
+                ^\{\s*(?=(?:(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*'|0[xX][0-9a-fA-F]+|\d+|ord\(\s*(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*')\s*\))\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'|[rR]"[^"\r\n]*"|[rR]'[^'\r\n]*')\s*,\s*)*(?:"\\r"|'\\r'|13|0[xX]0?[dD]|ord\(\s*(?:"\\r"|'\\r')\s*\))\s*:)(?=(?:(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*'|0[xX][0-9a-fA-F]+|\d+|ord\(\s*(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*')\s*\))\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'|[rR]"[^"\r\n]*"|[rR]'[^'\r\n]*')\s*,\s*)*(?:"\\n"|'\\n'|10|0[xX]0?[aA]|ord\(\s*(?:"\\n"|'\\n')\s*\))\s*:)(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*'|0[xX][0-9a-fA-F]+|\d+|ord\(\s*(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*')\s*\))\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'|[rR]"[^"\r\n]*"|[rR]'[^'\r\n]*')(?:\s*,\s*(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*'|0[xX][0-9a-fA-F]+|\d+|ord\(\s*(?:[uU]?"(?:\\.|[^"\\\r\n])*"|[uU]?'(?:\\.|[^'\\\r\n])*')\s*\))\s*:\s*(?:None|"(?:\\\\|\\["'t]|[^"\\\r\n])*"|'(?:\\\\|\\["'t]|[^'\\\r\n])*'|[rR]"[^"\r\n]*"|[rR]'[^'\r\n]*'))*\s*,?\s*\}$
+      # str.splitlines() (keepends=False or omitted) joined with a single-line literal or indexed.
       - exact: true
         patterns:
-          - pattern: $SEP.join($X.splitlines())
+          - pattern-either:
+              - pattern: $SEP.join($X.splitlines())
+              - pattern: $SEP.join($X.splitlines(False))
+              - pattern: $SEP.join($X.splitlines(keepends=False))
           - metavariable-regex:
               metavariable: $SEP
               regex: *safe-repl-lit
       - exact: true
-        pattern: $X.splitlines()[$IDX]
+        pattern-either:
+          - pattern: $X.splitlines()[$IDX]
+          - pattern: $X.splitlines(False)[$IDX]
+          - pattern: $X.splitlines(keepends=False)[$IDX]
       # Printf-style % formatting using only repr/ascii/numeric conversions (no %s or %c).
       - exact: true
         patterns:
@@ -838,13 +857,13 @@ rules:
               metavariable: $PCTFMT
               regex: &safe-pct-fmt |-
                 ^[rRbBuU]{0,2}(?:"(?=[^"\n]*%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu])(?:\\.|[^"\\\n%]|%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu%])*"|'(?=[^'\n]*%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu])(?:\\.|[^'\\\n%]|%(?:\([^)]+\))?[#0\- +]?(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[radioxXeEfFgGu%])*')$
-      # f-strings where every interpolation uses !r or !a conversion (repr/ascii).
-      # Uses pattern-regex instead of a bare $FSTR metavariable so non-f-string expressions are not scanned.
+      # f-strings where every interpolation uses !r or !a conversion (repr/ascii), including slices
+      # such as f"{q[:10]!r}". Uses pattern-regex instead of bare $FSTR so non-f-strings are skipped.
       - exact: true
         patterns:
           - pattern: f"..."
           - pattern-regex: |-
-              (?:[rRuU]?[fF]|[fF][rRuU]?)(?:"(?=[^"\n]*\{[^{}!:]+![ra])(?:\\.|[^{}"\\]|\{\{|\}\}|\{[^{}!:]+![ra](?::[^{}\r\n\\]*)?\})*"|'(?=[^'\n]*\{[^{}!:]+![ra])(?:\\.|[^{}'\\]|\{\{|\}\}|\{[^{}!:]+![ra](?::[^{}\r\n\\]*)?\})*')
+              (?:[rRuU]?[fF]|[fF][rRuU]?)(?:"(?=[^"\n]*\{[^{}!]+![ra])(?:\\.|[^{}"\\]|\{\{|\}\}|\{[^{}!]+![ra](?::[^{}\r\n\\]*)?\})*"|'(?=[^'\n]*\{[^{}!]+![ra])(?:\\.|[^{}'\\]|\{\{|\}\}|\{[^{}!]+![ra](?::[^{}\r\n\\]*)?\})*')
       # str.format() where every replacement field uses !r or !a conversion.
       - exact: true
         patterns:
@@ -868,6 +887,7 @@ rules:
                       ...
                   - pattern-either:
                       - pattern: logging.$LOGLEVEL(...)
+                      - pattern: logging.root.$LOGLEVEL(...)
                       - patterns:
                           - pattern: $LOG.$LOGLEVEL(...)
                           - pattern-not:
@@ -877,9 +897,17 @@ rules:
                                     metavariable: $LOGLEVEL
                                     regex: &log-level-re ^(debug|info|warning|warn|error|critical|fatal|exception)$
                                 - pattern-not: logging.getLogger(...).$LOGLEVEL(...)
+                                - pattern-not: logging.getLogger(...).getChild(...).$LOGLEVEL(...)
+                                - pattern-not: logging.root.getChild(...).$LOGLEVEL(...)
                                 - pattern-not: logging.LoggerAdapter(...).$LOGLEVEL(...)
                                 - pattern-not-inside: |
                                     $LOG = logging.getLogger(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $LOG = logging.getLogger(...).getChild(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $LOG = logging.root.getChild(...)
                                     ...
                                 - pattern-not-inside: |
                                     $LOG = logging.LoggerAdapter(...)
@@ -969,15 +997,24 @@ rules:
                       ...
                   - pattern-either:
                       - pattern: logging.log(...)
+                      - pattern: logging.root.log(...)
                       - patterns:
                           - pattern: $LOG.log(...)
                           - pattern-not:
                               patterns:
                                 - pattern: $LOG.log(...)
                                 - pattern-not: logging.getLogger(...).log(...)
+                                - pattern-not: logging.getLogger(...).getChild(...).log(...)
+                                - pattern-not: logging.root.getChild(...).log(...)
                                 - pattern-not: logging.LoggerAdapter(...).log(...)
                                 - pattern-not-inside: |
                                     $LOG = logging.getLogger(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $LOG = logging.getLogger(...).getChild(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $LOG = logging.root.getChild(...)
                                     ...
                                 - pattern-not-inside: |
                                     $LOG = logging.LoggerAdapter(...)

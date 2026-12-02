@@ -17,7 +17,7 @@ import warnings
 from django.contrib import messages
 from django.http import HttpResponse
 from django.views import View
-from fastapi import Depends, FastAPI, Security
+from fastapi import Depends, FastAPI, Query, Security
 from flask import Flask, current_app, request
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -84,6 +84,9 @@ class FakeRedis:
 
     def log(self, level, msg):
         return (level, msg)
+
+    def getChild(self, name):
+        return self
 
 
 redis_client = FakeRedis()
@@ -235,6 +238,30 @@ def flask_log_unsafe(username):
     # ruleid: python.log-injection
     logging.LoggerAdapter(logger, {}).log(logging.ERROR, "inline_adapter_log=%s", q)
 
+    # logging.root and 1-hop Logger.getChild() (inline and bound variables).
+    # ruleid: python.log-injection
+    logging.root.info("root=%s", q)
+    # ruleid: python.log-injection
+    logging.root.log(logging.WARNING, "root log=%s", q)
+    # ruleid: python.log-injection
+    logging.getLogger("app").getChild("sub").info("get_child_inline=%s", q)
+    # ruleid: python.log-injection
+    logging.getLogger("app").getChild("sub").log(logging.INFO, "get_child_inline_log=%s", q)
+    # ruleid: python.log-injection
+    logging.root.getChild("sub").warning("root_child_inline=%s", q)
+    # ruleid: python.log-injection
+    logging.root.getChild("sub").log(logging.WARNING, "root_child_inline_log=%s", q)
+    child_from_get = logging.getLogger("app").getChild("b")
+    # ruleid: python.log-injection
+    child_from_get.info("child_from_get=%s", q)
+    # ruleid: python.log-injection
+    child_from_get.log(logging.INFO, "child_from_get_log=%s", q)
+    child_from_root = logging.root.getChild("b")
+    # ruleid: python.log-injection
+    child_from_root.info("child_from_root=%s", q)
+    # ruleid: python.log-injection
+    child_from_root.log(logging.INFO, "child_from_root_log=%s", q)
+
     # Flask app.logger and current_app.logger.
     # ruleid: python.log-injection
     app.logger.info("flask app=%s", q)
@@ -287,9 +314,13 @@ def flask_log_unsafe(username):
     # ruleid: python.log-injection
     logger.info(q.replace("\r", "").replace("\n", "", 1))
     # ruleid: python.log-injection
-    logger.info(q.replace("\r", "\n").replace("\n", " "))
+    logger.info(q.replace("\n", " ").replace("\r", "\n"))
+    # ruleid: python.log-injection
+    logger.info(q.replace("\r", "").replace("\n", "\r"))
     # ruleid: python.log-injection
     logger.info(q.replace("\n", " ").replace("\r", "\r"))
+    # ruleid: python.log-injection
+    logger.info(q.replace("\r", "\r").replace("\n", " "))
     # ruleid: python.log-injection
     logger.info(q.strip())
     # ruleid: python.log-injection
@@ -302,6 +333,30 @@ def flask_log_unsafe(username):
     logger.info(re.sub(r"[\r\n]", "", q, 1))
     # ruleid: python.log-injection
     logger.info(re.sub(r"[\r\n]", "\n", q))
+    # re.sub interprets backslash escapes and backreferences even in raw strings.
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[\r\n]", r"\n", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[\r\n]", "\\n", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[\r\n]", r"\g<0>", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"([\r\n])", r"\1", q))
+    # ruleid: python.log-injection
+    logger.info(CRLF_PATTERN.sub(r"\n", q))
+    # Character classes that preserve CR/LF or match literal backslashes instead of CR/LF.
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[^\x00-\x1f]", "", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[^\x0a\x0d]", "", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[^\W]", "", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[^\D]", "", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[^\t-~]", "", q))
+    # ruleid: python.log-injection
+    logger.info(re.sub(r"[\\r\\n]", "", q))
     # ruleid: python.log-injection
     logger.info(CRLF_PATTERN.sub(" ", q, count=1))
     # ruleid: python.log-injection
@@ -312,6 +367,21 @@ def flask_log_unsafe(username):
     logger.info(q.translate(CRLF_ONLY_LF_TABLE))
     # ruleid: python.log-injection
     logger.info(q.translate(str.maketrans("", "", "\n")))
+    # str.maketrans bypasses (unsafe $B, escaped literal backslashes, substring ints, unsafe extra value).
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans("a", "\n", "\r\n")))
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans("", "", "\\r\\n")))
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans("\\r\\n", "    ")))
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans("\r\n", " \r")))
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans({113: None, 110: None})))
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans({"\r": None, "\n": None, "a": "\n"})))
+    # ruleid: python.log-injection
+    logger.info(q.translate(str.maketrans({"a": ", 13:", "\n": None})))
     # ruleid: python.log-injection
     logger.info("".join(q.splitlines(True)))
     # ruleid: python.log-injection
@@ -371,11 +441,14 @@ def flask_log_unsafe(username):
     # ruleid: python.log-injection
     _ = Order.objects.filter(name=logger.info(q))
 
-    # Exact extra=/level sanitization must not clean the variable for later statements.
+    # Exact extra=/level sanitization must not clean the variable for later statements,
+    # nor sanitize an unrelated method's extra= keyword argument.
     # ok: python.log-injection
     logger.info("structured", extra=q)
     # ruleid: python.log-injection
     logger.info("still tainted=%s", q)
+    # ruleid: python.log-injection
+    logger.info("non_log_extra=%s", external_formatter.render(extra=q))
     # ok: python.log-injection
     logger.log(q, "constant")
     # ruleid: python.log-injection
@@ -441,9 +514,17 @@ def flask_log_safe(username):
     # ok: python.log-injection
     logger.info(re.sub(r"[\r\n]+", " ", q, count=0))
     # ok: python.log-injection
+    logger.info(re.sub(r"[\r\n]+", " ", q, flags=re.ASCII))
+    # ok: python.log-injection
+    logger.info(re.sub(r"[\r\n]+", " ", q, 0))
+    # ok: python.log-injection
+    logger.info(re.sub(r"[\r\n]+", " ", q, 0, re.ASCII))
+    # ok: python.log-injection
     logger.info(CRLF_PATTERN.sub(" ", q))
     # ok: python.log-injection
     logger.info(CRLF_PATTERN.sub(" ", q, count=0))
+    # ok: python.log-injection
+    logger.info(CRLF_PATTERN.sub(" ", q, 0))
 
     # str.translate removing or mapping both CR and LF (inline and module table).
     # ok: python.log-injection
@@ -462,6 +543,10 @@ def flask_log_safe(username):
     logger.info(q.translate(str.maketrans({"\r": "", "\n": ""})))
     # ok: python.log-injection
     logger.info(q.translate(str.maketrans({10: None, 13: None})))
+    # ok: python.log-injection
+    logger.info(q.translate(str.maketrans({ord("\r"): None, ord("\n"): None})))
+    # ok: python.log-injection
+    logger.info(q.translate(str.maketrans({0xd: None, 0xa: None})))
 
     # str.splitlines() without keepends joined with a single-line separator or first line.
     # ok: python.log-injection
@@ -469,7 +554,15 @@ def flask_log_safe(username):
     # ok: python.log-injection
     logger.info("".join(q.splitlines()))
     # ok: python.log-injection
+    logger.info(" ".join(q.splitlines(False)))
+    # ok: python.log-injection
+    logger.info(" ".join(q.splitlines(keepends=False)))
+    # ok: python.log-injection
     logger.info("first=%s", q.splitlines()[0])
+    # ok: python.log-injection
+    logger.info("first_false=%s", q.splitlines(False)[0])
+    # ok: python.log-injection
+    logger.info("first_kw=%s", q.splitlines(keepends=False)[0])
 
     # Standard escaping / encoding functions.
     # ok: python.log-injection
@@ -514,6 +607,12 @@ def flask_log_safe(username):
     logger.info(f"user={q!r}")
     # ok: python.log-injection
     logger.info(f"user={q!a}")
+    # ok: python.log-injection
+    logger.info(f"user={q[:10]!r}")
+    # ok: python.log-injection
+    logging.root.info("root_safe=%r", q)
+    # ok: python.log-injection
+    logging.root.info("root_extra", extra={"u": q})
     # ok: python.log-injection
     logger.info("user={!r}".format(q))
     # ok: python.log-injection
@@ -589,6 +688,10 @@ def flask_log_safe(username):
     # ok: python.log-injection
     redis_client.log(logging.INFO, q)
     # ok: python.log-injection
+    redis_client.getChild("sub").info(q)
+    # ok: python.log-injection
+    redis_client.getChild("sub").log(logging.INFO, q)
+    # ok: python.log-injection
     fake_app.logger.info(q)
     # ok: python.log-injection
     fake_app.logger.log(logging.INFO, q)
@@ -654,11 +757,12 @@ def django_fbv_unsafe(request, slug):
 def django_scalar_typed_view(
     request,
     item_id: int,
+    opt_id: None | int,
     uid: uuid.UUID,
     since: datetime.datetime | None = None,
 ):
     # ok: python.log-injection
-    logger.info("typed scalars=%s %s %s", item_id, uid, since)
+    logger.info("typed scalars=%s %s %s %s", item_id, opt_id, uid, since)
     return HttpResponse("ok")
 
 
@@ -702,6 +806,7 @@ def fastapi_get(
     sec: Settings = Security(get_settings),
     ann_dep: Annotated[Settings, Depends(get_settings)] = None,
     ann_int: Annotated[int, "meta"] = 1,
+    ann_uuid: Annotated[uuid.UUID, Query()] = None,
     alias_dep: SettingsDep = None,
     alias_sec: SecurityDep = None,
 ):
@@ -723,6 +828,8 @@ def fastapi_get(
     logger.info("fastapi ann_dep=%s", ann_dep)
     # ok: python.log-injection
     logger.info("fastapi ann_int=%s", ann_int)
+    # ok: python.log-injection
+    logger.info("fastapi ann_uuid=%s", ann_uuid)
     # ok: python.log-injection
     logger.info("fastapi alias_dep=%s", alias_dep)
     # ok: python.log-injection
@@ -788,6 +895,12 @@ def limit_untyped_logger():
     # logging.getLogger()/LoggerAdapter binding or logging.Logger annotation is missed.
     # todoruleid: python.log-injection
     untyped.info("untyped=%s", u)
+    # Two-hop child logger derived from a parent variable is missed to avoid quadratic scans.
+    child_two_hop = logger.getChild("sub")
+    # todoruleid: python.log-injection
+    child_two_hop.info("two_hop_child=%s", u)
+    # todoruleid: python.log-injection
+    logger.getChild("sub").info("two_hop_inline=%s", u)
     return "ok"
 
 
@@ -858,4 +971,16 @@ def limit_opaque_db_helper():
     # Opaque cross-file lookup helpers propagate taint from the lookup key to the returned record.
     # todook: python.log-injection
     logger.info("record=%s", record.id)
+    return "ok"
+
+
+@app.route("/limits/mixed-format")
+def limit_mixed_format():
+    q = request.args["q"]
+    # Format arguments are not matched per positional index: %r slot next to constant %s slot is reported.
+    # todook: python.log-injection
+    logger.info("user=%r action=%s", q, "const")
+    # Chained replace where the first replacement feeds the second target is also reported.
+    # todook: python.log-injection
+    logger.info(q.replace("\r", "\n").replace("\n", " "))
     return "ok"

@@ -15,8 +15,10 @@ HTTP request data from Django, Flask, FastAPI, and Starlette handlers reaching P
 calls without neutralizing carriage-return (`\r`) and line-feed (`\n`) characters:
 
 - Module-level functions `logging.debug()`, `info()`, `warning()`, `warn()`, `error()`,
-  `critical()`, `fatal()`, `exception()`, and `log()` (including `from logging import ...`).
-- The same methods on `logging.getLogger(...)` and `logging.LoggerAdapter(...)` instances (local,
+  `critical()`, `fatal()`, `exception()`, and `log()` (including `from logging import ...` and
+  `logging.root`).
+- The same methods on `logging.getLogger(...)`, `logging.LoggerAdapter(...)`, and direct child
+  loggers from `logging.getLogger(...).getChild(...)` or `logging.root.getChild(...)` (local,
   module-level, class or `self.*` attributes, inline calls, and `logging.Logger` /
   `logging.LoggerAdapter` type-annotated parameters).
 - Flask's `app.logger` and `current_app.logger`.
@@ -109,10 +111,14 @@ def login():
 
 <!-- begin: known-limits -->
 - A logger obtained from another module or returned by an untyped helper without a local
-  `logging.getLogger()` / `logging.LoggerAdapter()` binding or `logging.Logger` annotation is
-  missed so non-logger `.info()`, `.error()`, and `.log()` methods stay quiet.
+  `logging.getLogger()`, `logging.LoggerAdapter()`, `logging.getLogger().getChild()`, or
+  `logging.root.getChild()` binding or `logging.Logger` annotation is missed so non-logger
+  `.info()`, `.error()`, and `.log()` methods stay quiet; two-hop child loggers derived from a
+  parent variable (`child = logger.getChild("sub")`) are also missed to keep large-module scans
+  fast.
 - Two-statement sequential `.replace("\r", "")` followed by `.replace("\n", "")` across
-  reassignments is not recognised as combined CR+LF stripping.
+  reassignments is not recognised as combined CR+LF stripping, nor is
+  `.replace("\r", "\n").replace("\n", " ")` where the first replacement feeds the second target.
 - Opaque cross-file lookup helpers (unlike direct Django ORM `Model.objects.get()`, `.filter()`,
   and `.exclude()` calls) propagate taint from a request lookup key to the returned stored record.
 - A mixed format call such as `logger.info("user=%r action=%s", req_val, "const")` is still
