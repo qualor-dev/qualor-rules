@@ -16,7 +16,7 @@ public sealed class TestCodeTests : TempDirs
     public void The_misuse_models_skip_what_their_OpenGrep_rules_skip()
     {
         var misuse = Intraprocedural.Snippet.Models.Rules.Where(r => r.Kind == RuleKind.Misuse).ToList();
-        Assert.Equal(6, misuse.Count);
+        Assert.Equal(7, misuse.Count);
         foreach (var rule in misuse)
         {
             var name = rule.RuleId["csharp.".Length..];

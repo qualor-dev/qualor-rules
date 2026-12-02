@@ -1,0 +1,129 @@
+rules:
+  - id: csharp.jwt-unverified
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      This code disables or bypasses JWT signature verification (`RequireSignedTokens = false`, a
+      parse-only `SignatureValidator` delegate, or `ReadJwtToken` / `ReadJsonWebToken` without
+      validating the token). An attacker can forge or modify claims such as subject or roles without
+      the signing key. Keep `RequireSignedTokens = true` (the default), remove parse-only
+      `SignatureValidator` delegates, and verify every incoming token with `ValidateToken` or
+      `ValidateTokenAsync` using trusted signing keys.
+    metadata:
+      title: JWT signature verification disabled or skipped (C#)
+      quality: security
+      cwe: ['CWE-347']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [identitymodel]
+      sources:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters.requiresignedtokens
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters.signaturevalidator
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters.validateissuersigningkey
+        - https://learn.microsoft.com/en-us/dotnet/api/system.identitymodel.tokens.jwt.jwtsecuritytokenhandler.readjwttoken
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.identitymodel.jsonwebtokens.jsonwebtokenhandler.readjsonwebtoken
+      since: 2026.12.1
+    # Definite misuse: disabling or bypassing JWT signature verification in Microsoft.IdentityModel.
+    # `ValidateIssuerSigningKey = false` (or its omission) is NOT reported: per Microsoft docs it
+    # defaults to false and controls extra SecurityKey checks (such as X509 expiry), not signature
+    # verification. Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - A conditional expression yielding `false` assigned to `RequireSignedTokens`, a parse-only
+    #   `SignatureValidator` kept in a local variable first, and a parse-only method group assigned
+    #   to `SignatureValidator` are missed by the OpenGrep rule (`todoruleid:`).
+    # - A conditional `ValidateToken` / `ValidateTokenAsync` call in the same method suppresses a
+    #   sibling `ReadJwtToken` / `ReadJsonWebToken` call (`todoruleid:`).
+    # - An unrelated type's property named `RequireSignedTokens` set to `false` is reported by the
+    #   OpenGrep rule (`todook:`).
+    # - `ReadJwtToken` / `ReadJsonWebToken` in a helper method whose caller verifies the token is
+    #   still reported (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    pattern-either:
+      # TokenValidationParameters.RequireSignedTokens = false (object initializer or property assignment).
+      - pattern: RequireSignedTokens = false
+      - pattern: $TVP.RequireSignedTokens = false
+      # Parse-only SignatureValidator delegate returning a decoded token without verification.
+      - patterns:
+          - pattern-either:
+              - pattern: SignatureValidator = $SV
+              - pattern: $TVP.SignatureValidator = $SV
+              - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator($SV)
+          - metavariable-pattern:
+              metavariable: $SV
+              patterns:
+                - pattern-either:
+                    - pattern: (...) => new JwtSecurityToken(...)
+                    - pattern: (...) => new JsonWebToken(...)
+                    - pattern: (...) => $H.ReadJwtToken(...)
+                    - pattern: (...) => $H.ReadJsonWebToken(...)
+                    - pattern: (...) => $H.ReadToken(...)
+                    - pattern: |
+                        (...) => {
+                          return new JwtSecurityToken(...);
+                        }
+                    - pattern: |
+                        (...) => {
+                          return new JsonWebToken(...);
+                        }
+                    - pattern: |
+                        (...) => {
+                          return $H.ReadJwtToken(...);
+                        }
+                    - pattern: |
+                        (...) => {
+                          return $H.ReadJsonWebToken(...);
+                        }
+                    - pattern: |
+                        (...) => {
+                          var $T = new JwtSecurityToken(...);
+                          return $T;
+                        }
+                    - pattern: |
+                        (...) => {
+                          var $T = new JsonWebToken(...);
+                          return $T;
+                        }
+      # Reading a JWT without verifying it in the same method (excluding calls inside a
+      # SignatureValidator assignment, which the branch above already reports).
+      - patterns:
+          - pattern-either:
+              - pattern: $H.ReadJwtToken(...)
+              - pattern: $H.ReadJsonWebToken(...)
+          - pattern-not-inside: SignatureValidator = $SV
+          - pattern-not-inside: $TVP.SignatureValidator = $SV
+          - pattern-not-inside: new Microsoft.IdentityModel.Tokens.SignatureValidator($SV)
+          - pattern-not-inside: |
+              $RET $M(...)
+              {
+                ...
+                $V.ValidateToken(...);
+                ...
+              }
+          - pattern-not-inside: |
+              $RET $M(...)
+              {
+                ...
+                $V.ValidateTokenAsync(...);
+                ...
+              }

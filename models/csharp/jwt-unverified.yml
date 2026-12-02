@@ -1,0 +1,56 @@
+# The engine's model of csharp.jwt-unverified (format v1, models/README.md): the misuse checks of
+# rules/csharp/jwt/jwt-unverified.yml with types in place of names.
+#
+# Sources (learn.microsoft.com): dotnet/api/microsoft.identitymodel.tokens.tokenvalidationparameters,
+# microsoft.identitymodel.tokens.tokenvalidationparameters.requiresignedtokens,
+# microsoft.identitymodel.tokens.tokenvalidationparameters.signaturevalidator,
+# microsoft.identitymodel.tokens.tokenvalidationparameters.validateissuersigningkey,
+# system.identitymodel.tokens.jwt.jwtsecuritytokenhandler.readjwttoken,
+# microsoft.identitymodel.jsonwebtokens.jsonwebtokenhandler.readjsonwebtoken;
+# cheatsheetseries.owasp.org JSON_Web_Token_Cheat_Sheet.
+#
+# Differences from the OpenGrep rule:
+# - Property-set checks bind to TokenValidationParameters by semantic type, so unrelated types with
+#   a `RequireSignedTokens` property stay quiet.
+# - `values` with `constant: false` and `returns-only:` follow local variables, constants,
+#   conditionals, and in-compilation method groups (OpenGrep needs an inline `false` or lambda).
+rule: csharp.jwt-unverified
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
+      without-call:
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ValidateToken
+        - Microsoft.IdentityModel.Tokens.TokenHandler.ValidateTokenAsync
+        - Microsoft.IdentityModel.Tokens.ISecurityTokenValidator.ValidateToken
+      message: "reads a JWT without validating its signature"
+    - method: Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ReadJsonWebToken
+      without-call:
+        - Microsoft.IdentityModel.Tokens.TokenHandler.ValidateTokenAsync
+        - Microsoft.IdentityModel.Tokens.ISecurityTokenValidator.ValidateToken
+      message: "reads a JWT without validating its signature"
+  values:
+    - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.RequireSignedTokens
+      constant: false
+      message: "disables JWT signature requirement (RequireSignedTokens = false)"
+    - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.SignatureValidator
+      returns-only:
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityToken..ctor
+        - Microsoft.IdentityModel.JsonWebTokens.JsonWebToken..ctor
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadToken
+        - Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ReadJsonWebToken
+        - Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ReadToken
+      message: "replaces JWT signature validation with a parse-only delegate"
+    - method: Microsoft.IdentityModel.Tokens.SignatureValidator..ctor
+      args: [0]
+      returns-only:
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityToken..ctor
+        - Microsoft.IdentityModel.JsonWebTokens.JsonWebToken..ctor
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
+        - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadToken
+        - Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ReadJsonWebToken
+        - Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ReadToken
+      message: "creates a parse-only SignatureValidator delegate"
