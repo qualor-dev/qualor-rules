@@ -125,6 +125,87 @@ public class UnsafeCorsConfigurations
         policy.AllowCredentials();
     }
 
+    public void WithOriginsArrayAndCollectionExpr(CorsPolicyBuilder policy)
+    {
+        // ruleid: csharp.cors-credentials
+        policy.WithOrigins(new[] { "*" }).AllowCredentials();
+        // ruleid: csharp.cors-credentials
+        policy.WithOrigins(new string[] { "https://app.example.com", "*" }).AllowCredentials();
+        // ruleid: csharp.cors-credentials
+        policy.WithOrigins(["*"]).AllowCredentials();
+    }
+
+    public void ChainedThenSeparateStatements(
+        CorsPolicyBuilder p1,
+        CorsPolicyBuilder p2,
+        CorsPolicyBuilder p3,
+        CorsPolicyBuilder p4,
+        CorsPolicyBuilder p5,
+        CorsPolicyBuilder p6,
+        CorsPolicyBuilder p7,
+        CorsPolicyBuilder p8,
+        CorsPolicyBuilder p9,
+        CorsPolicyBuilder p10)
+    {
+        // ruleid: csharp.cors-credentials
+        p1.AllowAnyHeader().AllowAnyOrigin();
+        p1.AllowCredentials();
+
+        p2.AllowCredentials();
+        // ruleid: csharp.cors-credentials
+        p2.AllowAnyHeader().AllowAnyOrigin();
+
+        // ruleid: csharp.cors-credentials
+        p3.AllowAnyOrigin();
+        p3.AllowAnyHeader().AllowCredentials();
+
+        p4.AllowAnyHeader().AllowCredentials();
+        // ruleid: csharp.cors-credentials
+        p4.AllowAnyOrigin();
+
+        // ruleid: csharp.cors-credentials
+        p5.AllowAnyHeader().AllowAnyOrigin();
+        p5.AllowAnyMethod().AllowCredentials();
+
+        p6.AllowAnyHeader().AllowCredentials();
+        // ruleid: csharp.cors-credentials
+        p6.AllowAnyMethod().AllowAnyOrigin();
+
+        // ruleid: csharp.cors-credentials
+        p7.AllowAnyOrigin().AllowAnyHeader();
+        p7.AllowCredentials();
+
+        p8.AllowCredentials();
+        // ruleid: csharp.cors-credentials
+        p8.AllowAnyOrigin().AllowAnyHeader();
+
+        // ruleid: csharp.cors-credentials
+        p9.AllowAnyOrigin();
+        p9.AllowCredentials().AllowAnyHeader();
+
+        p10.AllowCredentials().AllowAnyHeader();
+        // ruleid: csharp.cors-credentials
+        p10.AllowAnyOrigin();
+    }
+
+    public void WebApiGlobalEnableCorsCtor()
+    {
+        // ruleid: csharp.cors-credentials
+        var inlinePos = new EnableCorsAttribute("*", "*", "*") { SupportsCredentials = true };
+        // ruleid: csharp.cors-credentials
+        var inlineNamed = new EnableCorsAttribute(origins: "https://app.example.com, *", headers: "*", methods: "*") { SupportsCredentials = true };
+
+        var sepPos = new EnableCorsAttribute("*", "*", "*");
+        // ruleid: csharp.cors-credentials
+        sepPos.SupportsCredentials = true;
+
+        var sepNamed = new EnableCorsAttribute(origins: "*", headers: "*", methods: "*");
+        // ruleid: csharp.cors-credentials
+        sepNamed.SupportsCredentials = true;
+
+        _ = (inlinePos, inlineNamed, sepPos, sepNamed);
+    }
+
     public CorsPolicy NewBuilderChain()
     {
         // ruleid: csharp.cors-credentials
@@ -190,6 +271,12 @@ public class SafeCorsConfigurations
             {
                 // ok: csharp.cors-credentials
                 policy.WithOrigins("*").AllowAnyMethod();
+                // ok: csharp.cors-credentials
+                policy.WithOrigins(new[] { "*" }).AllowAnyHeader();
+                // ok: csharp.cors-credentials
+                policy.WithOrigins(new string[] { "*" }).AllowAnyHeader();
+                // ok: csharp.cors-credentials
+                policy.WithOrigins(["*"]).AllowAnyHeader();
             });
 
             options.AddPolicy("set-origin-true-no-creds", policy =>
@@ -212,26 +299,45 @@ public class SafeCorsConfigurations
         });
     }
 
-    public void SeparateBuildersSafe()
+    public void SeparateBuildersSafe(string method)
     {
         var publicPolicy = new CorsPolicyBuilder();
         // ok: csharp.cors-credentials
-        publicPolicy.AllowAnyOrigin();
+        publicPolicy.WithMethods(method).AllowAnyOrigin();
 
         var authPolicy = new CorsPolicyBuilder();
         // ok: csharp.cors-credentials
         authPolicy.WithOrigins("https://app.example.com");
-        authPolicy.AllowCredentials();
+        authPolicy.WithMethods(method).AllowCredentials();
     }
+
+    public void SafeWebApiGlobalEnableCorsCtor()
+    {
+        // ok: csharp.cors-credentials
+        var explicitOrigin = new EnableCorsAttribute("https://app.example.com", "*", "*") { SupportsCredentials = true };
+        var explicitSep = new EnableCorsAttribute("https://app.example.com", "*", "*");
+        // ok: csharp.cors-credentials
+        explicitSep.SupportsCredentials = true;
+        // ok: csharp.cors-credentials
+        var credsFalse = new EnableCorsAttribute("*", "*", "*") { SupportsCredentials = false };
+        // ok: csharp.cors-credentials
+        var noCreds = new EnableCorsAttribute("*", "*", "*");
+        _ = (explicitOrigin, explicitSep, credsFalse, noCreds);
+    }
+
+    private static bool AlwaysAllow(string origin) => true;
 
     // Known limits.
     public void Limits(CorsPolicyBuilder policy, bool isDev)
     {
-        // A predicate stored in a local variable before SetIsOriginAllowed is missed by OpenGrep
-        // (the Roslyn engine follows local delegates).
+        // A predicate stored in a local variable or method group before SetIsOriginAllowed is
+        // missed by OpenGrep (the Roslyn engine follows both).
         Func<string, bool> allowAll = _ => true;
         // todoruleid: csharp.cors-credentials
         policy.SetIsOriginAllowed(allowAll).AllowCredentials();
+
+        // todoruleid: csharp.cors-credentials
+        policy.SetIsOriginAllowed(AlwaysAllow).AllowCredentials();
 
         // A conditional expression yielding "*" passed to WithOrigins is missed by OpenGrep
         // (the Roslyn engine inspects conditional branches).

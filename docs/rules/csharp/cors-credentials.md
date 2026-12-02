@@ -14,11 +14,13 @@
 CORS policies that allow credentials together with any origin or a wildcard origin:
 
 - ASP.NET Core `CorsPolicyBuilder`: `AllowCredentials()` combined (chained in either order or in
-  separate statements on the same builder) with `AllowAnyOrigin()`, `WithOrigins` containing `"*"`,
-  or `SetIsOriginAllowed(...)` given a constant-`true` lambda or anonymous method (`_ => true`,
-  `origin => { return true; }`, `delegate { return true; }`);
-- ASP.NET Web API 2 `[EnableCors]` / `[EnableCorsAttribute]` with `SupportsCredentials = true` and
-  a wildcard origin (`"*"` or a comma-separated list containing `*`) in the `origins` argument.
+  separate statements on the same builder, including chained-then-separate calls) with
+  `AllowAnyOrigin()`, `WithOrigins` containing `"*"` (positional arguments, arrays, or C# 12
+  collection expressions), or `SetIsOriginAllowed(...)` given a constant-`true` lambda or anonymous
+  method (`_ => true`, `origin => { return true; }`, `delegate { return true; }`);
+- ASP.NET Web API 2 `[EnableCors]` / `[EnableCorsAttribute]` and global
+  `new EnableCorsAttribute(...)` (object initializer or separate `SupportsCredentials = true`
+  assignment) with a wildcard origin (`"*"` or a comma-separated list containing `*`) in `origins`.
 
 Policies with an explicit origin allow-list, policies without `AllowCredentials()` /
 `SupportsCredentials = true`, and `SetIsOriginAllowed` predicates that inspect the origin are not
@@ -103,14 +105,14 @@ public class Startup
 <!-- begin: known-limits -->
 Under `qualor dotnet end`, Qualor's Roslyn engine checks this rule in OpenGrep's place on compiled
 projects, matching by semantic types rather than syntax. It also catches delegates stored in local
-variables before `SetIsOriginAllowed`, conditional expressions yielding `"*"` passed to
-`WithOrigins`, and `const` wildcards passed to `[EnableCors]`, keeps unrelated builder types with
-`AllowAnyOrigin` / `AllowCredentials` methods quiet, and reads all C# the compiler accepts. The
-engine's own limits are listed in the [models' README](../../../models/README.md), sections "Misuse
-rules" and "Known limits". The bullets below describe the OpenGrep rule:
+variables or method groups passed to `SetIsOriginAllowed`, conditional expressions yielding `"*"`
+passed to `WithOrigins`, and `const` wildcards passed to `[EnableCors]`, keeps unrelated builder
+types with `AllowAnyOrigin` / `AllowCredentials` methods quiet, and reads all C# the compiler
+accepts. The engine's own limits are listed in the [models' README](../../../models/README.md),
+sections "Misuse rules" and "Known limits". The bullets below describe the OpenGrep rule:
 
-- A predicate delegate stored in a local variable before `SetIsOriginAllowed`, a conditional
-  expression yielding `"*"` passed to `WithOrigins`, and a `const` wildcard passed to
+- A predicate delegate stored in a local variable or method group passed to `SetIsOriginAllowed`, a
+  conditional expression yielding `"*"` passed to `WithOrigins`, and a `const` wildcard passed to
   `[EnableCors]` are missed.
 - An unrelated builder type with `AllowAnyOrigin()` and `AllowCredentials()` methods is reported.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax such as `$$"""` raw strings or

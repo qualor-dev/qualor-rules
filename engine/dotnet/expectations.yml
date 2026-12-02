@@ -113,10 +113,11 @@ must-find:
   - { rule: csharp.jwt-unverified, line: 636, why: "parameters.RequireSignedTokens = shouldVerify ? true : false: engine inspects conditional branches" }
   - { rule: csharp.jwt-unverified, line: 641, why: "parameters.SignatureValidator = parseOnly: engine follows local delegate variable" }
   - { rule: csharp.jwt-unverified, line: 645, why: "parameters.SignatureValidator = ParseOnlyMethod: engine checks in-compilation method group body" }
-  # CORS credentials: local delegate, conditional wildcard, and const attribute argument (OpenGrep Known limits; engine resolves all).
-  - { rule: csharp.cors-credentials, line: 234, why: "policy.SetIsOriginAllowed(allowAll): engine follows local delegate variable" }
-  - { rule: csharp.cors-credentials, line: 239, why: "policy.WithOrigins(isDev ? \"*\" : ...): engine inspects conditional branches" }
-  - { rule: csharp.cors-credentials, line: 246, why: "[EnableCors(AnyOrigin, ...)]: engine resolves const field values in attribute arguments" }
+  # CORS credentials: local delegate, method group, conditional wildcard, and const attribute argument (OpenGrep Known limits; engine resolves all).
+  - { rule: csharp.cors-credentials, line: 337, why: "policy.SetIsOriginAllowed(allowAll): engine follows local delegate variable" }
+  - { rule: csharp.cors-credentials, line: 340, why: "policy.SetIsOriginAllowed(AlwaysAllow): engine checks in-compilation method group body" }
+  - { rule: csharp.cors-credentials, line: 345, why: "policy.WithOrigins(isDev ? \"*\" : ...): engine inspects conditional branches" }
+  - { rule: csharp.cors-credentials, line: 352, why: "[EnableCors(AnyOrigin, ...)]: engine resolves const field values in attribute arguments" }
   # CSRF disabled: derived attribute subclassing IgnoreAntiforgeryTokenAttribute (OpenGrep Known limit; engine resolves inheritance).
   - { rule: csharp.csrf-disabled, line: 141, why: "[CustomIgnoreAntiforgery]: engine checks attribute type inheritance" }
   # Insecure cookie: target-typed new() and conditional false (OpenGrep Known limits; engine resolves both).
@@ -166,7 +167,7 @@ must-stay-quiet:
   # JWT unverified: unrelated type property (OpenGrep matches by name; engine binds to TokenValidationParameters).
   - { rule: csharp.jwt-unverified, line: 657, why: "other.RequireSignedTokens = false: engine binds by TokenValidationParameters type" }
   # CORS credentials: unrelated builder type (OpenGrep matches by name; engine binds to CorsPolicyBuilder).
-  - { rule: csharp.cors-credentials, line: 254, why: "custom.AllowAnyOrigin().AllowCredentials(): engine binds by CorsPolicyBuilder type" }
+  - { rule: csharp.cors-credentials, line: 360, why: "custom.AllowAnyOrigin().AllowCredentials(): engine binds by CorsPolicyBuilder type" }
   # CSRF disabled: unrelated DisableAntiforgery method (OpenGrep matches by name; engine binds to RoutingEndpointConventionBuilderExtensions).
   - { rule: csharp.csrf-disabled, line: 149, why: "custom.DisableAntiforgery(): engine binds by RoutingEndpointConventionBuilderExtensions declaring type" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
