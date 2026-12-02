@@ -27,6 +27,7 @@ rules:
         - https://cryptography.io/en/latest/hazmat/primitives/cryptographic-hashes/
         - https://cryptography.io/en/latest/hazmat/primitives/mac/hmac/
         - https://cryptography.io/en/latest/hazmat/primitives/twofactor/
+        - https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/
         - https://pycryptodome.readthedocs.io/en/latest/src/hash/hash.html
         - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
         - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
@@ -74,7 +75,14 @@ rules:
                           - pattern: hashlib.new("=~/^(?:md[245]|sha-?1?)$/i", ...)
                           - pattern: hashlib.new(..., name="=~/^(?:md[245]|sha-?1?)$/i", ...)
                       - pattern-not: hashlib.new(..., usedforsecurity=False, ...)
-          # cryptography: hashes.MD5() and hashes.SHA1(), excluding HMAC / HOTP / TOTP usage.
+                  - pattern: hashlib.file_digest($F, "=~/^(?:md[245]|sha-?1?)$/i", ...)
+                  - pattern: hashlib.file_digest($F, hashlib.md5, ...)
+                  - pattern: hashlib.file_digest($F, hashlib.sha1, ...)
+                  - pattern: hashlib.file_digest(..., digest="=~/^(?:md[245]|sha-?1?)$/i", ...)
+                  - pattern: hashlib.file_digest(..., digest=hashlib.md5, ...)
+                  - pattern: hashlib.file_digest(..., digest=hashlib.sha1, ...)
+          # cryptography: hashes.MD5() and hashes.SHA1(), excluding HMAC / HOTP / TOTP and
+          # HMAC-based KDF (PBKDF2HMAC, HKDF, HKDFExpand) usage.
           - patterns:
               - pattern-either:
                   - pattern: cryptography.hazmat.primitives.hashes.MD5(...)
@@ -82,14 +90,25 @@ rules:
               - pattern-not-inside: cryptography.hazmat.primitives.hmac.HMAC(...)
               - pattern-not-inside: cryptography.hazmat.primitives.twofactor.hotp.HOTP(...)
               - pattern-not-inside: cryptography.hazmat.primitives.twofactor.totp.TOTP(...)
+              - pattern-not-inside: cryptography.hazmat.primitives.kdf.pbkdf2.PBKDF2HMAC(...)
+              - pattern-not-inside: cryptography.hazmat.primitives.kdf.hkdf.HKDF(...)
+              - pattern-not-inside: cryptography.hazmat.primitives.kdf.hkdf.HKDFExpand(...)
               - pattern-not-inside: |
                   $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
                   ...
                   cryptography.hazmat.primitives.hmac.HMAC(..., $ALG, ...)
               - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.hmac.HMAC(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
                   $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
                   ...
                   cryptography.hazmat.primitives.hmac.HMAC(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.hmac.HMAC(..., algorithm=$ALG, ...)
               - pattern-not-inside: |
                   $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
                   ...
@@ -97,7 +116,63 @@ rules:
               - pattern-not-inside: |
                   $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
                   ...
+                  cryptography.hazmat.primitives.twofactor.hotp.HOTP(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
                   cryptography.hazmat.primitives.twofactor.totp.TOTP(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.twofactor.totp.TOTP(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.pbkdf2.PBKDF2HMAC(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.pbkdf2.PBKDF2HMAC(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.pbkdf2.PBKDF2HMAC(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.pbkdf2.PBKDF2HMAC(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDF(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDF(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDF(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDF(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDFExpand(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDFExpand(..., algorithm=$ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDFExpand(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.kdf.hkdf.HKDFExpand(..., algorithm=$ALG, ...)
           # PyCryptodome (Crypto.Hash and Cryptodome.Hash): MD2, MD4, MD5, SHA, SHA1, excluding HMAC.
           - patterns:
               - pattern-either:

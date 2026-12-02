@@ -13,15 +13,16 @@
 <!-- begin: what-it-finds -->
 Calls to cryptographically broken hash algorithms (`MD2`, `MD4`, `MD5`, and `SHA-1`):
 
-- `hashlib.md5(...)`, `hashlib.sha1(...)`, and `hashlib.new("md2" | "md4" | "md5" | "sha" |
-  "sha1" | "sha-1", ...)` (case-insensitive, positional or `name=`) without
-  `usedforsecurity=False`;
+- `hashlib.md5(...)`, `hashlib.sha1(...)`, `hashlib.new("md2" | "md4" | "md5" | "sha" | "sha1" |
+  "sha-1", ...)` (case-insensitive, positional or `name=`) without `usedforsecurity=False`, and
+  Python 3.11+ `hashlib.file_digest(...)` with weak algorithm names or constructors;
 - `cryptography.hazmat.primitives.hashes.MD5()` and `SHA1()`;
 - PyCryptodome (`Crypto.Hash` and `Cryptodome.Hash`) `MD2.new(...)`, `MD4.new(...)`,
   `MD5.new(...)`, `SHA.new(...)`, and `SHA1.new(...)`.
 
-Calls passing `usedforsecurity=False`, HMAC/TOTP/HOTP uses (`hmac.new`, `hmac.HMAC`, `hmac.digest`,
-`hashlib.pbkdf2_hmac`, `cryptography` `HMAC`/`HOTP`/`TOTP`, and PyCryptodome `HMAC`), and strong
+Calls passing `usedforsecurity=False`, HMAC/TOTP/HOTP and HMAC-based KDF uses (`hmac.new`,
+`hmac.HMAC`, `hmac.digest`, `hashlib.pbkdf2_hmac`, `cryptography`
+`HMAC`/`HOTP`/`TOTP`/`PBKDF2HMAC`/`HKDF`/`HKDFExpand`, and PyCryptodome `HMAC`), and strong
 algorithms (`SHA-256`, `SHA-384`, `SHA-512`, `BLAKE2b`, `BLAKE2s`, `SHA-3`) are not reported. Test
 code is not scanned.
 <!-- end: what-it-finds -->
@@ -99,6 +100,7 @@ def digest_token(token: bytes) -> str:
 - <https://cryptography.io/en/latest/hazmat/primitives/cryptographic-hashes/>
 - <https://cryptography.io/en/latest/hazmat/primitives/mac/hmac/>
 - <https://cryptography.io/en/latest/hazmat/primitives/twofactor/>
+- <https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/>
 - <https://pycryptodome.readthedocs.io/en/latest/src/hash/hash.html>
 - <https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery>
 - <https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files>
