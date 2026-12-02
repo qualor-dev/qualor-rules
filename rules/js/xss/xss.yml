@@ -142,82 +142,78 @@ rules:
       - patterns:
           - pattern-regex: '(?s)\A.*(?:,\s*(?://[^\n]*\n\s*|/\*[^*]*\*/\s*)?(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|del|options|patch|all)\s*\(\s*(?:["''`][^"''`\n,]*["''`]\s*,\s*)?["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]|@(?:Param|Query|Body|Headers|Cookies|Req|Request|UploadedFile|UploadedFiles)\s*\(|["''`](?:koa(?:-router|-bodyparser)?|@koa/(?:router|bodyparser))["''`]).*\z'
           - pattern-either:
-              # Express: the request object, the first parameter of a handler `(req, res, ...)`, carries
-              # the query string, route parameters (`/users/:id`), body, headers, cookies and the URL.
-              # The second parameter's name tells a handler from other two-parameter functions. A field
-              # destructured from the request in a declaration (`const { query: { q } } = req;`, also
-              # renamed or nested) is the same request data.
+              # Express `(req, res, ...)`, Fastify 1-parameter route handlers (`fastify.get('/path',
+              # [options], (req) => ...)` / `route({ handler })`), and NestJS `@Req()`/`@Request()`
+              # controller methods all expose the same request object (`query`, `params`, `body`,
+              # `headers`, `cookies`, `signedCookies`, `get()`, `header()`, `originalUrl`, `url`,
+              # `path`, `raw`, and declarations destructured from it). Sharing one value list keeps
+              # OpenGrep's CNF build linear instead of multiplying across three branches.
               - patterns:
                   - pattern-either:
-                      - pattern-inside: function ($REQ, $RES, ...) { ... }
-                      - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
-                  - metavariable-regex:
-                      metavariable: $RES
-                      regex: ^(res|resp|response|reply|rep|h|ctx|_res|_response)$
-                  - pattern-either:
-                      - pattern: $REQ.query
-                      - pattern: $REQ.params
-                      - pattern: $REQ.body
-                      - pattern: $REQ.headers
-                      - pattern: $REQ.cookies
-                      - pattern: $REQ.signedCookies
-                      - pattern: $REQ.get(...)
-                      - pattern: $REQ.header(...)
-                      - pattern: $REQ.originalUrl
-                      - pattern: $REQ.url
-                      - pattern: $REQ.path
-                      - pattern: $REQ.raw
                       - patterns:
                           - pattern-either:
-                              - pattern: 'var {..., query: $V, ...} = $REQ;'
-                              - pattern: 'var {..., params: $V, ...} = $REQ;'
-                              - pattern: 'var {..., body: $V, ...} = $REQ;'
-                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
-                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., signedCookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., originalUrl: $V, ...} = $REQ;'
-                              - pattern: 'var {..., url: $V, ...} = $REQ;'
-                              - pattern: 'var {..., path: $V, ...} = $REQ;'
-                              - pattern: 'var {..., raw: $V, ...} = $REQ;'
-                          - focus-metavariable: $V
+                              - pattern-inside: function ($REQ, $RES, ...) { ... }
+                              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
+                          - metavariable-regex:
+                              metavariable: $RES
+                              regex: ^(res|resp|response|reply|rep|h|ctx|_res|_response)$
                       - patterns:
                           - pattern-either:
-                              - pattern: 'var {..., query: $V, ...} = $REQ;'
-                              - pattern: 'var {..., params: $V, ...} = $REQ;'
-                              - pattern: 'var {..., body: $V, ...} = $REQ;'
-                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
-                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., signedCookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., originalUrl: $V, ...} = $REQ;'
-                              - pattern: 'var {..., url: $V, ...} = $REQ;'
-                              - pattern: 'var {..., path: $V, ...} = $REQ;'
-                              - pattern: 'var {..., raw: $V, ...} = $REQ;'
-                          - pattern: 'var {..., $F: $V, ...} = $REQ;'
-                          - focus-metavariable: $F
-              # Fastify: a handler registered with a route shorthand (`fastify.get('/path', [options],
-              # handler)`) or with `route({ handler })` may take only the request, and may destructure it.
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                      - pattern-inside: '$APP.route({..., handler: function ($REQ) { ... }, ...})'
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                        - metavariable-regex:
-                            metavariable: $ROUTE
-                            regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                        - metavariable-regex:
-                            metavariable: $PATH
-                            regex: ^(?!["'`]/)
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                        - metavariable-regex:
-                            metavariable: $REQ
-                            regex: ^(?:ctx|_ctx|context)$
+                              - pattern-inside: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                              - pattern-inside: '$APP.route({..., handler: function ($REQ) { ... }, ...})'
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $ROUTE
+                                    regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $PATH
+                                    regex: ^(?!["'`]/)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $REQ
+                                    regex: ^(?:ctx|_ctx|context)$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  class $NC {
+                                    ...
+                                    $NM(..., @Req(...) $REQ, ...) { ... }
+                                    ...
+                                  }
+                              - pattern-inside: |
+                                  class $NC {
+                                    ...
+                                    $NM(..., @Request(...) $REQ, ...) { ... }
+                                    ...
+                                  }
+                          - pattern-inside: |
+                              $NM(...) { ... }
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: |
+                                    class $NC { ... }
+                                - pattern-not-inside: |
+                                    @Controller(...)
+                                    class $NC { ... }
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern: |
+                                          class $NC {
+                                            ...
+                                            @$NRM(...)
+                                            $NM(...) { ... }
+                                            ...
+                                          }
+                                      - metavariable-regex:
+                                          metavariable: $NRM
+                                          regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
                   - pattern-either:
                       - pattern: $REQ.query
                       - pattern: $REQ.params
@@ -291,7 +287,7 @@ rules:
                             - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}: $T) { ... })'
                         - metavariable-regex:
                             metavariable: $ROUTE
-                            regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
+                            regex: ^(?!(get|head|post|put|delete|del|options|patch|all)$)
                   - pattern-not-inside:
                       patterns:
                         - pattern-either:
@@ -313,8 +309,8 @@ rules:
                             - pattern: '$APP.route({..., handler: function ({..., $F: $V, ...}: $T) { ... }, ...})'
                         - metavariable-regex:
                             metavariable: $F
-                            regex: ^(?!(query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                  - pattern-regex: (?s)\A.*\b(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)\b.*\z
+                            regex: ^(?!(query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw|request)$)
+                  - pattern-regex: (?s)\A.*\b(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw|request)\b.*\z
                   - focus-metavariable: $V
               # Next.js App Router: route handlers are functions named after an HTTP method; the request is
               # a Web Request (NextRequest) and the context's params hold the dynamic route segments. Both
@@ -484,71 +480,6 @@ rules:
                             metavariable: $NPIPE
                             regex: ^(?:ParseIntPipe|ParseFloatPipe|ParseBoolPipe|ParseUUIDPipe|ParseDatePipe|ParseEnumPipe)$
                   - focus-metavariable: $NP
-              # NestJS: @Req() / @Request() injects the underlying Express/Fastify request object.
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          class $NC {
-                            ...
-                            $NM(..., @Req(...) $NREQ, ...) { ... }
-                            ...
-                          }
-                      - pattern-inside: |
-                          class $NC {
-                            ...
-                            $NM(..., @Request(...) $NREQ, ...) { ... }
-                            ...
-                          }
-                  - pattern-inside: |
-                      $NM(...) { ... }
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: |
-                            class $NC { ... }
-                        - pattern-not-inside: |
-                            @Controller(...)
-                            class $NC { ... }
-                        - pattern-not-inside:
-                            patterns:
-                              - pattern: |
-                                  class $NC {
-                                    ...
-                                    @$NRM(...)
-                                    $NM(...) { ... }
-                                    ...
-                                  }
-                              - metavariable-regex:
-                                  metavariable: $NRM
-                                  regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
-                  - pattern-either:
-                      - patterns:
-                          - pattern: $NREQ.$NP_PROP
-                          - pattern-not:
-                              patterns:
-                                - pattern: $NREQ.$NP_PROP
-                                - metavariable-regex:
-                                    metavariable: $NP_PROP
-                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                      - pattern: $NREQ.get(...)
-                      - pattern: $NREQ.header(...)
-                      - patterns:
-                          - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                          - pattern-not:
-                              patterns:
-                                - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                                - metavariable-regex:
-                                    metavariable: $NF
-                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                          - focus-metavariable: $NV
-                      - patterns:
-                          - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                          - pattern-not:
-                              patterns:
-                                - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                                - metavariable-regex:
-                                    metavariable: $NF
-                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                          - focus-metavariable: $NF
               # Koa: middleware `(ctx, next)`, @koa/router / koa-router route handlers (including
               # del() and named routes), and 1-parameter app.use / typed Context handlers in files
               # importing Koa. `ctx.body` is the response body (never a source); the parsed request
@@ -673,7 +604,9 @@ rules:
                                     regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
                           - focus-metavariable: $KF
               # Koa handlers that destructure the context in the parameter list
-              # (`async ({ query, params, request }, next) => ...`, `router.get('/...', ({ params }) => ...)`).
+              # (`async ({ query, params, request }, next) => ...`; 1-param router handlers like
+              # `router.del('/...', ({ params }) => ...)` and `router.post('/...', ({ request }) => ...)`
+              # are covered above).
               - patterns:
                   - pattern-either:
                       - pattern: 'function ({..., $KF: $KV, ...}, next, ...) { ... }'
@@ -1467,6 +1400,18 @@ rules:
           - pattern-not: return {...};
           - pattern-not: return [...];
           - pattern-not: return Buffer.$FROM(...);
+          - pattern-not-inside: |
+              $BODY = {...};
+              ...
+              return $BODY;
+          - pattern-not-inside: |
+              $BODY = [...];
+              ...
+              return $BODY;
+          - pattern-not-inside: |
+              $BODY = Buffer.$FROM(...);
+              ...
+              return $BODY;
           - focus-metavariable: $BODY
       # NestJS route method returning visibly HTML markup without a non-HTML @Header('Content-Type').
       - patterns:
@@ -1523,6 +1468,21 @@ rules:
                       metavariable: $HTML
                       regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
                   - pattern: return $BODY;
+          - pattern-not: return {...};
+          - pattern-not: return [...];
+          - pattern-not: return Buffer.$FROM(...);
+          - pattern-not-inside: |
+              $BODY = {...};
+              ...
+              return $BODY;
+          - pattern-not-inside: |
+              $BODY = [...];
+              ...
+              return $BODY;
+          - pattern-not-inside: |
+              $BODY = Buffer.$FROM(...);
+              ...
+              return $BODY;
           - focus-metavariable: $BODY
       # Koa response: ctx.body / ctx.response.body with an explicit HTML/XML/SVG content type
       # (ctx.type / ctx.set('Content-Type', ...)), or visibly HTML markup without an explicit
@@ -1544,17 +1504,116 @@ rules:
                 - pattern-not-inside:
                     patterns:
                       - pattern-either:
-                          - pattern-inside: |
-                              $KSET.type = $TYPE;
-                              ...
+                          - patterns:
+                              - pattern-inside: |
+                                  $KSET.type = $TYPE;
+                                  ...
+                              - pattern-not-inside:
+                                  patterns:
+                                    - pattern-either:
+                                        - pattern-inside: |
+                                            $KSET.type = $TYPE;
+                                            ...
+                                            $KSET2.type = $NTYPE;
+                                            ...
+                                            $KRESP.body = $BODY;
+                                        - patterns:
+                                            - pattern-either:
+                                                - pattern-inside: |
+                                                    $KSET.type = $TYPE;
+                                                    ...
+                                                    $KSET2.set($NH, $NTYPE);
+                                                    ...
+                                                    $KRESP.body = $BODY;
+                                                - pattern-inside: |
+                                                    $KSET.type = $TYPE;
+                                                    ...
+                                                    $KSET2.set({..., $NH: $NTYPE, ...});
+                                                    ...
+                                                    $KRESP.body = $BODY;
+                                            - metavariable-regex:
+                                                metavariable: $NH
+                                                regex: (?i)^["'`]?content-type["'`]?$
+                                    - metavariable-regex:
+                                        metavariable: $KSET2
+                                        regex: ^(?:ctx|_ctx|context)(?:\s*\.\s*response)?$
+                                    - metavariable-regex:
+                                        metavariable: $NTYPE
+                                        regex: (?i)^(?!(?:.*(?:html|xml|svg)))
                           - patterns:
                               - pattern-either:
-                                  - pattern-inside: |
-                                      $KSET.set($HEADER, $TYPE);
-                                      ...
-                                  - pattern-inside: |
-                                      $KSET.set({..., $HEADER: $TYPE, ...});
-                                      ...
+                                  - patterns:
+                                      - pattern-inside: |
+                                          $KSET.set($HEADER, $TYPE);
+                                          ...
+                                      - pattern-not-inside:
+                                          patterns:
+                                            - pattern-either:
+                                                - pattern-inside: |
+                                                    $KSET.set($HEADER, $TYPE);
+                                                    ...
+                                                    $KSET2.type = $NTYPE;
+                                                    ...
+                                                    $KRESP.body = $BODY;
+                                                - patterns:
+                                                    - pattern-either:
+                                                        - pattern-inside: |
+                                                            $KSET.set($HEADER, $TYPE);
+                                                            ...
+                                                            $KSET2.set($NH, $NTYPE);
+                                                            ...
+                                                            $KRESP.body = $BODY;
+                                                        - pattern-inside: |
+                                                            $KSET.set($HEADER, $TYPE);
+                                                            ...
+                                                            $KSET2.set({..., $NH: $NTYPE, ...});
+                                                            ...
+                                                            $KRESP.body = $BODY;
+                                                    - metavariable-regex:
+                                                        metavariable: $NH
+                                                        regex: (?i)^["'`]?content-type["'`]?$
+                                            - metavariable-regex:
+                                                metavariable: $KSET2
+                                                regex: ^(?:ctx|_ctx|context)(?:\s*\.\s*response)?$
+                                            - metavariable-regex:
+                                                metavariable: $NTYPE
+                                                regex: (?i)^(?!(?:.*(?:html|xml|svg)))
+                                  - patterns:
+                                      - pattern-inside: |
+                                          $KSET.set({..., $HEADER: $TYPE, ...});
+                                          ...
+                                      - pattern-not-inside:
+                                          patterns:
+                                            - pattern-either:
+                                                - pattern-inside: |
+                                                    $KSET.set({..., $HEADER: $TYPE, ...});
+                                                    ...
+                                                    $KSET2.type = $NTYPE;
+                                                    ...
+                                                    $KRESP.body = $BODY;
+                                                - patterns:
+                                                    - pattern-either:
+                                                        - pattern-inside: |
+                                                            $KSET.set({..., $HEADER: $TYPE, ...});
+                                                            ...
+                                                            $KSET2.set($NH, $NTYPE);
+                                                            ...
+                                                            $KRESP.body = $BODY;
+                                                        - pattern-inside: |
+                                                            $KSET.set({..., $HEADER: $TYPE, ...});
+                                                            ...
+                                                            $KSET2.set({..., $NH: $NTYPE, ...});
+                                                            ...
+                                                            $KRESP.body = $BODY;
+                                                    - metavariable-regex:
+                                                        metavariable: $NH
+                                                        regex: (?i)^["'`]?content-type["'`]?$
+                                            - metavariable-regex:
+                                                metavariable: $KSET2
+                                                regex: ^(?:ctx|_ctx|context)(?:\s*\.\s*response)?$
+                                            - metavariable-regex:
+                                                metavariable: $NTYPE
+                                                regex: (?i)^(?!(?:.*(?:html|xml|svg)))
                               - metavariable-regex:
                                   metavariable: $HEADER
                                   regex: (?i)^["'`]?content-type["'`]?$
@@ -1607,6 +1666,18 @@ rules:
           - pattern-not: $KRESP.body = {...}
           - pattern-not: $KRESP.body = [...]
           - pattern-not: $KRESP.body = Buffer.$FROM(...)
+          - pattern-not-inside: |
+              $BODY = {...};
+              ...
+              $KRESP.body = $BODY;
+          - pattern-not-inside: |
+              $BODY = [...];
+              ...
+              $KRESP.body = $BODY;
+          - pattern-not-inside: |
+              $BODY = Buffer.$FROM(...);
+              ...
+              $KRESP.body = $BODY;
           - focus-metavariable: $BODY
       # A Web Response (Next.js App Router route handlers) with an HTML content type.
       - patterns:

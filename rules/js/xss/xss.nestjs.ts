@@ -94,12 +94,76 @@ export class PagesController {
     return '<div class="msg">' + req.query.msg + '</div>';
   }
 
-  // Safe cases: JSON return, plain string return without HTML Content-Type or markup,
-  // non-HTML Content-Type, escaped HTML, and scalar Parse*Pipe parameters.
+  // Safe cases: JSON object/array/Buffer returns (even containing HTML strings),
+  // plain string return without HTML Content-Type or markup, non-HTML Content-Type,
+  // escaped HTML, and scalar Parse*Pipe parameters.
   @Get('json')
   json(@Query('name') name: string) {
     // ok: js.xss
     return { name };
+  }
+
+  @Get('json-html-prop')
+  jsonHtmlProp(@Query('name') name: string) {
+    // ok: js.xss
+    return { html: `<p>${name}</p>` };
+  }
+
+  @Get('json-array-html')
+  jsonArrayHtml(@Query('name') name: string) {
+    // ok: js.xss
+    return [`<p>${name}</p>`];
+  }
+
+  @Get('buffer-html')
+  bufferHtml(@Query('name') name: string) {
+    // ok: js.xss
+    return Buffer.from(`<p>${name}</p>`);
+  }
+
+  @Get('json-var-html')
+  jsonVarHtml(@Query('name') name: string) {
+    const payload = { html: `<p>${name}</p>` };
+    // ok: js.xss
+    return payload;
+  }
+
+  @Get('array-var-html')
+  arrayVarHtml(@Query('name') name: string) {
+    const items = [`<p>${name}</p>`];
+    // ok: js.xss
+    return items;
+  }
+
+  @Get('buffer-var-html')
+  bufferVarHtml(@Query('name') name: string) {
+    const raw = Buffer.from(`<p>${name}</p>`);
+    // ok: js.xss
+    return raw;
+  }
+
+  @Get('header-json-var')
+  @Header('Content-Type', 'text/html')
+  headerJsonVar(@Query('name') name: string) {
+    const payload = { name };
+    // ok: js.xss
+    return payload;
+  }
+
+  @Get('header-array-var')
+  @Header('Content-Type', 'text/html')
+  headerArrayVar(@Query('name') name: string) {
+    const items = [name];
+    // ok: js.xss
+    return items;
+  }
+
+  @Get('header-buffer-var')
+  @Header('Content-Type', 'text/html')
+  headerBufferVar(@Query('name') name: string) {
+    const raw = Buffer.from(name);
+    // ok: js.xss
+    return raw;
   }
 
   @Get('plain-return')

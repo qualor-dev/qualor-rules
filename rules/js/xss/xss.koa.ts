@@ -55,6 +55,12 @@ router.get('/set-header-obj', async (ctx) => {
   ctx.body = String(ctx.query.svg);
 });
 
+router.get('/set-header-map', async (ctx) => {
+  ctx.set({ 'Content-Type': 'text/html; charset=utf-8' });
+  // ruleid: js.xss
+  ctx.body = String(ctx.query.html);
+});
+
 app.use(async (ctx, next) => {
   if (ctx.path === '/raw') {
     ctx.type = 'text/html';
@@ -121,6 +127,110 @@ router.get('/safe-he', async (ctx) => {
 router.get('/safe-buffer', async (ctx) => {
   // ok: js.xss
   ctx.body = Buffer.from(String(ctx.query.name));
+});
+
+router.get('/safe-var-json-html', async (ctx) => {
+  const payload = { html: `<p>${ctx.query.name}</p>` };
+  // ok: js.xss
+  ctx.body = payload;
+});
+
+router.get('/safe-var-array-html', async (ctx) => {
+  const items = [`<p>${ctx.query.name}</p>`];
+  // ok: js.xss
+  ctx.body = items;
+});
+
+router.get('/safe-var-buffer-html', async (ctx) => {
+  const raw = Buffer.from(`<p>${ctx.query.name}</p>`);
+  // ok: js.xss
+  ctx.body = raw;
+});
+
+// HTML content type overridden back to JSON or plain text before ctx.body assignment stays safe.
+router.get('/safe-override-type', async (ctx) => {
+  ctx.type = 'text/html';
+  ctx.type = 'application/json';
+  // ok: js.xss
+  ctx.body = `<p>${ctx.query.name}</p>`;
+});
+
+router.get('/safe-override-type-to-set', async (ctx) => {
+  ctx.type = 'html';
+  ctx.set('Content-Type', 'text/plain');
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-set-to-type', async (ctx) => {
+  ctx.set('Content-Type', 'text/html');
+  ctx.response.type = 'text/plain';
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-set-to-set', async (ctx) => {
+  ctx.response.set('Content-Type', 'text/html');
+  ctx.response.set('Content-Type', 'application/json');
+  // ok: js.xss
+  ctx.response.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-map-to-type', async (ctx) => {
+  ctx.set({ 'Content-Type': 'text/html' });
+  ctx.type = 'application/json';
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-type-to-map', async (ctx) => {
+  ctx.type = 'text/html';
+  ctx.set({ 'Content-Type': 'text/plain' });
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-set-to-map', async (ctx) => {
+  ctx.set('Content-Type', 'text/html');
+  ctx.set({ 'Content-Type': 'application/json' });
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-map-to-set', async (ctx) => {
+  ctx.set({ 'Content-Type': 'text/html' });
+  ctx.set('Content-Type', 'text/plain');
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/safe-override-map-to-map', async (ctx) => {
+  ctx.set({ 'Content-Type': 'text/html' });
+  ctx.set({ 'Content-Type': 'text/plain' });
+  // ok: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+// Converse: JSON/plain overridden to HTML before ctx.body MUST still fire.
+router.get('/unsafe-json-then-html-type', async (ctx) => {
+  ctx.type = 'application/json';
+  ctx.type = 'text/html';
+  // ruleid: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/unsafe-plain-then-html-set', async (ctx) => {
+  ctx.set('Content-Type', 'text/plain');
+  ctx.type = 'html';
+  // ruleid: js.xss
+  ctx.body = String(ctx.query.name);
+});
+
+router.get('/unsafe-override-after-body', async (ctx) => {
+  ctx.type = 'text/html';
+  // ruleid: js.xss
+  ctx.body = String(ctx.query.name);
+  ctx.type = 'application/json';
 });
 
 // Non-Koa helper with ctx.body is not a sink.
