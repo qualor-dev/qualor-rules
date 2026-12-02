@@ -121,8 +121,8 @@ public class OrderController {
   parameter (the request body).
 - Only scalar types (and `Mono`/`Flux` of them) count as safe: an enum, a `List<Long>` or an
   `Optional<Long>` parameter is still reported, although it cannot carry SQL.
-- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
-  references (`mono.flatMap(this::helper)` is missed).
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters (directly and across
+  chained operators), not through method references (`mono.flatMap(this::helper)` is missed).
 - A value added to a list (`List.add`) makes the whole list request data, so a constant element
   read back from the same list is reported too.
 - Taint is followed through the methods of one file, not into other files: a helper in another

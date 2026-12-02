@@ -125,7 +125,9 @@ rules:
               regex: ^(org\.springframework\.http\.)?(HttpEntity|RequestEntity)\s*<
           - pattern: $P
       # Spring WebFlux: ServerHttpRequest getters (typed, or reached through
-      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest()).
+      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest(), including inside
+      # RouterFunctions lambdas). getLocalAddress() is the server's own listening socket address
+      # and RequestPath.contextPath() is the server-configured base path, so both are excluded.
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.http.server.reactive.ServerHttpRequest $R).$WF_GET(...)
@@ -141,32 +143,65 @@ rules:
                       $R = (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest();
                       ...
                   - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern: $SR.exchange().getRequest().$WF_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.exchange().getRequest().$WF_GET(...)
+                        - pattern-not-inside: &webflux-router-fn
+                            pattern-either:
+                              - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
+                              - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                              - patterns:
+                                  - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$NEST(..., $B -> $NBODY)
+                                  - metavariable-regex:
+                                      metavariable: $NEST
+                                      regex: ^(path|nest)$
+                                  - pattern-inside: $B.$VERB(..., $SR -> $BODY)
+              - patterns:
+                  - pattern-inside: |
+                      $R = $SR.exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-inside: |
+                            $R = $SR.exchange().getRequest();
+                            ...
+                        - pattern: $R.$WF_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
           - metavariable-regex:
               metavariable: $WF_GET
-              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress|getLocalAddress)$
-          # RequestPath.contextPath() is the server-configured application base path (like Servlet
-          # getContextPath()), not attacker-controlled request data.
+              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress)$
           - pattern-not-inside: $ANY.getPath().contextPath()
       # Spring WebFlux: ServerWebExchange form and multipart bodies (directly or through
-      # ServerRequest.exchange()).
+      # ServerRequest.exchange(), including inside RouterFunctions lambdas).
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.web.server.ServerWebExchange $E).$EX_GET(...)
               - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().$EX_GET(...)
+              - patterns:
+                  - pattern: $SR.exchange().$EX_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.exchange().$EX_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
           - metavariable-regex:
               metavariable: $EX_GET
               regex: ^(getFormData|getMultipartData)$
       # Spring WebFlux functional endpoints: ServerRequest getters on a typed parameter or on the
-      # untyped lambda parameter of RouterFunctions.route(...). Scalar body targets
-      # (bodyToMono(Integer.class), etc.) are excluded.
+      # untyped lambda parameter of RouterFunctions.route(...) (direct, builder, or nested
+      # path/nest builder). Scalar body targets (bodyToMono(Integer.class), etc.) are excluded.
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).$SR_GET(...)
               - patterns:
-                  - pattern-either:
-                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
-                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                  - pattern-regex: (?s)\A.*\bRouterFunctions\b.*\z
                   - pattern: $SR.$SR_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.$SR_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
           - metavariable-regex:
               metavariable: $SR_GET
               regex: ^(queryParam|queryParams|pathVariable|pathVariables|headers|cookies|bodyToMono|bodyToFlux|body|formData|multipartData|uri|uriBuilder|path|pathContainer|remoteAddress)$
@@ -206,8 +241,8 @@ rules:
         from: $X
         to: $SB
       # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
-      # into its single-argument lambda parameter, and keep Optional.orElseGet tainted when the
-      # Optional itself holds request data.
+      # into its single-argument lambda parameter (directly or across chained operators without
+      # tainting constant expressions inside earlier lambdas).
       - patterns:
           - pattern: $M.$OP($X -> $BODY)
           - metavariable-regex:
@@ -215,10 +250,25 @@ rules:
               regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
         from: $M
         to: $X
+      - patterns:
+          - pattern: $M.$OP1(...). ... .$OP2($Y -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP1
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|defaultIfEmpty|switchIfEmpty)$
+          - metavariable-regex:
+              metavariable: $OP2
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $Y
+      # Optional.orElseGet: propagate to an assigned variable (never tainting constant sinks inside
+      # a fallback block) and inline for constant-string lambdas.
+      - pattern: $V = $M.orElseGet(...);
+        from: $M
+        to: $V
       - by-side-effect: false
         patterns:
           - pattern: $OUT
-          - pattern: $M.orElseGet(...)
+          - pattern: $M.orElseGet(() -> "$CONST")
         from: $M
         to: $OUT
     pattern-sanitizers:
@@ -226,6 +276,13 @@ rules:
       - pattern: Long.parseLong(...)
       - pattern: Integer.valueOf(...)
       - pattern: Long.valueOf(...)
+      # Spring WebFlux: RequestPath.contextPath() is the server-configured application base path.
+      - exact: true
+        patterns:
+          - pattern-inside: |
+              $RP = $ANY.getPath();
+              ...
+          - pattern: $RP.contextPath()
       # Allow-list lookups yield only values the code holds: Map.of(...) of literals and constants,
       # in a static final field or in place, looked up with get(key) or getOrDefault(key, a
       # literal or constant), and constants of an enum declared in this file. A map filled from
@@ -374,7 +431,8 @@ rules:
               regex: ^(createQuery|createNativeQuery|createSQLQuery|createSelectionQuery|createMutationQuery)$
           - focus-metavariable: $SQL
       # Spring R2DBC and R2DBC SPI: the SQL text of DatabaseClient.sql, Connection.createStatement
-      # and Batch.add (bind(...) / bindValues(...) bind parameter values).
+      # and Batch.add (bind(...) / bindValues(...) bind parameter values). Supplier<String> lambdas
+      # are handled by the dedicated sink below.
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.r2dbc.core.DatabaseClient $DC).sql($SQL)
@@ -385,16 +443,22 @@ rules:
               - pattern: (io.r2dbc.spi.Connection $RC).createStatement($SQL)
               - pattern: (io.r2dbc.spi.Batch $RB).add($SQL)
               - pattern: (io.r2dbc.spi.Connection $RC).createBatch(). ... .add($SQL)
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^\s*(?!\(\s*\)\s*->)
           - focus-metavariable: $SQL
       # Spring R2DBC: a var-held DatabaseClient or ConnectionFactory.create() lambda connection.
       # Context is checked by exclusion to keep the prefilter small.
       - patterns:
           - pattern: $DC.sql($SQL)
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: ^\s*(?!\(\s*\)\s*->)
           - pattern-not:
               patterns:
                 - pattern: $DC.sql($SQL)
                 - pattern-not-inside:
-                    pattern-either:
+                    pattern-either: &r2dbc-var-dc
                       - pattern-inside: |
                           $DC = org.springframework.r2dbc.core.DatabaseClient.create(...);
                           ...
@@ -404,17 +468,51 @@ rules:
                       - pattern-inside: |
                           $DC = (org.springframework.data.r2dbc.core.R2dbcEntityTemplate $RT).getDatabaseClient();
                           ...
+                      - pattern-inside: |
+                          $DC = (org.springframework.data.r2dbc.core.R2dbcEntityOperations $RT).getDatabaseClient();
+                          ...
           - focus-metavariable: $SQL
       - patterns:
-          - pattern: $RC.createStatement($SQL)
+          - pattern-either: &r2dbc-cf-conn
+              - pattern: $RC.createStatement($SQL)
+              - pattern: $RC.createBatch(). ... .add($SQL)
           - pattern-not:
               patterns:
-                - pattern: $RC.createStatement($SQL)
-                - pattern-not-inside: Mono.from((io.r2dbc.spi.ConnectionFactory $CF).create()). ... .$OP($RC -> $BODY)
+                - pattern-either: *r2dbc-cf-conn
+                - pattern-not-inside:
+                    pattern-either:
+                      - pattern-inside: Mono.from((io.r2dbc.spi.ConnectionFactory $CF).create()). ... .$OP($RC -> $BODY)
+                      - pattern-inside: Flux.from((io.r2dbc.spi.ConnectionFactory $CF).create()). ... .$OP($RC -> $BODY)
+                      - pattern-inside: Mono.usingWhen((io.r2dbc.spi.ConnectionFactory $CF).create(), $RC -> $BODY, ...)
+                      - pattern-inside: Flux.usingWhen((io.r2dbc.spi.ConnectionFactory $CF).create(), $RC -> $BODY, ...)
           - focus-metavariable: $SQL
-      # Spring R2DBC: DatabaseClient.sql(Supplier<String>) with an expression or block lambda.
+      # Spring R2DBC: DatabaseClient.sql(Supplier<String>) with an expression or block lambda on
+      # any DatabaseClient receiver, excluding constant-SQL ternaries.
       - patterns:
-          - pattern-either:
-              - pattern: (org.springframework.r2dbc.core.DatabaseClient $DC).sql(() -> { ... return $SQL; })
-              - pattern: (org.springframework.r2dbc.core.DatabaseClient $DC).sql(() -> <... $SQL ...>)
+          - pattern-either: &r2dbc-dc-supplier
+              - pattern: $DC.sql(() -> { ... return $SQL; })
+              - patterns:
+                  - pattern: $DC.sql(() -> $SQL)
+                  - metavariable-regex:
+                      metavariable: $SQL
+                      regex: ^\s*(?!\{)
+          - pattern-not:
+              patterns:
+                - pattern-either: *r2dbc-dc-supplier
+                - pattern-not: (org.springframework.r2dbc.core.DatabaseClient $DC).sql(...)
+                - pattern-not: org.springframework.r2dbc.core.DatabaseClient.create(...).sql(...)
+                - pattern-not: org.springframework.r2dbc.core.DatabaseClient.builder(). ... .build().sql(...)
+                - pattern-not: (org.springframework.data.r2dbc.core.R2dbcEntityTemplate $RT).getDatabaseClient().sql(...)
+                - pattern-not: (org.springframework.data.r2dbc.core.R2dbcEntityOperations $RT).getDatabaseClient().sql(...)
+                - pattern-not-inside:
+                    pattern-either: *r2dbc-var-dc
+          - pattern-not:
+              patterns:
+                - pattern: '$DC.sql(() -> $COND ? $A : $B)'
+                - metavariable-regex:
+                    metavariable: $A
+                    regex: ^("([^"\\]|\\.)*"|[A-Z][A-Z0-9_]*)$
+                - metavariable-regex:
+                    metavariable: $B
+                    regex: ^("([^"\\]|\\.)*"|[A-Z][A-Z0-9_]*)$
           - focus-metavariable: $SQL
