@@ -88,8 +88,9 @@ public class Unzipper {
 <!-- begin: how-to-fix -->
 - Normalise the joined path and skip or refuse the entry unless it still starts with the
   destination: `target.normalize().startsWith(dest)` (with a normalised, absolute `dest`). For
-  `jdk.zipfs`, relativise against the archive root first (`dest.resolve(root.relativize(entry).toString()).normalize()`)
-  and still verify `startsWith(dest)`.
+  `jdk.zipfs`, relativise against the archive root first
+  (`dest.resolve(root.relativize(entry).toString()).normalize()`) and still verify
+  `startsWith(dest)`.
 - Or compare canonical paths: `file.getCanonicalPath()` must start with the destination's canonical
   path plus `File.separator`.
 - Or keep only the last name element (`Path.getFileName()`), or use Commons Compress
