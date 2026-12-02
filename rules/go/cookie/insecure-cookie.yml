@@ -83,6 +83,9 @@ rules:
     #   (`store.Options(sessions.Options{...})` is still checked) (`todoruleid:`).
     # - Flags set by a helper function (`harden(c)`, `hardenGorillaStore(store)`,
     #   `hardenGinStore(store)`) are not followed, so the cookie or store is reported (`todook:`).
+    # - A session store placed inside a struct literal (`app := &App{store: ...}`) and configured
+    #   via `app.store.Options` is not correlated (OpenGrep Go does not unify a struct-literal
+    #   field key with a dot-access field name), so the store constructor is reported (`todook:`).
     # - Cookie helpers are matched by name, not by type: when two types have methods of the same
     #   name, a flagless one makes the call of the other reported too (`todook:`).
     # - A cookie deleted with another negative MaxAge than -1, or expired at another past time
@@ -102,8 +105,9 @@ rules:
       # form that came to 6.5 MB and 0.4 s per file. Keep the imports here only, and the calls
       # as pattern-inside: a positive pattern here adds ranges of its own, and a safe call nested
       # in the argument of a reported one would be reported too. Gin and Echo v4/v5 are joined
-      # into one branch because their typed receivers (`*gin.Context`, `echo.Context`,
-      # `*echo.Context`) cannot cross-match across imports, keeping P1 at 2^3 = 8 CNF clauses.
+      # into one P1 branch to keep P1 at 2^3 = 8 CNF clauses; top-level `pattern-not` guards at
+      # the end of `patterns` enforce each framework's exact import path (zero CNF cost) so a
+      # same-named package from another import path cannot cross-match.
       - pattern-either:
           - patterns:
               - pattern-inside: |
@@ -487,6 +491,16 @@ rules:
                                             - pattern-not-inside: |
                                                 $OPTS = &sessions.Options{...}
                                                 ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
                                                 switch $SW {
                                                 case ...:
                                                   $OPTS.MaxAge = -1
@@ -495,6 +509,22 @@ rules:
                                                 $OPTS = &sessions.Options{...}
                                                 ...
                                                 switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = &sessions.Options{...}
+                                                ...
+                                                switch {
                                                 case ...:
                                                   ...
                                                   $OPTS.MaxAge = -1
@@ -519,6 +549,16 @@ rules:
                                             - pattern-not-inside: |
                                                 $OPTS = sessions.Options{...}
                                                 ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
                                                 switch $SW {
                                                 case ...:
                                                   $OPTS.MaxAge = -1
@@ -527,6 +567,22 @@ rules:
                                                 $OPTS = sessions.Options{...}
                                                 ...
                                                 switch $SW {
+                                                case ...:
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS = sessions.Options{...}
+                                                ...
+                                                switch {
                                                 case ...:
                                                   ...
                                                   $OPTS.MaxAge = -1
@@ -581,8 +637,9 @@ rules:
                                                         $OPTS.HttpOnly = $HV
                                                     - pattern: $OPTS = $LIT
                                                     - focus-metavariable: $LIT
-                                  # var opts sessions.Options assigned to .Options or passed to .Options(...)
-                                  # without both flags (and not deleting).
+                                  # var opts sessions.Options assigned to .Options, passed to
+                                  # .Options(...), or returned by a helper, without both flags (and
+                                  # not unconditionally deleting).
                                   - patterns:
                                       - pattern-either:
                                           - pattern-inside: |
@@ -593,11 +650,54 @@ rules:
                                               var $OPTS sessions.Options
                                               ...
                                               $S.Options($OPTS)
+                                          - pattern-inside: |
+                                              var $OPTS sessions.Options
+                                              ...
+                                              return $OPTS
+                                          - pattern-inside: |
+                                              var $OPTS sessions.Options
+                                              ...
+                                              return &$OPTS
                                       - pattern: var $OPTS sessions.Options
-                                      - pattern-not-inside: |
-                                          var $OPTS sessions.Options
-                                          ...
-                                          $OPTS.MaxAge = -1
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
+                                                $OPTS.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                var $OPTS sessions.Options
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern: var $OPTS sessions.Options
                                       - pattern-either:
                                           - patterns:
                                               - pattern: var $OPTS sessions.Options
@@ -611,24 +711,102 @@ rules:
                                                   var $OPTS sessions.Options
                                                   ...
                                                   $OPTS.HttpOnly = $HV
-                                  # Explicit field assignment to false on a local sessions.Options variable.
+                                  # Explicit field assignment to false on a local or typed
+                                  # sessions.Options variable/parameter (excluding unconditional
+                                  # cookie deletion via MaxAge: -1 / MaxAge = -1).
                                   - patterns:
                                       - pattern-either:
-                                          - pattern-inside: |
-                                              $OPTS = &sessions.Options{...}
-                                              ...
-                                          - pattern-inside: |
-                                              $OPTS = sessions.Options{...}
-                                              ...
-                                          - pattern-inside: |
-                                              var $OPTS sessions.Options
-                                              ...
-                                      - pattern-either:
-                                          - pattern: $OPTS.Secure = false
-                                          - pattern: $OPTS.HttpOnly = false
+                                          - pattern: '($OPTS : *sessions.Options).Secure = false'
+                                          - pattern: '($OPTS : *sessions.Options).HttpOnly = false'
+                                          - pattern: '($OPTS : sessions.Options).Secure = false'
+                                          - pattern: '($OPTS : sessions.Options).HttpOnly = false'
+                                      - pattern-not-inside: |
+                                          $OPTS = &sessions.Options{..., MaxAge: -1, ...}
+                                          ...
+                                      - pattern-not-inside: |
+                                          $OPTS = sessions.Options{..., MaxAge: -1, ...}
+                                          ...
                                       - pattern-not-inside: |
                                           $OPTS.MaxAge = -1
                                           ...
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                $OPTS.Secure = false
+                                                ...
+                                                $OPTS.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                $OPTS.Secure = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.Secure = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.Secure = false
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.Secure = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern: $OPTS.Secure = false
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
+                                                $OPTS.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $OPTS.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $OPTS.HttpOnly = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $OPTS.MaxAge = -1
+                                                }
+                                            - pattern: $OPTS.HttpOnly = false
                           # gorilla/sessions store constructors and .Options.Secure/.HttpOnly = false.
                           - patterns:
                               - pattern-inside: |
@@ -653,6 +831,21 @@ rules:
                                                     $S.Options = $O
                                             - pattern: $S = $CTOR
                                             - focus-metavariable: $CTOR
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-not-inside: |
+                                                func $ANY(...) {
+                                                  ...
+                                                }
+                                            - pattern-inside: |
+                                                package $PKG
+                                                ...
+                                                $S.Options = $O
+                                            - pattern-either:
+                                                - pattern-inside: $S = sessions.NewCookieStore(...)
+                                                - pattern-inside: $S = sessions.NewFilesystemStore(...)
+                                            - pattern: $S = $CTOR
+                                            - focus-metavariable: $CTOR
                                       - pattern-either:
                                           # Secure not set on store.Options.
                                           - patterns:
@@ -670,6 +863,21 @@ rules:
                                                             $S = sessions.NewFilesystemStore(...)
                                                             ...
                                                             $S.Options.Secure = $SV
+                                                    - pattern: $S = $CTOR
+                                                    - focus-metavariable: $CTOR
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-not-inside: |
+                                                        func $ANY(...) {
+                                                          ...
+                                                        }
+                                                    - pattern-inside: |
+                                                        package $PKG
+                                                        ...
+                                                        $S.Options.Secure = $SV
+                                                    - pattern-either:
+                                                        - pattern-inside: $S = sessions.NewCookieStore(...)
+                                                        - pattern-inside: $S = sessions.NewFilesystemStore(...)
                                                     - pattern: $S = $CTOR
                                                     - focus-metavariable: $CTOR
                                           # HttpOnly not set on store.Options.
@@ -690,6 +898,21 @@ rules:
                                                             $S.Options.HttpOnly = $HV
                                                     - pattern: $S = $CTOR
                                                     - focus-metavariable: $CTOR
+                                              - pattern-not:
+                                                  patterns:
+                                                    - pattern-not-inside: |
+                                                        func $ANY(...) {
+                                                          ...
+                                                        }
+                                                    - pattern-inside: |
+                                                        package $PKG
+                                                        ...
+                                                        $S.Options.HttpOnly = $HV
+                                                    - pattern-either:
+                                                        - pattern-inside: $S = sessions.NewCookieStore(...)
+                                                        - pattern-inside: $S = sessions.NewFilesystemStore(...)
+                                                    - pattern: $S = $CTOR
+                                                    - focus-metavariable: $CTOR
                                   # Explicit field assignment to false on store.Options / session.Options.
                                   - patterns:
                                       - pattern-either:
@@ -698,14 +921,84 @@ rules:
                                       - pattern-not-inside: |
                                           $X.Options.MaxAge = -1
                                           ...
-                                      - pattern-not-inside: |
-                                          $X.Options.Secure = false
-                                          ...
-                                          $X.Options.MaxAge = -1
-                                      - pattern-not-inside: |
-                                          $X.Options.HttpOnly = false
-                                          ...
-                                          $X.Options.MaxAge = -1
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                $X.Options.Secure = false
+                                                ...
+                                                $X.Options.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                $X.Options.Secure = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.Secure = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.Secure = false
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $X.Options.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.Secure = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $X.Options.MaxAge = -1
+                                                }
+                                            - pattern: $X.Options.Secure = false
+                                      - pattern-not:
+                                          patterns:
+                                            - pattern-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
+                                                $X.Options.MaxAge = -1
+                                            - pattern-not-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
+                                                if $COND {
+                                                  ...
+                                                } else {
+                                                  ...
+                                                  $X.Options.MaxAge = -1
+                                                  ...
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
+                                                switch $SW {
+                                                case ...:
+                                                  $X.Options.MaxAge = -1
+                                                }
+                                            - pattern-not-inside: |
+                                                $X.Options.HttpOnly = false
+                                                ...
+                                                switch {
+                                                case ...:
+                                                  $X.Options.MaxAge = -1
+                                                }
+                                            - pattern: $X.Options.HttpOnly = false
                           # gin-contrib/sessions/cookie store without store.Options(...).
                           - patterns:
                               - pattern-inside: |
@@ -718,6 +1011,19 @@ rules:
                                         $S = cookie.NewStore(...)
                                         ...
                                         $S.Options($O)
+                                    - pattern: $S = $CTOR
+                                    - focus-metavariable: $CTOR
+                              - pattern-not:
+                                  patterns:
+                                    - pattern-not-inside: |
+                                        func $ANY(...) {
+                                          ...
+                                        }
+                                    - pattern-inside: |
+                                        package $PKG
+                                        ...
+                                        $S.Options($O)
+                                    - pattern-inside: $S = cookie.NewStore(...)
                                     - pattern: $S = $CTOR
                                     - focus-metavariable: $CTOR
                           # gin-contrib/sessions/redis stores without store.Options(...).
@@ -746,6 +1052,18 @@ rules:
                                             $S.Options($O)
                                     - pattern: $S, $ERR = $CTOR
                                     - focus-metavariable: $CTOR
+                              - pattern-not:
+                                  patterns:
+                                    - pattern-inside: |
+                                        package $PKG
+                                        ...
+                                        $S.Options($O)
+                                    - pattern-either:
+                                        - pattern-inside: $S = redis.NewStore(...)
+                                        - pattern-inside: $S = redis.NewStoreWithDB(...)
+                                        - pattern-inside: $S = redis.NewStoreWithPool(...)
+                                    - pattern: $S = $CTOR
+                                    - focus-metavariable: $CTOR
                           # gin-contrib/sessions/memstore store without store.Options(...).
                           - patterns:
                               - pattern-inside: |
@@ -760,3 +1078,38 @@ rules:
                                         $S.Options($O)
                                     - pattern: $S = $CTOR
                                     - focus-metavariable: $CTOR
+                              - pattern-not:
+                                  patterns:
+                                    - pattern-not-inside: |
+                                        func $ANY(...) {
+                                          ...
+                                        }
+                                    - pattern-inside: |
+                                        package $PKG
+                                        ...
+                                        $S.Options($O)
+                                    - pattern-inside: $S = memstore.NewStore(...)
+                                    - pattern: $S = $CTOR
+                                    - focus-metavariable: $CTOR
+      # Enforce exact Gin and Echo v4/v5 imports (zero CNF cost) so a same-named package from
+      # another import path cannot cross-match through the joined P1 branch.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: '($G : *gin.Context).SetCookie(...)'
+                - pattern: '($G : *gin.Context).SetCookieData(...)'
+            - pattern-not-inside: |
+                import "github.com/gin-gonic/gin"
+                ...
+      - pattern-not:
+          patterns:
+            - pattern: '($E : echo.Context).SetCookie(...)'
+            - pattern-not-inside: |
+                import "github.com/labstack/echo/v4"
+                ...
+      - pattern-not:
+          patterns:
+            - pattern: '($E : *echo.Context).SetCookie(...)'
+            - pattern-not-inside: |
+                import "github.com/labstack/echo/v5"
+                ...

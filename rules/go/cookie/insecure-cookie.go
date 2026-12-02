@@ -1229,3 +1229,411 @@ func GinSessionsLimits(db any, key []byte) {
 	// todoruleid: go.insecure-cookie
 	_, _ = postgres.NewStore(db, key)
 }
+
+// Grouped var (...) package-level stores configured in init(), and standalone/local var multi-assign
+// redis stores.
+
+var grpRedisPool any
+
+var (
+	grpDummy = 1
+	// ok: go.insecure-cookie
+	grpGorillaSafe = sessions.NewCookieStore([]byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGorillaFieldsSafe = sessions.NewCookieStore([]byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGorillaFsOptsSafe = sessions.NewFilesystemStore("", []byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGorillaFsSafe = sessions.NewFilesystemStore("", []byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGinCookieSafe = cookie.NewStore([]byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGinRedisSafe, grpGinRedisErr = redis.NewStore(10, "tcp", "localhost:6379", "", "", []byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGinRedisDBSafe, grpGinRedisDBErr = redis.NewStoreWithDB(10, "tcp", "localhost:6379", "", "", "0", []byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGinRedisPoolSafe, grpGinRedisPoolErr = redis.NewStoreWithPool(grpRedisPool, []byte("auth-key"))
+	// ok: go.insecure-cookie
+	grpGinMemSafe = memstore.NewStore([]byte("auth-key"))
+	// ruleid: go.insecure-cookie
+	grpGorillaUnsafe = sessions.NewCookieStore([]byte("auth-key"))
+	// ruleid: go.insecure-cookie
+	grpGinCookieUnsafe = cookie.NewStore([]byte("auth-key"))
+	// ruleid: go.insecure-cookie
+	grpGinRedisUnsafe, grpGinRedisUnsafeErr = redis.NewStore(10, "tcp", "localhost:6379", "", "", []byte("auth-key"))
+)
+
+// ok: go.insecure-cookie
+var pkgRedisSafe, pkgRedisErr = redis.NewStore(10, "tcp", "localhost:6379", "", "", []byte("auth-key"))
+
+// ruleid: go.insecure-cookie
+var pkgRedisUnsafe, pkgRedisUnsafeErr = redis.NewStore(10, "tcp", "localhost:6379", "", "", []byte("auth-key"))
+
+// Unconfigured reassignments to package-level stores inside a function before init() must still be flagged.
+func CrossFunctionReassignPkgStoreUnsafe(key []byte) {
+	// ruleid: go.insecure-cookie
+	grpGorillaSafe = sessions.NewCookieStore(key)
+	// ruleid: go.insecure-cookie
+	grpGorillaFieldsSafe = sessions.NewCookieStore(key)
+	grpGorillaFieldsSafe.Options.HttpOnly = true
+	// ruleid: go.insecure-cookie
+	grpGorillaFsSafe = sessions.NewFilesystemStore("", key)
+	grpGorillaFsSafe.Options.Secure = true
+	// ruleid: go.insecure-cookie
+	grpGinCookieSafe = cookie.NewStore(key)
+	// ruleid: go.insecure-cookie
+	grpGinMemSafe = memstore.NewStore(key)
+}
+
+func init() {
+	// ok: go.insecure-cookie
+	grpGorillaSafe.Options = &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	grpGorillaFieldsSafe.Options.Secure = true
+	grpGorillaFieldsSafe.Options.HttpOnly = true
+	// ok: go.insecure-cookie
+	grpGorillaFsOptsSafe.Options = &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	grpGorillaFsSafe.Options.Secure = true
+	grpGorillaFsSafe.Options.HttpOnly = true
+	// ok: go.insecure-cookie
+	grpGinCookieSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	grpGinRedisSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	grpGinRedisDBSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	grpGinRedisPoolSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	grpGinMemSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	pkgRedisSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	_, _, _, _, _, _ = grpDummy, grpGinRedisErr, grpGinRedisDBErr, grpGinRedisPoolErr, grpGinRedisUnsafeErr, pkgRedisErr
+	_ = pkgRedisUnsafeErr
+}
+
+func GinRedisVarLocal(key []byte, pool any) {
+	// ok: go.insecure-cookie
+	var rsSafe, err1 = redis.NewStore(10, "tcp", "localhost:6379", "", "", key)
+	_ = err1
+	// ok: go.insecure-cookie
+	rsSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// ok: go.insecure-cookie
+	var rsDBSafe, err2 = redis.NewStoreWithDB(10, "tcp", "localhost:6379", "", "", "0", key)
+	_ = err2
+	// ok: go.insecure-cookie
+	rsDBSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// ok: go.insecure-cookie
+	var rsPoolSafe, err3 = redis.NewStoreWithPool(pool, key)
+	_ = err3
+	// ok: go.insecure-cookie
+	rsPoolSafe.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+
+	// ruleid: go.insecure-cookie
+	var rsLocalUnsafe, err4 = redis.NewStore(10, "tcp", "localhost:6379", "", "", key)
+	_, _ = rsLocalUnsafe, err4
+}
+
+func LocalVarDeletionSafe(w http.ResponseWriter, r *http.Request, cs *sessions.CookieStore, c *gin.Context) {
+	sess, _ := cs.Get(r, "session-name")
+
+	// ok: go.insecure-cookie
+	delOpts := &sessions.Options{Path: "/"}
+	// ok: go.insecure-cookie
+	delOpts.Secure = false
+	// ok: go.insecure-cookie
+	delOpts.HttpOnly = false
+	delOpts.MaxAge = -1
+	sess.Options = delOpts
+
+	// ok: go.insecure-cookie
+	delOptsLit := &sessions.Options{Path: "/", MaxAge: -1}
+	// ok: go.insecure-cookie
+	delOptsLit.Secure = false
+	// ok: go.insecure-cookie
+	delOptsLit.HttpOnly = false
+	sess.Options = delOptsLit
+
+	// ok: go.insecure-cookie
+	var delVar sessions.Options
+	// ok: go.insecure-cookie
+	delVar.Secure = false
+	// ok: go.insecure-cookie
+	delVar.HttpOnly = false
+	delVar.MaxAge = -1
+	sess.Options = &delVar
+	_ = sess.Save(r, w)
+
+	ginSess := ginsessions.Default(c)
+	// ok: go.insecure-cookie
+	delGin := ginsessions.Options{Path: "/"}
+	// ok: go.insecure-cookie
+	delGin.Secure = false
+	// ok: go.insecure-cookie
+	delGin.HttpOnly = false
+	delGin.MaxAge = -1
+	ginSess.Options(delGin)
+
+	// ok: go.insecure-cookie
+	delGinLit := ginsessions.Options{Path: "/", MaxAge: -1}
+	// ok: go.insecure-cookie
+	delGinLit.Secure = false
+	ginSess.Options(delGinLit)
+	_ = ginSess.Save()
+}
+
+func ConditionalDeletionUnsafe(w http.ResponseWriter, r *http.Request, cs *sessions.CookieStore, c *gin.Context, cond, logout bool, action string) {
+	sess, _ := cs.Get(r, "session-name")
+	ginSess := ginsessions.Default(c)
+
+	// else-branch deletion on &sessions.Options and sessions.Options.
+	// ruleid: go.insecure-cookie
+	oElsePtr := &sessions.Options{Path: "/"}
+	if cond {
+		oElsePtr.Path = "/keep"
+	} else {
+		oElsePtr.MaxAge = -1
+	}
+	sess.Options = oElsePtr
+
+	// ruleid: go.insecure-cookie
+	oElseVal := sessions.Options{Path: "/"}
+	if cond {
+		oElseVal.Path = "/keep"
+	} else {
+		oElseVal.MaxAge = -1
+	}
+	sess.Options = &oElseVal
+
+	// Tagless switch deletion on &sessions.Options and sessions.Options (single and multi-stmt).
+	// ruleid: go.insecure-cookie
+	oTaglessPtr := &sessions.Options{Path: "/"}
+	switch {
+	case logout:
+		oTaglessPtr.MaxAge = -1
+	}
+	sess.Options = oTaglessPtr
+
+	// ruleid: go.insecure-cookie
+	oTaglessPtrMulti := &sessions.Options{Path: "/"}
+	switch {
+	case logout:
+		oTaglessPtrMulti.Path = "/"
+		oTaglessPtrMulti.MaxAge = -1
+	}
+	sess.Options = oTaglessPtrMulti
+
+	// ruleid: go.insecure-cookie
+	oTaglessVal := sessions.Options{Path: "/"}
+	switch {
+	case logout:
+		oTaglessVal.MaxAge = -1
+	}
+	sess.Options = &oTaglessVal
+
+	// ruleid: go.insecure-cookie
+	oTaglessValMulti := sessions.Options{Path: "/"}
+	switch {
+	case logout:
+		oTaglessValMulti.Path = "/"
+		oTaglessValMulti.MaxAge = -1
+	}
+	sess.Options = &oTaglessValMulti
+
+	// var opts sessions.Options with conditional deletion (gorilla and gin-contrib).
+	// ruleid: go.insecure-cookie
+	var vGorillaIf sessions.Options
+	if logout {
+		vGorillaIf.MaxAge = -1
+	}
+	sess.Options = &vGorillaIf
+
+	// ruleid: go.insecure-cookie
+	var vGorillaElse sessions.Options
+	if cond {
+		vGorillaElse.Path = "/"
+	} else {
+		vGorillaElse.MaxAge = -1
+	}
+	sess.Options = &vGorillaElse
+
+	// ruleid: go.insecure-cookie
+	var vGinIf ginsessions.Options
+	if logout {
+		vGinIf.MaxAge = -1
+	}
+	ginSess.Options(vGinIf)
+
+	// ruleid: go.insecure-cookie
+	var vGinSw ginsessions.Options
+	switch action {
+	case "logout":
+		vGinSw.MaxAge = -1
+	}
+	ginSess.Options(vGinSw)
+
+	// ruleid: go.insecure-cookie
+	var vGinTagless ginsessions.Options
+	switch {
+	case logout:
+		vGinTagless.MaxAge = -1
+	}
+	ginSess.Options(vGinTagless)
+
+	// Explicit .Options.Secure/HttpOnly = false followed by conditional deletion.
+	sessCond1, _ := cs.Get(r, "cond-1")
+	// ruleid: go.insecure-cookie
+	sessCond1.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sessCond1.Options.HttpOnly = false
+	if logout {
+		sessCond1.Options.MaxAge = -1
+	}
+
+	sessCond2, _ := cs.Get(r, "cond-2")
+	// ruleid: go.insecure-cookie
+	sessCond2.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sessCond2.Options.HttpOnly = false
+	if cond {
+		sessCond2.Options.Path = "/"
+	} else {
+		sessCond2.Options.MaxAge = -1
+	}
+
+	sessCond3, _ := cs.Get(r, "cond-3")
+	// ruleid: go.insecure-cookie
+	sessCond3.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sessCond3.Options.HttpOnly = false
+	switch action {
+	case "logout":
+		sessCond3.Options.MaxAge = -1
+	}
+
+	sessCond4, _ := cs.Get(r, "cond-4")
+	// ruleid: go.insecure-cookie
+	sessCond4.Options.Secure = false
+	// ruleid: go.insecure-cookie
+	sessCond4.Options.HttpOnly = false
+	switch {
+	case logout:
+		sessCond4.Options.MaxAge = -1
+	}
+
+	// Local-var .Secure/.HttpOnly = false followed by conditional deletion.
+	// ok: go.insecure-cookie
+	oLoc1 := &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	oLoc1.Secure = false
+	// ruleid: go.insecure-cookie
+	oLoc1.HttpOnly = false
+	if logout {
+		oLoc1.MaxAge = -1
+	}
+
+	// ok: go.insecure-cookie
+	oLoc2 := ginsessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	oLoc2.Secure = false
+	// ruleid: go.insecure-cookie
+	oLoc2.HttpOnly = false
+	if cond {
+		oLoc2.Path = "/"
+	} else {
+		oLoc2.MaxAge = -1
+	}
+
+	// ok: go.insecure-cookie
+	oLoc3 := &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	oLoc3.Secure = false
+	// ruleid: go.insecure-cookie
+	oLoc3.HttpOnly = false
+	switch action {
+	case "logout":
+		oLoc3.MaxAge = -1
+	}
+
+	// ok: go.insecure-cookie
+	oLoc4 := ginsessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ruleid: go.insecure-cookie
+	oLoc4.Secure = false
+	// ruleid: go.insecure-cookie
+	oLoc4.HttpOnly = false
+	switch {
+	case logout:
+		oLoc4.MaxAge = -1
+	}
+
+	_ = sess.Save(r, w)
+	_ = ginSess.Save()
+}
+
+// Typed sessions.Options parameter mutations and var sessions.Options helpers.
+func gorillaDisableSecure(opts *sessions.Options) {
+	// ruleid: go.insecure-cookie
+	opts.Secure = false
+}
+
+func gorillaDisableHttpOnly(opts *sessions.Options) {
+	// ruleid: go.insecure-cookie
+	opts.HttpOnly = false
+}
+
+func ginDisableSecure(opts ginsessions.Options) {
+	// ruleid: go.insecure-cookie
+	opts.Secure = false
+}
+
+func ginDisableHttpOnly(opts ginsessions.Options) {
+	// ruleid: go.insecure-cookie
+	opts.HttpOnly = false
+}
+
+func gorillaVarOptionsHelper() *sessions.Options {
+	// ruleid: go.insecure-cookie
+	var opts sessions.Options
+	opts.Path = "/"
+	return &opts
+}
+
+func ginVarOptionsHelper() ginsessions.Options {
+	// ruleid: go.insecure-cookie
+	var opts ginsessions.Options
+	opts.Path = "/"
+	return opts
+}
+
+func ginVarOptionsHelperSafe() ginsessions.Options {
+	// ok: go.insecure-cookie
+	var opts ginsessions.Options
+	opts.Secure = true
+	opts.HttpOnly = true
+	return opts
+}
+
+type sessionApp struct {
+	gStore *sessions.CookieStore
+	cStore cookie.Store
+	mStore memstore.Store
+}
+
+func StructLiteralStoreLimits(key []byte) {
+	// A store placed inside a struct literal and configured via app.field.Options is not
+	// correlated (OpenGrep Go does not unify struct-literal field keys with dot-access fields).
+	app := &sessionApp{
+		// todook: go.insecure-cookie
+		gStore: sessions.NewCookieStore(key),
+		// todook: go.insecure-cookie
+		cStore: cookie.NewStore(key),
+		// todook: go.insecure-cookie
+		mStore: memstore.NewStore(key),
+	}
+	// ok: go.insecure-cookie
+	app.gStore.Options = &sessions.Options{Path: "/", Secure: true, HttpOnly: true}
+	// ok: go.insecure-cookie
+	app.cStore.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+	// ok: go.insecure-cookie
+	app.mStore.Options(ginsessions.Options{Path: "/", Secure: true, HttpOnly: true})
+}

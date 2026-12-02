@@ -20,10 +20,10 @@ Cookies set without the `Secure` flag, without the `HttpOnly` flag, or without b
 - Gin's `c.SetCookie(name, value, maxAge, path, domain, secure, httpOnly)` with `secure` or
   `httpOnly` set to `false`;
 - `gorilla/sessions` `sessions.Options` literals (or `new(sessions.Options)` /
-  `var opts sessions.Options`) without both `Secure` and `HttpOnly`, explicit
-  `store.Options.Secure = false` / `HttpOnly = false` (or on `session.Options` / an options
-  variable), and `sessions.NewCookieStore` / `sessions.NewFilesystemStore` whose `Options` are not
-  configured with both flags;
+  `var opts sessions.Options`, including helpers returning them), explicit `.Secure = false` /
+  `.HttpOnly = false` (on `store.Options`, `session.Options`, an options variable, or a
+  `sessions.Options` / `*sessions.Options` parameter), and `sessions.NewCookieStore` /
+  `sessions.NewFilesystemStore` whose `Options` are not configured with both flags;
 - `gin-contrib/sessions` `sessions.Options` passed to `store.Options(...)` or `session.Options(...)`
   (or built in a variable) without both `Secure` and `HttpOnly`, and `cookie.NewStore`,
   `redis.NewStore*`, or `memstore.NewStore` without a `store.Options(...)` call.
@@ -90,8 +90,8 @@ func newSessionToken() string { return "generated" }
 <!-- begin: how-to-fix -->
 - For a session id, a token or other sensitive data, set both flags: `Secure: true, HttpOnly: true`
   on the `http.Cookie`, `gorilla/sessions` `Options` (or `store.Options.Secure = true` and
-  `store.Options.HttpOnly = true`), or `gin-contrib/sessions` `store.Options(sessions.Options{...})`,
-  or `secure` and `httpOnly` `true` in Gin's `SetCookie`.
+  `store.Options.HttpOnly = true`), or `gin-contrib/sessions`
+  `store.Options(sessions.Options{...})`, or `secure` and `httpOnly` `true` in Gin's `SetCookie`.
 - Consider `SameSite: http.SameSiteLaxMode` (or `Strict`) as well.
 - If the cookie holds nothing sensitive and scripts must read it, the code can stay as it is.
 <!-- end: how-to-fix -->
@@ -127,6 +127,10 @@ func newSessionToken() string { return "generated" }
   another package whose path ends in `sessions` imported under an alias, or (with
   `gorilla/sessions`) an unrelated struct's `.Options.Secure = false` / `.Options.HttpOnly = false`,
   is reported.
+- A session store placed directly into a struct literal (`&App{store: sessions.NewCookieStore(k)}`)
+  and configured through the struct field (`app.store.Options = ...`) is still reported, because
+  the rule cannot tie a struct-literal field key to a later field access; bind the store to a
+  variable first or configure it through a variable.
 <!-- end: known-limits -->
 
 ## References
