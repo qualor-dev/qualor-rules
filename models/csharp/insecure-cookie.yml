@@ -53,6 +53,7 @@ misuse:
       message: "sets CookieOptions.HttpOnly = false"
     - property-set: Microsoft.AspNetCore.Http.CookieBuilder.HttpOnly
       constant: false
+      at: object
       message: "sets CookieBuilder.HttpOnly = false"
     - property-set: Microsoft.AspNetCore.Http.CookieBuilder.SecurePolicy
       is: Microsoft.AspNetCore.Http.CookieSecurePolicy.None

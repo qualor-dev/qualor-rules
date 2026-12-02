@@ -22,13 +22,16 @@ disabled:
   `HttpOnly = HttpOnlyPolicy.None` (omitting either property is not reported because `None` means
   "do not override");
 - ASP.NET Core `CookieBuilder`: explicit `SecurePolicy = CookieSecurePolicy.None` or
-  `HttpOnly = false`;
+  `HttpOnly = false` (in object initializers, on `CookieBuilder` variables, or via `*.Cookie`);
 - Classic ASP.NET `System.Web.HttpCookie`: `new HttpCookie(...)` that sets `Secure = false` or
-  `HttpOnly = false`, or omits either flag without assigning it on the same local variable, and
-  explicit `.Secure = false` / `.HttpOnly = false` assignments.
+  `HttpOnly = false`, or omits either flag without assigning it on the same variable or field, and
+  explicit `.Secure = false` / `.HttpOnly = false` assignments. Setting
+  `Expires = DateTime.MinValue` on `HttpCookie` creates a session cookie rather than deleting it, so
+  it is still reported.
 
-Cookie deletions (`Response.Cookies.Delete(...)`, past `Expires` such as `DateTimeOffset.UnixEpoch`
-or `AddDays(-1)`, and `MaxAge = TimeSpan.Zero`) and dynamic non-`false` values (such as
+Cookie deletions (`Response.Cookies.Delete(...)`, past `Expires` such as `DateTimeOffset.UnixEpoch`,
+`DateTime.UnixEpoch`, `new DateTimeOffset(1970, ...)`, `DateTimeOffset.FromUnixTimeSeconds(0)`, or
+`AddDays(-1)`, and zero/negative `MaxAge`) and dynamic non-`false` values (such as
 `Secure = Request.IsHttps`) are not reported. Test code is skipped.
 <!-- end: what-it-finds -->
 
@@ -138,6 +141,7 @@ below describe the OpenGrep rule:
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie.secure>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie.httponly>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie.expires>
 
 ## Tests
 
