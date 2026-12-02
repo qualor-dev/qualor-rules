@@ -1,0 +1,70 @@
+rules:
+  - id: js.insecure-random
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      `Math.random()` is a non-cryptographic pseudo-random number generator ("does not provide
+      cryptographically secure random numbers", MDN) and can be predicted from observed outputs.
+      Do not use it to generate tokens, secrets, passwords, keys, nonces, salts, OTPs, session IDs,
+      or CSRF values. Use `crypto.randomBytes()`, `crypto.randomInt()`, `crypto.randomUUID()`, or
+      Web Crypto `crypto.getRandomValues()` instead.
+    metadata:
+      title: Non-cryptographic Math.random() in security context (JavaScript / TypeScript)
+      quality: security
+      cwe: ['CWE-330', 'CWE-338']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [stdlib, node-crypto, web-crypto]
+      sources:
+        - https://cwe.mitre.org/data/definitions/330.html
+        - https://cwe.mitre.org/data/definitions/338.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#secure-random-number-generation
+        - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/random
+        - https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues
+        - https://nodejs.org/api/crypto.html#cryptorandombytessize-callback
+        - https://nodejs.org/api/crypto.html#cryptorandomintmin-max-callback
+        - https://nodejs.org/api/crypto.html#cryptorandomuuidoptions
+      since: 2026.12.1
+    # Hotspot (test code skipped, COVERAGE.md "Test code"):
+    # `Math.random()` is widely used for animations, jitter, sampling, and UI keys, so this rule
+    # narrows to security-sensitive contexts:
+    # - assignments (`=`, `+=`) to security-named variables, properties, or object-literal fields
+    #   (token, secret, password, nonce, salt, OTP/PIN, session ID, CSRF/OAuth state, API/signing/
+    #   encryption keys, verification/reset/invite/recovery codes, PKCE verifiers, JWT `jti`);
+    # - calls inside functions, arrow functions, or class methods with such names;
+    # - values passed to `res.cookie()` for session, auth, token, or CSRF cookies.
+    # Known limits (each has a `todoruleid:` line in the test file):
+    # - A generic helper whose name carries no security keyword (such as `randomHex()`) is not
+    #   followed across call sites when later used to produce a token (`todoruleid:`).
+    paths:
+      exclude: ['*.test.*', '*.spec.*', '*-test.*', '*_test.*', '__tests__/', 'test/', 'tests/']
+    patterns:
+      - pattern: Math.random()
+      - pattern-not:
+          patterns:
+            - pattern: Math.random()
+            - pattern-not-inside:
+                pattern-either:
+                  # Assigned or appended to a security-named variable, property, or object-literal field.
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: $SEC = <... Math.random() ...>
+                          - pattern-inside: $OBJ.$SEC = <... Math.random() ...>
+                          - pattern-inside: '{..., $SEC: <... Math.random() ...>, ...}'
+                      - metavariable-regex: &sec-name-re
+                          metavariable: $SEC
+                          regex: ^(?:[A-Za-z0-9_$]*(?i:token|secret|password|passwd|passphrase|nonce|csrf|xsrf|bearer|verifier|pkce|passcode|passkey|(?:api|secret|private|signing|encrypt(?:ion)?|cipher|hmac|master|session|auth|access|token|crypto|jwt|aes)[_-]?key|key[_-]?(?:material|gen|secret)|(?:session|auth|csrf|token|cookie)[_-]?id|(?:auth|session|csrf|signed)[_-]?cookie|(?:otp|auth|verif(?:y|ication)|reset|invite|recovery|access|pin|mfa|totp|security|confirm(?:ation)?|activation|secret|one[_-]?time)[_-]?code|(?:oauth|csrf|auth|oidc|sso|pkce)[_-]?state)[A-Za-z0-9_$]*|(?:[A-Za-z0-9_$]*_)?(?:salt|SALT|otp|OTP|totp|TOTP|hotp|HOTP|jwt|JWT|jti|JTI|pwd|PWD|pin|PIN)(?:$|_|[A-Z0-9][A-Za-z0-9_$]*)|[A-Za-z0-9_$]*[a-z0-9](?:Salt|Otp|OTP|Totp|TOTP|Hotp|HOTP|Jwt|JWT|Jti|JTI|Pwd|Pin|PIN)(?:$|_|[A-Z0-9][A-Za-z0-9_$]*))$
+                  # Inside a security-named function or class method.
+                  - patterns:
+                      - pattern-inside: function $SEC(...) { ... }
+                      - metavariable-regex: *sec-name-re
+                  # Value passed to a session/auth/CSRF/token cookie setter.
+                  - patterns:
+                      - pattern-inside: $R.cookie("$CNAME", <... Math.random() ...>, ...)
+                      - metavariable-regex:
+                          metavariable: $CNAME
+                          regex: (?i)(?:session|sid|csrf|xsrf|token|auth|jwt|nonce)
