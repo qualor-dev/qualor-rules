@@ -1,0 +1,560 @@
+rules:
+  - id: java.log-injection
+    mode: taint
+    languages: [java]
+    severity: INFO
+    message: >-
+      Data from the HTTP request reaches a log message or placeholder argument (SLF4J, Log4j 2,
+      java.util.logging, or Commons Logging) without neutralizing CR/LF characters. Placeholders
+      such as {} do not escape line breaks. Review whether your log encoder emits structured output
+      (such as JSON); otherwise strip both \r and \n or encode the value before logging.
+    metadata:
+      title: Log message built from HTTP request data (Java)
+      quality: security
+      cwe: ['CWE-117']
+      owasp: ['A09:2025', 'A09:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs, slf4j, log4j, java-util-logging, commons-logging]
+      sources:
+        - https://cwe.mitre.org/data/definitions/117.html
+        - https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/
+        - https://top10.owasp.org/2021/A09_2021-Security_Logging_and_Monitoring_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+        - https://www.slf4j.org/apidocs/org/slf4j/Logger.html
+        - https://www.slf4j.org/apidocs/org/slf4j/LoggerFactory.html
+        - https://www.slf4j.org/apidocs/org/slf4j/spi/LoggingEventBuilder.html
+        - https://logging.apache.org/log4j/2.x/javadoc/log4j-api/org/apache/logging/log4j/Logger.html
+        - https://logging.apache.org/log4j/2.x/javadoc/log4j-api/org/apache/logging/log4j/LogManager.html
+        - https://logging.apache.org/log4j/2.x/javadoc/log4j-api/org/apache/logging/log4j/LogBuilder.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.logging/java/util/logging/Logger.html
+        - https://commons.apache.org/proper/commons-logging/apidocs/org/apache/commons/logging/Log.html
+        - https://commons.apache.org/proper/commons-logging/apidocs/org/apache/commons/logging/LogFactory.html
+        - https://projectlombok.org/features/log
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/Pattern.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URLEncoder.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Base64.html
+        - https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/UUID.html
+        - https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/StringEscapeUtils.html
+        - https://owasp.org/www-project-java-encoder/
+        - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuilder.html
+        - https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html
+        - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/servletrequest
+        - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletrequest
+        - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestparam.html
+        - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html
+        - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/modelattrib-method-args.html
+        - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/httpentity.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/RequestEntity.html
+        - https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/multipart-forms.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html
+        - https://jakarta.ee/specifications/restful-ws/3.1/apidocs/jakarta.ws.rs/jakarta/ws/rs/pathparam
+        - https://jakarta.ee/specifications/restful-ws/3.1/apidocs/jakarta.ws.rs/jakarta/ws/rs/queryparam
+        - https://jakarta.ee/specifications/restful-ws/3.1/jakarta-restful-ws-spec-3.1
+        - https://docs.spring.io/spring-framework/reference/web/webflux.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html
+        - https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Hotspot: HTTP request data logged via SLF4J, Apache Log4j 2, java.util.logging, or Apache
+    # Commons Logging (including Lombok @Slf4j, @Log4j2, @Log, @CommonsLog) without neutralizing
+    # CR/LF characters. Test code is excluded (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file, unless it says otherwise):
+    # - Two-statement sequential .replace("\r", "") then .replace("\n", "") across reassignments
+    #   is not tracked as combined CR+LF stripping (`todook:`).
+    # - A handler parameter without an annotation is not a source, except a Spring MVC/WebFlux
+    #   HttpEntity or RequestEntity; and only the scalar types of the shared source block (and
+    #   Mono/Flux of them) count as safe: a List<Long> or Optional<Long> parameter is still a
+    #   source, as in java.sql-injection.
+    # - Reactor pipelines (Mono/Flux) propagate taint into inline lambda parameters, not through
+    #   method references (`mono.flatMap(this::helper)` is missed), and a `.map(...)` step on a
+    #   tainted publisher keeps the publisher tainted even when parsing a scalar.
+    # - Allow-list lookups are recognised only as Map.of(...) of literals and constants read with
+    #   get/getOrDefault, and as one-argument valueOf of an enum declared in this file (or
+    #   Enum.valueOf); an enum nested in a nested class and named from outside that class is not
+    #   recognised.
+    # - Lombok logger fields renamed via `lombok.config` (`lombok.log.fieldName`) to a name other
+    #   than `log` are missed (no test line: `lombok.config` is external).
+    # - Test code (src/test/, src/testFixtures/, src/integrationTest/, src/intTest/, *Test.java,
+    #   *Tests.java, *TestCase.java, *IT.java, *ITCase.java) is excluded (no test line: fixtures
+    #   are named log-injection*.java).
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: (javax.servlet.ServletRequest $R).$GET(...)
+              - pattern: (jakarta.servlet.ServletRequest $R).$GET(...)
+              - pattern: (javax.servlet.http.HttpServletRequest $R).$GET(...)
+              - pattern: (jakarta.servlet.http.HttpServletRequest $R).$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(getParameter|getParameterValues|getParameterMap|getParameterNames|getHeader|getHeaders|getHeaderNames|getQueryString|getCookies|getRequestURI|getRequestURL|getPathInfo|getReader|getInputStream|getPart|getParts)$
+      # Spring MVC, Spring WebFlux and Jakarta REST: the controller-method parameters bound from
+      # the request (query, path, matrix, header, cookie, form, body, multipart part, model
+      # attribute). Numbers, booleans, UUIDs and dates (including Mono/Flux of them) are
+      # converted by the framework and cannot carry injected text.
+      - patterns:
+          # @$ANN(...) also matches an annotation written without parentheses.
+          - pattern-inside: $RET $M(..., @$ANN(...) $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(\w+\.)*(RequestParam|PathVariable|MatrixVariable|RequestHeader|CookieValue|RequestBody|RequestPart|ModelAttribute|PathParam|QueryParam|MatrixParam|HeaderParam|CookieParam|FormParam)$
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(?!((\w+\.)*(byte|short|int|long|float|double|boolean|char|Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)|(reactor\.core\.publisher\.)?(Mono|Flux)\s*<\s*(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\s*>)$)
+          - pattern: $P
+      # Spring MVC and Spring WebFlux: an HttpEntity or RequestEntity parameter holds the request
+      # body.
+      - patterns:
+          # @$MAP(...) also matches a mapping annotation written without parentheses.
+          - pattern-inside: |
+              @$MAP(...)
+              $RET $M(..., $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAP
+              regex: ^(\w+\.)*(Get|Post|Put|Delete|Patch|Request)Mapping$
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(org\.springframework\.http\.)?(HttpEntity|RequestEntity)\s*<
+          - pattern: $P
+      # Spring WebFlux: ServerHttpRequest getters (typed, or reached through
+      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest(), including inside
+      # RouterFunctions lambdas). getLocalAddress() is the server's own listening socket address
+      # and RequestPath.contextPath() is the server-configured base path, so both are excluded.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.http.server.reactive.ServerHttpRequest $R).$WF_GET(...)
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).getRequest().$WF_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest().$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.server.ServerWebExchange $E).getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern-inside: |
+                      $R = (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern: $SR.exchange().getRequest().$WF_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.exchange().getRequest().$WF_GET(...)
+                        - pattern-not-inside: &webflux-router-fn
+                            pattern-either:
+                              - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
+                              - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                              - patterns:
+                                  - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$NEST(..., $B -> $NBODY)
+                                  - metavariable-regex:
+                                      metavariable: $NEST
+                                      regex: ^(path|nest)$
+                                  - pattern-inside: $B. ... .$VERB(..., $SR -> $BODY)
+              - patterns:
+                  - pattern-inside: |
+                      $R = $SR.exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-inside: |
+                            $R = $SR.exchange().getRequest();
+                            ...
+                        - pattern: $R.$WF_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
+          - metavariable-regex:
+              metavariable: $WF_GET
+              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress)$
+          - pattern-not-inside: $ANY.getPath().contextPath()
+      # Spring WebFlux: ServerWebExchange form and multipart bodies (directly or through
+      # ServerRequest.exchange(), including inside RouterFunctions lambdas).
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.server.ServerWebExchange $E).$EX_GET(...)
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().$EX_GET(...)
+              - patterns:
+                  - pattern: $SR.exchange().$EX_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.exchange().$EX_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
+          - metavariable-regex:
+              metavariable: $EX_GET
+              regex: ^(getFormData|getMultipartData)$
+      # Spring WebFlux functional endpoints: ServerRequest getters on a typed parameter or on the
+      # untyped lambda parameter of RouterFunctions.route(...) (direct, builder, or nested
+      # path/nest builder). Scalar body targets (bodyToMono(Integer.class), etc.) are excluded.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).$SR_GET(...)
+              - patterns:
+                  - pattern-regex: (?s)\A.*\bRouterFunctions\b.*\z
+                  - pattern: $SR.$SR_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.$SR_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
+          - metavariable-regex:
+              metavariable: $SR_GET
+              regex: ^(queryParam|queryParams|pathVariable|pathVariables|headers|cookies|bodyToMono|bodyToFlux|body|formData|multipartData|uri|uriBuilder|path|pathContainer|remoteAddress)$
+          - pattern-not:
+              patterns:
+                - pattern: $SR.$SR_BODY($CLS)
+                - metavariable-regex:
+                    metavariable: $SR_BODY
+                    regex: ^(bodyToMono|bodyToFlux)$
+                - metavariable-regex:
+                    metavariable: $CLS
+                    regex: ^(\w+\.)*(Byte|Short|Integer|Long|Float|Double|Boolean|Character|BigInteger|BigDecimal|UUID|LocalDate|LocalDateTime|LocalTime|OffsetDateTime|ZonedDateTime|Instant)\.class$
+    pattern-propagators:
+      # Text assembled with a StringBuilder or StringBuffer.
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      # ... also later in an append chain.
+      - pattern: $SB.append(...). ... .append($X)
+        from: $X
+        to: $SB
+      # ... and text put in with insert or replace (also later in an append chain), when the
+      # receiver is a StringBuilder or StringBuffer (by its type, also for a builder declared
+      # with var and created in place). Other classes' insert and replace (Map.replace) are not
+      # followed by this item; OpenGrep's --taint-intrafile mode itself still takes a
+      # two-argument insert on a class without a body in the file for a container write (a
+      # Known limit).
+      - patterns:
+          - pattern-either:
+              - pattern: $SB.insert($I, $X, ...)
+              - pattern: $SB.append(...). ... .insert($I, $X, ...)
+              - pattern: $SB.replace($S, $E, $X)
+              - pattern: $SB.append(...). ... .replace($S, $E, $X)
+          - metavariable-type:
+              metavariable: $SB
+              types: [StringBuilder, StringBuffer]
+        from: $X
+        to: $SB
+      # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
+      # into its single-argument lambda parameter (directly or across chained operators without
+      # tainting constant expressions inside earlier lambdas). A .map(...) step on a tainted
+      # publisher keeps the publisher tainted even when it parses a scalar or sanitises the value
+      # (see Known limits and todook: tests).
+      - patterns:
+          - pattern: $M.$OP($X -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $X
+      - patterns:
+          - pattern: $M.$OP1(...). ... .$OP2($Y -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP1
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|defaultIfEmpty|switchIfEmpty)$
+          - metavariable-regex:
+              metavariable: $OP2
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $Y
+      # Optional.orElseGet: propagate to an assigned variable (never tainting constant sinks inside
+      # a fallback block) and inline for constant-string lambdas.
+      - pattern: $V = $M.orElseGet(...);
+        from: $M
+        to: $V
+      - by-side-effect: false
+        patterns:
+          - pattern: $OUT
+          - pattern: $M.orElseGet(() -> "$CONST")
+        from: $M
+        to: $OUT
+    pattern-sanitizers:
+      # Spring WebFlux: RequestPath.contextPath() is the server-configured application base path.
+      - exact: true
+        patterns:
+          - pattern-inside: |
+              $RP = $ANY.getPath();
+              ...
+          - pattern: $RP.contextPath()
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+      - pattern: Integer.valueOf(...)
+      - pattern: Long.valueOf(...)
+      # Allow-list lookups yield only values the code holds: Map.of(...) of literals and constants,
+      # in a static final field or in place, looked up with get(key) or getOrDefault(key, a
+      # literal or constant), and constants of an enum declared in this file. A map filled from
+      # request data, or a lookup whose fallback is request data, stays tainted.
+      - patterns:
+          - pattern-inside: |
+              class $C { ... static final $MT $MAP = $INIT; ... }
+          - metavariable-regex:
+              metavariable: $INIT
+              regex: ^(java\.util\.)?Map\.of\(\s*(("([^"\\]|\\.)*"|-?\d+|[A-Z][A-Za-z0-9_]*\.[A-Z][A-Z0-9_]*|[A-Z][A-Z0-9_]*)(\s*,\s*("([^"\\]|\\.)*"|-?\d+|[A-Z][A-Za-z0-9_]*\.[A-Z][A-Z0-9_]*|[A-Z][A-Z0-9_]*))*)?\s*\)$
+          - pattern-either:
+              - pattern: $MAP.get($K)
+              - patterns:
+                  - pattern: $MAP.getOrDefault($K, $D)
+                  - metavariable-regex:
+                      metavariable: $D
+                      regex: ^("([^"\\]|\\.)*"|-?\d+(\.\d+)?|true|false|null|[A-Z][A-Z0-9_]*|([A-Z]\w*\.)+[A-Z][A-Z0-9_]*)$
+      - patterns:
+          - pattern-either:
+              - pattern: $INIT.get($K)
+              - patterns:
+                  - pattern: $INIT.getOrDefault($K, $D)
+                  - metavariable-regex:
+                      metavariable: $D
+                      regex: ^("([^"\\]|\\.)*"|-?\d+(\.\d+)?|true|false|null|[A-Z][A-Z0-9_]*|([A-Z]\w*\.)+[A-Z][A-Z0-9_]*)$
+          - metavariable-regex:
+              metavariable: $INIT
+              regex: ^(java\.util\.)?Map\.of\(\s*(("([^"\\]|\\.)*"|-?\d+|[A-Z][A-Za-z0-9_]*\.[A-Z][A-Z0-9_]*|[A-Z][A-Z0-9_]*)(\s*,\s*("([^"\\]|\\.)*"|-?\d+|[A-Z][A-Za-z0-9_]*\.[A-Z][A-Z0-9_]*|[A-Z][A-Z0-9_]*))*)?\s*\)$
+      - pattern: Enum.valueOf(...)
+      - pattern: java.lang.Enum.valueOf(...)
+      # valueOf(String) of an enum declared in this file (one argument: an overload the enum
+      # declares itself may hand the text back). An enum declared before or after a class of the
+      # file (also nested in a later class), by its simple name.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $X { ... }
+                  ...
+                  enum $E { ... }
+              - pattern-inside: |
+                  enum $E { ... }
+                  ...
+                  class $X { ... }
+          - pattern: $E.valueOf($K)
+      # An enum nested in a class of the file: by its simple name or qualified by the class
+      # inside it (also in a file's only class), and qualified by its class or interface in the
+      # file's other classes.
+      - patterns:
+          - pattern-inside: |
+              class $X { ... enum $E { ... } ... }
+          - pattern-either:
+              - pattern: $E.valueOf($K)
+              - pattern: $X.$E.valueOf($K)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $X { ... enum $E { ... } ... }
+                  ...
+                  class $Y { ... }
+              - pattern-inside: |
+                  class $Y { ... }
+                  ...
+                  class $X { ... enum $E { ... } ... }
+              - pattern-inside: |
+                  interface $X { ... enum $E { ... } ... }
+                  ...
+                  class $Y { ... }
+              - pattern-inside: |
+                  class $Y { ... }
+                  ...
+                  interface $X { ... enum $E { ... } ... }
+          - pattern: $X.$E.valueOf($K)
+      # (End of the shared Java sanitizers; the items below are this rule's own.)
+      # Every call/method sanitizer uses exact: true so a nested logging call inside an argument
+      # is never suppressed.
+      - exact: true
+        pattern-either:
+          - pattern: Double.parseDouble(...)
+          - pattern: Boolean.parseBoolean(...)
+          - pattern: java.util.UUID.fromString(...)
+          - pattern: java.net.URLEncoder.encode(...)
+          - pattern: java.util.Base64.getEncoder().encodeToString(...)
+          - pattern: java.util.Base64.getUrlEncoder().encodeToString(...)
+          - pattern: org.apache.commons.text.StringEscapeUtils.escapeJava(...)
+          - pattern: org.apache.commons.lang3.StringEscapeUtils.escapeJava(...)
+          - pattern: org.owasp.encoder.Encode.forJava(...)
+      # Chained CR+LF stripping removing BOTH \r and \n (String or char overloads) with safe
+      # literal replacements containing neither \r nor \n. Single-character replace still fires.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.replace($CR, $R1).replace($LF, $R2)
+              - pattern: $X.replace($LF, $R1).replace($CR, $R2)
+          - metavariable-regex:
+              metavariable: $CR
+              regex: |-
+                ^(?:"\\r"|'\\r')$
+          - metavariable-regex:
+              metavariable: $LF
+              regex: |-
+                ^(?:"\\n"|'\\n')$
+          - metavariable-regex:
+              metavariable: $R1
+              regex: &safe-replace-lit |-
+                ^(?:"(?:\\\\|\\["'tb]|[^"\\\r\n])*"|'(?:\\\\|\\["'tb]|[^'\\\r\n])')$
+          - metavariable-regex:
+              metavariable: $R2
+              regex: *safe-replace-lit
+      # Regex replaceAll stripping both CR and LF (inline String.replaceAll, inline
+      # Pattern.compile(...).matcher(...).replaceAll(...), or static/local Pattern field).
+      # Replacement literal must not contain backreferences ($0/$1) or CR/LF escapes.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.replaceAll($REPAT, $REPL)
+              - pattern: java.util.regex.Pattern.compile($REPAT, ...).matcher($X).replaceAll($REPL)
+              - patterns:
+                  - pattern-inside: |
+                      class $PC { ... static final java.util.regex.Pattern $CPAT = java.util.regex.Pattern.compile($REPAT, ...); ... }
+                  - pattern: $CPAT.matcher($X).replaceAll($REPL)
+          - metavariable-regex:
+              metavariable: $REPAT
+              regex: |-
+                ^"(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*(?:\\{1,2}r(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*\\{1,2}n|\\{1,2}n(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*\\{1,2}r)(?:\\\\[^rn\r\n]|\\[^rn\r\n]|[^\]"\\\r\n])*\]|\\{2}[Rs]|\\{2}p\{Cntrl\}|\[\\{2}p\{Cntrl\}\]|\[\^(?:\\{2}(?:[wd\-./+\[\]\\])|[\x20\x21\x23-\x5b\x5e-\x7e])+\]|\[(?!\^)(?:\\[^\]\r\n]|[^\]"\\\r\n])*\\{2}x00-\\{2}x1[fF](?:\\[^\]\r\n]|[^\]"\\\r\n])*\]|\\{2}r\|\\{2}n|\\{2}n\|\\{2}r|\\{2}r\\{2}n\|\\{2}r\|\\{2}n|\\{2}r\\{2}n\|\\{2}n\|\\{2}r)(?:\))?[+*]?"$
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: |-
+                ^"(?:[^"\\$\r\n]|\\t)*"$
+    pattern-sinks:
+      # Single top-level sink with a framework-word prefilter anchor and fast anchored branches
+      # (never matching bare `$L.$M(...)` across an entire file). Message text and {} placeholders
+      # are all checked because none of them neutralize CR/LF.
+      - patterns:
+          - pattern-regex: (?s)\A.*\b(?:slf4j|log4j|logging|CommonsLog)\b.*\z
+          - pattern-either:
+              # 1. SLF4J classic methods (typed Logger, inline LoggerFactory, var LoggerFactory, Lombok @Slf4j).
+              - patterns:
+                  - pattern-either:
+                      - pattern: (org.slf4j.Logger $L).$SLM(..., $X, ...)
+                      - pattern: org.slf4j.LoggerFactory.getLogger(...).$SLM(..., $X, ...)
+                      - patterns:
+                          - pattern-inside: |
+                              var $L = org.slf4j.LoggerFactory.getLogger(...);
+                              ...
+                          - pattern: $L.$SLM(..., $X, ...)
+                      - patterns:
+                          - pattern: log.$SLM(..., $X, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$SLM(..., $X, ...)
+                                - pattern-not-inside: |
+                                    @lombok.extern.slf4j.Slf4j(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $SLM
+                      regex: ^(?=(?:trace|debug|info|warn|error)$)
+              # 2. SLF4J 2.0 fluent API (Logger.at*(), LoggingEventBuilder, Lombok @Slf4j).
+              - patterns:
+                  - pattern-either:
+                      - pattern: (org.slf4j.Logger $L).$SLAT(). ... .$SLFM(..., $X, ...)
+                      - pattern: (org.slf4j.spi.LoggingEventBuilder $B).$SLFM(..., $X, ...)
+                      - patterns:
+                          - pattern: log.$SLAT(). ... .$SLFM(..., $X, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$SLAT(). ... .$SLFM(..., $X, ...)
+                                - pattern-not-inside: |
+                                    @lombok.extern.slf4j.Slf4j(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $SLFM
+                      regex: ^(?=(?:log|setMessage|addArgument|addKeyValue)$)
+              # 3. Apache Log4j 2 classic methods (typed Logger, inline/var LogManager, Lombok @Log4j2).
+              - patterns:
+                  - pattern-either:
+                      - pattern: (org.apache.logging.log4j.Logger $L).$L4M(..., $X, ...)
+                      - pattern: org.apache.logging.log4j.LogManager.getLogger(...).$L4M(..., $X, ...)
+                      - patterns:
+                          - pattern-inside: |
+                              var $L = org.apache.logging.log4j.LogManager.getLogger(...);
+                              ...
+                          - pattern: $L.$L4M(..., $X, ...)
+                      - patterns:
+                          - pattern: log.$L4M(..., $X, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$L4M(..., $X, ...)
+                                - pattern-not-inside: |
+                                    @lombok.extern.log4j.Log4j2(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $L4M
+                      regex: ^(?=(?:trace|debug|info|warn|error|fatal|log|printf)$)
+              # 4. Apache Log4j 2 fluent LogBuilder (Logger.at*().log(), LogBuilder.log(), Lombok @Log4j2).
+              - pattern-either:
+                  - pattern: (org.apache.logging.log4j.Logger $L).$L4AT(). ... .log(..., $X, ...)
+                  - pattern: (org.apache.logging.log4j.LogBuilder $B).log(..., $X, ...)
+                  - patterns:
+                      - pattern: log.$L4AT(). ... .log(..., $X, ...)
+                      - pattern-not:
+                          patterns:
+                            - pattern: log.$L4AT(). ... .log(..., $X, ...)
+                            - pattern-not-inside: |
+                                @lombok.extern.log4j.Log4j2(...)
+                                class $C { ... }
+              # 5. java.util.logging.Logger and Lombok @Log.
+              - patterns:
+                  - pattern-either:
+                      - pattern: (java.util.logging.Logger $L).$JULM(..., $X, ...)
+                      - pattern: java.util.logging.Logger.getLogger(...).$JULM(..., $X, ...)
+                      - pattern: java.util.logging.Logger.getGlobal().$JULM(..., $X, ...)
+                      - patterns:
+                          - pattern-inside: |
+                              var $L = java.util.logging.Logger.getLogger(...);
+                              ...
+                          - pattern: $L.$JULM(..., $X, ...)
+                      - patterns:
+                          - pattern: log.$JULM(..., $X, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$JULM(..., $X, ...)
+                                - pattern-not-inside: |
+                                    @lombok.extern.java.Log(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $JULM
+                      regex: ^(?=(?:severe|warning|info|config|fine|finer|finest|log|logp|logrb)$)
+              # 6. Apache Commons Logging (org.apache.commons.logging.Log, LogFactory, Lombok @CommonsLog).
+              - patterns:
+                  - pattern-either:
+                      - pattern: (org.apache.commons.logging.Log $L).$JCLM(..., $X, ...)
+                      - pattern: org.apache.commons.logging.LogFactory.getLog(...).$JCLM(..., $X, ...)
+                      - patterns:
+                          - pattern-inside: |
+                              var $L = org.apache.commons.logging.LogFactory.getLog(...);
+                              ...
+                          - pattern: $L.$JCLM(..., $X, ...)
+                      - patterns:
+                          - pattern: log.$JCLM(..., $X, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: log.$JCLM(..., $X, ...)
+                                - pattern-not-inside: |
+                                    @lombok.extern.apachecommons.CommonsLog(...)
+                                    class $C { ... }
+                  - metavariable-regex:
+                      metavariable: $JCLM
+                      regex: ^(?=(?:trace|debug|info|warn|error|fatal)$)
+          - focus-metavariable: $X
+      # 7. java.util.logging.Logger Supplier<String> lambdas (`logger.info(() -> ...)`,
+      #    `logger.log(Level.INFO, () -> ...)`, and `logger.log(Level.INFO, ex, () -> ...)`).
+      #    Kept as its own sink so focus-metavariable targets the lambda body expression directly
+      #    instead of the enclosing Supplier lambda node.
+      - patterns:
+          - pattern-regex: (?s)\A.*\b(?:logging|lombok\.extern\.java\.Log)\b.*\z
+          - pattern-either:
+              - pattern: (java.util.logging.Logger $L).$JULM(() -> $X)
+              - pattern: (java.util.logging.Logger $L).$JULM($LVL, () -> $X)
+              - pattern: (java.util.logging.Logger $L).log($LVL, $EX, () -> $X)
+          - focus-metavariable: $X
