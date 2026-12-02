@@ -1,0 +1,75 @@
+# The engine's model of csharp.insecure-cookie (format v1, models/README.md): the misuse checks of
+# rules/csharp/cookie/insecure-cookie.yml with types in place of names.
+#
+# Sources (learn.microsoft.com): dotnet/api/microsoft.aspnetcore.http.cookieoptions,
+# microsoft.aspnetcore.http.iresponsecookies.append,
+# microsoft.aspnetcore.http.iresponsecookies.delete,
+# microsoft.aspnetcore.builder.cookiepolicyoptions,
+# microsoft.aspnetcore.http.cookiesecurepolicy,
+# microsoft.aspnetcore.cookiepolicy.httponlypolicy,
+# microsoft.aspnetcore.http.cookiebuilder,
+# system.web.httpcookie, system.web.httpcookie.secure, system.web.httpcookie.httponly;
+# cheatsheetseries.owasp.org Session_Management_Cheat_Sheet.
+#
+# Differences from the OpenGrep rule:
+# - Matches target-typed `CookieOptions o = new() { ... }` and conditional expressions yielding
+#   `false` assigned to `Secure` or `HttpOnly` (OpenGrep misses both).
+# - Binds all cookie types (`CookieOptions`, `CookieBuilder`, `CookiePolicyOptions`,
+#   `IResponseCookies`, `System.Web.HttpCookie`) by semantic type.
+rule: csharp.insecure-cookie
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: Microsoft.AspNetCore.Http.IResponseCookies.Append
+      param-count: 2
+      message: "appends a cookie using default CookieOptions (Secure and HttpOnly are false)"
+    - method: Microsoft.AspNetCore.Http.CookieOptions..ctor
+      param-count: 0
+      missing-properties: [Secure, HttpOnly]
+      unless-deleted-cookie: true
+      unless-passed-to:
+        - Microsoft.AspNetCore.Http.IResponseCookies.Delete
+      message: "creates CookieOptions without setting both Secure and HttpOnly"
+    - method: System.Web.HttpCookie..ctor
+      missing-properties: [Secure, HttpOnly]
+      unless-deleted-cookie: true
+      message: "creates HttpCookie without setting both Secure and HttpOnly"
+  values:
+    - property-set: Microsoft.AspNetCore.Http.CookieOptions.Secure
+      constant: false
+      at: object
+      unless-deleted-cookie: true
+      unless-passed-to:
+        - Microsoft.AspNetCore.Http.IResponseCookies.Delete
+      message: "sets CookieOptions.Secure = false"
+    - property-set: Microsoft.AspNetCore.Http.CookieOptions.HttpOnly
+      constant: false
+      at: object
+      unless-deleted-cookie: true
+      unless-passed-to:
+        - Microsoft.AspNetCore.Http.IResponseCookies.Delete
+      message: "sets CookieOptions.HttpOnly = false"
+    - property-set: Microsoft.AspNetCore.Http.CookieBuilder.HttpOnly
+      constant: false
+      message: "sets CookieBuilder.HttpOnly = false"
+    - property-set: Microsoft.AspNetCore.Http.CookieBuilder.SecurePolicy
+      is: Microsoft.AspNetCore.Http.CookieSecurePolicy.None
+      message: "sets CookieBuilder.SecurePolicy = CookieSecurePolicy.None"
+    - property-set: Microsoft.AspNetCore.Builder.CookiePolicyOptions.Secure
+      is: Microsoft.AspNetCore.Http.CookieSecurePolicy.None
+      message: "sets CookiePolicyOptions.Secure = CookieSecurePolicy.None"
+    - property-set: Microsoft.AspNetCore.Builder.CookiePolicyOptions.HttpOnly
+      is: Microsoft.AspNetCore.CookiePolicy.HttpOnlyPolicy.None
+      message: "sets CookiePolicyOptions.HttpOnly = HttpOnlyPolicy.None"
+    - property-set: System.Web.HttpCookie.Secure
+      constant: false
+      at: object
+      unless-deleted-cookie: true
+      message: "sets HttpCookie.Secure = false"
+    - property-set: System.Web.HttpCookie.HttpOnly
+      constant: false
+      at: object
+      unless-deleted-cookie: true
+      message: "sets HttpCookie.HttpOnly = false"

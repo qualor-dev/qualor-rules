@@ -77,12 +77,13 @@ public sealed class MisusePredicateTests : TempDirs
 
         var result = AnalyzeWith("jwt-unverified.yml", yaml, code);
 
+        var ruleFindings = result.Findings.Where(f => f.RuleId == "csharp.jwt-unverified").ToList();
         Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.jwt-unverified"));
-        var withCustom = result.Findings.First(f => f.Sink.GetLineSpan().StartLinePosition.Line + 1 == Snippet.Marked(code)[0]);
+        var withCustom = ruleFindings.First(f => f.Sink.GetLineSpan().StartLinePosition.Line + 1 == Snippet.Marked(code)[0]);
         Assert.Equal("disables signature requirement", withCustom.Message);
         Assert.Contains("disables signature requirement", withCustom.Path[0].Message);
 
-        var withDefault = result.Findings.Last();
+        var withDefault = ruleFindings.Last();
         Assert.Null(withDefault.Message);
         Assert.Contains("false", withDefault.Path[0].Message);
     }

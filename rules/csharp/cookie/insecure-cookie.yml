@@ -1,0 +1,183 @@
+rules:
+  - id: csharp.insecure-cookie
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      This cookie is created or configured without `Secure` or without `HttpOnly` (or explicitly
+      disables them via `CookieOptions`, `CookiePolicyOptions`, `CookieBuilder`, or
+      `System.Web.HttpCookie`). Without `Secure`, browsers also send the cookie over plain HTTP;
+      without `HttpOnly`, client-side scripts can read it. Review what the cookie holds: a session
+      identifier, authentication token, or other sensitive value needs both `Secure = true` and
+      `HttpOnly = true` (or `CookieSecurePolicy.Always` and `HttpOnlyPolicy.Always`).
+    metadata:
+      title: Cookie without Secure or HttpOnly (C#)
+      quality: security
+      cwe: ['CWE-614', 'CWE-1004']
+      owasp: ['A02:2025', 'A05:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [aspnetcore, system-web]
+      sources:
+        - https://cwe.mitre.org/data/definitions/614.html
+        - https://cwe.mitre.org/data/definitions/1004.html
+        - https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/
+        - https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.cookieoptions
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.iresponsecookies.append
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.iresponsecookies.delete
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.cookiepolicyoptions
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.cookiesecurepolicy
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.cookiepolicy.httponlypolicy
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.cookiebuilder
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie.secure
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httpcookie.httponly
+      since: 2026.12.1
+    # Hotspot: setting cookies without Secure or HttpOnly in ASP.NET Core (CookieOptions,
+    # IResponseCookies.Append, CookiePolicyOptions, CookieBuilder) or classic ASP.NET
+    # (System.Web.HttpCookie). CookiePolicyOptions omits Secure/HttpOnly safely because None is
+    # its "do not override" default; only explicit CookieSecurePolicy.None / HttpOnlyPolicy.None
+    # are reported there. CookieOptions and HttpCookie default both flags to false, so omitting
+    # either flag or setting it to false is reported unless the cookie deletes itself (passed to
+    # Cookies.Delete, past Expires, or zero/negative MaxAge). Dynamic non-false values (such as
+    # `Secure = Request.IsHttps`) count as decided. Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - Target-typed `CookieOptions o = new() { ... }` and conditional expressions yielding `false`
+    #   assigned to `Secure` / `HttpOnly` are missed by the OpenGrep rule (`todoruleid:`).
+    # - Flags set inside a separate helper method (`HardenCookie(options)`) are not followed
+    #   (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    # Keep a flat positive anchor on CookieOptions/HttpCookie constructions and move their flag and
+    # deletion exclusions into a double-negated pattern-not so OpenGrep's prefilter stays small.
+    pattern-either:
+      - patterns:
+          - pattern-either: &cookie-ctor-anchors
+              - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ... }
+              - pattern: new System.Web.HttpCookie(...) { ... }
+          - pattern-not:
+              patterns:
+                - pattern-either: *cookie-ctor-anchors
+                - pattern-not:
+                    pattern-either:
+                      # ASP.NET Core CookieOptions (with or without object initializer).
+                      - patterns:
+                          - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ... }
+                          - pattern-not-inside: $C.Delete($K, new Microsoft.AspNetCore.Http.CookieOptions { ... })
+                          - pattern-not: new Microsoft.AspNetCore.Http.CookieOptions { ..., Expires = DateTimeOffset.UnixEpoch, ... }
+                          - pattern-not: new Microsoft.AspNetCore.Http.CookieOptions { ..., Expires = DateTimeOffset.MinValue, ... }
+                          - pattern-not:
+                              patterns:
+                                - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ..., Expires = $D.AddDays($N), ... }
+                                - metavariable-regex:
+                                    metavariable: $N
+                                    regex: ^-
+                          - pattern-not: new Microsoft.AspNetCore.Http.CookieOptions { ..., MaxAge = TimeSpan.Zero, ... }
+                          - pattern-not:
+                              patterns:
+                                - pattern-inside: |
+                                    var $O = new Microsoft.AspNetCore.Http.CookieOptions { ... };
+                                    ...
+                                    $C.Delete($K, $O);
+                                - pattern: var $O = $LIT;
+                                - focus-metavariable: $LIT
+                          - pattern-either:
+                              - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ..., Secure = false, ... }
+                              - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ..., HttpOnly = false, ... }
+                              - patterns:
+                                  - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ... }
+                                  - pattern-not: new Microsoft.AspNetCore.Http.CookieOptions { ..., Secure = $SV, ... }
+                                  - pattern-not:
+                                      patterns:
+                                        - pattern-inside: |
+                                            var $O = new Microsoft.AspNetCore.Http.CookieOptions { ... };
+                                            ...
+                                            $O.Secure = $SV;
+                                        - pattern: var $O = $LIT;
+                                        - focus-metavariable: $LIT
+                              - patterns:
+                                  - pattern: new Microsoft.AspNetCore.Http.CookieOptions { ... }
+                                  - pattern-not: new Microsoft.AspNetCore.Http.CookieOptions { ..., HttpOnly = $HV, ... }
+                                  - pattern-not:
+                                      patterns:
+                                        - pattern-inside: |
+                                            var $O = new Microsoft.AspNetCore.Http.CookieOptions { ... };
+                                            ...
+                                            $O.HttpOnly = $HV;
+                                        - pattern: var $O = $LIT;
+                                        - focus-metavariable: $LIT
+                      # Classic ASP.NET System.Web.HttpCookie (with or without object initializer).
+                      - patterns:
+                          - pattern: new System.Web.HttpCookie(...) { ... }
+                          - pattern-not:
+                              patterns:
+                                - pattern: new System.Web.HttpCookie(...) { ..., Expires = $D.AddDays($N), ... }
+                                - metavariable-regex:
+                                    metavariable: $N
+                                    regex: ^-
+                          - pattern-not: new System.Web.HttpCookie(...) { ..., Expires = DateTime.MinValue, ... }
+                          - pattern-not:
+                              patterns:
+                                - pattern-inside: |
+                                    var $O = new System.Web.HttpCookie(...) { ... };
+                                    ...
+                                    $O.Expires = $D.AddDays($N);
+                                - metavariable-regex:
+                                    metavariable: $N
+                                    regex: ^-
+                                - pattern: var $O = $LIT;
+                                - focus-metavariable: $LIT
+                          - pattern-either:
+                              - pattern: new System.Web.HttpCookie(...) { ..., Secure = false, ... }
+                              - pattern: new System.Web.HttpCookie(...) { ..., HttpOnly = false, ... }
+                              - patterns:
+                                  - pattern: new System.Web.HttpCookie(...) { ... }
+                                  - pattern-not: new System.Web.HttpCookie(...) { ..., Secure = $SV, ... }
+                                  - pattern-not:
+                                      patterns:
+                                        - pattern-inside: |
+                                            var $O = new System.Web.HttpCookie(...) { ... };
+                                            ...
+                                            $O.Secure = $SV;
+                                        - pattern: var $O = $LIT;
+                                        - focus-metavariable: $LIT
+                              - patterns:
+                                  - pattern: new System.Web.HttpCookie(...) { ... }
+                                  - pattern-not: new System.Web.HttpCookie(...) { ..., HttpOnly = $HV, ... }
+                                  - pattern-not:
+                                      patterns:
+                                        - pattern-inside: |
+                                            var $O = new System.Web.HttpCookie(...) { ... };
+                                            ...
+                                            $O.HttpOnly = $HV;
+                                        - pattern: var $O = $LIT;
+                                        - focus-metavariable: $LIT
+      # 2-arg Response.Cookies.Append(name, value) without CookieOptions.
+      - pattern: $R.Cookies.Append($K, $V)
+      # Explicit Secure = false / HttpOnly = false assignments on typed cookie objects.
+      - pattern: (Microsoft.AspNetCore.Http.CookieOptions $O).Secure = false
+      - pattern: (Microsoft.AspNetCore.Http.CookieOptions $O).HttpOnly = false
+      - pattern: (System.Web.HttpCookie $O).Secure = false
+      - pattern: (System.Web.HttpCookie $O).HttpOnly = false
+      - pattern: $X.Cookie.HttpOnly = false
+      # Explicit CookieSecurePolicy.None / HttpOnlyPolicy.None on CookiePolicyOptions and CookieBuilder.
+      - pattern: Secure = Microsoft.AspNetCore.Http.CookieSecurePolicy.None
+      - pattern: $O.Secure = Microsoft.AspNetCore.Http.CookieSecurePolicy.None
+      - pattern: $O.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.None
+      - pattern: HttpOnly = Microsoft.AspNetCore.CookiePolicy.HttpOnlyPolicy.None
+      - pattern: $O.HttpOnly = Microsoft.AspNetCore.CookiePolicy.HttpOnlyPolicy.None
