@@ -207,7 +207,7 @@ rules:
                                   - metavariable-regex:
                                       metavariable: $NEST
                                       regex: ^(path|nest)$
-                                  - pattern-inside: $B.$VERB(..., $SR -> $BODY)
+                                  - pattern-inside: $B. ... .$VERB(..., $SR -> $BODY)
               - patterns:
                   - pattern-inside: |
                       $R = $SR.exchange().getRequest();
@@ -292,7 +292,9 @@ rules:
         to: $SB
       # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
       # into its single-argument lambda parameter (directly or across chained operators without
-      # tainting constant expressions inside earlier lambdas).
+      # tainting constant expressions inside earlier lambdas). A .map(...) step on a tainted
+      # publisher keeps the publisher tainted even when it parses a scalar or sanitises the value
+      # (see Known limits and todook: tests).
       - patterns:
           - pattern: $M.$OP($X -> $BODY)
           - metavariable-regex:
@@ -1002,44 +1004,35 @@ rules:
                 - pattern-either: *webflux-sr-body
                 - metavariable-regex:
                     metavariable: $SRB
-                    regex: (?s).*\.\s*(contentType\s*\([^)]*(?i:html|xml|svg)|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,[^)]*(?i:html|xml|svg)|headers\s*\([^)]*->[^)]*\.\s*(setContentType\s*\([^)]*(?i:html|xml|svg)|(set|add)\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,[^)]*(?i:html|xml|svg)))[^)]*\).*\.\s*(contentType\s*\((?![^)]*(?i:html|xml|svg))|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,(?![^)]*(?i:html|xml|svg)))
+                    regex: (?s).*\.\s*(contentType\s*\([^)]*(?i:html|xml|svg)|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,[^)]*(?i:html|xml|svg)|headers\s*\([^)]*->[^)]*\.\s*(setContentType\s*\([^)]*(?i:html|xml|svg)|(set|add)\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,[^)]*(?i:html|xml|svg)))[^)]*\).*\.\s*(contentType\s*\((?![^)]*(?i:html|xml|svg))|header\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,(?![^)]*(?i:html|xml|svg))|headers\s*\([^)]*->[^)]*\.\s*(setContentType\s*\((?![^)]*(?i:html|xml|svg))|set\s*\(\s*("(?i:content-type)"|(\w+\.)*CONTENT_TYPE)\s*,(?![^)]*(?i:html|xml|svg))))
           - pattern-not:
               patterns:
                 - pattern-either: *webflux-sr-body
                 - metavariable-regex:
                     metavariable: $SRB
                     regex: ^[A-Za-z_]\w*$
-                - pattern-either:
-                    - patterns:
-                        - pattern-inside: |
-                            $SRB.contentType($MT_O);
-                            ...
-                        - metavariable-regex:
-                            metavariable: $MT_O
-                            regex: (?is)^(?!(.*(html|xml|svg)))
-                    - patterns:
-                        - pattern-inside: |
-                            $SRB.header($HN_O, $HV_O);
-                            ...
-                        - metavariable-regex:
-                            metavariable: $HN_O
-                            regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
-                        - metavariable-regex:
-                            metavariable: $HV_O
-                            regex: (?is)^(?!(.*(html|xml|svg)))
+                - pattern-inside: |
+                    $SRB.$SR_O($...SR_OA);
+                    ...
+                - metavariable-regex:
+                    metavariable: $SR_O
+                    regex: ^(contentType|header|headers)$
+                - metavariable-regex:
+                    metavariable: $...SR_OA
+                    regex: (?is)^((?!\s*[^,(]+,)(?!.*->)(?!(.*(html|xml|svg)))|("content-type"|(\w+\.)*CONTENT_TYPE)\s*,(?!(.*(html|xml|svg)))|.*->.*\.\s*(setContentType\s*\((?![^)]*(html|xml|svg))|set\s*\(\s*("content-type"|(\w+\.)*CONTENT_TYPE)\s*,(?![^)]*(html|xml|svg))))
                 - pattern-not-inside:
                     patterns:
                       - pattern-inside: |
-                          $SRB.$SR_O(...);
+                          $SRB.$SR_O($...SR_OA);
                           ...
-                          $SRB.contentType($MT_H2);
+                          $SRB.$SR_H2($...SR_H2A);
                           ...
                       - metavariable-regex:
-                          metavariable: $SR_O
-                          regex: ^(contentType|header)$
+                          metavariable: $SR_H2
+                          regex: ^(contentType|header|headers)$
                       - metavariable-regex:
-                          metavariable: $MT_H2
-                          regex: (?is).*(html|xml|svg)
+                          metavariable: $...SR_H2A
+                          regex: (?is)^((?!\s*[^,(]+,)(?!.*->).*(html|xml|svg)|("content-type"|(\w+\.)*CONTENT_TYPE)\s*,.*(html|xml|svg)|.*->.*\.\s*(setContentType\s*\([^)]*(html|xml|svg)|(set|add)\s*\(\s*("content-type"|(\w+\.)*CONTENT_TYPE)\s*,[^)]*(html|xml|svg)))
           - focus-metavariable: $X
       # Spring WebFlux: ServerHttpResponse.writeWith / writeAndFlushWith when an HTML, XHTML, XML
       # or SVG Content-Type is set on that response's headers earlier in the method and not
@@ -1096,84 +1089,50 @@ rules:
               patterns:
                 - pattern-either: *webflux-shr-write
                 - pattern-either:
-                    - patterns:
-                        - pattern-either:
-                            - pattern-inside: |
-                                $RESP.getHeaders().setContentType($MT_O);
-                                ...
-                            - pattern-inside: |
-                                $HDR = $RESP.getHeaders();
-                                ...
-                                $HDR.setContentType($MT_O);
-                                ...
-                        - metavariable-regex:
-                            metavariable: $MT_O
-                            regex: (?is)^(?!(.*(html|xml|svg)))
-                    - patterns:
-                        - pattern-either:
-                            - pattern-inside: |
-                                $RESP.getHeaders().set($HN_O, $HV_O);
-                                ...
-                            - pattern-inside: |
-                                $HDR = $RESP.getHeaders();
-                                ...
-                                $HDR.set($HN_O, $HV_O);
-                                ...
-                        - metavariable-regex:
-                            metavariable: $HN_O
-                            regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
-                        - metavariable-regex:
-                            metavariable: $HV_O
-                            regex: (?is)^(?!(.*(html|xml|svg)))
-                # Not an override when an HTML/XML/SVG content type is set afterwards.
+                    - pattern-inside: |
+                        $RESP.getHeaders().$M1($...A1);
+                        ...
+                        $RESP.getHeaders().$M2($...A2);
+                        ...
+                    - pattern-inside: |
+                        $HDR = $RESP.getHeaders();
+                        ...
+                        $HDR.$M1($...A1);
+                        ...
+                        $HDR.$M2($...A2);
+                        ...
+                - metavariable-regex:
+                    metavariable: $M2
+                    regex: ^(setContentType|set)$
+                - metavariable-regex:
+                    metavariable: $...A2
+                    regex: (?is)^((?!\s*[^,(]+,)(?!(.*(html|xml|svg)))|("content-type"|(\w+\.)*CONTENT_TYPE)\s*,(?!(.*(html|xml|svg))))
+                # Not an override when an HTML/XML/SVG content type is set again afterwards.
                 - pattern-not-inside:
-                    pattern-either:
-                      - patterns:
-                          - pattern-either:
-                              - pattern-inside: |
-                                  $RESP.getHeaders().$O1(...);
-                                  ...
-                                  $RESP.getHeaders().setContentType($MT_H2);
-                                  ...
-                              - pattern-inside: |
-                                  $HDR = $RESP.getHeaders();
-                                  ...
-                                  $HDR.$O1(...);
-                                  ...
-                                  $HDR.setContentType($MT_H2);
-                                  ...
-                          - metavariable-regex:
-                              metavariable: $O1
-                              regex: ^(setContentType|set)$
-                          - metavariable-regex:
-                              metavariable: $MT_H2
-                              regex: (?is).*(html|xml|svg)
-                      - patterns:
-                          - pattern-either:
-                              - pattern-inside: |
-                                  $RESP.getHeaders().$O1(...);
-                                  ...
-                                  $RESP.getHeaders().$HSET2($HN_H2, $MT_H2);
-                                  ...
-                              - pattern-inside: |
-                                  $HDR = $RESP.getHeaders();
-                                  ...
-                                  $HDR.$O1(...);
-                                  ...
-                                  $HDR.$HSET2($HN_H2, $MT_H2);
-                                  ...
-                          - metavariable-regex:
-                              metavariable: $O1
-                              regex: ^(setContentType|set)$
-                          - metavariable-regex:
-                              metavariable: $HSET2
-                              regex: ^(set|add)$
-                          - metavariable-regex:
-                              metavariable: $HN_H2
-                              regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
-                          - metavariable-regex:
-                              metavariable: $MT_H2
-                              regex: (?is).*(html|xml|svg)
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $RESP.getHeaders().$M1($...A1);
+                              ...
+                              $RESP.getHeaders().$M2($...A2);
+                              ...
+                              $RESP.getHeaders().$M3($...A3);
+                              ...
+                          - pattern-inside: |
+                              $HDR = $RESP.getHeaders();
+                              ...
+                              $HDR.$M1($...A1);
+                              ...
+                              $HDR.$M2($...A2);
+                              ...
+                              $HDR.$M3($...A3);
+                              ...
+                      - metavariable-regex:
+                          metavariable: $M3
+                          regex: ^(setContentType|set|add)$
+                      - metavariable-regex:
+                          metavariable: $...A3
+                          regex: (?is)^((?!\s*[^,(]+,).*(html|xml|svg)|("content-type"|(\w+\.)*CONTENT_TYPE)\s*,.*(html|xml|svg))
           - focus-metavariable: $X
       - patterns:
           - pattern-either: &webflux-ex-write
@@ -1220,84 +1179,50 @@ rules:
               patterns:
                 - pattern-either: *webflux-ex-write
                 - pattern-either:
-                    - patterns:
-                        - pattern-either:
-                            - pattern-inside: |
-                                $EX.getResponse().getHeaders().setContentType($MT_O);
-                                ...
-                            - pattern-inside: |
-                                $HDR = $EX.getResponse().getHeaders();
-                                ...
-                                $HDR.setContentType($MT_O);
-                                ...
-                        - metavariable-regex:
-                            metavariable: $MT_O
-                            regex: (?is)^(?!(.*(html|xml|svg)))
-                    - patterns:
-                        - pattern-either:
-                            - pattern-inside: |
-                                $EX.getResponse().getHeaders().set($HN_O, $HV_O);
-                                ...
-                            - pattern-inside: |
-                                $HDR = $EX.getResponse().getHeaders();
-                                ...
-                                $HDR.set($HN_O, $HV_O);
-                                ...
-                        - metavariable-regex:
-                            metavariable: $HN_O
-                            regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
-                        - metavariable-regex:
-                            metavariable: $HV_O
-                            regex: (?is)^(?!(.*(html|xml|svg)))
-                # Not an override when an HTML/XML/SVG content type is set afterwards.
+                    - pattern-inside: |
+                        $EX.getResponse().getHeaders().$M1($...A1);
+                        ...
+                        $EX.getResponse().getHeaders().$M2($...A2);
+                        ...
+                    - pattern-inside: |
+                        $HDR = $EX.getResponse().getHeaders();
+                        ...
+                        $HDR.$M1($...A1);
+                        ...
+                        $HDR.$M2($...A2);
+                        ...
+                - metavariable-regex:
+                    metavariable: $M2
+                    regex: ^(setContentType|set)$
+                - metavariable-regex:
+                    metavariable: $...A2
+                    regex: (?is)^((?!\s*[^,(]+,)(?!(.*(html|xml|svg)))|("content-type"|(\w+\.)*CONTENT_TYPE)\s*,(?!(.*(html|xml|svg))))
+                # Not an override when an HTML/XML/SVG content type is set again afterwards.
                 - pattern-not-inside:
-                    pattern-either:
-                      - patterns:
-                          - pattern-either:
-                              - pattern-inside: |
-                                  $EX.getResponse().getHeaders().$O1(...);
-                                  ...
-                                  $EX.getResponse().getHeaders().setContentType($MT_H2);
-                                  ...
-                              - pattern-inside: |
-                                  $HDR = $EX.getResponse().getHeaders();
-                                  ...
-                                  $HDR.$O1(...);
-                                  ...
-                                  $HDR.setContentType($MT_H2);
-                                  ...
-                          - metavariable-regex:
-                              metavariable: $O1
-                              regex: ^(setContentType|set)$
-                          - metavariable-regex:
-                              metavariable: $MT_H2
-                              regex: (?is).*(html|xml|svg)
-                      - patterns:
-                          - pattern-either:
-                              - pattern-inside: |
-                                  $EX.getResponse().getHeaders().$O1(...);
-                                  ...
-                                  $EX.getResponse().getHeaders().$HSET2($HN_H2, $MT_H2);
-                                  ...
-                              - pattern-inside: |
-                                  $HDR = $EX.getResponse().getHeaders();
-                                  ...
-                                  $HDR.$O1(...);
-                                  ...
-                                  $HDR.$HSET2($HN_H2, $MT_H2);
-                                  ...
-                          - metavariable-regex:
-                              metavariable: $O1
-                              regex: ^(setContentType|set)$
-                          - metavariable-regex:
-                              metavariable: $HSET2
-                              regex: ^(set|add)$
-                          - metavariable-regex:
-                              metavariable: $HN_H2
-                              regex: (?i)^("content-type"|(\w+\.)*CONTENT_TYPE)$
-                          - metavariable-regex:
-                              metavariable: $MT_H2
-                              regex: (?is).*(html|xml|svg)
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $EX.getResponse().getHeaders().$M1($...A1);
+                              ...
+                              $EX.getResponse().getHeaders().$M2($...A2);
+                              ...
+                              $EX.getResponse().getHeaders().$M3($...A3);
+                              ...
+                          - pattern-inside: |
+                              $HDR = $EX.getResponse().getHeaders();
+                              ...
+                              $HDR.$M1($...A1);
+                              ...
+                              $HDR.$M2($...A2);
+                              ...
+                              $HDR.$M3($...A3);
+                              ...
+                      - metavariable-regex:
+                          metavariable: $M3
+                          regex: ^(setContentType|set|add)$
+                      - metavariable-regex:
+                          metavariable: $...A3
+                          regex: (?is)^((?!\s*[^,(]+,).*(html|xml|svg)|("content-type"|(\w+\.)*CONTENT_TYPE)\s*,.*(html|xml|svg))
           - focus-metavariable: $X
       # Jakarta REST: a String returned, or a Response entity, from a method that produces
       # text/html, or from a class that does and a method without its own @Produces; and, under

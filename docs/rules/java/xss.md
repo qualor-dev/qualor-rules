@@ -117,8 +117,11 @@ public class HelloServlet extends HttpServlet {
   handler without an explicit HTML, XML or SVG content type is treated as non-HTML API output. For
   `ServerHttpResponse.writeWith` / `writeAndFlushWith`, a content type set in a filter or helper
   method is not seen.
-- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
-  references (`mono.flatMap(this::helper)` is missed).
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters (directly and across
+  chained operators), not through method references (`mono.flatMap(this::helper)` is missed). A
+  `.map(...)` step on a tainted publisher keeps it tainted even when the mapping parses a scalar or
+  sanitises the value: apply the sanitiser in the sink step or decode directly to a scalar
+  (`Mono<Integer>`, `bodyToMono(Integer.class)`).
 - Jakarta REST: a `String` without `@Produces` or an explicit type is not reported (its type is
   negotiated). Under an XML or SVG type only markup the code builds is reported: a `String` return,
   or an entity that is a concatenation or `String.format` (in place or in a variable). Request text

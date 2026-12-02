@@ -335,6 +335,236 @@ class ReactivePageController {
         return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
     }
 
+    @GetMapping("/reactive/write-xcustom-html-json")
+    Mono<Void> writeXCustomHtmlJson(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().set("X-Custom", "1");
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-json-html-json")
+    Mono<Void> writeJsonHtmlJson(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-html-json-html")
+    Mono<Void> writeHtmlJsonHtml(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-hdr-html-json-html")
+    Mono<Void> writeHdrHtmlJsonHtml(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        var hdr = response.getHeaders();
+        hdr.setContentType(MediaType.TEXT_HTML);
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        hdr.setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-html-cache-control")
+    Mono<Void> writeHtmlThenCacheControl(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setCacheControl("no-store");
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-html-json-cache-html")
+    Mono<Void> writeHtmlJsonCacheControlHtml(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().setCacheControl("no-html");
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-xcustom-html-json")
+    Mono<Void> writeExchangeXCustomHtmlJson(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().set("X-Custom", "1");
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-json-html-json")
+    Mono<Void> writeExchangeJsonHtmlJson(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-html-json-html")
+    Mono<Void> writeExchangeHtmlJsonHtml(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-hdr-html-json-html")
+    Mono<Void> writeExchangeHdrHtmlJsonHtml(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        var hdr = exchange.getResponse().getHeaders();
+        hdr.setContentType(MediaType.TEXT_HTML);
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        hdr.setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-html-cache-control")
+    Mono<Void> writeExchangeHtmlCacheControl(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setCacheControl("no-store");
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-html-json-cache-html")
+    Mono<Void> writeExchangeHtmlJsonCacheHtml(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().setCacheControl("no-html");
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-non-html-header-guards")
+    Mono<Void> writeNonHtmlHeaderGuards(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().set("X-Custom", "text/html");
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ct-json-set")
+    Mono<Void> writeCtJsonSet(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-replace-header")
+    Mono<Void> writeReplaceHeader(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().replace(HttpHeaders.CONTENT_TYPE, List.of("text/html"));
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-xcustom-json-html-json")
+    Mono<Void> writeXCustomJsonHtmlJson(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().set("X-Custom", "1");
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-origin-json-html-json")
+    Mono<Void> writeOriginJsonHtmlJson(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setOrigin("https://html.example.com");
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-json")
+    Mono<Void> writeExchangeJson(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-non-html-header")
+    Mono<Void> writeExchangeNonHtmlHeader(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().set("X-Custom", "text/html");
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-ct-json-set")
+    Mono<Void> writeExchangeCtJsonSet(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-replace-header")
+    Mono<Void> writeExchangeReplaceHeader(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().replace(HttpHeaders.CONTENT_TYPE, List.of("text/html"));
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-xcustom-json-html-json")
+    Mono<Void> writeExchangeXCustomJsonHtmlJson(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().set("X-Custom", "1");
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-origin-json-html-json")
+    Mono<Void> writeExchangeOriginJsonHtmlJson(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setOrigin("https://html.example.com");
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-other-header-after-json")
+    Mono<Void> writeExchangeOtherHeaderAfterJson(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().set("X-Note", "html-fragment");
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
     @GetMapping("/reactive/write-unrelated-headers")
     Mono<Void> writeUnrelatedHeaders(ServerWebExchange exchange, ServerHttpRequest request, ServerHttpResponse response, ServerHttpResponse other) {
         String q = request.getQueryParams().getFirst("q");
@@ -380,6 +610,11 @@ class ReactivePageController {
         htmlMono.defaultIfEmpty("empty").flatMap(h ->
             // ruleid: java.xss
             ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(h)
+        );
+        htmlMono.map(HtmlUtils::htmlEscape).flatMap(safe ->
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.xss
+            ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + safe + "</p>")
         );
         numMono.flatMap(n ->
             // ok: java.xss
@@ -478,9 +713,16 @@ class ReactivePageHandler {
         ServerResponse.ok().headers(h -> h.setContentType(MediaType.APPLICATION_JSON)).bodyValue(id);
         // ok: java.xss
         ServerResponse.ok().headers(h -> h.setContentType(MediaType.TEXT_HTML)).contentType(MediaType.APPLICATION_JSON).bodyValue(id);
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).headers(h -> h.setContentType(MediaType.APPLICATION_JSON)).bodyValue(id);
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).headers(h -> h.set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)).bodyValue(id);
         ServerResponse.BodyBuilder htmlBuilder = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
         // ruleid: java.xss
         htmlBuilder.bodyValue("<p>" + id + "</p>");
+        ServerResponse.BodyBuilder jsonBuilder = ServerResponse.ok().contentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        jsonBuilder.bodyValue(id);
         // Exact Jsoup.clean sanitizer does not suppress a nested sink in its arguments.
         // ruleid: java.xss
         Jsoup.clean(ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(id).toString(), Safelist.basic());
@@ -555,7 +797,30 @@ class ReactivePageHandler {
         b4.contentType(MediaType.APPLICATION_JSON);
         b4.contentType(MediaType.TEXT_HTML);
         // ruleid: java.xss
-        return b4.bodyValue(id);
+        b4.bodyValue(id);
+        ServerResponse.BodyBuilder b5 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b5.header("X-Foo", "bar");
+        b5.contentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        b5.bodyValue(id);
+        ServerResponse.BodyBuilder b6 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b6.headers(h -> h.setContentType(MediaType.APPLICATION_JSON));
+        // ok: java.xss
+        b6.bodyValue(id);
+        ServerResponse.BodyBuilder b7 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b7.eTag("v1");
+        // ruleid: java.xss
+        b7.bodyValue(id);
+        ServerResponse.BodyBuilder b8 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b8.contentType(MediaType.APPLICATION_JSON);
+        b8.eTag("html-v1");
+        // ok: java.xss
+        b8.bodyValue(id);
+        ServerResponse.BodyBuilder b9 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b9.contentType(MediaType.APPLICATION_JSON);
+        b9.header("X-Note", "html");
+        // ok: java.xss
+        return b9.bodyValue(id);
     }
 
     RouterFunction<ServerResponse> routes() {
@@ -584,7 +849,11 @@ class ReactivePageHandler {
                         ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(form.getFirst("bio"))
                     );
                     return ServerResponse.ok().build();
-                }))
+                })
+                .POST("/nested-chained/{name}", req ->
+                    // ruleid: java.xss
+                    ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + req.pathVariable("name") + "</p>")
+                ))
             .nest(RequestPredicates.path("/fn/v2"), b -> b
                 .POST("/nested/{name}", req ->
                     // ruleid: java.xss
