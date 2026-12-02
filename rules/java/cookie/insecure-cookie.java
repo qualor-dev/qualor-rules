@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.core.NewCookie;
 import java.time.Duration;
 import java.util.Date;
+import java.util.List;
 import org.springframework.http.ResponseCookie;
 
 public class CookieExamples {
@@ -344,6 +345,20 @@ public class CookieExamples {
                 .build();
     }
 
+    List<ResponseCookie> responseCookieBuiltInTernaryAndList(boolean prod, String token) {
+        ResponseCookie c = prod
+                // ok: java.insecure-cookie
+                ? ResponseCookie.from("session", token).secure(true).httpOnly(true).build()
+                // ruleid: java.insecure-cookie
+                : ResponseCookie.from("session", token).secure(false).httpOnly(true).build();
+        List<ResponseCookie> list = List.of(
+                // ok: java.insecure-cookie
+                ResponseCookie.from("a", token).secure(true).httpOnly(true).build(),
+                // ruleid: java.insecure-cookie
+                ResponseCookie.from("b", token).secure(true).httpOnly(false).build());
+        return prod ? List.of(c) : list;
+    }
+
     // -------------------------------------------------------------------------
     // 4. Jakarta REST / JAX-RS NewCookie (jakarta.ws.rs.core & javax.ws.rs.core)
     // -------------------------------------------------------------------------
@@ -598,6 +613,29 @@ public class CookieExamples {
     NewCookie newCookieSafeDeleteSevenArg() {
         // ok: java.insecure-cookie
         return new NewCookie("session", "", "/", null, null, 0, false);
+    }
+
+    NewCookie newCookieSafeDeleteEightArgVersion(int ver) {
+        // ok: java.insecure-cookie
+        new NewCookie("sid", "", "/", null, 1, null, 0, false);
+        // ok: java.insecure-cookie
+        new NewCookie("sid", "", "/", null, ver, "comment", 0, false);
+        // ok: java.insecure-cookie
+        return new NewCookie("sid", "", "/", null, jakarta.ws.rs.core.Cookie.DEFAULT_VERSION, "comment", 0, false);
+    }
+
+    List<NewCookie> newCookieBuiltInTernaryAndList(boolean prod, String token) {
+        NewCookie c = prod
+                // ok: java.insecure-cookie
+                ? new NewCookie.Builder("session").value(token).secure(true).httpOnly(true).build()
+                // ruleid: java.insecure-cookie
+                : new NewCookie.Builder("session").value(token).secure(false).httpOnly(true).build();
+        List<NewCookie> list = List.of(
+                // ok: java.insecure-cookie
+                new NewCookie.Builder("a").value(token).secure(true).httpOnly(true).build(),
+                // ruleid: java.insecure-cookie
+                new NewCookie.Builder("b").value(token).secure(true).httpOnly(false).build());
+        return prod ? List.of(c) : list;
     }
 
     NewCookie newCookieSafeDeleteBuilder() {

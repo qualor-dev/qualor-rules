@@ -147,6 +147,7 @@ rules:
                   # return expressions, and assignments to another variable.
                   - patterns:
                       - pattern: org.springframework.http.ResponseCookie.$F(...)
+                      - pattern-not-inside: org.springframework.http.ResponseCookie.$F(...). ... .build()
                       - pattern-inside: $B = <... org.springframework.http.ResponseCookie.$F(...) ...>;
                       - pattern-not-inside:
                           patterns:
@@ -216,7 +217,7 @@ rules:
                           metavariable: $SEC
                           regex: ^(?!(?:(?:jakarta\.ws\.rs\.core\.)?(?:NewCookie\.)?SameSite\.(?:LAX|STRICT|NONE))$).+
                       - metavariable-regex: *nonzero-age
-                  # 6-arg, Jakarta REST 3.1 7-arg (Cookie + SameSite), 8-arg A, 10-arg, and 11-arg
+                  # 6-arg, Jakarta REST 3.1 7-arg (Cookie + SameSite), 10-arg, and 11-arg
                   # NewCookie constructors passing literal false for secure or httpOnly.
                   - patterns:
                       - pattern-either:
@@ -224,12 +225,25 @@ rules:
                           - pattern: new $NC($CK, $CMT, $AGE, $EXP, $SEC, false)
                           - pattern: new $NC($CK, $CMT, $AGE, $EXP, false, $HTTP, $SS)
                           - pattern: new $NC($CK, $CMT, $AGE, $EXP, $SEC, false, $SS)
-                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, false, $HTTP)
-                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, $SEC, false)
                           - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, false, $HTTP)
                           - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, $SEC, false)
                           - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, false, $HTTP, $SS)
                           - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $EXP, $SEC, false, $SS)
+                      - metavariable-regex: *newcookie-type
+                      - metavariable-regex: *nonzero-age
+                  # 8-arg A: NewCookie(name, value, path, domain, comment, maxAge, secure, httpOnly)
+                  # passing literal false for secure or httpOnly (excludes 8-arg B version overload).
+                  - patterns:
+                      - pattern-either:
+                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, false, $HTTP)
+                          - pattern: new $NC($N, $V, $P, $D, $CMT, $AGE, $SEC, false)
+                      - pattern-not: new $NC($N, $V, $P, $D, (int $V5), $A6, $A7, $A8)
+                      - pattern-not:
+                          patterns:
+                            - pattern: new $NC($N, $V, $P, $D, $V5, $A6, $A7, $A8)
+                            - metavariable-regex:
+                                metavariable: $V5
+                                regex: &default-version ^(?:(?:jakarta|javax)\.ws\.rs\.core\.)?(?:Cookie|NewCookie)\.DEFAULT_VERSION$
                       - metavariable-regex: *newcookie-type
                       - metavariable-regex: *nonzero-age
                   # 8-arg B: NewCookie(name, value, path, domain, int version, comment, int maxAge, boolean secure)
@@ -241,7 +255,7 @@ rules:
                               - pattern: new $NC($N, $V, $P, $D, $VER, $CMT, $AGE, $SEC)
                               - metavariable-regex:
                                   metavariable: $VER
-                                  regex: ^(?:(?:jakarta|javax)\.ws\.rs\.core\.)?(?:Cookie|NewCookie)\.DEFAULT_VERSION$
+                                  regex: *default-version
                       - metavariable-regex: *newcookie-type
                       - metavariable-regex: *nonzero-age
                   # Jakarta REST 3.1 NewCookie.Builder fluent chain.
@@ -261,6 +275,7 @@ rules:
                   # Jakarta REST 3.1 NewCookie.Builder local variable (direct & mixed fluent).
                   - patterns:
                       - pattern: new jakarta.ws.rs.core.NewCookie.Builder(...)
+                      - pattern-not-inside: new jakarta.ws.rs.core.NewCookie.Builder(...). ... .build()
                       - pattern-inside: $B = <... new jakarta.ws.rs.core.NewCookie.Builder(...) ...>;
                       - pattern-not-inside: $B = <... new jakarta.ws.rs.core.NewCookie.Builder(...). ... .maxAge(0) ...>;
                       - pattern-not-inside: |
