@@ -1,0 +1,123 @@
+rules:
+  - id: python.csrf-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      CSRF protection is disabled here (Django `csrf_exempt`, Flask-WTF `WTF_CSRF_ENABLED = False`
+      or `csrf.exempt`, or WTForms/Flask-WTF `meta={"csrf": False}` / `class Meta: csrf = False`).
+      Without CSRF verification, a malicious site can submit authenticated state-changing requests
+      from a signed-in user's browser. Review whether this endpoint or form relies on browser
+      cookies for authentication; if so, remove the exemption and keep CSRF protection enabled.
+    metadata:
+      title: CSRF protection disabled (Python)
+      quality: security
+      cwe: ['CWE-352']
+      owasp: ['A01:2025', 'A01:2021']
+      kind: hotspot
+      severity: medium
+      confidence: high
+      frameworks: [django, flask-wtf, wtforms]
+      sources:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/
+        - https://top10.owasp.org/2021/A01_2021-Broken_Access_Control/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://docs.djangoproject.com/en/stable/howto/csrf/
+        - https://docs.djangoproject.com/en/stable/ref/csrf/
+        - https://flask-wtf.readthedocs.io/en/stable/csrf/
+        - https://flask-wtf.readthedocs.io/en/stable/config/
+        - https://wtforms.readthedocs.io/en/stable/csrf/
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Hotspot: disabling CSRF protection in Django, Flask-WTF, or WTForms. Exemptions are often
+    # intentional for stateless bearer-token APIs or signed webhooks, and unsafe for browser
+    # cookie-authenticated views and forms.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - Options unpacked via **kwargs (`app.config.update(**cfg)`, `MyForm(**kwargs)`) are not
+    #   followed (`todoruleid:`).
+    # - A `CSRFProtect` instance imported from another module under a name other than `csrf`,
+    #   `csrf_protect`, or `csrf_protection` is not recognised (`todoruleid:`).
+    # - Removing `django.middleware.csrf.CsrfViewMiddleware` from `MIDDLEWARE` is not checked
+    #   because partial or API-only settings files cannot be distinguished reliably.
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    # Performance: every pattern below requires `csrf` (case-insensitive: csrf, csrf_exempt,
+    # WTF_CSRF_ENABLED, CSRFProtect, csrf_protect) in the file, so a top-level regex gate lets
+    # OpenGrep skip non-CSRF files before parsing, keeping scans fast on large Django/Flask repos.
+    patterns:
+      - pattern-regex: (?si)\A(?=.*?csrf).*\z
+      - pattern-either:
+          # Django: @csrf_exempt decorator, csrf_exempt(view) call, and @method_decorator(csrf_exempt, ...).
+          - pattern: django.views.decorators.csrf.csrf_exempt
+          # Flask-WTF: WTF_CSRF_ENABLED = False in config assignments, update/from_mapping/setdefault, or
+          # class/module settings.
+          - pattern: WTF_CSRF_ENABLED = False
+          - pattern: '$CFG["WTF_CSRF_ENABLED"] = False'
+          - pattern: $CFG.update(..., WTF_CSRF_ENABLED=False, ...)
+          - pattern: '$CFG.update(..., {..., "WTF_CSRF_ENABLED": False, ...}, ...)'
+          - pattern: $CFG.from_mapping(..., WTF_CSRF_ENABLED=False, ...)
+          - pattern: '$CFG.from_mapping(..., {..., "WTF_CSRF_ENABLED": False, ...}, ...)'
+          - pattern: '$CFG.setdefault("WTF_CSRF_ENABLED", False)'
+          # WTForms / Flask-WTF: class Meta: csrf = False (or subclass of wtforms.meta.DefaultMeta).
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class Meta(...):
+                          ...
+                  - pattern-inside: |
+                      class $M(..., wtforms.meta.DefaultMeta, ...):
+                          ...
+              - pattern: csrf = False
+          # WTForms / Flask-WTF: Form(..., meta={"csrf": False}) or meta=dict(csrf=False), inline or
+          # via a local variable.
+          - pattern: '$FORM(..., meta={..., "csrf": False, ...}, ...)'
+          - pattern: '$FORM(..., meta=dict(..., csrf=False, ...), ...)'
+          - patterns:
+              - pattern: $FORM(..., meta=$M, ...)
+              - pattern-not:
+                  patterns:
+                    - pattern: $FORM(..., meta=$M, ...)
+                    - pattern-not-inside: |
+                        $M = {..., "csrf": False, ...}
+                        ...
+                    - pattern-not-inside: |
+                        $M = dict(..., csrf=False, ...)
+                        ...
+          # Flask-WTF: @csrf.exempt or csrf.exempt(view_or_bp) on a local or typed CSRFProtect instance.
+          - patterns:
+              - pattern: $CSRF.exempt
+              - pattern-not:
+                  patterns:
+                    - pattern: $CSRF.exempt
+                    - pattern-not-inside: |
+                        $CSRF = flask_wtf.csrf.CSRFProtect(...)
+                        ...
+                    - pattern-not-inside: |
+                        $CSRF = flask_wtf.CSRFProtect(...)
+                        ...
+                    - pattern-not-inside: |
+                        def $F(..., $CSRF: flask_wtf.csrf.CSRFProtect, ...):
+                            ...
+                    - pattern-not-inside: |
+                        def $F(..., $CSRF: flask_wtf.CSRFProtect, ...):
+                            ...
+          # Flask-WTF: @csrf.exempt / csrf.exempt(...) on an imported extension named csrf,
+          # csrf_protect, or csrf_protection (skipping local reassignments to non-CSRFProtect objects).
+          - patterns:
+              - pattern: csrf.exempt
+              - pattern-not-inside: |
+                  csrf = $OTHER
+                  ...
+          - patterns:
+              - pattern: csrf_protect.exempt
+              - pattern-not-inside: |
+                  csrf_protect = $OTHER
+                  ...
+          - patterns:
+              - pattern: csrf_protection.exempt
+              - pattern-not-inside: |
+                  csrf_protection = $OTHER
+                  ...

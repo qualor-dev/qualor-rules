@@ -268,6 +268,7 @@ export const FRAMEWORKS = Object.freeze({
   'web-crypto': 'Web Crypto API (SubtleCrypto)',
   werkzeug: 'Werkzeug',
   winston: 'Winston',
+  wtforms: 'WTForms',
   'xml-decoder': 'java.beans.XMLDecoder',
   xpath: 'xpath (npm)',
   yauzl: 'yauzl',
