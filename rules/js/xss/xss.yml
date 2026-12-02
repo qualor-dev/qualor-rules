@@ -17,7 +17,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [express, nextjs, fastify, node-http]
+      frameworks: [express, nextjs, fastify, nestjs, koa, node-http]
       sources:
         - https://cwe.mitre.org/data/definitions/79.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
@@ -30,6 +30,15 @@ rules:
         - https://fastify.dev/docs/latest/Reference/Reply/
         - https://fastify.dev/docs/latest/Reference/Routes/
         - https://fastify.dev/docs/latest/Reference/Request/
+        - https://docs.nestjs.com/controllers
+        - https://docs.nestjs.com/pipes
+        - https://docs.nestjs.com/techniques/file-upload
+        - https://docs.nestjs.com/techniques/cookies
+        - https://koajs.com/#context
+        - https://koajs.com/#request
+        - https://koajs.com/#response
+        - https://github.com/koajs/router
+        - https://github.com/koajs/bodyparser
         - https://nextjs.org/docs/app/api-reference/file-conventions/route
         - https://nextjs.org/docs/pages/building-your-application/routing/api-routes
         - https://github.com/component/escape-html
@@ -109,20 +118,29 @@ rules:
     #   { q: req.query.q } })`, `axios.post(FIXED_URL, req.body)`, superagent's `.query(...)`,
     #   request headers in the options) keeps that request data in its value, so the page is
     #   reported (`todook:`); awaited in place it is cleaned.
-    # - Sources are the JS SQL rule's block: a handler whose second parameter has another name than
-    #   res, resp, response, reply, rep, h, ctx, next, _res or _response (`(request, out)`) is not a
-    #   source, and a one-parameter callback given to get/post/... after a path literal (also on
-    #   an HTTP client) is taken for a Fastify route handler.
+    # - Sources are the JS SQL rule's block (Express, Next.js, Fastify, NestJS controller parameter
+    #   decorators excluding scalar `Parse*Pipe` parameters, and Koa `(ctx, next)` / router /
+    #   Koa-imported handlers): a handler whose second parameter has another name than res, resp,
+    #   response, reply, rep, h, ctx, _res or _response (`(request, out)`) is not a source, a
+    #   one-parameter callback given to get/post/... after a path literal (also on an HTTP client)
+    #   is taken for a Fastify or Koa route handler, and destructured NestJS parameter decorators
+    #   (`@Body() { x }`) are not sources.
+    # - NestJS controller methods without `@Res()`/`@Response()` or `@Header('Content-Type',
+    #   'text/html')` are sinks only when the returned value is visibly HTML markup; returning a
+    #   bare request string without HTML tags is missed. Likewise, Koa `ctx.body` without an
+    #   explicit HTML `ctx.type` / `ctx.set('Content-Type', ...)` is a sink only when the assigned
+    #   value is visibly HTML markup.
     # - A request field with a default value in a destructured parameter (`({ query = {} }, res)`)
     #   is not a source (OpenGrep's object patterns do not match it); one with a default in a
     #   declaration is.
     pattern-sources:
       # Prefilter guard: require at least one HTTP handler signature (Express/Fastify
-      # two-parameter handler, Fastify shorthand or route() handler, or Next.js App Router
-      # export) so OpenGrep skips non-server JS/TS files before parsing. Placed once outside
-      # pattern-either so OpenGrep adds one CNF clause instead of multiplying across branches.
+      # two-parameter handler, Fastify/Koa shorthand or route() handler, Next.js App Router
+      # export, NestJS parameter decorator, or Koa import) so OpenGrep skips non-server JS/TS
+      # files before parsing. Placed once outside pattern-either so OpenGrep adds one CNF clause
+      # instead of multiplying across branches.
       - patterns:
-          - pattern-regex: '(?s)\A.*(?:,\s*(?://[^\n]*\n\s*|/\*[^*]*\*/\s*)?(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|options|patch|all)\s*\(\s*["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]).*\z'
+          - pattern-regex: '(?s)\A.*(?:,\s*(?://[^\n]*\n\s*|/\*[^*]*\*/\s*)?(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|del|options|patch|all)\s*\(\s*(?:["''`][^"''`\n,]*["''`]\s*,\s*)?["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]|@(?:Param|Query|Body|Headers|Cookies|Req|Request|UploadedFile|UploadedFiles)\s*\(|["''`](?:koa(?:-router|-bodyparser)?|@koa/(?:router|bodyparser))["''`]).*\z'
           - pattern-either:
               # Express: the request object, the first parameter of a handler `(req, res, ...)`, carries
               # the query string, route parameters (`/users/:id`), body, headers, cookies and the URL.
@@ -135,7 +153,7 @@ rules:
                       - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
                   - metavariable-regex:
                       metavariable: $RES
-                      regex: ^(res|resp|response|reply|rep|h|ctx|next|_res|_response)$
+                      regex: ^(res|resp|response|reply|rep|h|ctx|_res|_response)$
                   - pattern-either:
                       - pattern: $REQ.query
                       - pattern: $REQ.params
@@ -194,6 +212,12 @@ rules:
                         - metavariable-regex:
                             metavariable: $PATH
                             regex: ^(?!["'`]/)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                        - metavariable-regex:
+                            metavariable: $REQ
+                            regex: ^(?:ctx|_ctx|context)$
                   - pattern-either:
                       - pattern: $REQ.query
                       - pattern: $REQ.params
@@ -259,7 +283,7 @@ rules:
                             - pattern: 'function $HANDLER({..., $F: $V, ...}: $T, $RES, ...) { ... }'
                         - metavariable-regex:
                             metavariable: $RES
-                            regex: ^(?!(res|resp|response|reply|rep|h|ctx|next|_res|_response)$)
+                            regex: ^(?!(res|resp|response|reply|rep|h|ctx|_res|_response)$)
                   - pattern-not-inside:
                       patterns:
                         - pattern-either:
@@ -396,6 +420,278 @@ rules:
                             metavariable: $METHOD
                             regex: ^(?!(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$)
                   - focus-metavariable: $V
+              # NestJS: parameter decorators inside a @Controller class or a route-decorated method
+              # (@Get/@Post/@Put/@Delete/@Patch/@Options/@Head/@All/@Sse), excluding scalar Parse*Pipe
+              # parameters (ParseIntPipe, ParseFloatPipe, ParseBoolPipe, ParseUUIDPipe, ParseDatePipe,
+              # ParseEnumPipe). ValidationPipe is not excluded: a validated DTO still carries strings.
+              - patterns:
+                  - pattern-inside: |
+                      class $NC {
+                        ...
+                        $NM(..., @$NDEC(...) $NP, ...) { ... }
+                        ...
+                      }
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            class $NC {
+                              ...
+                              $NM(..., @$NDEC(...) $NP, ...) { ... }
+                              ...
+                            }
+                        - metavariable-regex:
+                            metavariable: $NDEC
+                            regex: ^(?!(?:Param|Query|Body|Headers|Cookies|UploadedFile|UploadedFiles)$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            class $NC {
+                              ...
+                              $NM(..., @$NDEC(...) $NP, ...) { ... }
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            @Controller(...)
+                            class $NC { ... }
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern: |
+                                  class $NC {
+                                    ...
+                                    @$NRM(...)
+                                    $NM(...) { ... }
+                                    ...
+                                  }
+                              - metavariable-regex:
+                                  metavariable: $NRM
+                                  regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                class $NC {
+                                  ...
+                                  $NM(..., @$NDEC(..., $NPIPE, ...) $NP, ...) { ... }
+                                  ...
+                                }
+                            - pattern: |
+                                class $NC {
+                                  ...
+                                  $NM(..., @$NDEC(..., new $NPIPE(...), ...) $NP, ...) { ... }
+                                  ...
+                                }
+                        - metavariable-regex:
+                            metavariable: $NPIPE
+                            regex: ^(?:ParseIntPipe|ParseFloatPipe|ParseBoolPipe|ParseUUIDPipe|ParseDatePipe|ParseEnumPipe)$
+                  - focus-metavariable: $NP
+              # NestJS: @Req() / @Request() injects the underlying Express/Fastify request object.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          class $NC {
+                            ...
+                            $NM(..., @Req(...) $NREQ, ...) { ... }
+                            ...
+                          }
+                      - pattern-inside: |
+                          class $NC {
+                            ...
+                            $NM(..., @Request(...) $NREQ, ...) { ... }
+                            ...
+                          }
+                  - pattern-inside: |
+                      $NM(...) { ... }
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            class $NC { ... }
+                        - pattern-not-inside: |
+                            @Controller(...)
+                            class $NC { ... }
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern: |
+                                  class $NC {
+                                    ...
+                                    @$NRM(...)
+                                    $NM(...) { ... }
+                                    ...
+                                  }
+                              - metavariable-regex:
+                                  metavariable: $NRM
+                                  regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $NREQ.$NP_PROP
+                          - pattern-not:
+                              patterns:
+                                - pattern: $NREQ.$NP_PROP
+                                - metavariable-regex:
+                                    metavariable: $NP_PROP
+                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
+                      - pattern: $NREQ.get(...)
+                      - pattern: $NREQ.header(...)
+                      - patterns:
+                          - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
+                                - metavariable-regex:
+                                    metavariable: $NF
+                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
+                          - focus-metavariable: $NV
+                      - patterns:
+                          - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
+                                - metavariable-regex:
+                                    metavariable: $NF
+                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
+                          - focus-metavariable: $NF
+              # Koa: middleware `(ctx, next)`, @koa/router / koa-router route handlers (including
+              # del() and named routes), and 1-parameter app.use / typed Context handlers in files
+              # importing Koa. `ctx.body` is the response body (never a source); the parsed request
+              # body is `ctx.request.body` / `ctx.request.rawBody`.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: function ($KCTX, next, ...) { ... }
+                      - pattern-inside: function $KHANDLER($KCTX, next, ...) { ... }
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: $KAPP.$KROUTE($KPATH, ..., function ($KCTX) { ... })
+                              - pattern-inside: $KAPP.$KROUTE($KRNAME, $KPATH, ..., function ($KCTX) { ... })
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $KAPP.$KROUTE($KPATH, ..., function ($KCTX) { ... })
+                                    - pattern: $KAPP.$KROUTE($KRNAME, $KPATH, ..., function ($KCTX) { ... })
+                                - metavariable-regex:
+                                    metavariable: $KROUTE
+                                    regex: ^(?!(?:get|head|post|put|delete|del|options|patch|all)$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $KAPP.$KROUTE($KPATH, ..., function ($KCTX) { ... })
+                                    - pattern: $KAPP.$KROUTE($KRNAME, $KPATH, ..., function ($KCTX) { ... })
+                                - metavariable-regex:
+                                    metavariable: $KPATH
+                                    regex: ^(?!["'`]/)
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: $KAPP.use(..., function ($KCTX) { ... })
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: 'function ($KCTX: $KTYPE) { ... }'
+                                      - pattern-inside: 'function $KHANDLER($KCTX: $KTYPE) { ... }'
+                                  - pattern-not-inside:
+                                      patterns:
+                                        - pattern-either:
+                                            - pattern: 'function ($KCTX: $KTYPE) { ... }'
+                                            - pattern: 'function $KHANDLER($KCTX: $KTYPE) { ... }'
+                                        - metavariable-regex:
+                                            metavariable: $KTYPE
+                                            regex: ^(?!(?:(?:Koa|Router)\.)?(?:Context|ParameterizedContext|RouterContext|ExtendableContext|IRouterContext)(?:<[\s\S]*>)?$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern-either:
+                                    - pattern: $KAPP.use(..., function ($KCTX) { ... })
+                                    - pattern: 'function ($KCTX: $KTYPE) { ... }'
+                                    - pattern: 'function $KHANDLER($KCTX: $KTYPE) { ... }'
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern-either:
+                                          - pattern-inside: |
+                                              import $KMOD from $KPKG;
+                                              ...
+                                          - pattern-inside: |
+                                              import { ... } from $KPKG;
+                                              ...
+                                          - pattern-inside: |
+                                              import * as $KMOD from $KPKG;
+                                              ...
+                                          - pattern-inside: |
+                                              $KMOD = require($KPKG);
+                                              ...
+                                      - metavariable-regex:
+                                          metavariable: $KPKG
+                                          regex: ^["'`]?(?:koa(?:-router|-bodyparser)?|@koa/(?:router|bodyparser))["'`]?$
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $KCTX.$KP
+                          - pattern-not:
+                              patterns:
+                                - pattern: $KCTX.$KP
+                                - metavariable-regex:
+                                    metavariable: $KP
+                                    regex: ^(?!(?:query|querystring|search|params|headers|header|url|originalUrl|path|href|req)$)
+                      - patterns:
+                          - pattern: $KCTX.request.$KRP
+                          - pattern-not:
+                              patterns:
+                                - pattern: $KCTX.request.$KRP
+                                - metavariable-regex:
+                                    metavariable: $KRP
+                                    regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
+                      - pattern: $KCTX.get(...)
+                      - pattern: $KCTX.cookies.get(...)
+                      - pattern: $KCTX.request.get(...)
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:query|querystring|search|params|headers|header|cookies|url|originalUrl|path|href|req|request)$)
+                          - focus-metavariable: $KV
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:query|querystring|search|params|headers|header|cookies|url|originalUrl|path|href|req|request)$)
+                          - focus-metavariable: $KF
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
+                          - focus-metavariable: $KV
+                      - patterns:
+                          - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                          - pattern-not:
+                              patterns:
+                                - pattern: 'var {..., $KF: $KV, ...} = $KCTX.request;'
+                                - metavariable-regex:
+                                    metavariable: $KF
+                                    regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
+                          - focus-metavariable: $KF
+              # Koa handlers that destructure the context in the parameter list
+              # (`async ({ query, params, request }, next) => ...`, `router.get('/...', ({ params }) => ...)`).
+              - patterns:
+                  - pattern-either:
+                      - pattern: 'function ({..., $KF: $KV, ...}, next, ...) { ... }'
+                      - pattern: 'function ({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                      - pattern: 'function $KHANDLER({..., $KF: $KV, ...}, next, ...) { ... }'
+                      - pattern: 'function $KHANDLER({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: 'function ({..., $KF: $KV, ...}, next, ...) { ... }'
+                            - pattern: 'function ({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                            - pattern: 'function $KHANDLER({..., $KF: $KV, ...}, next, ...) { ... }'
+                            - pattern: 'function $KHANDLER({..., $KF: $KV, ...}: $KT, next, ...) { ... }'
+                        - metavariable-regex:
+                            metavariable: $KF
+                            regex: ^(?!(?:query|querystring|search|params|headers|header|cookies|url|originalUrl|path|href|req|request)$)
+                  - focus-metavariable: $KV
+      # (End of the shared JS request source block; any rule-specific sources follow below.)
     # Values added to an array or a Map make the container carry them.
     pattern-propagators:
       - pattern: $LIST.push(..., $X, ...)
@@ -944,205 +1240,373 @@ rules:
           - pattern: '!$A'
           - pattern: $A instanceof $B
     pattern-sinks:
-      # Express res.send() of a string answers with text/html unless a content type was set before
-      # it. Next.js Pages Router API routes set no content type for a string, and browsers may
-      # sniff the body as HTML.
+      # Express, Next.js Pages Router, Fastify, Node http and NestJS @Res()/@Response() response
+      # sinks sharing the handler wrapper so OpenGrep's prefilter stays compact.
       - patterns:
           - pattern-either:
               - pattern-inside: function ($REQ, $RES, ...) { ... }
               - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
-          - metavariable-regex:
-              metavariable: $RES
-              regex: ^(res|resp|response|_res|_response)$
-          - pattern-either:
-              - pattern: $RES.send($BODY)
-              - pattern: $RES.status($CODE).send($BODY)
-          # Objects and arrays are sent as JSON, also the parsed request objects themselves.
-          - pattern-not: $RES.send({...})
-          - pattern-not: $RES.status($CODE).send({...})
-          - pattern-not: $RES.send([...])
-          - pattern-not: $RES.status($CODE).send([...])
-          - pattern-not: $RES.send($REQ.$PART)
-          - pattern-not: $RES.status($CODE).send($REQ.$PART)
-          # Buffers are sent as application/octet-stream; objects and arrays held in a variable as
-          # JSON.
-          - pattern-not: $RES.send(Buffer.$FROM(...))
-          - pattern-not: $RES.status($CODE).send(Buffer.$FROM(...))
-          - pattern-not-inside: |
-              $V = {...};
-              ...
-              $RES.send($V);
-          - pattern-not-inside: |
-              $V = {...};
-              ...
-              return $RES.send($V);
-          - pattern-not-inside: |
-              $V = {...};
-              ...
-              $RES.status($CODE).send($V);
-          - pattern-not-inside: |
-              $V = {...};
-              ...
-              return $RES.status($CODE).send($V);
-          - pattern-not-inside: |
-              $V = [...];
-              ...
-              $RES.send($V);
-          - pattern-not-inside: |
-              $V = [...];
-              ...
-              return $RES.send($V);
-          - pattern-not-inside: |
-              $V = [...];
-              ...
-              $RES.status($CODE).send($V);
-          - pattern-not-inside: |
-              $V = [...];
-              ...
-              return $RES.status($CODE).send($V);
-          - pattern-not-inside: |
-              $RES.type(...);
-              ...
-          - pattern-not-inside: |
-              $RES.contentType(...);
-              ...
-          - pattern-not-inside: |
-              $RES.set('Content-Type', ...);
-              ...
-          - pattern-not-inside: |
-              $RES.set('content-type', ...);
-              ...
-          - pattern-not-inside: |
-              $RES.header('Content-Type', ...);
-              ...
-          - pattern-not-inside: |
-              $RES.header('content-type', ...);
-              ...
-          - pattern-not-inside: |
-              $RES.setHeader('Content-Type', ...);
-              ...
-          - pattern-not-inside: |
-              $RES.setHeader('content-type', ...);
-              ...
-          - pattern-not-inside: |
-              $RES.writeHead(...);
-              ...
-          - focus-metavariable: $BODY
-      # A response whose content type is set to HTML (also XHTML, XML and SVG) in the same call
-      # chain: Express res and Fastify reply.
-      - patterns:
-          - pattern-either:
-              - pattern-inside: function ($REQ, $RES, ...) { ... }
-              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
+              - patterns:
+                  - pattern-inside: |
+                      class $NC {
+                        ...
+                        $NM(..., @$NRES(...) $RES, ...) { ... }
+                        ...
+                      }
+                  - pattern-inside: |
+                      $NM(...) { ... }
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            class $NC {
+                              ...
+                              $NM(..., @$NRES(...) $RES, ...) { ... }
+                              ...
+                            }
+                        - metavariable-regex:
+                            metavariable: $NRES
+                            regex: ^(?!(?:Res|Response)$)
           - metavariable-regex:
               metavariable: $RES
               regex: ^(res|resp|response|_res|_response|reply|rep)$
           - pattern-either:
-              - pattern: $RES.type($TYPE).send($BODY)
-              - pattern: $RES.status($CODE).type($TYPE).send($BODY)
-              - pattern: $RES.code($CODE).type($TYPE).send($BODY)
-              - pattern: $RES.contentType($TYPE).send($BODY)
-          - metavariable-regex:
-              metavariable: $TYPE
-              regex: (?i)^.*(html|xml|svg)
+              # Express res.send() / res.status().send() of a string answers with text/html unless
+              # a content type was set before it; also NestJS @Res() Express responses.
+              - patterns:
+                  - pattern: $RESOBJ.send($BODY)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.send($BODY)
+                        - metavariable-regex:
+                            metavariable: $RESOBJ
+                            regex: ^(?!(?:res|resp|response|_res|_response)(?:\s*\.\s*status\s*\([^()]*\))?$)
+                  # Objects and arrays are sent as JSON, also the parsed request objects themselves.
+                  - pattern-not: $RESOBJ.send({...})
+                  - pattern-not: $RESOBJ.send([...])
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.send($BODY)
+                        - metavariable-regex:
+                            metavariable: $BODY
+                            regex: ^[A-Za-z_$][\w$]*\.(?:query|body|params|headers|cookies|signedCookies)$
+                  # Buffers are sent as application/octet-stream; objects and arrays in variables as JSON.
+                  - pattern-not: $RESOBJ.send(Buffer.$FROM(...))
+                  - pattern-not-inside: |
+                      $V = {...};
+                      ...
+                      $RESOBJ.send($V);
+                  - pattern-not-inside: |
+                      $V = {...};
+                      ...
+                      return $RESOBJ.send($V);
+                  - pattern-not-inside: |
+                      $V = [...];
+                      ...
+                      $RESOBJ.send($V);
+                  - pattern-not-inside: |
+                      $V = [...];
+                      ...
+                      return $RESOBJ.send($V);
+                  - pattern-not-inside: |
+                      $RES.type(...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.contentType(...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.set('Content-Type', ...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.set('content-type', ...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.header('Content-Type', ...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.header('content-type', ...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.setHeader('Content-Type', ...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.setHeader('content-type', ...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.writeHead(...);
+                      ...
+              # Chained HTML (XHTML/XML/SVG) content type in the same call chain: Express res,
+              # Fastify reply and NestJS @Res()/@Response().
+              - patterns:
+                  - pattern: $RESOBJ.$XCTFN(..., $TYPE).send($BODY)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.$XCTFN(..., $TYPE).send($BODY)
+                        - metavariable-regex:
+                            metavariable: $RESOBJ
+                            regex: ^(?!(?:res|resp|response|_res|_response|reply|rep)(?:\s*\.\s*(?:status|code)\s*\([^()]*\))?$)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.$XCTFN($TYPE).send($BODY)
+                        - metavariable-regex:
+                            metavariable: $XCTFN
+                            regex: ^(?!(?:type|contentType)$)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.$XCTFN($HEADER, $TYPE).send($BODY)
+                        - metavariable-regex:
+                            metavariable: $XCTFN
+                            regex: ^(?!(?:set|header)$)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.$XCTFN($HEADER, $TYPE).send($BODY)
+                        - metavariable-regex:
+                            metavariable: $HEADER
+                            regex: (?i)^(?!["'`]content-type["'`]$)
+                  - pattern-not: $RESOBJ.$XCTFN($A1, $A2, $A3, ...).send($BODY)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $RESOBJ.$XCTFN(..., $TYPE).send($BODY)
+                        - metavariable-regex:
+                            metavariable: $TYPE
+                            regex: (?i)^(?!(?:.*(?:html|xml|svg)))
+              # A response whose content type was set to HTML before: what is sent, written or
+              # (Fastify) returned from the handler.
+              - patterns:
+                  - pattern-either:
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $RES.type($TYPE);
+                                  ...
+                              - pattern-inside: |
+                                  $RES.contentType($TYPE);
+                                  ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $RES.set($HEADER, $TYPE);
+                                  ...
+                              - pattern-inside: |
+                                  $RES.header($HEADER, $TYPE);
+                                  ...
+                              - pattern-inside: |
+                                  $RES.setHeader($HEADER, $TYPE);
+                                  ...
+                              - pattern-inside: |
+                                  $RES.writeHead($CODE, {..., $HEADER: $TYPE, ...});
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $HEADER
+                              regex: (?i)^["'`]?content-type["'`]?$
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: (?i)^.*(html|xml|svg)
+                  - pattern-either:
+                      - pattern: $RES.send($BODY)
+                      - pattern: $RES.status($CODE2).send($BODY)
+                      - pattern: $RES.code($CODE2).send($BODY)
+                      - pattern: $RES.write($BODY, ...)
+                      - pattern: $RES.end($BODY, ...)
+                      # Not $METHOD: a metavariable in a method-name position anywhere in the rule
+                      # turns the Next.js sources' metavariable-regex on $METHOD into prefilter
+                      # terms, which gave the prefilter four times the clauses (6.5 kB to 22 kB).
+                      - patterns:
+                          - pattern: return $BODY;
+                          - pattern-not: return $RES.$RESMETHOD(...);
+              # res.write()/res.end() (Node http, Express, NestJS @Res()/@Response()) without a
+              # content type: text that is visibly HTML.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $RES.write($BODY, ...)
+                      - pattern: $RES.end($BODY, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: $RES.write($BODY, ...)
+                            - pattern: $RES.end($BODY, ...)
+                        - metavariable-regex:
+                            metavariable: $RES
+                            regex: ^(?!(?:res|resp|response|_res|_response)$)
+                  - metavariable-regex:
+                      metavariable: $BODY
+                      regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
+                  - pattern-not-inside: |
+                      $RES.setHeader(...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.writeHead(...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.type(...);
+                      ...
+                  - pattern-not-inside: |
+                      $RES.set(...);
+                      ...
           - focus-metavariable: $BODY
+      # NestJS controller method with @Header('Content-Type', 'text/html' / xml / svg) returning
+      # request data.
       - patterns:
-          - pattern-either:
-              - pattern-inside: function ($REQ, $RES, ...) { ... }
-              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
-          - metavariable-regex:
-              metavariable: $RES
-              regex: ^(res|resp|response|_res|_response|reply|rep)$
-          - pattern-either:
-              - pattern: $RES.set($HEADER, $TYPE).send($BODY)
-              - pattern: $RES.header($HEADER, $TYPE).send($BODY)
-              - pattern: $RES.status($CODE).set($HEADER, $TYPE).send($BODY)
-              - pattern: $RES.code($CODE).header($HEADER, $TYPE).send($BODY)
+          - pattern-inside: |
+              class $NC {
+                ...
+                @Header($HEADER, $TYPE)
+                $NM(...) {
+                  ...
+                }
+                ...
+              }
+          - pattern-inside: |
+              $NM(...) { ... }
           - metavariable-regex:
               metavariable: $HEADER
               regex: (?i)^["'`]content-type["'`]$
           - metavariable-regex:
               metavariable: $TYPE
               regex: (?i)^.*(html|xml|svg)
+          - pattern: return $BODY;
+          - pattern-not: return {...};
+          - pattern-not: return [...];
+          - pattern-not: return Buffer.$FROM(...);
           - focus-metavariable: $BODY
-      # A response whose content type was set to HTML before: what is sent, written or (Fastify)
-      # returned from the handler.
+      # NestJS route method returning visibly HTML markup without a non-HTML @Header('Content-Type').
       - patterns:
+          - pattern-regex: '(?s)\A.*@(?:Get|Post|Put|Delete|Patch|Options|Head|All)\s*\(.*\z'
+          - pattern-inside: |
+              class $NC {
+                ...
+                @$NRM(...)
+                $NM(...) { ... }
+                ...
+              }
+          - pattern-inside: |
+              $NM(...) { ... }
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    class $NC {
+                      ...
+                      @$NRM(...)
+                      $NM(...) { ... }
+                      ...
+                    }
+                - metavariable-regex:
+                    metavariable: $NRM
+                    regex: ^(?!(?:Get|Post|Put|Delete|Patch|Options|Head|All)$)
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    class $NC {
+                      ...
+                      @Header($NH, $NT)
+                      $NM(...) {
+                        ...
+                      }
+                      ...
+                    }
+                - metavariable-regex:
+                    metavariable: $NH
+                    regex: (?i)^["'`]content-type["'`]$
+                - metavariable-regex:
+                    metavariable: $NT
+                    regex: (?i)^(?!(?:.*(?:html|xml|svg)))
           - pattern-either:
-              - pattern-inside: function ($REQ, $RES, ...) { ... }
-              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
-          - metavariable-regex:
-              metavariable: $RES
-              regex: ^(res|resp|response|_res|_response|reply|rep)$
-          - pattern-either:
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $RES.type($TYPE);
-                          ...
-                      - pattern-inside: |
-                          $RES.contentType($TYPE);
-                          ...
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $RES.set($HEADER, $TYPE);
-                          ...
-                      - pattern-inside: |
-                          $RES.header($HEADER, $TYPE);
-                          ...
-                      - pattern-inside: |
-                          $RES.setHeader($HEADER, $TYPE);
-                          ...
-                      - pattern-inside: |
-                          $RES.writeHead($CODE, {..., $HEADER: $TYPE, ...});
-                          ...
-                  - metavariable-regex:
-                      metavariable: $HEADER
-                      regex: (?i)^["'`]?content-type["'`]?$
-          - metavariable-regex:
-              metavariable: $TYPE
-              regex: (?i)^.*(html|xml|svg)
-          - pattern-either:
-              - pattern: $RES.send($BODY)
-              - pattern: $RES.status($CODE2).send($BODY)
-              - pattern: $RES.code($CODE2).send($BODY)
-              - pattern: $RES.write($BODY, ...)
-              - pattern: $RES.end($BODY, ...)
-              # Not $METHOD: a metavariable in a method-name position anywhere in the rule turns
-              # the Next.js sources' metavariable-regex on $METHOD into prefilter terms, which
-              # gave the prefilter four times the clauses (6.5 kB to 22 kB).
               - patterns:
                   - pattern: return $BODY;
-                  - pattern-not: return $RES.$RESMETHOD(...);
+                  - metavariable-regex:
+                      metavariable: $BODY
+                      regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
+              - patterns:
+                  - pattern-inside: |
+                      $BODY = $HTML;
+                      ...
+                  - metavariable-regex:
+                      metavariable: $HTML
+                      regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
+                  - pattern: return $BODY;
           - focus-metavariable: $BODY
-      # res.write()/res.end() (Node http, Express) without a content type: text that is visibly
-      # HTML.
+      # Koa response: ctx.body / ctx.response.body with an explicit HTML/XML/SVG content type
+      # (ctx.type / ctx.set('Content-Type', ...)), or visibly HTML markup without an explicit
+      # content type (Koa auto-sets text/html when the string starts with '<').
       - patterns:
           - pattern-either:
-              - pattern-inside: function ($REQ, $RES, ...) { ... }
-              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
+              - pattern-inside: function ($KCTX, ...) { ... }
+              - pattern-inside: function $KHANDLER($KCTX, ...) { ... }
           - metavariable-regex:
-              metavariable: $RES
-              regex: ^(res|resp|response|_res|_response)$
-          - pattern-either:
-              - pattern: $RES.write($BODY, ...)
-              - pattern: $RES.end($BODY, ...)
+              metavariable: $KCTX
+              regex: ^(?:ctx|_ctx|context)$
+          - pattern: $KRESP.body = $BODY
           - metavariable-regex:
-              metavariable: $BODY
-              regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
-          - pattern-not-inside: |
-              $RES.setHeader(...);
-              ...
-          - pattern-not-inside: |
-              $RES.writeHead(...);
-              ...
-          - pattern-not-inside: |
-              $RES.type(...);
-              ...
-          - pattern-not-inside: |
-              $RES.set(...);
-              ...
+              metavariable: $KRESP
+              regex: ^(?:ctx|_ctx|context)(?:\s*\.\s*response)?$
+          - pattern-not:
+              patterns:
+                - pattern: $KRESP.body = $BODY
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $KSET.type = $TYPE;
+                              ...
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $KSET.set($HEADER, $TYPE);
+                                      ...
+                                  - pattern-inside: |
+                                      $KSET.set({..., $HEADER: $TYPE, ...});
+                                      ...
+                              - metavariable-regex:
+                                  metavariable: $HEADER
+                                  regex: (?i)^["'`]?content-type["'`]?$
+                      - metavariable-regex:
+                          metavariable: $KSET
+                          regex: ^(?:ctx|_ctx|context)(?:\s*\.\s*response)?$
+                      - metavariable-regex:
+                          metavariable: $TYPE
+                          regex: (?i)^.*(html|xml|svg)
+                - pattern-not:
+                    patterns:
+                      - pattern-either:
+                          - patterns:
+                              - pattern: $KRESP.body = $BODY
+                              - metavariable-regex:
+                                  metavariable: $BODY
+                                  regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
+                          - patterns:
+                              - pattern-inside: |
+                                  $BODY = $HTML;
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $HTML
+                                  regex: '(?s)^.*["''`][^"''`]*<[A-Za-z!/]'
+                              - pattern: $KRESP.body = $BODY
+                      - pattern-not-inside: |
+                          $KCTX.type = ...;
+                          ...
+                      - pattern-not-inside: |
+                          $KCTX.response.type = ...;
+                          ...
+                      - pattern-not-inside:
+                          patterns:
+                            - pattern-either:
+                                - pattern-inside: |
+                                    $KCTX.set($NH, ...);
+                                    ...
+                                - pattern-inside: |
+                                    $KCTX.response.set($NH, ...);
+                                    ...
+                                - pattern-inside: |
+                                    $KCTX.set({..., $NH: $NV, ...});
+                                    ...
+                                - pattern-inside: |
+                                    $KCTX.response.set({..., $NH: $NV, ...});
+                                    ...
+                            - metavariable-regex:
+                                metavariable: $NH
+                                regex: (?i)^["'`]?content-type["'`]?$
+          - pattern-not: $KRESP.body = {...}
+          - pattern-not: $KRESP.body = [...]
+          - pattern-not: $KRESP.body = Buffer.$FROM(...)
           - focus-metavariable: $BODY
       # A Web Response (Next.js App Router route handlers) with an HTML content type.
       - patterns:

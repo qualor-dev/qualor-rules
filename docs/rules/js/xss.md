@@ -9,10 +9,12 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data written into an HTML response without escaping (Express, Fastify, Next.js,
-Node's `http`): a string sent with `res.send()` (which Express answers as `text/html`),
-`res.write()`/`res.end()` of visible HTML, and the bodies of Next.js API routes and route handlers
-that answer with HTML. Request data that is escaped, sanitised, rendered through a template engine,
-or sent as JSON is not reported.
+NestJS, Koa, Node's `http`): a string sent with `res.send()` (Express and NestJS `@Res()`),
+`res.write()`/`res.end()` of visible HTML, NestJS controller methods with
+`@Header('Content-Type', 'text/html')` or returning visible HTML, Koa `ctx.body` with an explicit
+HTML content type or visible HTML markup, and Next.js API routes and route handlers that answer
+with HTML. Request data that is escaped, sanitised, rendered through a template engine, or sent as
+JSON or plain text is not reported.
 
 The results of other weaknesses are not reported a second time: what `exec()`/`execSync()` print
 and what `readFileSync()` reads are not taken for request data, because request data in the
@@ -80,6 +82,8 @@ app.get('/hello', (req, res) => {
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - Node.js http
 
 ## Known limits
@@ -103,8 +107,16 @@ app.get('/hello', (req, res) => {
   variable later holds a string.
 - A Fastify handler whose reply parameter is named `res` is taken for an Express handler, so a
   string it sends (plain text in Fastify) is reported.
-- Request handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`,
-  `next`, ...): a handler written as `(request, out)` is not checked.
+- Request sources cover Express, Fastify, Next.js, NestJS controller parameter decorators
+  (excluding scalar `Parse*Pipe` parameters) and Koa (`(ctx, next)`, `@koa/router`/`koa-router`
+  routes, `app.use` and typed `Context` handlers in files importing Koa). Handlers are recognised
+  by the name of their second parameter (`res`, `reply`, `ctx`, ...): a handler written as
+  `(request, out)` and destructured NestJS parameter decorators (`@Body() { x }`) are not checked.
+- NestJS controller methods without `@Res()`/`@Response()` or `@Header('Content-Type',
+  'text/html')` are checked only when the returned value is visibly HTML markup; returning a bare
+  request string without HTML tags is missed. Likewise, Koa `ctx.body` without an explicit HTML
+  `ctx.type` or `ctx.set('Content-Type', ...)` is checked only when the assigned value is visibly
+  HTML markup.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -148,6 +160,15 @@ app.get('/hello', (req, res) => {
 - <https://fastify.dev/docs/latest/Reference/Reply/>
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://koajs.com/#response>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://nextjs.org/docs/app/api-reference/file-conventions/route>
 - <https://nextjs.org/docs/pages/building-your-application/routing/api-routes>
 - <https://github.com/component/escape-html>
