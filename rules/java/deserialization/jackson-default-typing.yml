@@ -106,23 +106,32 @@ rules:
           - focus-metavariable: $TRUE
       # SnakeYAML 2.x: allow-all TagInspector (block lambda or isGlobalTagAllowed returning true unconditionally).
       - patterns:
-          - pattern: return $TRUE;
-          - metavariable-regex:
-              metavariable: $TRUE
-              regex: ^true$
+          - pattern: return true;
           - pattern-either:
               - pattern-inside: |
                   boolean isGlobalTagAllowed(org.yaml.snakeyaml.nodes.Tag $TAG) { ... }
               - pattern-inside: |
                   (org.yaml.snakeyaml.LoaderOptions $OPTS).setTagInspector($TAG -> { ... })
-          - pattern-not-inside: |
-              if ($C) $STMT;
-          - pattern-not-inside: |
-              boolean isGlobalTagAllowed(...) { ... return false; ... }
+              - patterns:
+                  - pattern-inside: |
+                      org.yaml.snakeyaml.inspector.TagInspector $TI = $L;
+                  - metavariable-regex:
+                      metavariable: $L
+                      regex: ^\s*(\(\s*([\w.]+\s+)?\w+\s*\)|\w+)\s*->
+                  - pattern-inside: |
+                      $TAG -> { ... }
+          - pattern-not:
+              patterns:
+                - pattern: return true;
+                - pattern-either:
+                    - pattern-inside: |
+                        boolean isGlobalTagAllowed(...) { ... return $OTHER; ... }
+                    - pattern-inside: |
+                        $TAG -> { ... return $OTHER; ... }
+                - metavariable-regex:
+                    metavariable: $OTHER
+                    regex: ^(?!true$)
           - pattern-not-inside: |
               boolean isGlobalTagAllowed(...) { ... throw $E; ... }
           - pattern-not-inside: |
-              $TAG -> { ... return false; ... }
-          - pattern-not-inside: |
               $TAG -> { ... throw $E; ... }
-          - focus-metavariable: $TRUE

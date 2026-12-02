@@ -135,6 +135,18 @@ public class PolymorphicConfig {
 
         // ruleid: java.jackson-default-typing
         TagInspector allowAll = tag -> true;
+        TagInspector allowAllBlock = tag -> {
+            // ruleid: java.jackson-default-typing
+            return true;
+        };
+        options.setTagInspector(allowAllBlock);
+        options.setTagInspector(tag -> {
+            if (tag != null) {
+                System.out.println(tag);
+            }
+            // ruleid: java.jackson-default-typing
+            return true;
+        });
 
         options.setTagInspector(new TagInspector() {
             @Override
@@ -262,6 +274,33 @@ public class PolymorphicConfig {
                 return true;
             }
         });
+        // Block lambda with non-false conditional return (delegating to fallback check).
+        options.setTagInspector(tag -> {
+            if (!"com.acme.AppConfig".equals(tag.getClassName())) {
+                return isExplicitlyAllowed(tag);
+            }
+            // ok: java.jackson-default-typing
+            return true;
+        });
+        // Braceless conditional return in TagInspector variable block lambda.
+        TagInspector delegatedBlock = tag -> {
+            if (!"com.acme.AppConfig".equals(tag.getClassName()))
+                return isExplicitlyAllowed(tag);
+            // ok: java.jackson-default-typing
+            return true;
+        };
+        options.setTagInspector(delegatedBlock);
+        // Anonymous TagInspector with non-false conditional return.
+        options.setTagInspector(new TagInspector() {
+            @Override
+            public boolean isGlobalTagAllowed(Tag tag) {
+                if (!"com.acme.AppConfig".equals(tag.getClassName())) {
+                    return isExplicitlyAllowed(tag);
+                }
+                // ok: java.jackson-default-typing
+                return true;
+            }
+        });
     }
 
     private boolean isExplicitlyAllowed(Tag tag) {
@@ -276,6 +315,20 @@ public class PolymorphicConfig {
         otherOptions.setTagInspector(tag -> true);
         // ok: java.jackson-default-typing
         new CustomConstructor();
+        // ok: java.jackson-default-typing
+        java.util.function.Predicate<Tag> otherExpr = tag -> true;
+        java.util.function.Predicate<Tag> otherBlock = tag -> {
+            // ok: java.jackson-default-typing
+            return true;
+        };
+        TagInspector factoryWithPredicate = wrapPredicate(name -> {
+            // ok: java.jackson-default-typing
+            return true;
+        });
+    }
+
+    private static TagInspector wrapPredicate(java.util.function.Predicate<String> allowed) {
+        return tag -> allowed.test(tag.getClassName());
     }
 
     // Unrelated single-parameter methods returning true must not match a TagInspector lambda.
