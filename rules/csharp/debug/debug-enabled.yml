@@ -65,6 +65,7 @@ rules:
           - pattern: $APP.UseDeveloperExceptionPage(...)
           - pattern: $APP.UseMiddleware<Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware>(...)
           - pattern: $APP.UseMiddleware(typeof(Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware), ...)
+          - pattern: Microsoft.AspNetCore.Builder.UseMiddlewareExtensions.UseMiddleware($APP, typeof(Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware), ...)
           - pattern: $APP.UseMigrationsEndPoint(...)
           - pattern: $APP.UseDatabaseErrorPage(...)
       # Positive `if (env.IsDevelopment())` (block or single statement, optional conjunction, static
@@ -123,102 +124,149 @@ rules:
                     } else $CALL;
             - pattern: $CALL
       # Early-return / early-throw guards `if (!env.IsDevelopment()) return/throw;` before the call.
-      - pattern-not-inside: |
-          if (!$ENV.IsDevelopment()) return;
-          ...
-      - pattern-not-inside: |
-          if (!$ENV.IsDevelopment()) return $RET;
-          ...
-      - pattern-not-inside: |
-          if (!$ENV.IsDevelopment()) throw $EX;
-          ...
-      - pattern-not-inside: |
-          if (!$ENV.IsDevelopment()) {
-            $S1;
-            return;
-          }
-          ...
-      # Single bool local initialized from `IsDevelopment()` (`var` also matches `bool`).
+      # Focus `$CALL` after the guard so unsafe calls inside `if (!env.IsDevelopment())` still report.
       - pattern-not:
           patterns:
-            - pattern-inside: |
-                var $ISDEV = $ENV.IsDevelopment();
+            - pattern-either:
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) return;
+                    ...
+                    $CALL;
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) return $RET;
+                    ...
+                    $CALL;
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) throw $EX;
+                    ...
+                    $CALL;
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) {
+                      $S1;
+                      return;
+                    }
+                    ...
+                    $CALL;
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) {
+                      $S1;
+                      $S2;
+                      return;
+                    }
+                    ...
+                    $CALL;
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) {
+                      $S1;
+                      return $RET;
+                    }
+                    ...
+                    $CALL;
+                - pattern: |
+                    if (!$ENV.IsDevelopment()) {
+                      $S1;
+                      throw $EX;
+                    }
+                    ...
+                    $CALL;
+            - focus-metavariable: $CALL
+      # Single bool local initialized from `IsDevelopment()` (`var` also matches `bool`), unless reassigned.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    var $ISDEV = $ENV.IsDevelopment();
+                    ...
+                    if ($ISDEV) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    var $ISDEV = $ENV.IsDevelopment();
+                    ...
+                    if ($ISDEV) $CALL;
+            - pattern-not-inside: |
+                $ISDEV = $REASSIGN;
                 ...
-                if ($ISDEV) {
+            - pattern-not-inside: |
+                $ISDEV |= $REASSIGN;
+                ...
+            - pattern-not-inside: |
+                if ($COND) $ISDEV = $REASSIGN;
+                ...
+            - pattern-not-inside: |
+                if ($COND) {
                   ...
-                  $CALL;
+                  $ISDEV = $REASSIGN;
                   ...
                 }
+                ...
+            - pattern-not-inside: |
+                if ($COND) $ISDEV |= $REASSIGN;
+                ...
+            - pattern-not-inside: |
+                if ($COND) {
+                  ...
+                  $ISDEV |= $REASSIGN;
+                  ...
+                }
+                ...
             - pattern: $CALL
-      # `IsEnvironment("Development" | "Local" | "Dev")` or `IsEnvironment(Environments.Development)`.
+      # `IsEnvironment(...)` or `EnvironmentName` comparison against Development / Local / Dev literals
+      # or `Environments.Development` / `EnvironmentName.Development` (both qualified and unqualified).
       - pattern-not:
           patterns:
             - pattern-either:
                 - pattern-inside: |
-                    if ($ENV.IsEnvironment($NAME)) {
+                    if ($ENV.IsEnvironment($DEV)) {
                       ...
                       $CALL;
                       ...
                     }
                 - pattern-inside: |
-                    if ($ENV.IsDevelopment() || $ENV.IsEnvironment($NAME)) {
+                    if ($ENV.IsEnvironment($DEV)) $CALL;
+                - pattern-inside: |
+                    if ($ENV.IsDevelopment() || $ENV.IsEnvironment($DEV)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName == $DEV) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName == $DEV) $CALL;
+                - pattern-inside: |
+                    if ($DEV == $ENV.EnvironmentName) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName is $DEV) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName is $DEV) $CALL;
+                - pattern-inside: |
+                    if (string.Equals($ENV.EnvironmentName, $DEV, ...)) {
+                      ...
+                      $CALL;
+                      ...
+                    }
+                - pattern-inside: |
+                    if ($ENV.EnvironmentName.Equals($DEV, ...)) {
                       ...
                       $CALL;
                       ...
                     }
             - metavariable-regex:
-                metavariable: $NAME
-                regex: (?i)^"(dev(elopment)?|local)"$
-            - pattern: $CALL
-      - pattern-not:
-          patterns:
-            - pattern-either:
-                - pattern-inside: |
-                    if ($ENV.IsEnvironment(Microsoft.Extensions.Hosting.Environments.Development)) {
-                      ...
-                      $CALL;
-                      ...
-                    }
-                - pattern-inside: |
-                    if ($ENV.IsEnvironment(Microsoft.AspNetCore.Hosting.EnvironmentName.Development)) {
-                      ...
-                      $CALL;
-                      ...
-                    }
-            - pattern: $CALL
-      # `EnvironmentName == "Development" / Environments.Development` or `string.Equals(...)`.
-      - pattern-not:
-          patterns:
-            - pattern-either:
-                - pattern-inside: |
-                    if ($ENV.EnvironmentName == $NAME) {
-                      ...
-                      $CALL;
-                      ...
-                    }
-                - pattern-inside: |
-                    if (string.Equals($ENV.EnvironmentName, $NAME, ...)) {
-                      ...
-                      $CALL;
-                      ...
-                    }
-            - metavariable-regex:
-                metavariable: $NAME
-                regex: (?i)^"(dev(elopment)?|local)"$
-            - pattern: $CALL
-      - pattern-not:
-          patterns:
-            - pattern-either:
-                - pattern-inside: |
-                    if ($ENV.EnvironmentName == Microsoft.Extensions.Hosting.Environments.Development) {
-                      ...
-                      $CALL;
-                      ...
-                    }
-                - pattern-inside: |
-                    if (string.Equals($ENV.EnvironmentName, Microsoft.Extensions.Hosting.Environments.Development, ...)) {
-                      ...
-                      $CALL;
-                      ...
-                    }
+                metavariable: $DEV
+                regex: ^(?:"(?:[Dd][Ee][Vv](?:[Ee][Ll][Oo][Pp][Mm][Ee][Nn][Tt])?|[Ll][Oo][Cc][Aa][Ll])"|(?:Microsoft\.(?:Extensions|AspNetCore)\.Hosting\.)?(?:Environments|EnvironmentName)\.Development)$
             - pattern: $CALL
