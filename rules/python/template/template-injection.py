@@ -6,6 +6,9 @@ from typing import Annotated
 import jinja2
 from jinja2.nativetypes import NativeEnvironment
 from jinja2.sandbox import ImmutableSandboxedEnvironment, SandboxedEnvironment
+import mako.template
+from mako.lookup import TemplateLookup
+from mako.template import Template as MakoTemplate
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.template import Context, Engine, Template, engines
@@ -485,3 +488,67 @@ class BannerRouter:
 def banner_hook():
     # ruleid: python.template-injection
     jinja2.Template(request.args["q"])
+
+
+# Mako: Template(text, ...) and Template(text=...) with request data as the template source.
+mako_lookup = TemplateLookup(directories=["templates"])
+
+
+@app.post("/mako")
+def mako_views():
+    body = request.get_json()
+    # ruleid: python.template-injection
+    a = mako.template.Template(request.args["tpl"]).render()
+    # ruleid: python.template-injection
+    b = MakoTemplate("Hello " + request.form["name"]).render()
+    # ruleid: python.template-injection
+    c = mako.template.Template(text=request.args["tpl"]).render()
+    # ruleid: python.template-injection
+    d = MakoTemplate(text=f"<p>{body['tpl']}</p>", default_filters=["h"]).render()
+    return a + b + c + d
+
+
+@app.route("/mako-safe/<lang>")
+def mako_safe(lang):
+    name = request.args.get("name", "world")
+    # Constant template text with request data passed to .render().
+    # ok: python.template-injection
+    a = MakoTemplate("Hello ${name}").render(name=name)
+    # ok: python.template-injection
+    b = mako.template.Template(text="Hello ${name}").render(name=name)
+    # filename= loads a file (path traversal / LFI if tainted), not inline template source.
+    # ok: python.template-injection
+    c = MakoTemplate(filename="hello.mako").render(name=name)
+    # ok: python.template-injection
+    d = mako.template.Template(filename=request.args["path"]).render()
+    # ok: python.template-injection
+    e = MakoTemplate(filename=request.args["path"], uri=request.args["uri"]).render()
+    # ok: python.template-injection
+    f = MakoTemplate(None, filename=request.args["path"]).render()
+    # ok: python.template-injection
+    g = mako_lookup.get_template("hello.mako").render(name=name)
+    # ok: python.template-injection
+    h = MakoTemplate(GREETINGS.get(lang, PAGE)).render(name=name)
+    return a + b + c + d + e + f + g + h
+
+
+def django_mako(request):
+    # ruleid: python.template-injection
+    a = MakoTemplate(request.GET["tpl"]).render()
+    # ruleid: python.template-injection
+    b = mako.template.Template(text=request.POST["tpl"]).render()
+    # ok: python.template-injection
+    c = MakoTemplate(filename="page.mako").render(q=request.GET.get("q"))
+    return HttpResponse(a + b + c)
+
+
+@api.post("/mako-api/{kind}", response_class=HTMLResponse)
+async def fastapi_mako(kind: str, msg: Message):
+    # ruleid: python.template-injection
+    a = MakoTemplate(msg.body).render()
+    # ruleid: python.template-injection
+    b = mako.template.Template(text=kind).render()
+    # ok: python.template-injection
+    c = MakoTemplate("Hello ${subject}").render(subject=msg.subject)
+    return a + b + c
+

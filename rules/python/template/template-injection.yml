@@ -4,13 +4,15 @@ rules:
     languages: [python]
     severity: ERROR
     message: >-
-      Data from the HTTP request becomes the source of a Jinja or Django template
-      (render_template_string(), jinja2.Template(), Environment.from_string(), Django Template() or
-      engines[...].from_string()). Template code can read the app's objects and settings and, with
-      Jinja, run Python code on the server. Keep the template constant and pass request values as
-      context (`render_template_string(PAGE, name=value)`), pick the template from a fixed
-      allow-list, or render untrusted templates only in Jinja's SandboxedEnvironment (it still
-      lets a template use much CPU and memory, so pass it only the data it needs).
+      Data from the HTTP request becomes the source of a Jinja, Django, or Mako template
+      (render_template_string(), jinja2.Template(), Environment.from_string(), Django Template(),
+      engines[...].from_string(), or mako.template.Template()). Template code can read the app's
+      objects and settings and, with Jinja or Mako, run Python code on the server. Keep the
+      template constant and pass request values as context
+      (`render_template_string(PAGE, name=value)` or `Template(PAGE).render(name=value)`), pick the
+      template from a fixed allow-list, or render untrusted templates only in Jinja's
+      SandboxedEnvironment (it still lets a template use much CPU and memory, so pass it only the
+      data it needs).
     metadata:
       title: Template source built from HTTP request data (Python)
       quality: security
@@ -19,7 +21,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [flask, django, fastapi, starlette, jinja2]
+      frameworks: [flask, django, fastapi, starlette, jinja2, mako]
       sources:
         - https://cwe.mitre.org/data/definitions/1336.html
         - https://cwe.mitre.org/data/definitions/94.html
@@ -35,6 +37,7 @@ rules:
         - https://jinja.palletsprojects.com/en/stable/nativetypes/
         - https://docs.djangoproject.com/en/stable/topics/templates/
         - https://docs.djangoproject.com/en/stable/ref/templates/api/
+        - https://docs.makotemplates.org/en/latest/usage.html
         - https://www.starlette.dev/templates/
         - https://fastapi.tiangolo.com/advanced/templates/
         - https://docs.python.org/3/library/string.html#template-strings
@@ -661,8 +664,9 @@ rules:
                         $DEFAULT = $ANY
                         ...
     pattern-sinks:
-      # The template source of Flask's string renderers, jinja2.Template() and Django's Template()
-      # (only the source: keyword arguments are the context).
+      # The template source of Flask's string renderers, jinja2.Template(), Django's Template(),
+      # and Mako's Template() (only the template text: keyword arguments other than source/text
+      # such as context or Mako's filename= are not inline template source).
       - patterns:
           - pattern-either:
               - pattern: flask.render_template_string($TPL, ...)
@@ -673,6 +677,8 @@ rules:
               - pattern: jinja2.Template(..., source=$TPL, ...)
               - pattern: django.template.Template($TPL, ...)
               - pattern: django.template.Template(..., template_string=$TPL, ...)
+              - pattern: mako.template.Template($TPL, ...)
+              - pattern: mako.template.Template(..., text=$TPL, ...)
           - focus-metavariable: $TPL
       # from_string() of an environment the rule can see: Jinja's Environment and NativeEnvironment
       # (not the SandboxedEnvironment, which the Jinja docs offer for untrusted templates), Flask's

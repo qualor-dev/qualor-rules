@@ -8,18 +8,20 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data that becomes the source of a Jinja or Django template: Flask's
+HTTP request data that becomes the source of a Jinja, Django, or Mako template: Flask's
 `render_template_string()`, `jinja2.Template()`, `Environment.from_string()` (also Flask's
 `app.jinja_env` and Starlette's `Jinja2Templates`), Django's `Template()` and
-`engines[...].from_string()`. Request data passed as context values is fine and not reported.
+`engines[...].from_string()`, and Mako's `mako.template.Template()` (`text` argument). Request data
+passed as context values or to Mako's `filename=` parameter is not reported here.
 <!-- end: what-it-finds -->
 
 ## Why it matters
 
 <!-- begin: why-it-matters -->
 A template is code. With Jinja, an expression such as `{{ cycler.__init__.__globals__.os }}` walks
-from template objects to Python modules and runs commands on the server; Django templates can read
-the application's objects and settings. A client who writes the template text gets that power.
+from template objects to Python modules and runs commands on the server; Mako templates execute
+embedded Python directly; Django templates can read the application's objects and settings. A client
+who writes the template text gets that power.
 <!-- end: why-it-matters -->
 
 ## Example
@@ -58,8 +60,9 @@ def hello():
 ## How to fix
 
 <!-- begin: how-to-fix -->
-- Keep the template constant (a file rendered with `render_template()`, or a constant string) and
-  pass request values as context: `render_template_string(PAGE, name=value)`.
+- Keep the template constant (a file rendered with `render_template()`, Mako's `TemplateLookup`, or
+  a constant string) and pass request values as context: `render_template_string(PAGE, name=value)`
+  or `Template(PAGE).render(name=value)`.
 - If users choose between templates, pick one from a fixed allow-list.
 - If users really must write templates, render them only in Jinja's `SandboxedEnvironment`, and
   pass only the data they need: the sandbox still lets a template use much CPU and memory.
@@ -72,6 +75,7 @@ def hello():
 - FastAPI
 - Starlette
 - Jinja
+- Mako
 
 ## Known limits
 
@@ -117,6 +121,7 @@ def hello():
 - <https://jinja.palletsprojects.com/en/stable/nativetypes/>
 - <https://docs.djangoproject.com/en/stable/topics/templates/>
 - <https://docs.djangoproject.com/en/stable/ref/templates/api/>
+- <https://docs.makotemplates.org/en/latest/usage.html>
 - <https://www.starlette.dev/templates/>
 - <https://fastapi.tiangolo.com/advanced/templates/>
 - <https://docs.python.org/3/library/string.html#template-strings>
