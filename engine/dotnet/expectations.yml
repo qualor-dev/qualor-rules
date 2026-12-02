@@ -113,6 +113,10 @@ must-find:
   - { rule: csharp.jwt-unverified, line: 376, why: "parameters.RequireSignedTokens = shouldVerify ? true : false: engine inspects conditional branches" }
   - { rule: csharp.jwt-unverified, line: 381, why: "parameters.SignatureValidator = parseOnly: engine follows local delegate variable" }
   - { rule: csharp.jwt-unverified, line: 385, why: "parameters.SignatureValidator = ParseOnlyMethod: engine checks in-compilation method group body" }
+  # CORS credentials: local delegate, conditional wildcard, and const attribute argument (OpenGrep Known limits; engine resolves all).
+  - { rule: csharp.cors-credentials, line: 234, why: "policy.SetIsOriginAllowed(allowAll): engine follows local delegate variable" }
+  - { rule: csharp.cors-credentials, line: 239, why: "policy.WithOrigins(isDev ? \"*\" : ...): engine inspects conditional branches" }
+  - { rule: csharp.cors-credentials, line: 246, why: "[EnableCors(AnyOrigin, ...)]: engine resolves const field values in attribute arguments" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -156,6 +160,8 @@ must-stay-quiet:
   - { rule: csharp.zip-slip, line: 759, why: "full.StartsWith($\"{root}{Path.DirectorySeparatorChar}\"): engine reads interpolated prefix text" }
   # JWT unverified: unrelated type property (OpenGrep matches by name; engine binds to TokenValidationParameters).
   - { rule: csharp.jwt-unverified, line: 397, why: "other.RequireSignedTokens = false: engine binds by TokenValidationParameters type" }
+  # CORS credentials: unrelated builder type (OpenGrep matches by name; engine binds to CorsPolicyBuilder).
+  - { rule: csharp.cors-credentials, line: 254, why: "custom.AllowAnyOrigin().AllowCredentials(): engine binds by CorsPolicyBuilder type" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:
@@ -233,3 +239,4 @@ unresolved-model-names:
   - { name: "Microsoft.AspNetCore.Http.HttpResults.RedirectHttpResult.IsLocalUrl [Method]", reason: "public from ASP.NET Core 10; the fixture references are ASP.NET Core 8 (Task 33's tests declare the type in the snippet)" }
   - { name: "System.Security.Cryptography.MD5Cng", reason: ".NET Framework only (System.Core); the weak-hash shim declares it" }
   - { name: "System.Security.Cryptography.SHA1Cng", reason: ".NET Framework only (System.Core); the weak-hash shim declares it" }
+  - { name: "System.Web.Http.Cors.EnableCorsAttribute", reason: "ASP.NET Web API 2 (.NET Framework Microsoft.AspNet.WebApi.Cors); the cors-credentials shim declares it" }
