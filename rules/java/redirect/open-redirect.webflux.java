@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -119,6 +120,12 @@ class ReactiveRedirectController {
         response.getHeaders().setLocation(URI.create(String.valueOf(exchange.getAttributes().get("defaultRedirect"))));
         // ok: java.open-redirect
         response.getHeaders().setLocation(URI.create(exchange.getRequest().getPath().contextPath().value() + "/dashboard"));
+        RequestPath typedPath = request.getPath();
+        // ok: java.open-redirect
+        response.getHeaders().setLocation(URI.create(typedPath.contextPath().value() + "/dashboard"));
+        var varPath = request.getPath();
+        // ok: java.open-redirect
+        response.getHeaders().setLocation(URI.create(varPath.contextPath().value() + "/dashboard"));
         return response.setComplete();
     }
 
@@ -186,6 +193,21 @@ class ReactiveRedirectController {
 
 // Functional WebFlux endpoints (ServerRequest, ServerResponse, RouterFunctions).
 class ReactiveRedirectHandler {
+    private String defaultDest = "/home";
+    private String getDefaultDest() { return "/home"; }
+
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
+
     private Mono<ServerResponse> go(String next) {
         // Method reference passed to flatMap is not followed into the target method.
         // todoruleid: java.open-redirect
@@ -194,16 +216,57 @@ class ReactiveRedirectHandler {
 
     Mono<ServerResponse> handle(ServerRequest request, ServerWebExchange exchange) {
         String next = request.queryParam("next").orElse("/home");
-        String alt = request.queryParam("alt").orElseGet(() -> "/home");
         String dest = request.pathVariable("dest");
         // ruleid: java.open-redirect
         ServerResponse.seeOther(URI.create(next)).build();
         // ruleid: java.open-redirect
-        ServerResponse.temporaryRedirect(URI.create(alt)).build();
+        ServerResponse.temporaryRedirect(URI.create(request.queryParam("alt").orElseGet(() -> "/home"))).build();
+        // ruleid: java.open-redirect
+        ServerResponse.temporaryRedirect(URI.create(request.queryParam("alt2").orElseGet(() -> defaultDest))).build();
+        // ruleid: java.open-redirect
+        ServerResponse.temporaryRedirect(URI.create(request.queryParam("alt3").orElseGet(this::getDefaultDest))).build();
+        String orElseDecl = request.queryParam("next").orElseGet(() -> {
+            // ok: java.open-redirect
+            ServerResponse.seeOther(URI.create("/home")).build();
+            return "/home";
+        });
+        // ruleid: java.open-redirect
+        ServerResponse.seeOther(URI.create(orElseDecl)).build();
+        String orElseAssign;
+        orElseAssign = request.queryParam("next").orElseGet(() -> {
+            // ok: java.open-redirect
+            ServerResponse.seeOther(URI.create("/home")).build();
+            return "/home";
+        });
+        // ruleid: java.open-redirect
+        ServerResponse.seeOther(URI.create(orElseAssign)).build();
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.open-redirect
+        ServerResponse.seeOther(URI.create(fakeReq.pathVariable("dest"))).build();
+        // ok: java.open-redirect
+        ServerResponse.seeOther(URI.create(fakeReq.exchange().getRequest().getQueryParams())).build();
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.open-redirect
+        ServerResponse.seeOther(URI.create(fakeHttpReq.getQueryParams())).build();
+        fakeReq.exchange().getFormData().flatMap(f ->
+            // ok: java.open-redirect
+            ServerResponse.seeOther(URI.create(f)).build()
+        );
+        request.bodyToMono(String.class).flatMapMany(u -> {
+            // ok: java.open-redirect
+            ServerResponse.seeOther(URI.create("/home")).build();
+            return Flux.just(u);
+        }).flatMap(u ->
+            // ruleid: java.open-redirect
+            ServerResponse.seeOther(URI.create(u)).build()
+        );
         // ruleid: java.open-redirect
         ServerResponse.permanentRedirect(URI.create(dest)).build();
         // ruleid: java.open-redirect
         ServerResponse.status(HttpStatus.FOUND).location(URI.create(next)).build();
+        ServerResponse.BodyBuilder varBuilder = ServerResponse.status(HttpStatus.FOUND);
+        // ruleid: java.open-redirect
+        varBuilder.location(URI.create(next)).build();
         // ruleid: java.open-redirect
         ServerResponse.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, next).build();
         // ruleid: java.open-redirect
@@ -265,6 +328,26 @@ class ReactiveRedirectHandler {
                 // ruleid: java.open-redirect
                 ServerResponse.temporaryRedirect(URI.create(req.pathVariable("dest"))).build()
             )
+            .path("/fn/api", b -> b
+                .GET("/nested/{dest}", req -> {
+                    // ruleid: java.open-redirect
+                    ServerResponse.seeOther(URI.create(req.pathVariable("dest"))).build();
+                    // ruleid: java.open-redirect
+                    ServerResponse.seeOther(URI.create(req.exchange().getRequest().getQueryParams().getFirst("next"))).build();
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.open-redirect
+                    ServerResponse.seeOther(URI.create(nestedExReq.getHeaders().getFirst("X-Next"))).build();
+                    req.exchange().getFormData().flatMap(form ->
+                        // ruleid: java.open-redirect
+                        ServerResponse.seeOther(URI.create(form.getFirst("next"))).build()
+                    );
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{dest}", req ->
+                    // ruleid: java.open-redirect
+                    ServerResponse.seeOther(URI.create(req.pathVariable("dest"))).build()
+                ))
             .build();
     }
 }
