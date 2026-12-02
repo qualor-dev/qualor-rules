@@ -8,7 +8,8 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data evaluated as an expression (Jakarta Servlet, Spring MVC, Jakarta REST):
+HTTP request data evaluated as an expression (Jakarta Servlet, Spring MVC, Spring WebFlux, Jakarta
+REST):
 
 - Spring SpEL: an expression parsed from request data and evaluated with the default
   `StandardEvaluationContext` (`getValue()`, `setValue()`, `getValueType()`);
@@ -91,6 +92,7 @@ public class CalcController {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 - Spring Expression Language (SpEL)
 - Jakarta Expression Language
@@ -103,6 +105,8 @@ public class CalcController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Taint is followed through the methods of one file, not into other files, and conditions are not
   evaluated: a helper in another file that returns a constant still passes request data on, and a
   wrapper class in another file that reads the request is not a source.
@@ -146,6 +150,13 @@ public class CalcController {
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuilder.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
