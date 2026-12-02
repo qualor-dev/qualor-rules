@@ -18,15 +18,16 @@ reaches a log message or format argument without neutralizing carriage-return (`
 - Standard `console` (`console.log`, `info`, `warn`, `error`, `debug`, `trace`, including via
   `globalThis.console`).
 - Winston (`winston.<level>()`, `winston.log()`, `createLogger()`, and `.child()` loggers) when
-  request data reaches the message, splat format arguments, or `{ message: ... }`. Structured
-  metadata objects passed alongside a constant message (`logger.info('login failed', { user })`)
-  are not reported.
+  request data reaches the message, splat format arguments, or `{ message: ... }` (inline or in a
+  local object variable). Structured metadata objects passed alongside a constant message
+  (`logger.info('login failed', { user })`, inline or via a local variable) are not reported.
 - Pino (`pino()` and `.child()` loggers) and Fastify's built-in Pino loggers (`fastify.log`,
-  `request.log`) when request data reaches the message string, interpolation arguments, or
-  `{ msg: ... }`. Structured JSON fields passed in the first `mergingObject` argument with a
-  constant message (`logger.info({ user }, 'login failed')`) are not reported.
-- NestJS `Logger` from `@nestjs/common` (static methods, local instances, class fields, and
-  constructor-injected `Logger` instances).
+  `request.log`, their `.child()` loggers, and local aliases or destructured `{ log }`) when
+  request data reaches the message string, interpolation arguments, or `{ msg: ... }`. Structured
+  JSON fields passed in the first `mergingObject` argument with a constant message
+  (`logger.info({ user }, 'login failed')`) are not reported.
+- NestJS `Logger` from `@nestjs/common` (static methods, inline and local `new Logger()` instances,
+  class fields, and constructor-injected `Logger` instances).
 
 Values stripped of both `\r` and `\n` (global `.replace()` / `.replaceAll()` regexes or chained
 CR+LF replacements with safe replacement literals), encoded (`JSON.stringify()`,

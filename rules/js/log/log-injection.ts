@@ -22,7 +22,7 @@ import {
   UploadedFile,
 } from '@nestjs/common';
 import winston, { createLogger, format, transports } from 'winston';
-import createPino from 'pino';
+import createPino, { pino as makePinoEsm } from 'pino';
 import { externalLogger } from './external-logger';
 
 const app = express();
@@ -39,8 +39,10 @@ const winstonChild = winstonLogger.child({ service: 'accounts' });
 const winstonInlineChild = winston.createLogger({}).child({ service: 'inline' });
 
 const pinoLogger = createPino();
+const pinoNamedEsm = makePinoEsm();
 const pinoChild = pinoLogger.child({ service: 'accounts' });
 const pinoInlineChild = createPino().child({ service: 'inline' });
+const fastifyChild = fastify.log.child({ module: 'pino' });
 
 // ---------------------------------------------------------------------------
 // 1. Node.js console.* (Express & Node http)
@@ -200,6 +202,39 @@ app.post('/winston', (req: ExpressRequest, res: Response) => {
   winstonChild.info('Child metadata', { user });
   // ok: js.log-injection
   winstonLogger.log('info', { user });
+  // Local metadata object variables in Winston stay ok when not carrying a tainted message.
+  const wMeta = { user };
+  // ok: js.log-injection
+  winstonLogger.info('Login failed', wMeta);
+  // ok: js.log-injection
+  winstonLogger.log('info', 'Login failed', wMeta);
+  // ok: js.log-injection
+  winstonLogger.log('info', wMeta);
+  // ok: js.log-injection
+  winstonLogger.info(wMeta);
+  // Safe single-specifier JSON / numeric formats on Winston
+  // ok: js.log-injection
+  winstonLogger.info('user=%j', user);
+  // ok: js.log-injection
+  winstonLogger.info('count=%d', user);
+  // ok: js.log-injection
+  winstonLogger.log('info', 'user=%j', user);
+  // Extra argument after %j is NOT safe
+  // ruleid: js.log-injection
+  winstonLogger.info('user=%j', 'done', user);
+  // ruleid: js.log-injection
+  winstonLogger.log('info', 'user=%j', 'done', user);
+  // 2-arg log(level, { message }) and local entry { level, message }
+  // ruleid: js.log-injection
+  winstonLogger.log('info', { message: user });
+  // ok: js.log-injection
+  winstonLogger.log('info', { message: 'done', user });
+  const wEntry = { level: 'info', message: user };
+  // ruleid: js.log-injection
+  winstonLogger.log(wEntry);
+  const wSafeEntry = { level: 'info', message: 'done', user };
+  // ok: js.log-injection
+  winstonLogger.log(wSafeEntry);
   // Non-log methods on Winston logger must stay quiet.
   // ok: js.log-injection
   winstonLogger.add(user as unknown as never);
@@ -207,6 +242,8 @@ app.post('/winston', (req: ExpressRequest, res: Response) => {
   winstonLogger.on('data', user as unknown as () => void);
   // ok: js.log-injection
   winstonLogger.child({ message: user });
+  // ok: js.log-injection
+  winstonLogger.child(wEntry);
 
   // Tainted message with structured meta STILL fires!
   // ruleid: js.log-injection
@@ -252,19 +289,82 @@ fastify.get('/pino/:slug', async (request: FastifyRequest, reply: FastifyReply) 
   // ruleid: js.log-injection
   createPino().info(`Inline ${slug}`);
   // ruleid: js.log-injection
+  pinoNamedEsm.info(`Named ESM ${slug}`);
+  // ruleid: js.log-injection
+  makePinoEsm().warn(`Inline named ESM ${slug}`);
+  // ruleid: js.log-injection
   pinoLogger.info(`Prefix ${slug}`, 'detail');
 
-  // Fastify built-in Pino loggers: fastify.log & request.log
+  // Fastify built-in Pino loggers: fastify.log, request.log, child loggers, and aliases
   // ruleid: js.log-injection
   fastify.log.info(`Fastify slug=${slug}`);
   // ruleid: js.log-injection
   fastify.log.error({ route: '/pino' }, `Bad query ${q}`);
+  // ruleid: js.log-injection
+  fastifyChild.warn(`Fastify child ${q}`);
+  // ok: js.log-injection
+  fastifyChild.warn({ q }, 'Fastify child structured');
   // ruleid: js.log-injection
   request.log.warn(`Request slug=${slug}`);
   // ruleid: js.log-injection
   request.log.info({ route: '/pino' }, 'Query %s', q);
   // ruleid: js.log-injection
   request.log.error('Lookup failed for %s', slug);
+  // ruleid: js.log-injection
+  request.log.child({ route: '/pino' }).error(`Inline req child ${slug}`);
+  const reqChild = request.log.child({ route: '/pino' });
+  // ruleid: js.log-injection
+  reqChild.info(`Req child ${slug}`);
+  // ok: js.log-injection
+  reqChild.info({ slug }, 'Req child structured');
+  const reqLogAlias = request.log;
+  // ruleid: js.log-injection
+  reqLogAlias.info(`Alias ${slug}`);
+  // ok: js.log-injection
+  reqLogAlias.info({ slug }, 'Alias structured');
+  const { log } = request;
+  // ruleid: js.log-injection
+  log.warn(`Destructured ${q}`);
+  // ok: js.log-injection
+  log.warn({ q }, 'Destructured structured');
+  const { log: destructLog } = request;
+  // ruleid: js.log-injection
+  destructLog.error(`Renamed destructured ${slug}`);
+
+  // Non-Fastify 2-param callback or non-route `.get()`/`.run()` must stay quiet even with `.log`!
+  const withService = (
+    svc: { log: { info: (m: string) => void; child: (o: object) => { info: (m: string) => void } } },
+    _cfg: object,
+  ) => {
+    // ok: js.log-injection
+    svc.log.info(`Non-fastify svc ${slug}`);
+    // ok: js.log-injection
+    svc.log.child({ k: 1 }).info(`Non-fastify svc inline child ${slug}`);
+    const sc = svc.log.child({ k: 1 });
+    // ok: js.log-injection
+    sc.info(`Non-fastify svc child ${slug}`);
+    const sl = svc.log;
+    // ok: js.log-injection
+    sl.info(`Non-fastify svc alias ${slug}`);
+    const { log: sl2 } = svc;
+    // ok: js.log-injection
+    sl2.info(`Non-fastify svc destructured ${slug}`);
+  };
+  withService({ log: { info: () => {}, child: () => ({ info: () => {} }) } }, {});
+  const fakeRouter = {
+    run: (_p: string, fn: (svc: { log: { info: (m: string) => void } }) => void) =>
+      fn({ log: { info: () => {} } }),
+    get: (_p: string, fn: (svc: { log: { info: (m: string) => void } }) => void) =>
+      fn({ log: { info: () => {} } }),
+  };
+  fakeRouter.run('/not-http-verb', (svc) => {
+    // ok: js.log-injection
+    svc.log.info(`Not a route method ${slug}`);
+  });
+  fakeRouter.get('relative-not-path', (svc) => {
+    // ok: js.log-injection
+    svc.log.info(`Not a route path ${slug}`);
+  });
 
   // SAFE structured JSON mergingObject in Pino / Fastify with constant message!
   // ok: js.log-injection
@@ -427,6 +527,8 @@ export class OrdersController {
     const localLogger = new NestLogger('Local');
     // ruleid: js.log-injection
     localLogger.warn(`Local warn ${client}`);
+    // ruleid: js.log-injection
+    new NestLogger('Inline').warn(`Inline aliased ${id}`);
 
     // Scalar Parse*Pipe parameters are clean
     // ok: js.log-injection
@@ -460,12 +562,21 @@ export class OrdersController {
 
 @Controller('injected')
 export class InjectedLoggerController {
-  constructor(private readonly logger: NestLogger) {}
+  private readonly assignedLogger: NestLogger;
+
+  constructor(
+    private readonly logger: NestLogger,
+    injected: NestLogger,
+  ) {
+    this.assignedLogger = injected;
+  }
 
   @Get(':code')
   check(@Param('code') code: string) {
     // ruleid: js.log-injection
     this.logger.warn(`Code ${code}`);
+    // ruleid: js.log-injection
+    this.assignedLogger.error(`Assigned aliased ${code}`);
     // ok: js.log-injection
     this.logger.warn(`Code ${encodeURIComponent(code)}`);
   }
@@ -554,6 +665,8 @@ app.get('/sanitizers', (req: ExpressRequest, res: Response) => {
   console.log(raw.replace(/[^\w.-]/g, ''));
   // ok: js.log-injection
   console.log(raw.replace(/[^\x20-\x7e]/g, ''));
+  // ok: js.log-injection
+  console.log(raw.replace(/[^a-zA-Z0-9._\]]/g, ''));
 
   // Safe chained CR+LF replacements
   // ok: js.log-injection
@@ -650,6 +763,13 @@ app.get('/sanitizers', (req: ExpressRequest, res: Response) => {
   console.log(raw.replace(/[^a-z\n]/g, ''));
   // ruleid: js.log-injection
   console.log(raw.replace(/[^a-z\r]/g, ''));
+  // Unescaped `]` closing a negated class early MUST STILL FIRE!
+  // ruleid: js.log-injection
+  console.log(raw.replace(/[^a]foo[b]/g, ''));
+  // ruleid: js.log-injection
+  console.log(raw.replace(/[^a][^b]/g, ''));
+  // ruleid: js.log-injection
+  console.log(raw.replace(/[^a-z]+[0-9]/g, ''));
   // ruleid: js.log-injection
   console.log(raw.replaceAll('\n', ''));
   // ruleid: js.log-injection

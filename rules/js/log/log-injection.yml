@@ -603,7 +603,7 @@ rules:
           - metavariable-regex:
               metavariable: $CRLFRE
               regex: |-
-                ^\/(?:\((?:\?:)?)?(?:\[(?!\^)(?=(?:[^\]\\]|\\.)*?(?:\\r|\\x0[dD]|\\u000[dD]))(?=(?:[^\]\\]|\\.)*?(?:\\n|\\x0[aA]|\\u000[aA]))(?:[^\]\\]|\\.)+\]|\[(?!\^)(?:[^\]\\]|\\.)*(?:\\x00-\\x1[fF]|\\u0000-\\u001[fF])(?:[^\]\\]|\\.)*\]|\\s|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r|\[\^(?:\\x20-\\x7[eE]|\\u0020-\\u007[eE]|\\[wd\-./+_:@ \[\]\\]|[\x20-\x5b\x5d-\x7e])+\])(?:\))?[+*]?\/(?=[a-z]*g)(?![a-z]*y)[a-z]*$
+                ^\/(?:\((?:\?:)?)?(?:\[(?!\^)(?=(?:[^\]\\]|\\.)*?(?:\\r|\\x0[dD]|\\u000[dD]))(?=(?:[^\]\\]|\\.)*?(?:\\n|\\x0[aA]|\\u000[aA]))(?:[^\]\\]|\\.)+\]|\[(?!\^)(?:[^\]\\]|\\.)*(?:\\x00-\\x1[fF]|\\u0000-\\u001[fF])(?:[^\]\\]|\\.)*\]|\\s|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r|\[\^(?:\\x20-\\x7[eE]|\\u0020-\\u007[eE]|\\[wd\-./+_:@ \[\]\\]|[\x20-\x5b\x5e-\x7e])+\])(?:\))?[+*]?\/(?=[a-z]*g)(?![a-z]*y)[a-z]*$
           - metavariable-regex:
               metavariable: $SAFEREPL
               regex: &safe-js-repl |-
@@ -709,14 +709,18 @@ rules:
                     metavariable: $FMT
                     regex: &safe-single-fmt ^(?:"(?:\\.|[^"\\%]|%%)*%[jdif](?:\\.|[^"\\%]|%%)*"|'(?:\\.|[^'\\%]|%%)*%[jdif](?:\\.|[^'\\%]|%%)*')$
       # 2. Winston: default logger, createLogger() (ESM, CJS, and destructured require), and
-      # child() loggers. Structured metadata objects ({ user }) with a constant message stay ok;
-      # message arguments, splat interpolation arguments, and { message: x } entries are sinks.
+      # child() loggers. Structured metadata objects ({ user }, inline or in a local variable)
+      # with a constant message and single safe %j/%d/%i/%f specifiers stay ok; message arguments,
+      # splat interpolation arguments, and { message: x } entries (inline or local) are sinks.
       - patterns:
           - pattern-regex: (?s)\A.*["'`]winston["'`].*\z
           - pattern-either:
               - patterns:
                   - pattern: $W.$WL($WOUT, ...)
                   - pattern-not: $W.$WL({...}, ...)
+                  - pattern-not-inside: |
+                      $WOUT = {...};
+                      ...
                   - pattern-not:
                       patterns:
                         - pattern: $W.$WL(...)
@@ -737,6 +741,15 @@ rules:
                         - metavariable-regex:
                             metavariable: $WOUT
                             regex: ^\s*\{
+                  - pattern-not-inside: |
+                      $WOUT = {...};
+                      ...
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.$WL($WFMT, $WOUT)
+                        - metavariable-regex:
+                            metavariable: $WFMT
+                            regex: *safe-single-fmt
               - patterns:
                   - pattern: '$W.$WL({..., message: $WOUT, ...}, ...)'
                   - pattern-not:
@@ -746,8 +759,31 @@ rules:
                             metavariable: $WL
                             regex: ^(?!(?:error|warn|info|http|verbose|debug|silly|log)$)
               - patterns:
+                  - pattern-inside: |
+                      $WOUT = {..., message: $WMSGVAL, ...};
+                      ...
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            $WOUT = {..., message: $WMSGVAL, ...};
+                            ...
+                        - metavariable-regex:
+                            metavariable: $WMSGVAL
+                            regex: ^(?:"[^"]*"|'[^']*'|`[^`$]*`)$
+                  - pattern: $W.$WL($WOUT, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.$WL(...)
+                        - metavariable-regex:
+                            metavariable: $WL
+                            regex: ^(?!(?:error|warn|info|http|verbose|debug|silly|log)$)
+              - pattern: '$W.log($WLVL, {..., message: $WOUT, ...}, ...)'
+              - patterns:
                   - pattern: $W.log($WLVL, $WOUT, ...)
                   - pattern-not: $W.log($WLVL, {...}, ...)
+                  - pattern-not-inside: |
+                      $WOUT = {...};
+                      ...
               - patterns:
                   - pattern: $W.log($WLVL, $WFMT, ..., $WOUT, ...)
                   - pattern-not:
@@ -756,6 +792,15 @@ rules:
                         - metavariable-regex:
                             metavariable: $WOUT
                             regex: ^\s*\{
+                  - pattern-not-inside: |
+                      $WOUT = {...};
+                      ...
+                  - pattern-not:
+                      patterns:
+                        - pattern: $W.log($WLVL, $WFMT, $WOUT)
+                        - metavariable-regex:
+                            metavariable: $WFMT
+                            regex: *safe-single-fmt
           - pattern-not:
               patterns:
                 - pattern: $W.$WANY(...)
@@ -848,10 +893,26 @@ rules:
                 - pattern: $P.$PANY(...)
                 - pattern-not: pino(...).$PANY(...)
                 - pattern-not: $PAPP.log.$PANY(...)
+                - pattern-not: $PAPP.log.child(...).$PANY(...)
+                - pattern-not-inside: |
+                    $P = $PAPP.log.child(...);
+                    ...
+                - pattern-not-inside: |
+                    $P = $PAPP.log;
+                    ...
+                - pattern-not-inside: |
+                    var {..., log: $P, ...} = $PAPP;
+                    ...
                 - pattern-not:
                     patterns:
                       - pattern-inside: |
                           import $PFAC from 'pino';
+                          ...
+                      - pattern: $PFAC(...).$PANY(...)
+                - pattern-not:
+                    patterns:
+                      - pattern-inside: |
+                          import {..., pino as $PFAC, ...} from 'pino';
                           ...
                       - pattern: $PFAC(...).$PANY(...)
                 - pattern-not-inside: |
@@ -859,6 +920,11 @@ rules:
                     ...
                 - pattern-not-inside: |
                     import $PFAC from 'pino';
+                    ...
+                    $P = $PFAC(...);
+                    ...
+                - pattern-not-inside: |
+                    import {..., pino as $PFAC, ...} from 'pino';
                     ...
                     $P = $PFAC(...);
                     ...
@@ -879,15 +945,34 @@ rules:
                     ...
                     $P = $PPARENT.child(...);
                     ...
-                - pattern-not-inside: |
-                    const {..., pino: $PMAKE, ...} = require('pino');
-                    ...
-                    $P = $PMAKE(...);
-                    ...
-          # When matched via $PAPP.log.$PANY(...), require $PAPP to be a Fastify instance or request.
+          # When matched via $PAPP.log (direct, aliased, destructured, or child), require 'fastify'
+          # in the file and require $PAPP to be a Fastify instance or route-handler request.
           - pattern-not:
               patterns:
-                - pattern: $PAPP.log.$PANY(...)
+                - pattern-either: &fastify-log-calls
+                    - pattern: $PAPP.log.$PANY(...)
+                    - pattern: $PAPP.log.child(...).$PANY(...)
+                    - patterns:
+                        - pattern-inside: |
+                            $P = $PAPP.log.child(...);
+                            ...
+                        - pattern: $P.$PANY(...)
+                    - patterns:
+                        - pattern-inside: |
+                            $P = $PAPP.log;
+                            ...
+                        - pattern: $P.$PANY(...)
+                    - patterns:
+                        - pattern-inside: |
+                            var {..., log: $P, ...} = $PAPP;
+                            ...
+                        - pattern: $P.$PANY(...)
+                - pattern-not-inside: |
+                    import { ... } from 'fastify';
+                    ...
+          - pattern-not:
+              patterns:
+                - pattern-either: *fastify-log-calls
                 - pattern-not-inside: |
                     import $FFAC from 'fastify';
                     ...
@@ -902,9 +987,23 @@ rules:
                     function $PFN(..., $PAPP: FastifyInstance, ...) { ... }
                 - pattern-not-inside: |
                     function (..., $PAPP: FastifyInstance, ...) { ... }
-                - pattern-not-inside: function ($PAPP, $PREP, ...) { ... }
-                - pattern-not-inside: function $PFN($PAPP, $PREP, ...) { ... }
-                - pattern-not-inside: $FAPP.$FROUTE($FPATH, ..., function ($PAPP) { ... })
+                - pattern-not-inside:
+                    patterns:
+                      - pattern-either:
+                          - pattern: function ($PAPP, $PREP, ...) { ... }
+                          - pattern: function $PFN($PAPP, $PREP, ...) { ... }
+                      - metavariable-regex:
+                          metavariable: $PREP
+                          regex: ^(?:reply|rep|res|resp|response|_reply|_res|_response)$
+                - pattern-not-inside:
+                    patterns:
+                      - pattern: $FAPP.$FROUTE($FPATH, ..., function ($PAPP) { ... })
+                      - metavariable-regex:
+                          metavariable: $FROUTE
+                          regex: ^(?:get|head|post|put|delete|options|patch|all)$
+                      - metavariable-regex:
+                          metavariable: $FPATH
+                          regex: ^["'`]/
                 - pattern-not-inside: '$FAPP.route({..., handler: function ($PAPP) { ... }, ...})'
           - focus-metavariable: $POUT
       # 4. NestJS Logger (@nestjs/common): static methods, local instances, class fields, and
@@ -923,6 +1022,18 @@ rules:
                                   import {..., Logger, ...} from '@nestjs/common';
                                   ...
                               - pattern: Logger.$NANY(...)
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., Logger, ...} from '@nestjs/common';
+                                  ...
+                              - pattern: new Logger(...).$NANY(...)
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., Logger as $NLOGCLS, ...} from '@nestjs/common';
+                                  ...
+                              - pattern: new $NLOGCLS(...).$NANY(...)
                         - pattern-not-inside: |
                             import {..., Logger as $NL, ...} from '@nestjs/common';
                             ...
@@ -974,6 +1085,30 @@ rules:
                             class $NCLS {
                               ...
                               constructor(..., $NFIELD: $NLOGCLS, ...) { ... }
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            import {..., Logger, ...} from '@nestjs/common';
+                            ...
+                            class $NCLS {
+                              ...
+                              constructor(..., $NPARAM: Logger, ...) {
+                                ...
+                                this.$NFIELD = $NPARAM;
+                                ...
+                              }
+                              ...
+                            }
+                        - pattern-not-inside: |
+                            import {..., Logger as $NLOGCLS, ...} from '@nestjs/common';
+                            ...
+                            class $NCLS {
+                              ...
+                              constructor(..., $NPARAM: $NLOGCLS, ...) {
+                                ...
+                                this.$NFIELD = $NPARAM;
+                                ...
+                              }
                               ...
                             }
           - pattern-not:

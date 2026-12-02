@@ -15,6 +15,8 @@ export class UnaliasedLoggerController {
     const local = new Logger('Local');
     // ruleid: js.log-injection
     local.error(`Local error ${item}`);
+    // ruleid: js.log-injection
+    new Logger('Inline').log(`Inline ${item}`);
     // ok: js.log-injection
     this.other.log(`Non-logger field ${item}`);
     // ok: js.log-injection
@@ -29,12 +31,21 @@ export class UnaliasedLoggerController {
 
 @Controller('nest-ctor')
 export class CtorUnaliasedLoggerController {
-  constructor(private readonly logger: Logger) {}
+  private readonly assignedLogger: Logger;
+
+  constructor(
+    private readonly logger: Logger,
+    injected: Logger,
+  ) {
+    this.assignedLogger = injected;
+  }
 
   @Get(':tag')
   check(@Param('tag') tag: string) {
     // ruleid: js.log-injection
     this.logger.debug(`Ctor debug ${tag}`);
+    // ruleid: js.log-injection
+    this.assignedLogger.warn(`Ctor assigned ${tag}`);
     // ok: js.log-injection
     this.logger.debug(`Ctor safe ${tag.replace(/[\r\n]+/g, ' ')}`);
   }
