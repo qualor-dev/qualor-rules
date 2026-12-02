@@ -53,8 +53,20 @@ router.post('/posts/search', async (ctx) => {
   const { body: { nested } } = ctx.request;
   // ruleid: js.nosql-injection
   await posts.findOne({ nested });
+  const { request: { body: nestedReqBody } } = ctx;
+  // ruleid: js.nosql-injection
+  await posts.findOne({ author: nestedReqBody.author });
+  const { request: { body: { deep } } } = ctx;
+  // ruleid: js.nosql-injection
+  await posts.findOne({ deep });
   // ok: js.nosql-injection
   await posts.findOne({ out: ctx.body });
+});
+
+router.post('/posts/destr-nested', async (ctx) => {
+  const { request: { body } } = ctx;
+  // ruleid: js.nosql-injection
+  await posts.findOne({ author: body.author });
 });
 
 router.get('/posts/:id', async (ctx) => {
