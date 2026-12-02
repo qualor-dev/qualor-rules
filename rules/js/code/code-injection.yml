@@ -83,82 +83,78 @@ rules:
       - patterns:
           - pattern-regex: '(?s)\A.*(?:,\s*(?://[^\n]*\n\s*|/\*[^*]*\*/\s*)?(?:res|resp|response|reply|rep|h|ctx|next|_res|_response)\b|\.\s*(?:get|head|post|put|delete|del|options|patch|all)\s*\(\s*(?:["''`][^"''`\n,]*["''`]\s*,\s*)?["''`]/|>\s*\(\s*["''`]/|\.\s*route\s*[<(]|\bfunction\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\b|\b(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*[:=(<]|@(?:Param|Query|Body|Headers|Cookies|Req|Request|UploadedFile|UploadedFiles)\s*\(|["''`](?:koa(?:-router|-bodyparser)?|@koa/(?:router|bodyparser))["''`]).*\z'
           - pattern-either:
-              # Express: the request object, the first parameter of a handler `(req, res, ...)`, carries
-              # the query string, route parameters (`/users/:id`), body, headers, cookies and the URL.
-              # The second parameter's name tells a handler from other two-parameter functions. A field
-              # destructured from the request in a declaration (`const { query: { q } } = req;`, also
-              # renamed or nested) is the same request data.
+              # Express `(req, res, ...)`, Fastify 1-parameter route handlers (`fastify.get('/path',
+              # [options], (req) => ...)` / `route({ handler })`), and NestJS `@Req()`/`@Request()`
+              # controller methods all expose the same request object (`query`, `params`, `body`,
+              # `headers`, `cookies`, `signedCookies`, `get()`, `header()`, `originalUrl`, `url`,
+              # `path`, `raw`, and declarations destructured from it). Sharing one value list keeps
+              # OpenGrep's CNF build linear instead of multiplying across three branches.
               - patterns:
                   - pattern-either:
-                      - pattern-inside: function ($REQ, $RES, ...) { ... }
-                      - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
-                  - metavariable-regex:
-                      metavariable: $RES
-                      regex: ^(res|resp|response|reply|rep|h|ctx|_res|_response)$
-                  - pattern-either:
-                      - pattern: $REQ.query
-                      - pattern: $REQ.params
-                      - pattern: $REQ.body
-                      - pattern: $REQ.headers
-                      - pattern: $REQ.cookies
-                      - pattern: $REQ.signedCookies
-                      - pattern: $REQ.get(...)
-                      - pattern: $REQ.header(...)
-                      - pattern: $REQ.originalUrl
-                      - pattern: $REQ.url
-                      - pattern: $REQ.path
-                      - pattern: $REQ.raw
                       - patterns:
                           - pattern-either:
-                              - pattern: 'var {..., query: $V, ...} = $REQ;'
-                              - pattern: 'var {..., params: $V, ...} = $REQ;'
-                              - pattern: 'var {..., body: $V, ...} = $REQ;'
-                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
-                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., signedCookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., originalUrl: $V, ...} = $REQ;'
-                              - pattern: 'var {..., url: $V, ...} = $REQ;'
-                              - pattern: 'var {..., path: $V, ...} = $REQ;'
-                              - pattern: 'var {..., raw: $V, ...} = $REQ;'
-                          - focus-metavariable: $V
+                              - pattern-inside: function ($REQ, $RES, ...) { ... }
+                              - pattern-inside: function $HANDLER($REQ, $RES, ...) { ... }
+                          - metavariable-regex:
+                              metavariable: $RES
+                              regex: ^(res|resp|response|reply|rep|h|ctx|_res|_response)$
                       - patterns:
                           - pattern-either:
-                              - pattern: 'var {..., query: $V, ...} = $REQ;'
-                              - pattern: 'var {..., params: $V, ...} = $REQ;'
-                              - pattern: 'var {..., body: $V, ...} = $REQ;'
-                              - pattern: 'var {..., headers: $V, ...} = $REQ;'
-                              - pattern: 'var {..., cookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., signedCookies: $V, ...} = $REQ;'
-                              - pattern: 'var {..., originalUrl: $V, ...} = $REQ;'
-                              - pattern: 'var {..., url: $V, ...} = $REQ;'
-                              - pattern: 'var {..., path: $V, ...} = $REQ;'
-                              - pattern: 'var {..., raw: $V, ...} = $REQ;'
-                          - pattern: 'var {..., $F: $V, ...} = $REQ;'
-                          - focus-metavariable: $F
-              # Fastify: a handler registered with a route shorthand (`fastify.get('/path', [options],
-              # handler)`) or with `route({ handler })` may take only the request, and may destructure it.
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                      - pattern-inside: '$APP.route({..., handler: function ($REQ) { ... }, ...})'
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                        - metavariable-regex:
-                            metavariable: $ROUTE
-                            regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                        - metavariable-regex:
-                            metavariable: $PATH
-                            regex: ^(?!["'`]/)
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
-                        - metavariable-regex:
-                            metavariable: $REQ
-                            regex: ^(?:ctx|_ctx|context)$
+                              - pattern-inside: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                              - pattern-inside: '$APP.route({..., handler: function ($REQ) { ... }, ...})'
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $ROUTE
+                                    regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $PATH
+                                    regex: ^(?!["'`]/)
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: $APP.$ROUTE($PATH, ..., function ($REQ) { ... })
+                                - metavariable-regex:
+                                    metavariable: $REQ
+                                    regex: ^(?:ctx|_ctx|context)$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  class $NC {
+                                    ...
+                                    $NM(..., @Req(...) $REQ, ...) { ... }
+                                    ...
+                                  }
+                              - pattern-inside: |
+                                  class $NC {
+                                    ...
+                                    $NM(..., @Request(...) $REQ, ...) { ... }
+                                    ...
+                                  }
+                          - pattern-inside: |
+                              $NM(...) { ... }
+                          - pattern-not-inside:
+                              patterns:
+                                - pattern: |
+                                    class $NC { ... }
+                                - pattern-not-inside: |
+                                    @Controller(...)
+                                    class $NC { ... }
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern: |
+                                          class $NC {
+                                            ...
+                                            @$NRM(...)
+                                            $NM(...) { ... }
+                                            ...
+                                          }
+                                      - metavariable-regex:
+                                          metavariable: $NRM
+                                          regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
                   - pattern-either:
                       - pattern: $REQ.query
                       - pattern: $REQ.params
@@ -232,7 +228,7 @@ rules:
                             - pattern: '$APP.$ROUTE($PATH, ..., function ({..., $F: $V, ...}: $T) { ... })'
                         - metavariable-regex:
                             metavariable: $ROUTE
-                            regex: ^(?!(get|head|post|put|delete|options|patch|all)$)
+                            regex: ^(?!(get|head|post|put|delete|del|options|patch|all)$)
                   - pattern-not-inside:
                       patterns:
                         - pattern-either:
@@ -254,8 +250,8 @@ rules:
                             - pattern: '$APP.route({..., handler: function ({..., $F: $V, ...}: $T) { ... }, ...})'
                         - metavariable-regex:
                             metavariable: $F
-                            regex: ^(?!(query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                  - pattern-regex: (?s)\A.*\b(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)\b.*\z
+                            regex: ^(?!(query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw|request)$)
+                  - pattern-regex: (?s)\A.*\b(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw|request)\b.*\z
                   - focus-metavariable: $V
               # Next.js App Router: route handlers are functions named after an HTTP method; the request is
               # a Web Request (NextRequest) and the context's params hold the dynamic route segments. Both
@@ -425,71 +421,6 @@ rules:
                             metavariable: $NPIPE
                             regex: ^(?:ParseIntPipe|ParseFloatPipe|ParseBoolPipe|ParseUUIDPipe|ParseDatePipe|ParseEnumPipe)$
                   - focus-metavariable: $NP
-              # NestJS: @Req() / @Request() injects the underlying Express/Fastify request object.
-              - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          class $NC {
-                            ...
-                            $NM(..., @Req(...) $NREQ, ...) { ... }
-                            ...
-                          }
-                      - pattern-inside: |
-                          class $NC {
-                            ...
-                            $NM(..., @Request(...) $NREQ, ...) { ... }
-                            ...
-                          }
-                  - pattern-inside: |
-                      $NM(...) { ... }
-                  - pattern-not-inside:
-                      patterns:
-                        - pattern: |
-                            class $NC { ... }
-                        - pattern-not-inside: |
-                            @Controller(...)
-                            class $NC { ... }
-                        - pattern-not-inside:
-                            patterns:
-                              - pattern: |
-                                  class $NC {
-                                    ...
-                                    @$NRM(...)
-                                    $NM(...) { ... }
-                                    ...
-                                  }
-                              - metavariable-regex:
-                                  metavariable: $NRM
-                                  regex: ^(?:Get|Post|Put|Delete|Patch|Options|Head|All|Sse)$
-                  - pattern-either:
-                      - patterns:
-                          - pattern: $NREQ.$NP_PROP
-                          - pattern-not:
-                              patterns:
-                                - pattern: $NREQ.$NP_PROP
-                                - metavariable-regex:
-                                    metavariable: $NP_PROP
-                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                      - pattern: $NREQ.get(...)
-                      - pattern: $NREQ.header(...)
-                      - patterns:
-                          - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                          - pattern-not:
-                              patterns:
-                                - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                                - metavariable-regex:
-                                    metavariable: $NF
-                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                          - focus-metavariable: $NV
-                      - patterns:
-                          - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                          - pattern-not:
-                              patterns:
-                                - pattern: 'var {..., $NF: $NV, ...} = $NREQ;'
-                                - metavariable-regex:
-                                    metavariable: $NF
-                                    regex: ^(?!(?:query|params|body|headers|cookies|signedCookies|originalUrl|url|path|raw)$)
-                          - focus-metavariable: $NF
               # Koa: middleware `(ctx, next)`, @koa/router / koa-router route handlers (including
               # del() and named routes), and 1-parameter app.use / typed Context handlers in files
               # importing Koa. `ctx.body` is the response body (never a source); the parsed request
@@ -614,7 +545,9 @@ rules:
                                     regex: ^(?!(?:body|rawBody|query|querystring|search|params|headers|header|url|originalUrl|path|href)$)
                           - focus-metavariable: $KF
               # Koa handlers that destructure the context in the parameter list
-              # (`async ({ query, params, request }, next) => ...`, `router.get('/...', ({ params }) => ...)`).
+              # (`async ({ query, params, request }, next) => ...`; 1-param router handlers like
+              # `router.del('/...', ({ params }) => ...)` and `router.post('/...', ({ request }) => ...)`
+              # are covered above).
               - patterns:
                   - pattern-either:
                       - pattern: 'function ({..., $KF: $KV, ...}, next, ...) { ... }'
@@ -643,34 +576,26 @@ rules:
           - pattern-either:
               # Browser Location properties (`window.location.*`, `document.location.*`,
               # `window.document.location.*`, `globalThis.location.*`, `self.location.*`,
-              # optional-chained variants, and unshadowed bare `location.*`).
+              # optional-chained variants, and unshadowed bare `location.*`). Concrete property
+              # names avoid scanning every property access on large browser files; metavariable
+              # checks sit inside pattern-not so OpenGrep keeps a compact, fast prefilter.
               - patterns:
-                  - pattern-either:
-                      - patterns:
-                          - pattern: $LOC.$BLPROP
-                          - pattern-not:
-                              patterns:
-                                - pattern: $LOC.$BLPROP
-                                - metavariable-regex:
-                                    metavariable: $BLPROP
-                                    regex: ^(?!(?:hash|search|href|pathname)$)
+                  - pattern-either: &loc-props
+                      - pattern: $LOC.hash
+                      - pattern: $LOC.search
+                      - pattern: $LOC.href
+                      - pattern: $LOC.pathname
                       - pattern: $LOC.toString()
                       - pattern: new URL($LOC)
                   - pattern-not:
                       patterns:
-                        - pattern-either:
-                            - pattern: $LOC.$BLPROP
-                            - pattern: $LOC.toString()
-                            - pattern: new URL($LOC)
+                        - pattern-either: *loc-props
                         - metavariable-regex:
                             metavariable: $LOC
                             regex: ^(?!(?:(?:window|document|window(?:\.|(?:\?\.)+)document|globalThis|self)(?:\.|(?:\?\.)+))?location(?:\?\.)*$)
                   - pattern-not:
                       patterns:
-                        - pattern-either:
-                            - pattern: $LOC.$BLPROP
-                            - pattern: $LOC.toString()
-                            - pattern: new URL($LOC)
+                        - pattern-either: *loc-props
                         - metavariable-regex:
                             metavariable: $LOC
                             regex: ^location(?:\?\.)*$
@@ -699,21 +624,15 @@ rules:
               # Aliased browser Location (`const loc = window.location; eval(loc.hash);`),
               # keeping safe properties like `loc.origin` clean.
               - patterns:
-                  - pattern-either:
-                      - patterns:
-                          - pattern: $ALOC.$BLPROP
-                          - pattern-not:
-                              patterns:
-                                - pattern: $ALOC.$BLPROP
-                                - metavariable-regex:
-                                    metavariable: $BLPROP
-                                    regex: ^(?!(?:hash|search|href|pathname)$)
+                  - pattern-either: &aloc-props
+                      - pattern: $ALOC.hash
+                      - pattern: $ALOC.search
+                      - pattern: $ALOC.href
+                      - pattern: $ALOC.pathname
                       - pattern: $ALOC.toString()
                   - pattern-not:
                       patterns:
-                        - pattern-either:
-                            - pattern: $ALOC.$BLPROP
-                            - pattern: $ALOC.toString()
+                        - pattern-either: *aloc-props
                         - pattern-not-inside:
                             patterns:
                               - pattern-inside: |
@@ -726,16 +645,14 @@ rules:
               # Document URL properties (`document.URL`, `documentURI`, `baseURI`, `referrer`,
               # optionally qualified with `window.`, `globalThis.`, or `self.` and optional chaining).
               - patterns:
-                  - pattern: $DOC.$BDPROP
+                  - pattern-either: &doc-props
+                      - pattern: $DOC.URL
+                      - pattern: $DOC.documentURI
+                      - pattern: $DOC.baseURI
+                      - pattern: $DOC.referrer
                   - pattern-not:
                       patterns:
-                        - pattern: $DOC.$BDPROP
-                        - metavariable-regex:
-                            metavariable: $BDPROP
-                            regex: ^(?!(?:URL|documentURI|baseURI|referrer)$)
-                  - pattern-not:
-                      patterns:
-                        - pattern: $DOC.$BDPROP
+                        - pattern-either: *doc-props
                         - metavariable-regex:
                             metavariable: $DOC
                             regex: ^(?!(?:(?:window|globalThis|self)(?:\.|(?:\?\.)+))?document(?:\?\.)*$)
@@ -750,66 +667,8 @@ rules:
                             metavariable: $WIN
                             regex: ^(?!(?:window|globalThis)(?:\?\.)*$)
 
-              # Destructured `window.name` and `globalThis.name` (`const { name } = window`).
-              - patterns:
-                  - pattern: 'var {..., $DF: $V, ...} = $DWIN;'
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DWIN;'
-                        - metavariable-regex:
-                            metavariable: $DF
-                            regex: ^(?!name$)
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DWIN;'
-                        - metavariable-regex:
-                            metavariable: $DWIN
-                            regex: ^(?!(?:window|globalThis)$)
-                  - focus-metavariable: $DF
-
-              # Destructured Location declarations (shorthand and renamed).
-              - patterns:
-                  - pattern: 'var {..., $DF: $V, ...} = $DLOC;'
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DLOC;'
-                        - metavariable-regex:
-                            metavariable: $DF
-                            regex: ^(?!(?:hash|search|href|pathname)$)
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DLOC;'
-                        - metavariable-regex:
-                            metavariable: $DLOC
-                            regex: ^(?!(?:(?:window|document|window\.document|globalThis|self)\.)?location$)
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DLOC;'
-                        - metavariable-regex:
-                            metavariable: $DLOC
-                            regex: ^location$
-                        - pattern-either: *bare-location-shadowed
-                  - focus-metavariable: $DF
-
-              # Destructured Document URL declarations (shorthand and renamed).
-              - patterns:
-                  - pattern: 'var {..., $DF: $V, ...} = $DDOC;'
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DDOC;'
-                        - metavariable-regex:
-                            metavariable: $DF
-                            regex: ^(?!(?:URL|documentURI|baseURI|referrer)$)
-                  - pattern-not:
-                      patterns:
-                        - pattern: 'var {..., $DF: $V, ...} = $DDOC;'
-                        - metavariable-regex:
-                            metavariable: $DDOC
-                            regex: ^(?!(?:(?:window|globalThis|self)\.)?document$)
-                  - focus-metavariable: $DF
-
-              # Cross-document messaging (`postMessage`): `event.data` and destructured `data`
-              # inside window/global `message` listeners and `onmessage` handlers.
+              # Cross-document messaging (`postMessage`): `event.data` inside window/global
+              # `message` listeners and `onmessage` handlers.
               - patterns:
                   - pattern: $E.data
                   - pattern-not:
@@ -851,28 +710,73 @@ rules:
                                       addEventListener('message', $MH, ...)
                                   - pattern-inside: function $MH($E, ...) { ... }
 
+              # Destructured declarations (Location, Document URL, window.name, and postMessage
+              # `event.data`, shorthand and renamed) share one `$DF` binding branch so OpenGrep
+              # builds CNF once instead of multiplying across four destructuring branches.
+              # Exclusions use concrete property names so large React/TS files are not scanned
+              # repeatedly with a wildcard destructuring pattern.
               - patterns:
-                  - pattern: 'var {..., $DF: $DATA, ...} = $E;'
+                  - pattern-either:
+                      - pattern: 'var {..., hash: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., search: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., href: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., pathname: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., URL: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., documentURI: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., baseURI: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., referrer: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., name: $V, ...} = $DOBJ;'
+                      - pattern: 'var {..., data: $V, ...} = $DOBJ;'
+                  - pattern: 'var {..., $DF: $V, ...} = $DOBJ;'
                   - pattern-not:
                       patterns:
-                        - pattern: 'var {..., $DF: $DATA, ...} = $E;'
+                        - pattern-either: &destruct-loc-props
+                            - pattern: 'var {..., hash: $V, ...} = $DOBJ;'
+                            - pattern: 'var {..., search: $V, ...} = $DOBJ;'
+                            - pattern: 'var {..., href: $V, ...} = $DOBJ;'
+                            - pattern: 'var {..., pathname: $V, ...} = $DOBJ;'
                         - metavariable-regex:
-                            metavariable: $DF
-                            regex: ^(?!data$)
+                            metavariable: $DOBJ
+                            regex: ^(?!(?:(?:window|document|window\.document|globalThis|self)\.)?location$)
                   - pattern-not:
                       patterns:
-                        - pattern: 'var {..., $DF: $DATA, ...} = $E;'
+                        - pattern-either: *destruct-loc-props
+                        - metavariable-regex:
+                            metavariable: $DOBJ
+                            regex: ^location$
+                        - pattern-either: *bare-location-shadowed
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: 'var {..., URL: $V, ...} = $DOBJ;'
+                            - pattern: 'var {..., documentURI: $V, ...} = $DOBJ;'
+                            - pattern: 'var {..., baseURI: $V, ...} = $DOBJ;'
+                            - pattern: 'var {..., referrer: $V, ...} = $DOBJ;'
+                        - metavariable-regex:
+                            metavariable: $DOBJ
+                            regex: ^(?!(?:(?:window|globalThis|self)\.)?document$)
+                  - pattern-not:
+                      patterns:
+                        - pattern: 'var {..., name: $V, ...} = $DOBJ;'
+                        - metavariable-regex:
+                            metavariable: $DOBJ
+                            regex: ^(?!(?:window|globalThis)$)
+                  - pattern-not:
+                      patterns:
+                        - pattern: 'var {..., data: $V, ...} = $E;'
                         - pattern-not-inside:
                             pattern-either: *postmessage-ctx
                   - focus-metavariable: $DF
 
               - patterns:
-                  - pattern-either: &destruct-param-data
+                  - pattern-either:
                       - pattern: 'function ({..., data: $DATA, ...}, ...) { ... }'
                       - pattern: 'function ({..., data: $DATA, ...}: $T, ...) { ... }'
                   - pattern-not:
                       patterns:
-                        - pattern-either: *destruct-param-data
+                        - pattern-either:
+                            - pattern: 'function ({..., data: $DATA, ...}, ...) { ... }'
+                            - pattern: 'function ({..., data: $DATA, ...}: $T, ...) { ... }'
                         - pattern-not-inside:
                             pattern-either:
                               - patterns:
@@ -886,16 +790,27 @@ rules:
                               - pattern-inside: onmessage = $CB
                   - focus-metavariable: $DATA
 
-              # Named `message` handlers destructuring `{ data }` in their parameter list.
+              # Named `message` handlers destructuring `{ data }` in their parameter list
+              # (`window`/`globalThis`/`self` and bare `addEventListener('message', handle)`).
               - patterns:
                   - pattern: 'function $MH({..., data: $DATA, ...}, ...) { ... }'
                   - pattern-not:
                       patterns:
                         - pattern: 'function $MH({..., data: $DATA, ...}, ...) { ... }'
-                        - pattern-not-inside: |
-                            function $MH({..., data: $DATA, ...}, ...) { ... }
-                            ...
-                            window.addEventListener('message', $MH, ...)
+                        - pattern-not-inside:
+                            pattern-either:
+                              - patterns:
+                                  - pattern-inside: |
+                                      function $MH({..., data: $DATA, ...}, ...) { ... }
+                                      ...
+                                      $PMW.addEventListener('message', $MH, ...)
+                                  - metavariable-regex:
+                                      metavariable: $PMW
+                                      regex: ^(?:window|globalThis|self)$
+                              - pattern-inside: |
+                                  function $MH({..., data: $DATA, ...}, ...) { ... }
+                                  ...
+                                  addEventListener('message', $MH, ...)
                   - focus-metavariable: $DATA
     # Values added to an array or a Map make the container carry them.
     pattern-propagators:
@@ -914,6 +829,10 @@ rules:
       - pattern: parseInt(...)
       - pattern: parseFloat(...)
       - pattern: Number(...)
+      # A bound function is a callable callback, not an evaluated code string; `exact: true` keeps
+      # arguments passed to `.bind()` (such as `fn.bind(null, eval(x))`) checked as sinks.
+      - exact: true
+        pattern: $FN.bind(...)
       # An allow-list lookup: an index into a const object or array, or get() on a const Map,
       # declared in the file with literal keys and values only (comments allowed, optionally
       # wrapped in Object.freeze), and not changed after it.
@@ -970,184 +889,184 @@ rules:
               ...
       # Browser postMessage origin guards (reused from js.dom-xss): early-exit and positive
       # checks on `event.origin`, rejecting wildcard (`*`), empty, `'null'`, and tautologies.
+      # Consolidated into four anchor-free sanitizers to keep rule load and scan time low.
       - patterns:
           - pattern-either:
-              - pattern-inside: |
-                  if ($E.origin !== $TRUSTED) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($E.origin !== $TRUSTED) {
-                    $S1;
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($TRUSTED !== $E.origin) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($E.origin != $TRUSTED) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($E.origin !== $TRUSTED || $COND2) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($COND2 || $E.origin !== $TRUSTED) {
-                    $EXIT
-                  }
-                  ...
-          - metavariable-regex: &origin-exit-re
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if ($E.origin !== $TRUSTED) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($E.origin !== $TRUSTED) {
+                            $S1;
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($TRUSTED !== $E.origin) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($E.origin != $TRUSTED) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($E.origin !== $TRUSTED || $COND2) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($COND2 || $E.origin !== $TRUSTED) {
+                            $EXIT
+                          }
+                          ...
+                  - metavariable-regex:
+                      metavariable: $TRUSTED
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+                  - pattern-not-inside: |
+                      if ($E.origin !== $E.origin) { ... }
+                      ...
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                if ($E.origin !== $TRUSTED) $FAIL
+                            - pattern: |
+                                if ($TRUSTED !== $E.origin) $FAIL
+                            - pattern: |
+                                if ($E.origin != $TRUSTED) $FAIL
+                            - pattern: |
+                                if ($E.origin !== $TRUSTED || $COND2) $FAIL
+                            - pattern: |
+                                if ($COND2 || $E.origin !== $TRUSTED) $FAIL
+                        - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-inside: |
+                      if ($E.origin !== $T1 && $E.origin !== $T2) {
+                        $EXIT
+                      }
+                      ...
+                  - metavariable-regex:
+                      metavariable: $T1
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+                  - metavariable-regex:
+                      metavariable: $T2
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            if ($E.origin !== $T1 && $E.origin !== $T2) $FAIL
+                        - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (!$ALLOWED.includes($E.origin)) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if (!$ALLOWED.includes($E.origin)) {
+                            $S1;
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if (!$ALLOWED.has($E.origin)) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if (!$ALLOWED.has($E.origin)) {
+                            $S1;
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($ALLOWED.indexOf($E.origin) === -1) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($ALLOWED.indexOf($E.origin) < 0) {
+                            $EXIT
+                          }
+                          ...
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                if (!$ALLOWED.includes($E.origin)) $FAIL
+                            - pattern: |
+                                if (!$ALLOWED.has($E.origin)) $FAIL
+                            - pattern: |
+                                if ($ALLOWED.indexOf($E.origin) === -1) $FAIL
+                            - pattern: |
+                                if ($ALLOWED.indexOf($E.origin) < 0) $FAIL
+                        - focus-metavariable: $FAIL
+          - metavariable-regex:
               metavariable: $EXIT
               regex: ^(?:return\b|throw\b)
-          - metavariable-regex: &trusted-origin-re
-              metavariable: $TRUSTED
-              regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
-          - pattern-not-inside: |
-              if ($E.origin !== $E.origin) { ... }
-              ...
-          - pattern-not-inside:
-              patterns:
-                - pattern-either:
-                    - pattern: |
-                        if ($E.origin !== $TRUSTED) $FAIL
-                    - pattern: |
-                        if ($TRUSTED !== $E.origin) $FAIL
-                    - pattern: |
-                        if ($E.origin != $TRUSTED) $FAIL
-                    - pattern: |
-                        if ($E.origin !== $TRUSTED || $COND2) $FAIL
-                    - pattern: |
-                        if ($COND2 || $E.origin !== $TRUSTED) $FAIL
-                - focus-metavariable: $FAIL
-          - pattern: $E.data
-      - patterns:
-          - pattern-inside: |
-              if ($E.origin !== $T1 && $E.origin !== $T2) {
-                $EXIT
-              }
-              ...
-          - metavariable-regex: *origin-exit-re
-          - metavariable-regex:
-              metavariable: $T1
-              regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
-          - metavariable-regex:
-              metavariable: $T2
-              regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
-          - pattern-not-inside:
-              patterns:
-                - pattern: |
-                    if ($E.origin !== $T1 && $E.origin !== $T2) $FAIL
-                - focus-metavariable: $FAIL
           - pattern: $E.data
       - patterns:
           - pattern-either:
-              - pattern-inside: |
-                  if (!$ALLOWED.includes($E.origin)) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if (!$ALLOWED.includes($E.origin)) {
-                    $S1;
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if (!$ALLOWED.has($E.origin)) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if (!$ALLOWED.has($E.origin)) {
-                    $S1;
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($ALLOWED.indexOf($E.origin) === -1) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($ALLOWED.indexOf($E.origin) < 0) {
-                    $EXIT
-                  }
-                  ...
-          - metavariable-regex: *origin-exit-re
-          - pattern-not-inside:
-              patterns:
-                - pattern-either:
-                    - pattern: |
-                        if (!$ALLOWED.includes($E.origin)) $FAIL
-                    - pattern: |
-                        if (!$ALLOWED.has($E.origin)) $FAIL
-                    - pattern: |
-                        if ($ALLOWED.indexOf($E.origin) === -1) $FAIL
-                    - pattern: |
-                        if ($ALLOWED.indexOf($E.origin) < 0) $FAIL
-                - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                if ($E.origin === $TRUSTED) $THEN
+                            - pattern: |
+                                if ($TRUSTED === $E.origin) $THEN
+                            - pattern: |
+                                if ($E.origin == $TRUSTED) $THEN
+                            - pattern: |
+                                if ($E.origin === $TRUSTED && $COND2) $THEN
+                            - pattern: |
+                                if ($COND2 && $E.origin === $TRUSTED) $THEN
+                            - pattern: |
+                                if ($TRUSTED === $E.origin && $COND2) $THEN
+                            - pattern: |
+                                if ($E.origin !== $TRUSTED) { ... } else $THEN
+                        - pattern-not: |
+                            if ($E.origin === $E.origin) $THEN
+                        - focus-metavariable: $THEN
+                  - metavariable-regex:
+                      metavariable: $TRUSTED
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+              - patterns:
+                  - pattern-inside:
+                      patterns:
+                        - pattern: |
+                            if ($E.origin === $T1 || $E.origin === $T2) $THEN
+                        - focus-metavariable: $THEN
+                  - metavariable-regex:
+                      metavariable: $T1
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+                  - metavariable-regex:
+                      metavariable: $T2
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+              - pattern-inside:
+                  patterns:
+                    - pattern-either:
+                        - pattern: |
+                            if ($ALLOWED.includes($E.origin)) $THEN
+                        - pattern: |
+                            if ($ALLOWED.has($E.origin)) $THEN
+                        - pattern: |
+                            if ($ALLOWED.indexOf($E.origin) !== -1) $THEN
+                        - pattern: |
+                            if ($ALLOWED.indexOf($E.origin) >= 0) $THEN
+                        - pattern: |
+                            if (!$ALLOWED.includes($E.origin)) { ... } else $THEN
+                    - focus-metavariable: $THEN
           - pattern: $E.data
       - patterns:
-          - pattern-inside:
-              patterns:
-                - pattern-either:
-                    - pattern: |
-                        if ($E.origin === $TRUSTED) $THEN
-                    - pattern: |
-                        if ($TRUSTED === $E.origin) $THEN
-                    - pattern: |
-                        if ($E.origin == $TRUSTED) $THEN
-                    - pattern: |
-                        if ($E.origin === $TRUSTED && $COND2) $THEN
-                    - pattern: |
-                        if ($COND2 && $E.origin === $TRUSTED) $THEN
-                    - pattern: |
-                        if ($TRUSTED === $E.origin && $COND2) $THEN
-                    - pattern: |
-                        if ($E.origin !== $TRUSTED) { ... } else $THEN
-                - pattern-not: |
-                    if ($E.origin === $E.origin) $THEN
-                - focus-metavariable: $THEN
-          - metavariable-regex: *trusted-origin-re
-          - pattern: $E.data
-      - patterns:
-          - pattern-inside:
-              patterns:
-                - pattern: |
-                    if ($E.origin === $T1 || $E.origin === $T2) $THEN
-                - focus-metavariable: $THEN
-          - metavariable-regex:
-              metavariable: $T1
-              regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
-          - metavariable-regex:
-              metavariable: $T2
-              regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
-          - pattern: $E.data
-      - patterns:
-          - pattern-inside:
-              patterns:
-                - pattern-either:
-                    - pattern: |
-                        if ($ALLOWED.includes($E.origin)) $THEN
-                    - pattern: |
-                        if ($ALLOWED.has($E.origin)) $THEN
-                    - pattern: |
-                        if ($ALLOWED.indexOf($E.origin) !== -1) $THEN
-                    - pattern: |
-                        if ($ALLOWED.indexOf($E.origin) >= 0) $THEN
-                    - pattern: |
-                        if (!$ALLOWED.includes($E.origin)) { ... } else $THEN
-                - focus-metavariable: $THEN
-          - pattern: $E.data
-      - patterns:
-          - pattern-either: &copied-or-destruct-data
+          - pattern-either:
               - pattern-inside: |
                   var $DATA = $E.data;
                   ...
@@ -1155,121 +1074,130 @@ rules:
                   var {..., data: $DATA, ...} = $E;
                   ...
           - pattern-either:
-              - pattern-inside: |
-                  if ($E.origin !== $TRUSTED) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if ($E.origin !== $TRUSTED) {
-                    $S1;
-                    $EXIT
-                  }
-                  ...
-          - metavariable-regex: *origin-exit-re
-          - metavariable-regex: *trusted-origin-re
-          - pattern-not-inside: |
-              if ($E.origin !== $E.origin) { ... }
-              ...
-          - pattern-not-inside:
-              patterns:
-                - pattern: |
-                    if ($E.origin !== $TRUSTED) $FAIL
-                - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if ($E.origin !== $TRUSTED) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if ($E.origin !== $TRUSTED) {
+                            $S1;
+                            $EXIT
+                          }
+                          ...
+                  - metavariable-regex:
+                      metavariable: $EXIT
+                      regex: ^(?:return\b|throw\b)
+                  - metavariable-regex:
+                      metavariable: $TRUSTED
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+                  - pattern-not-inside: |
+                      if ($E.origin !== $E.origin) { ... }
+                      ...
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            if ($E.origin !== $TRUSTED) $FAIL
+                        - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-inside: |
+                      if (!$ALLOWED.includes($E.origin)) {
+                        $EXIT
+                      }
+                      ...
+                  - metavariable-regex:
+                      metavariable: $EXIT
+                      regex: ^(?:return\b|throw\b)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            if (!$ALLOWED.includes($E.origin)) $FAIL
+                        - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-inside:
+                      patterns:
+                        - pattern: |
+                            if ($E.origin === $TRUSTED) $THEN
+                        - pattern-not: |
+                            if ($E.origin === $E.origin) $THEN
+                        - focus-metavariable: $THEN
+                  - metavariable-regex:
+                      metavariable: $TRUSTED
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
           - pattern: $DATA
       - patterns:
-          - pattern-either: *copied-or-destruct-data
-          - pattern-inside: |
-              if (!$ALLOWED.includes($E.origin)) {
-                $EXIT
-              }
-              ...
-          - metavariable-regex: *origin-exit-re
-          - pattern-not-inside:
-              patterns:
-                - pattern: |
-                    if (!$ALLOWED.includes($E.origin)) $FAIL
-                - focus-metavariable: $FAIL
-          - pattern: $DATA
-      - patterns:
-          - pattern-either: *copied-or-destruct-data
-          - pattern-inside:
-              patterns:
-                - pattern: |
-                    if ($E.origin === $TRUSTED) $THEN
-                - pattern-not: |
-                    if ($E.origin === $E.origin) $THEN
-                - focus-metavariable: $THEN
-          - metavariable-regex: *trusted-origin-re
-          - pattern: $DATA
-      - patterns:
-          - pattern-either: &destruct-origin-ctx
+          - pattern-either:
               - pattern-inside: 'function ({..., data: $DATA, origin: $ORIG, ...}, ...) { ... }'
               - pattern-inside: 'function ({..., data: $DATA, origin: $ORIG, ...}: $T, ...) { ... }'
               - pattern-inside: 'function $MH({..., data: $DATA, origin: $ORIG, ...}, ...) { ... }'
               - pattern-inside: |
                   var {..., data: $DATA, origin: $ORIG, ...} = $E;
                   ...
-          - pattern-inside: |
-              if ($ORIG !== $TRUSTED) {
-                $EXIT
-              }
-              ...
-          - metavariable-regex: *origin-exit-re
-          - metavariable-regex: *trusted-origin-re
-          - pattern-not-inside: |
-              if ($ORIG !== $ORIG) { ... }
-              ...
-          - pattern-not-inside:
-              patterns:
-                - pattern: |
-                    if ($ORIG !== $TRUSTED) $FAIL
-                - focus-metavariable: $FAIL
-          - pattern: $DATA
-      - patterns:
-          - pattern-either: *destruct-origin-ctx
           - pattern-either:
-              - pattern-inside: |
-                  if (!$ALLOWED.includes($ORIG)) {
-                    $EXIT
-                  }
-                  ...
-              - pattern-inside: |
-                  if (!$ALLOWED.has($ORIG)) {
-                    $EXIT
-                  }
-                  ...
-          - metavariable-regex: *origin-exit-re
-          - pattern-not-inside:
-              patterns:
-                - pattern-either:
-                    - pattern: |
-                        if (!$ALLOWED.includes($ORIG)) $FAIL
-                    - pattern: |
-                        if (!$ALLOWED.has($ORIG)) $FAIL
-                - focus-metavariable: $FAIL
-          - pattern: $DATA
-      - patterns:
-          - pattern-either: *destruct-origin-ctx
-          - pattern-inside:
-              patterns:
-                - pattern: |
-                    if ($ORIG === $TRUSTED) $THEN
-                - pattern-not: |
-                    if ($ORIG === $ORIG) $THEN
-                - focus-metavariable: $THEN
-          - metavariable-regex: *trusted-origin-re
-          - pattern: $DATA
-      - patterns:
-          - pattern-either: *destruct-origin-ctx
-          - pattern-inside:
-              patterns:
-                - pattern-either:
-                    - pattern: |
-                        if ($ALLOWED.includes($ORIG)) $THEN
-                    - pattern: |
-                        if ($ALLOWED.has($ORIG)) $THEN
-                - focus-metavariable: $THEN
+              - patterns:
+                  - pattern-inside: |
+                      if ($ORIG !== $TRUSTED) {
+                        $EXIT
+                      }
+                      ...
+                  - metavariable-regex:
+                      metavariable: $EXIT
+                      regex: ^(?:return\b|throw\b)
+                  - metavariable-regex:
+                      metavariable: $TRUSTED
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+                  - pattern-not-inside: |
+                      if ($ORIG !== $ORIG) { ... }
+                      ...
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            if ($ORIG !== $TRUSTED) $FAIL
+                        - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (!$ALLOWED.includes($ORIG)) {
+                            $EXIT
+                          }
+                          ...
+                      - pattern-inside: |
+                          if (!$ALLOWED.has($ORIG)) {
+                            $EXIT
+                          }
+                          ...
+                  - metavariable-regex:
+                      metavariable: $EXIT
+                      regex: ^(?:return\b|throw\b)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern-either:
+                            - pattern: |
+                                if (!$ALLOWED.includes($ORIG)) $FAIL
+                            - pattern: |
+                                if (!$ALLOWED.has($ORIG)) $FAIL
+                        - focus-metavariable: $FAIL
+              - patterns:
+                  - pattern-inside:
+                      patterns:
+                        - pattern: |
+                            if ($ORIG === $TRUSTED) $THEN
+                        - pattern-not: |
+                            if ($ORIG === $ORIG) $THEN
+                        - focus-metavariable: $THEN
+                  - metavariable-regex:
+                      metavariable: $TRUSTED
+                      regex: ^(?!["'`]?(?:\*|null|)["'`]?$)
+              - pattern-inside:
+                  patterns:
+                    - pattern-either:
+                        - pattern: |
+                            if ($ALLOWED.includes($ORIG)) $THEN
+                        - pattern: |
+                            if ($ALLOWED.has($ORIG)) $THEN
+                    - focus-metavariable: $THEN
           - pattern: $DATA
     # setTimeout() and setInterval() are sinks only for browser DOM sources (Node.js throws a
     # TypeError for a callback that is not a function, so a string given to them is never run as
@@ -1313,10 +1241,6 @@ rules:
                         - metavariable-regex:
                             metavariable: $WIN
                             regex: ^(?!(?:window|globalThis|self)$)
-          - pattern-not: setTimeout($FN.bind(...), ...)
-          - pattern-not: setInterval($FN.bind(...), ...)
-          - pattern-not: $WIN.setTimeout($FN.bind(...), ...)
-          - pattern-not: $WIN.setInterval($FN.bind(...), ...)
           - focus-metavariable: $CODE
       # node:vm: the code argument of runInNewContext, runInContext, runInThisContext,
       # compileFunction, new Script and new SourceTextModule (module object, named or renamed

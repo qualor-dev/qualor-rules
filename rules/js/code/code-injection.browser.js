@@ -54,6 +54,9 @@ window.addEventListener('message', (event) => {
   eval(event.data);
   // ruleid: js.code-injection
   setTimeout(event.data, 10);
+  const { data: msg } = event;
+  // ruleid: js.code-injection
+  eval(msg);
 });
 
 window.onmessage = function (e) {
@@ -65,6 +68,18 @@ window.addEventListener('message', ({ data }) => {
   // ruleid: js.code-injection
   setInterval(data, 500);
 });
+
+function handleBareMessage({ data }) {
+  // ruleid: js.code-injection
+  eval(data);
+}
+addEventListener('message', handleBareMessage);
+
+function handleWindowMessage({ data }) {
+  // ruleid: js.code-injection
+  setTimeout(data, 50);
+}
+window.addEventListener('message', handleWindowMessage);
 
 // Weak wildcard origin check does not sanitize event.data.
 window.addEventListener('message', (event) => {
@@ -102,6 +117,14 @@ function runSafe(handler) {
   setTimeout(cb, 100);
   // ok: js.code-injection
   setTimeout(handler.bind(null, code), 100);
+  const bound = handler.bind(null, code);
+  // ok: js.code-injection
+  setTimeout(bound, 100);
+  // ok: js.code-injection
+  setInterval(bound, 1000);
+  // Nested eval inside a .bind() argument is still evaluated and must fire (`exact: true`).
+  // ruleid: js.code-injection
+  setTimeout(handler.bind(null, eval(code)), 100);
   // ok: js.code-injection
   setTimeout(handler, 100, code);
   // ok: js.code-injection
@@ -123,6 +146,15 @@ function shadowedLocation({ location }) {
   eval(location.hash);
   // ok: js.code-injection
   setTimeout(location.search, 10);
+  const { hash } = location;
+  // ok: js.code-injection
+  eval(hash);
+}
+
+function nonMessageDestructData(obj) {
+  const { data } = obj;
+  // ok: js.code-injection
+  eval(data);
 }
 
 window.addEventListener('message', (event) => {
