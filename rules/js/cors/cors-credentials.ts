@@ -19,10 +19,25 @@ export async function unsafeFastifyCors(fastify: any) {
   // ruleid: js.cors-credentials
   await fastify.register(fastifyCors, { origin: true, credentials: true });
 
-  // Unconditional callback.
+  // Unconditional callback (callback and Promise/return forms).
   // ruleid: js.cors-credentials
   await fastify.register(fastifyCors, {
     origin: (_origin: string, cb: (err: Error | null, allow: boolean) => void) => cb(null, true),
+    credentials: true,
+  });
+  // ruleid: js.cors-credentials
+  await fastify.register(fastifyCors, {
+    origin: async (_origin: string) => true,
+    credentials: true,
+  });
+  // ruleid: js.cors-credentials
+  await fastify.register(fastifyCors, {
+    origin: (origin: string) => origin,
+    credentials: true,
+  });
+  // ruleid: js.cors-credentials
+  await fastify.register(fastifyCors, {
+    origin: (_origin: string) => '*',
     credentials: true,
   });
 
@@ -62,6 +77,12 @@ export function unsafeKoaCors(app: any) {
   app.use(koaCors({ origin: (ctx: any) => ctx.get('Origin'), credentials: true }));
   // ruleid: js.cors-credentials
   app.use(koaCors({ origin: (ctx: any) => ctx.headers.origin, credentials: true }));
+  // ruleid: js.cors-credentials
+  app.use(koaCors({ origin: (ctx: any) => ctx.header.origin, credentials: true }));
+  // ruleid: js.cors-credentials
+  app.use(koaCors({ origin: (ctx: any) => ctx.request.header.origin, credentials: true }));
+  // ruleid: js.cors-credentials
+  app.use(koaCors({ origin: (ctx: any) => ctx.request.headers.origin, credentials: true }));
   // ruleid: js.cors-credentials
   const koaOpts = { origin: true, credentials: true };
   app.use(koaCors(koaOpts));
@@ -131,6 +152,10 @@ export async function unsafeNestCors() {
   await NestFactory.create(AppModule, {
     // ruleid: js.cors-credentials
     cors: { origin: '*', credentials: true },
+  });
+  await NestFactory.create<any>(AppModule, {
+    // ruleid: js.cors-credentials
+    cors: { origin: true, credentials: true },
   });
 }
 

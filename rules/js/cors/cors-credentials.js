@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const corsMw = require('cors');
 const fastifyCorsCjs = require('@fastify/cors');
 const koaCorsCjs = require('@koa/cors');
 const customMiddleware = require('./custom-middleware');
@@ -60,10 +61,28 @@ function unsafeExpressCors() {
     }),
   );
 
-  // Local options object passed to cors().
+  app.use(
+    // ruleid: js.cors-credentials
+    cors({
+      origin: (origin, cb) => cb(null, origin),
+      credentials: true,
+    }),
+  );
+
+  app.use(
+    // ruleid: js.cors-credentials
+    cors({
+      origin: (_origin, cb) => cb(null, '*'),
+      credentials: true,
+    }),
+  );
+
+  // Local options object passed to cors() and renamed CJS require('cors').
   // ruleid: js.cors-credentials
   const opts = { origin: true, credentials: true };
   app.use(cors(opts));
+  // ruleid: js.cors-credentials
+  app.use(corsMw({ credentials: true }));
 
   // Inline require('cors').
   // ruleid: js.cors-credentials
@@ -220,6 +239,42 @@ function unsafeManualTruthinessGet(req, res) {
   }
 }
 
+function unsafeManualTruthinessGetReversed(req, res) {
+  const origin = req.get('origin');
+  if (origin) {
+    // ruleid: js.cors-credentials
+    res.set('Access-Control-Allow-Credentials', 'true');
+    res.set('Access-Control-Allow-Origin', origin);
+  }
+}
+
+function unsafeManualBracketAndFallback(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', req.headers['origin']);
+  // ruleid: js.cors-credentials
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+}
+
+function unsafeManualFallbackOr(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  // ruleid: js.cors-credentials
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+}
+
+function unsafeManualFallbackNullish(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', req.headers.origin ?? '*');
+  // ruleid: js.cors-credentials
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+}
+
+function unsafeManualPreflightOptions(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+    // ruleid: js.cors-credentials
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    return res.end();
+  }
+}
+
 function unsafeManualObjectHeaders(req, res) {
   // Object form of res.set() / res.writeHead().
   // ruleid: js.cors-credentials
@@ -238,6 +293,27 @@ function unsafeManualObjectHeaders(req, res) {
     'Access-Control-Allow-Credentials': 'true',
   });
   // ruleid: js.cors-credentials
+  res.writeHead(200, {
+    'Access-Control-Allow-Origin': req.headers.origin,
+    'Access-Control-Allow-Credentials': 'true',
+  });
+}
+
+function safeManualObjectHeadersGuarded(req, res) {
+  if (ALLOWED_ORIGINS.includes(req.headers.origin)) {
+    // ok: js.cors-credentials
+    res.set({
+      'Access-Control-Allow-Origin': req.headers.origin,
+      'Access-Control-Allow-Credentials': 'true',
+    });
+  }
+}
+
+function safeManualWriteHeadEarlyReturn(req, res) {
+  if (!ALLOWED_ORIGINS.includes(req.headers.origin)) {
+    return res.end();
+  }
+  // ok: js.cors-credentials
   res.writeHead(200, {
     'Access-Control-Allow-Origin': req.headers.origin,
     'Access-Control-Allow-Credentials': 'true',
