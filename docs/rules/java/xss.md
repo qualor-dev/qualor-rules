@@ -13,10 +13,11 @@ HTTP request data written into an HTML response without encoding:
 - Servlet: the response's writer or output stream, unless a non-HTML content type was set first;
 - Spring MVC: the `String` a `@RestController` or `@ResponseBody` handler returns, and the body of
   a `ResponseEntity<String>`, unless the handler produces JSON or plain text;
-- Spring WebFlux: a `ServerResponse` body declared with an HTML, XHTML, XML or SVG content type,
-  `ServerHttpResponse.writeWith` / `writeAndFlushWith` when such a content type was set earlier on
-  that response's headers, and a `@RestController` or `@ResponseBody` handler returning
-  `Mono<String>` or `Flux<String>` with an explicit HTML, XML or SVG `produces` media type;
+- Spring WebFlux: a `ServerResponse` body declared with an HTML, XHTML, XML or SVG content type
+  (via `contentType`, `header` or `headers(h -> ...)`), `ServerHttpResponse.writeWith` /
+  `writeAndFlushWith` when such a content type was set earlier on that response's headers, and a
+  `@RestController` or `@ResponseBody` handler returning `Mono<String>` or `Flux<String>` with an
+  explicit HTML, XML or SVG `produces` media type;
 - Jakarta REST: a `String` (or a `Response` built from one) under an HTML, XML or SVG media type.
 
 Values the code reads back from another system are not request data, even when request data chose

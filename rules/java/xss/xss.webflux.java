@@ -10,6 +10,7 @@ import org.owasp.encoder.Encode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -206,6 +207,134 @@ class ReactivePageController {
         return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
     }
 
+    @GetMapping("/reactive/write-overridden-hdr-set")
+    Mono<Void> writeOverriddenHdrSet(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        var hdr = response.getHeaders();
+        hdr.setContentType(MediaType.TEXT_HTML);
+        hdr.set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-overridden-hdr")
+    Mono<Void> writeExchangeOverriddenHdr(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        var hdr = exchange.getResponse().getHeaders();
+        hdr.setContentType(MediaType.TEXT_HTML);
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-overridden-hdr-set")
+    Mono<Void> writeExchangeOverriddenHdrSet(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        var hdr = exchange.getResponse().getHeaders();
+        hdr.setContentType(MediaType.TEXT_HTML);
+        hdr.set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        // ok: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-json-then-html")
+    Mono<Void> writeJsonThenHtml(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-json-then-html-set")
+    Mono<Void> writeJsonThenHtmlSet(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-branch-json-then-html")
+    Mono<Void> writeBranchJsonThenHtml(ServerHttpRequest request, ServerHttpResponse response, boolean wantJson) {
+        String q = request.getQueryParams().getFirst("q");
+        if (wantJson) {
+            response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+            return response.setComplete();
+        }
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-hdr-json-then-html")
+    Mono<Void> writeHdrJsonThenHtml(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        var hdr = response.getHeaders();
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        hdr.setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-hdr-json-then-html-set")
+    Mono<Void> writeHdrJsonThenHtmlSet(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        var hdr = response.getHeaders();
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        hdr.set(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE);
+        // ruleid: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-json-then-html")
+    Mono<Void> writeExchangeJsonThenHtml(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        exchange.getResponse().getHeaders().setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-json-then-html-set")
+    Mono<Void> writeExchangeJsonThenHtmlSet(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        exchange.getResponse().getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE);
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-hdr-json-then-html")
+    Mono<Void> writeExchangeHdrJsonThenHtml(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        var hdr = exchange.getResponse().getHeaders();
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        hdr.setContentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-ex-hdr-json-then-html-set")
+    Mono<Void> writeExchangeHdrJsonThenHtmlSet(ServerWebExchange exchange) {
+        String q = exchange.getRequest().getQueryParams().getFirst("q");
+        var hdr = exchange.getResponse().getHeaders();
+        hdr.setContentType(MediaType.APPLICATION_JSON);
+        hdr.set(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE);
+        // ruleid: java.xss
+        return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(q.getBytes())));
+    }
+
+    @GetMapping("/reactive/write-other-header-after-json")
+    Mono<Void> writeOtherHeaderAfterJson(ServerHttpRequest request, ServerHttpResponse response) {
+        String q = request.getQueryParams().getFirst("q");
+        response.getHeaders().setContentType(MediaType.TEXT_HTML);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().set("X-Note", "html-fragment");
+        // ok: java.xss
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(q.getBytes())));
+    }
+
     @GetMapping("/reactive/write-unrelated-headers")
     Mono<Void> writeUnrelatedHeaders(ServerWebExchange exchange, ServerHttpRequest request, ServerHttpResponse response, ServerHttpResponse other) {
         String q = request.getQueryParams().getFirst("q");
@@ -266,6 +395,21 @@ class ReactivePageController {
 
 // Functional WebFlux endpoints (ServerRequest, ServerResponse, RouterFunctions).
 class ReactivePageHandler {
+    private String defaultText = "guest";
+    private String getDefaultText() { return "guest"; }
+
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
+
     private Mono<ServerResponse> renderHtml(String value) {
         // Method reference passed to flatMap is not followed into the target method.
         // todoruleid: java.xss
@@ -275,22 +419,71 @@ class ReactivePageHandler {
     Mono<ServerResponse> handle(ServerRequest request, ServerWebExchange exchange) {
         String id = request.pathVariable("id");
         String q = request.queryParam("q").orElse("");
-        String q2 = request.queryParam("q2").orElseGet(() -> "");
         // ruleid: java.xss
         ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + id + "</p>");
         // ruleid: java.xss
         ServerResponse.ok().contentType(MediaType.TEXT_HTML).body(BodyInserters.fromValue("<p>" + q + "</p>"));
         // ruleid: java.xss
-        ServerResponse.ok().contentType(MediaType.TEXT_HTML).body(Mono.just("<p>" + q2 + "</p>"), String.class);
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).body(Mono.just("<p>" + request.queryParam("q2").orElseGet(() -> "") + "</p>"), String.class);
+        // ruleid: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + request.queryParam("q3").orElseGet(() -> defaultText) + "</p>");
+        // ruleid: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + request.queryParam("q4").orElseGet(this::getDefaultText) + "</p>");
+        String orElseDecl = request.queryParam("q").orElseGet(() -> {
+            // ok: java.xss
+            ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>default</p>");
+            return "default";
+        });
+        // ruleid: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(orElseDecl);
+        String orElseAssign;
+        orElseAssign = request.queryParam("q").orElseGet(() -> {
+            // ok: java.xss
+            ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>default</p>");
+            return "default";
+        });
+        // ruleid: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(orElseAssign);
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(fakeReq.pathVariable("id"));
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(fakeReq.exchange().getRequest().getQueryParams());
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(fakeHttpReq.getQueryParams());
+        fakeReq.exchange().getFormData().flatMap(f ->
+            // ok: java.xss
+            ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(f)
+        );
+        request.bodyToMono(String.class).flatMapMany(s -> {
+            // ok: java.xss
+            ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>static</p>");
+            return Flux.just(s);
+        }).flatMap(s ->
+            // ruleid: java.xss
+            ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(s)
+        );
         // ruleid: java.xss
         ServerResponse.status(200).contentType(MediaType.APPLICATION_XHTML_XML).bodyValue("<div>" + id + "</div>");
         // ruleid: java.xss
         ServerResponse.ok().header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE).bodyValue(id);
         // ruleid: java.xss
         ServerResponse.ok().header("Content-Type", "text/html; charset=UTF-8").bodyValue(id);
+        // ruleid: java.xss
+        ServerResponse.ok().headers(h -> h.setContentType(MediaType.TEXT_HTML)).bodyValue(id);
+        // ruleid: java.xss
+        ServerResponse.ok().headers(h -> h.set(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE)).bodyValue(id);
+        // ok: java.xss
+        ServerResponse.ok().headers(h -> h.setContentType(MediaType.APPLICATION_JSON)).bodyValue(id);
+        // ok: java.xss
+        ServerResponse.ok().headers(h -> h.setContentType(MediaType.TEXT_HTML)).contentType(MediaType.APPLICATION_JSON).bodyValue(id);
         ServerResponse.BodyBuilder htmlBuilder = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
         // ruleid: java.xss
         htmlBuilder.bodyValue("<p>" + id + "</p>");
+        // Exact Jsoup.clean sanitizer does not suppress a nested sink in its arguments.
+        // ruleid: java.xss
+        Jsoup.clean(ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(id).toString(), Safelist.basic());
 
         // Exchange and ServerRequest.exchange() sources.
         // ruleid: java.xss
@@ -334,8 +527,35 @@ class ReactivePageHandler {
         ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(String.valueOf(exchange.getAttributes().get("theme")));
         // ok: java.xss
         ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<base href=\"" + exchange.getRequest().getPath().contextPath().value() + "/\">");
+        RequestPath typedPath = exchange.getRequest().getPath();
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<base href=\"" + typedPath.contextPath().value() + "/\">");
+        var varPath = exchange.getRequest().getPath();
+        // ok: java.xss
+        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<base href=\"" + varPath.contextPath().value() + "/\">");
         request.bodyToMono(String.class).flatMap(this::renderHtml);
         return ServerResponse.ok().build();
+    }
+
+    Mono<ServerResponse> handleBodyBuilderOverrides(ServerRequest request) {
+        String id = request.pathVariable("id");
+        ServerResponse.BodyBuilder b1 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b1.contentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        b1.bodyValue(id);
+        ServerResponse.BodyBuilder b2 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b2 = b2.contentType(MediaType.APPLICATION_JSON);
+        // ok: java.xss
+        b2.bodyValue(id);
+        ServerResponse.BodyBuilder b3 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b3.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        // ok: java.xss
+        b3.bodyValue(id);
+        ServerResponse.BodyBuilder b4 = ServerResponse.ok().contentType(MediaType.TEXT_HTML);
+        b4.contentType(MediaType.APPLICATION_JSON);
+        b4.contentType(MediaType.TEXT_HTML);
+        // ruleid: java.xss
+        return b4.bodyValue(id);
     }
 
     RouterFunction<ServerResponse> routes() {
@@ -350,6 +570,26 @@ class ReactivePageHandler {
                 // ruleid: java.xss
                 ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + req.pathVariable("name") + "</p>")
             )
+            .path("/fn/api", b -> b
+                .GET("/nested/{name}", req -> {
+                    // ruleid: java.xss
+                    ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + req.pathVariable("name") + "</p>");
+                    // ruleid: java.xss
+                    ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(req.exchange().getRequest().getQueryParams().getFirst("q"));
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.xss
+                    ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(nestedExReq.getHeaders().getFirst("X-Msg"));
+                    req.exchange().getFormData().flatMap(form ->
+                        // ruleid: java.xss
+                        ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(form.getFirst("bio"))
+                    );
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{name}", req ->
+                    // ruleid: java.xss
+                    ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue("<p>" + req.pathVariable("name") + "</p>")
+                ))
             .build();
     }
 }
