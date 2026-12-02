@@ -117,6 +117,8 @@ must-find:
   - { rule: csharp.cors-credentials, line: 234, why: "policy.SetIsOriginAllowed(allowAll): engine follows local delegate variable" }
   - { rule: csharp.cors-credentials, line: 239, why: "policy.WithOrigins(isDev ? \"*\" : ...): engine inspects conditional branches" }
   - { rule: csharp.cors-credentials, line: 246, why: "[EnableCors(AnyOrigin, ...)]: engine resolves const field values in attribute arguments" }
+  # CSRF disabled: derived attribute subclassing IgnoreAntiforgeryTokenAttribute (OpenGrep Known limit; engine resolves inheritance).
+  - { rule: csharp.csrf-disabled, line: 141, why: "[CustomIgnoreAntiforgery]: engine checks attribute type inheritance" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -162,6 +164,8 @@ must-stay-quiet:
   - { rule: csharp.jwt-unverified, line: 397, why: "other.RequireSignedTokens = false: engine binds by TokenValidationParameters type" }
   # CORS credentials: unrelated builder type (OpenGrep matches by name; engine binds to CorsPolicyBuilder).
   - { rule: csharp.cors-credentials, line: 254, why: "custom.AllowAnyOrigin().AllowCredentials(): engine binds by CorsPolicyBuilder type" }
+  # CSRF disabled: unrelated DisableAntiforgery method (OpenGrep matches by name; engine binds to RoutingEndpointConventionBuilderExtensions).
+  - { rule: csharp.csrf-disabled, line: 149, why: "custom.DisableAntiforgery(): engine binds by RoutingEndpointConventionBuilderExtensions declaring type" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:

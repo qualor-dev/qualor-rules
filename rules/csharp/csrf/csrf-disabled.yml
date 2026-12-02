@@ -1,0 +1,88 @@
+rules:
+  - id: csharp.csrf-disabled
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Antiforgery (CSRF) validation is disabled here (`[IgnoreAntiforgeryToken]` or Minimal API
+      `.DisableAntiforgery()`). Without antiforgery checks, a malicious site can submit forged
+      cross-site state-changing requests using a signed-in user's cookies. Review whether this
+      endpoint relies on browser cookies for authentication; if so, remove the opt-out and keep
+      antiforgery validation enabled.
+    metadata:
+      title: Antiforgery (CSRF) validation disabled (C#)
+      quality: security
+      cwe: ['CWE-352']
+      owasp: ['A01:2025', 'A01:2021']
+      kind: hotspot
+      severity: medium
+      confidence: high
+      frameworks: [aspnetcore-mvc, aspnetcore-antiforgery, minimal-apis]
+      sources:
+        - https://cwe.mitre.org/data/definitions/352.html
+        - https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/
+        - https://top10.owasp.org/2021/A01_2021-Broken_Access_Control/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.ignoreantiforgerytokenattribute
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.routingendpointconventionbuilderextensions.disableantiforgery
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.validateantiforgerytokenattribute
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.autovalidateantiforgerytokenattribute
+      since: 2026.12.1
+    # Hotspot: disabling ASP.NET Core antiforgery (CSRF) protection via [IgnoreAntiforgeryToken]
+    # (on controllers, Razor Pages models, actions, or global filters) or Minimal API
+    # .DisableAntiforgery(). Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - A custom attribute subclassing `IgnoreAntiforgeryTokenAttribute` is missed by the OpenGrep
+    #   rule (`todoruleid:`).
+    # - An unrelated type's method named `DisableAntiforgery()` is reported by the OpenGrep rule
+    #   (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    pattern-either:
+      # [IgnoreAntiforgeryToken] / [IgnoreAntiforgeryTokenAttribute] on classes and methods
+      # (with or without named arguments such as Order = ...). The pattern-inside clauses keep
+      # the prefilter anchored on IgnoreAntiforgeryToken, while focus-metavariable: $ATTR reports
+      # on the opt-out attribute line even when another attribute such as [HttpPost] precedes it.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  [$ATTR(...)]
+                  class $C { ... }
+              - pattern: |
+                  [$ATTR(...)]
+                  $RET $M(...) { ... }
+          - pattern-either:
+              - pattern-inside: |
+                  [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken(...)]
+                  class $C { ... }
+              - pattern-inside: |
+                  [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute(...)]
+                  class $C { ... }
+              - pattern-inside: |
+                  [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken(...)]
+                  $RET $M(...) { ... }
+              - pattern-inside: |
+                  [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute(...)]
+                  $RET $M(...) { ... }
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^(Microsoft\.AspNetCore\.Mvc\.)?IgnoreAntiforgeryToken(Attribute)?$
+          - focus-metavariable: $ATTR
+      # Explicit construction (e.g. options.Filters.Add(new IgnoreAntiforgeryTokenAttribute())).
+      - pattern: new Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute(...)
+      # Minimal APIs .DisableAntiforgery() (extension or static call form).
+      - pattern: $B.DisableAntiforgery()
+      - pattern: Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.DisableAntiforgery($B)

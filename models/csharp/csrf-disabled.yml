@@ -1,0 +1,28 @@
+# The engine's model of csharp.csrf-disabled (format v1, models/README.md): the misuse checks of
+# rules/csharp/csrf/csrf-disabled.yml with types in place of names.
+#
+# Sources (learn.microsoft.com): aspnet/core/security/anti-request-forgery,
+# dotnet/api/microsoft.aspnetcore.mvc.ignoreantiforgerytokenattribute,
+# microsoft.aspnetcore.builder.routingendpointconventionbuilderextensions.disableantiforgery,
+# microsoft.aspnetcore.mvc.validateantiforgerytokenattribute,
+# microsoft.aspnetcore.mvc.autovalidateantiforgerytokenattribute;
+# cheatsheetseries.owasp.org Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.
+#
+# Differences from the OpenGrep rule:
+# - `attributes` matches IgnoreAntiforgeryTokenAttribute and any custom subclass by semantic type
+#   (OpenGrep misses derived attributes).
+# - `calls` matches RoutingEndpointConventionBuilderExtensions.DisableAntiforgery by declaring type,
+#   so unrelated methods named DisableAntiforgery stay quiet.
+rule: csharp.csrf-disabled
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute..ctor
+      message: "constructs IgnoreAntiforgeryTokenAttribute to disable antiforgery validation"
+    - method: Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.DisableAntiforgery
+      message: "disables antiforgery validation on Minimal API endpoint"
+  attributes:
+    - type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute
+      message: "disables antiforgery validation"
