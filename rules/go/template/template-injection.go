@@ -22,6 +22,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/labstack/echo/v4"
 )
@@ -536,4 +538,142 @@ func fixtureHandler(w http.ResponseWriter, r *http.Request) {
 func TestFixtureHandler(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(fixtureHandler))
 	defer srv.Close()
+}
+
+// Fiber v2: direct accessors, scalar helpers, and *Parser binders on *fiber.Ctx.
+func FiberV2Preview(c *fiber.Ctx) error {
+	// ruleid: go.template-injection
+	template.New("x").Parse(c.Query("tpl"))
+	// ruleid: go.template-injection
+	template.New("x").Parse("<p>" + c.Params("greeting") + "</p>")
+	// ruleid: go.template-injection
+	template.New("x").Parse(c.FormValue("tpl"))
+	// ruleid: go.template-injection
+	template.New("x").Parse(c.Get("X-Template"))
+	// ruleid: go.template-injection
+	template.New("x").Parse(c.Cookies("layout"))
+	// ruleid: go.template-injection
+	template.New("x").Parse(string(c.Body()))
+	// ruleid: go.template-injection
+	template.New("x").Parse(string(c.Request().Body()))
+	// ruleid: go.template-injection
+	template.New("x").Parse(string(c.Request().Header.Peek("X-Template")))
+	var b1 Campaign
+	if err := c.BodyParser(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.template-injection
+	texttemplate.New("x").Parse(b1.Template)
+	// ok: go.template-injection
+	template.New("banner").Parse(fmt.Sprintf(`<img width="%d" src="{{.}}">`, b1.Width))
+	var b2 Campaign
+	if c.QueryParser(&b2) == nil {
+		// ruleid: go.template-injection
+		template.New("x").Parse(b2.Template)
+	}
+	var b3 Campaign
+	c.ParamsParser(&b3)
+	// ruleid: go.template-injection
+	template.New("x").Parse(b3.Template)
+	var b4 Campaign
+	c.ReqHeaderParser(&b4)
+	// ruleid: go.template-injection
+	template.New("x").Parse(b4.Template)
+	var b5 Campaign
+	c.CookieParser(&b5)
+	// ruleid: go.template-injection
+	template.New("x").Parse(b5.Template)
+	p1 := new(Campaign)
+	c.BodyParser(p1)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p1.Template)
+	p2 := &Campaign{}
+	c.QueryParser(p2)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p2.Template)
+	p3 := new(Campaign)
+	c.ParamsParser(p3)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p3.Template)
+	p4 := &Campaign{}
+	c.ReqHeaderParser(p4)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p4.Template)
+	p5 := new(Campaign)
+	c.CookieParser(p5)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p5.Template)
+	// Safe forms: scalar helpers, allow-list lookup, rendering a fixed view with data.
+	// ok: go.template-injection
+	template.New("grid").Parse(fmt.Sprintf(`<div class="grid-%d">{{.}}</div>`, c.QueryInt("cols")))
+	paramCols, _ := c.ParamsInt("cols")
+	// ok: go.template-injection
+	template.New("grid").Parse(fmt.Sprintf(`<div class="grid-%d">{{.}}</div>`, paramCols))
+	// ok: go.template-injection
+	template.New("layout").Parse(layouts[c.Query("layout")])
+	// ok: go.template-injection
+	return c.Render("preview", fiber.Map{"subject": b1.Subject})
+}
+
+// Fiber v3: fiber.Ctx interface (non-pointer) direct accessors and unified c.Bind() API.
+func FiberV3Preview(c fiberv3.Ctx) error {
+	// ruleid: go.template-injection
+	template.New("x").Parse(c.Query("tpl"))
+	// ruleid: go.template-injection
+	template.New("x").Parse("<p>" + c.Params("greeting") + "</p>")
+	// ruleid: go.template-injection
+	template.New("x").Parse(string(c.Request().Body()))
+	// ruleid: go.template-injection
+	template.New("x").Parse(string(c.Request().Header.Peek("X-Template")))
+	var in Campaign
+	if err := c.Bind().Body(&in); err != nil {
+		return err
+	}
+	// ruleid: go.template-injection
+	texttemplate.New("x").Parse(in.Template)
+	// ok: go.template-injection
+	template.New("banner").Parse(fmt.Sprintf(`<img width="%d" src="{{.}}">`, in.Width))
+	var auto Campaign
+	if c.Bind().WithAutoHandling().Query(&auto) == nil {
+		// ruleid: go.template-injection
+		template.New("x").Parse(auto.Template)
+	}
+	p1 := new(Campaign)
+	c.Bind().JSON(p1)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p1.Template)
+	p2 := &Campaign{}
+	c.Bind().WithAutoHandling().All(p2)
+	// ruleid: go.template-injection
+	template.New("x").Parse(p2.Template)
+	// RespHeader reads response headers, not request input.
+	var r1 Campaign
+	c.Bind().RespHeader(&r1)
+	// ok: go.template-injection
+	template.New("x").Parse(r1.Template)
+	var r2 Campaign
+	c.Bind().WithAutoHandling().RespHeader(&r2)
+	// ok: go.template-injection
+	template.New("x").Parse(r2.Template)
+	pr1 := new(Campaign)
+	c.Bind().RespHeader(pr1)
+	// ok: go.template-injection
+	template.New("x").Parse(pr1.Template)
+	pr2 := &Campaign{}
+	c.Bind().WithAutoHandling().RespHeader(pr2)
+	// ok: go.template-injection
+	template.New("x").Parse(pr2.Template)
+	// ok: go.template-injection
+	template.New("grid").Parse(fmt.Sprintf(`<div class="grid-%d">{{.}}</div>`, c.QueryInt("cols")))
+	// ok: go.template-injection
+	return c.Render("preview", fiberv3.Map{"subject": in.Subject})
+}
+
+func TestFiberRender(t *testing.T) {
+	app := fiber.New()
+	app.Get("/render", func(c *fiber.Ctx) error {
+		// ok: go.template-injection
+		_, err := template.New("x").Parse(c.Query("tpl"))
+		return err
+	})
 }
