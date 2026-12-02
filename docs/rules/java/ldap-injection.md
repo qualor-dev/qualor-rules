@@ -8,10 +8,11 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in the text of an LDAP search filter (Jakarta Servlet, Spring MVC, Jakarta REST):
-the filter of JNDI `DirContext.search`, the `String` filter of Spring LDAP's `LdapTemplate`
-methods, and hand-written filters given to `LdapQueryBuilder.filter(...)`. Filter arguments
-(`{0}`), Spring LDAP's query builder and filter classes, and encoded values are not reported.
+HTTP request data in the text of an LDAP search filter (Jakarta Servlet, Spring MVC, Spring
+WebFlux, Jakarta REST): the filter of JNDI `DirContext.search`, the `String` filter of Spring
+LDAP's `LdapTemplate` methods, and hand-written filters given to `LdapQueryBuilder.filter(...)`.
+Filter arguments (`{0}`), Spring LDAP's query builder and filter classes, and encoded values are
+not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -108,6 +109,7 @@ public class UserController {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 - JNDI (javax.naming.directory)
 - Spring LDAP
@@ -127,6 +129,8 @@ public class UserController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Taint is followed through the methods of one file, not into other files: a helper in another
   file that returns a constant still passes request data on. Conditions are not evaluated.
 - Allow-list lookups are recognised as `Map.of(...)` of constants and as `valueOf` of an enum
@@ -167,6 +171,13 @@ public class UserController {
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuilder.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
