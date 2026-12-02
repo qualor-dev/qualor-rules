@@ -1,4 +1,5 @@
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.templating import Jinja2Templates as StarletteJinja2Templates
 import json
 import string
 from typing import Annotated
@@ -551,4 +552,87 @@ async def fastapi_mako(kind: str, msg: Message):
     # ok: python.template-injection
     c = MakoTemplate("Hello ${subject}").render(subject=msg.subject)
     return a + b + c
+
+
+# Jinja2 compile_expression(): untrusted expression source on Environment, NativeEnvironment,
+# SandboxedEnvironment, ImmutableSandboxedEnvironment, app.jinja_env, and Jinja2Templates.env.
+starlette_templates = StarletteJinja2Templates(directory="templates")
+other_compiler = None
+
+
+@app.post("/compile-expr")
+def compile_expr_views():
+    expr = request.args["expr"]
+    native_env = NativeEnvironment()
+    immut_env = ImmutableSandboxedEnvironment()
+    # ruleid: python.template-injection
+    a = env.compile_expression(expr)()
+    # ruleid: python.template-injection
+    b = jinja2.Environment().compile_expression(source=request.args["expr"])()
+    # ruleid: python.template-injection
+    c = NativeEnvironment().compile_expression(expr)()
+    # ruleid: python.template-injection
+    d = native_env.compile_expression(request.form["expr"])()
+    # ruleid: python.template-injection
+    e = sandbox.compile_expression(expr)()
+    # ruleid: python.template-injection
+    f = SandboxedEnvironment().compile_expression(request.form["expr"])()
+    # ruleid: python.template-injection
+    g = immut_env.compile_expression(expr)()
+    # ruleid: python.template-injection
+    h = ImmutableSandboxedEnvironment().compile_expression(expr)()
+    # ruleid: python.template-injection
+    i = app.jinja_env.compile_expression(expr)()
+    # ruleid: python.template-injection
+    j = current_app.jinja_env.compile_expression(expr)()
+    # ruleid: python.template-injection
+    k = starlette_templates.env.compile_expression(expr)()
+    helper = build_env()
+    # todoruleid: python.template-injection
+    helper.compile_expression(expr)
+    return str((a, b, c, d, e, f, g, h, i, j, k))
+
+
+@app.route("/compile-expr-safe/<lang>")
+def compile_expr_safe(lang):
+    x = request.args["x"]
+    # Constant expression with tainted values passed to the compiled callable.
+    # ok: python.template-injection
+    fn1 = env.compile_expression("a + b")
+    r1 = fn1(a=x, b=1)
+    # ok: python.template-injection
+    fn2 = sandbox.compile_expression("val == 42")
+    r2 = fn2(val=x)
+    # ok: python.template-injection
+    fn3 = env.compile_expression("a + b", undefined_to_none=bool(x))
+    # ok: python.template-injection
+    fn4 = env.compile_expression(undefined_to_none=x, source="a + b")
+    # ok: python.template-injection
+    fn5 = env.compile_expression(GREETINGS.get(lang, PAGE))
+    # Look-alike: compile_expression on a non-Jinja object.
+    # ok: python.template-injection
+    r6 = other_compiler.compile_expression(x)
+    return str((r1, r2, fn3, fn4, fn5, r6))
+
+
+def django_compile_expr(request):
+    # ruleid: python.template-injection
+    a = env.compile_expression(request.GET["expr"])()
+    # ruleid: python.template-injection
+    b = sandbox.compile_expression(request.POST["expr"])()
+    # ok: python.template-injection
+    c = env.compile_expression("x == 1")(x=request.GET["x"])
+    return HttpResponse(str((a, b, c)))
+
+
+@api.post("/compile-expr-api/{kind}")
+async def fastapi_compile_expr(kind: str, msg: Message):
+    # ruleid: python.template-injection
+    a = templates.env.compile_expression(msg.body)()
+    # ruleid: python.template-injection
+    b = sandbox.compile_expression(kind)()
+    # ok: python.template-injection
+    c = templates.env.compile_expression("x")(x=msg.subject)
+    return {"a": a, "b": b, "c": c}
+
 

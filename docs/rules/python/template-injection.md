@@ -8,11 +8,14 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data that becomes the source of a Jinja, Django, or Mako template: Flask's
-`render_template_string()`, `jinja2.Template()`, `Environment.from_string()` (also Flask's
-`app.jinja_env` and Starlette's `Jinja2Templates`), Django's `Template()` and
-`engines[...].from_string()`, and Mako's `mako.template.Template()` (`text` argument). Request data
-passed as context values or to Mako's `filename=` parameter is not reported here.
+HTTP request data that becomes the source of a Jinja, Django, or Mako template or a Jinja
+expression: Flask's `render_template_string()`, `jinja2.Template()`, `Environment.from_string()`
+and `Environment.compile_expression()` (also `NativeEnvironment`, `SandboxedEnvironment`, and
+`ImmutableSandboxedEnvironment` for `compile_expression()`, Flask's `app.jinja_env`, and
+Starlette/FastAPI `Jinja2Templates`), Django's `Template()` and `engines[...].from_string()`, and
+Mako's `mako.template.Template()` (`text` argument). Request data passed as context values, as
+arguments to a compiled expression callable, or to Mako's `filename=` parameter is not reported
+here.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -60,10 +63,11 @@ def hello():
 ## How to fix
 
 <!-- begin: how-to-fix -->
-- Keep the template constant (a file rendered with `render_template()`, Mako's `TemplateLookup`, or
-  a constant string) and pass request values as context: `render_template_string(PAGE, name=value)`
-  or `Template(PAGE).render(name=value)`.
-- If users choose between templates, pick one from a fixed allow-list.
+- Keep the template or expression constant (a file rendered with `render_template()`, Mako's
+  `TemplateLookup`, or a constant string) and pass request values as context or callable arguments:
+  `render_template_string(PAGE, name=value)`, `Template(PAGE).render(name=value)`, or
+  `env.compile_expression("a + b")(a=value, b=1)`.
+- If users choose between templates or expressions, pick one from a fixed allow-list.
 - If users really must write templates, render them only in Jinja's `SandboxedEnvironment`, and
   pass only the data they need: the sandbox still lets a template use much CPU and memory.
 <!-- end: how-to-fix -->
@@ -86,10 +90,12 @@ def hello():
   (`q = q.strip()`, also `q = q + request.args["b"]` or a fallback `q = request.form["q"]`), is
   missed. In Starlette and FastAPI middleware only a slice of the request's path written in
   place is followed.
-- `from_string()` is checked only on an environment the rule can see: `jinja2.Environment()` or
-  `NativeEnvironment()` made in the module or function, Flask's `jinja_env`, a `Jinja2Templates`
-  made in the module or function, and Django's `engines[...]` and `Engine`. An environment returned
-  by a helper or received as a parameter is missed.
+- `from_string()` and `compile_expression()` are checked only on an environment the rule can see:
+  `jinja2.Environment()` or `NativeEnvironment()` (plus `SandboxedEnvironment()` and
+  `ImmutableSandboxedEnvironment()` for `compile_expression()`) made in the module or function,
+  Flask's `jinja_env`, a `Jinja2Templates` made in the module or function, and (for `from_string()`)
+  Django's `engines[...]` and `Engine`. An environment returned by a helper or received as a
+  parameter is missed.
 - An allow-list is recognised only as a lookup in a module-level dict of literals assigned to an
   upper-case name that is never changed, or as a ternary of constants; a membership check is not.
 - Request sources are recognised by their shape: a Flask `<int:n>` route parameter and a numeric
@@ -117,6 +123,7 @@ def hello():
 - <https://flask.palletsprojects.com/en/stable/api/#flask.Flask.jinja_env>
 - <https://flask.palletsprojects.com/en/stable/templating/>
 - <https://jinja.palletsprojects.com/en/stable/api/>
+- <https://jinja.palletsprojects.com/en/stable/api/#jinja2.Environment.compile_expression>
 - <https://jinja.palletsprojects.com/en/stable/sandbox/>
 - <https://jinja.palletsprojects.com/en/stable/nativetypes/>
 - <https://docs.djangoproject.com/en/stable/topics/templates/>

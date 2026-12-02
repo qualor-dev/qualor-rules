@@ -4,15 +4,16 @@ rules:
     languages: [python]
     severity: ERROR
     message: >-
-      Data from the HTTP request becomes the source of a Jinja, Django, or Mako template
-      (render_template_string(), jinja2.Template(), Environment.from_string(), Django Template(),
-      engines[...].from_string(), or mako.template.Template()). Template code can read the app's
-      objects and settings and, with Jinja or Mako, run Python code on the server. Keep the
-      template constant and pass request values as context
-      (`render_template_string(PAGE, name=value)` or `Template(PAGE).render(name=value)`), pick the
-      template from a fixed allow-list, or render untrusted templates only in Jinja's
-      SandboxedEnvironment (it still lets a template use much CPU and memory, so pass it only the
-      data it needs).
+      Data from the HTTP request becomes the source of a Jinja, Django, or Mako template or Jinja
+      expression (render_template_string(), jinja2.Template(), Environment.from_string(),
+      Environment.compile_expression(), Django Template(), engines[...].from_string(), or
+      mako.template.Template()). Template and expression code can read the app's objects and
+      settings and, with Jinja or Mako, run Python code on the server. Keep the template or
+      expression constant and pass request values as context
+      (`render_template_string(PAGE, name=value)`, `Template(PAGE).render(name=value)`, or
+      `env.compile_expression("a + b")(a=value, b=1)`), pick the template from a fixed allow-list,
+      or render untrusted templates only in Jinja's SandboxedEnvironment (it still lets a template
+      use much CPU and memory, so pass it only the data it needs).
     metadata:
       title: Template source built from HTTP request data (Python)
       quality: security
@@ -33,6 +34,7 @@ rules:
         - https://flask.palletsprojects.com/en/stable/api/#flask.Flask.jinja_env
         - https://flask.palletsprojects.com/en/stable/templating/
         - https://jinja.palletsprojects.com/en/stable/api/
+        - https://jinja.palletsprojects.com/en/stable/api/#jinja2.Environment.compile_expression
         - https://jinja.palletsprojects.com/en/stable/sandbox/
         - https://jinja.palletsprojects.com/en/stable/nativetypes/
         - https://docs.djangoproject.com/en/stable/topics/templates/
@@ -65,11 +67,13 @@ rules:
     #   In Starlette/FastAPI middleware only a slice of the request's path written in place
     #   counts (`request.url.path[1:]`); another slice there, in place or through a variable,
     #   is missed.
-    # - from_string() is a sink only on an environment the rule can see: jinja2.Environment() or
-    #   NativeEnvironment() called in place or assigned in the module or function, Flask's
-    #   `jinja_env`, the `env` of a Jinja2Templates assigned in the module or function, Django's
-    #   `engines[...]`, Engine() and Engine.get_default(). An environment returned by a helper or
-    #   received as a parameter is missed (todoruleid).
+    # - from_string() and compile_expression() are sinks only on an environment the rule can see:
+    #   jinja2.Environment(), NativeEnvironment() (and for compile_expression(),
+    #   SandboxedEnvironment() and ImmutableSandboxedEnvironment()) called in place or assigned in
+    #   the module or function, Flask's `jinja_env`, the `env` of a Jinja2Templates assigned in the
+    #   module or function, and (for from_string()) Django's `engines[...]`, Engine(), and
+    #   Engine.get_default(). An environment returned by a helper or received as a parameter is
+    #   missed (todoruleid).
     # - An allow-list is recognised as a lookup (`.get()` or `[...]`) in a dict literal of literal
     #   keys and values (also lists or tuples of literals, with comments between the items, and
     #   strings with r/b/u prefixes) assigned to an upper-case (constant) name that the module never
@@ -722,4 +726,44 @@ rules:
                           $TEMPLATES = starlette.templating.Jinja2Templates(...)
                           ...
                   - pattern: $TEMPLATES.env.from_string(...)
+          - focus-metavariable: $TPL
+      # compile_expression() of a Jinja environment the rule can see: Environment,
+      # NativeEnvironment, SandboxedEnvironment, ImmutableSandboxedEnvironment, Flask's
+      # app.jinja_env, and Starlette/FastAPI Jinja2Templates.env. Written with the receiver check
+      # as an exclusion ("not outside a known Jinja environment") so this sink adds a single
+      # `compile_expression` term to the prefilter instead of multiplying the CNF.
+      - patterns:
+          - pattern-either:
+              - pattern: $ENV.compile_expression($TPL, ...)
+              - pattern: $ENV.compile_expression(..., source=$TPL, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $ENV.compile_expression(...)
+                - pattern-not: jinja2.Environment(...).compile_expression(...)
+                - pattern-not: jinja2.nativetypes.NativeEnvironment(...).compile_expression(...)
+                - pattern-not: jinja2.sandbox.SandboxedEnvironment(...).compile_expression(...)
+                - pattern-not: jinja2.sandbox.ImmutableSandboxedEnvironment(...).compile_expression(...)
+                - pattern-not: $APP.jinja_env.compile_expression(...)
+                - pattern-not-inside: |
+                    $ENV = jinja2.Environment(...)
+                    ...
+                - pattern-not-inside: |
+                    $ENV = jinja2.nativetypes.NativeEnvironment(...)
+                    ...
+                - pattern-not-inside: |
+                    $ENV = jinja2.sandbox.SandboxedEnvironment(...)
+                    ...
+                - pattern-not-inside: |
+                    $ENV = jinja2.sandbox.ImmutableSandboxedEnvironment(...)
+                    ...
+                - pattern-not:
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $TEMPLATES = fastapi.templating.Jinja2Templates(...)
+                              ...
+                          - pattern-inside: |
+                              $TEMPLATES = starlette.templating.Jinja2Templates(...)
+                              ...
+                      - pattern: $TEMPLATES.env.compile_expression(...)
           - focus-metavariable: $TPL
