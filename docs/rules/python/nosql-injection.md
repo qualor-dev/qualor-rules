@@ -11,10 +11,11 @@
 HTTP request data used in MongoDB queries through PyMongo, Motor, or MongoEngine:
 
 - Untyped JSON request bodies (`request.get_json()`, `request.json`, `json.loads(...)`,
-  `await request.json()`, and FastAPI `dict` / `Any` / `Mapping` parameters) passed as a filter,
-  field value, aggregation `$match` stage, pipeline, or MongoEngine `__raw__` query. Plain query
-  and form strings (`request.args`, `request.GET`, `request.form`, typed `str` parameters, and
-  typed Pydantic `BaseModel` fields) cannot smuggle operator dicts and are not reported there.
+  `await request.json()`, and FastAPI `dict` / `Any` / `Mapping` parameters, including nullable
+  `Optional[...]` and `| None` forms) passed as a filter, field value, non-literal update
+  document, aggregation `$match` stage, pipeline, or MongoEngine `__raw__` query. Plain query and
+  form strings (`request.args`, `request.GET`, `request.form`, typed `str` parameters, and typed
+  Pydantic `BaseModel` fields) cannot smuggle operator dicts and are not reported there.
 - Any HTTP request string reaching server-side JavaScript (`$where`, `$function`, `$accumulator`,
   or MongoEngine `QuerySet.where()` and `QuerySet.exec_js()`).
 <!-- end: what-it-finds -->
@@ -97,6 +98,12 @@ def login():
   and is still reported.
 - FastAPI Pydantic `BaseModel` parameters are treated as holding typed scalar fields; a model
   field explicitly annotated as `dict` or `Any` is not tracked for operator injection.
+- `str()` counts as a conversion that removes nested operators, also for `$where` text built with
+  it, so `{"$where": "..." + str(x)}` is not reported.
+- Positional non-dict `.find(x)` requires a recognisable PyMongo or Motor collection receiver (from
+  `MongoClient`, `AsyncIOMotorClient`, `get_collection()`, `Collection`, or a typed collection
+  parameter) so `str.find()` and `bytes.find()` stay quiet; an untyped collection returned by a
+  helper in another module is missed for bare `.find(x)`.
 - PyMongo, Motor, and MongoEngine sinks require a top-level import of `pymongo`, `motor`, or
   `mongoengine`; imports nested inside `try:` or `if TYPE_CHECKING:` are missed.
 - An allow-list is recognised only as a lookup in a module-level upper-case dict literal of

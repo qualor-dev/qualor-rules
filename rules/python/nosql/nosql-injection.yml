@@ -4,12 +4,13 @@ rules:
     languages: [python]
     severity: ERROR
     message: >-
-      Data from the HTTP request reaches a MongoDB query (PyMongo, Motor, or MongoEngine): as a
-      whole filter or field value from a JSON body it can carry query operators such as
-      `{"$ne": ""}`, and in `$where`, `$function`, `$accumulator`, `.where()`, or `.exec_js()` it
-      is run as server-side JavaScript. Convert values to the expected type (`str(x)`, `int(x)`,
-      `ObjectId(x)`), validate bodies with a typed Pydantic model, wrap comparisons in
-      `{"$eq": x}`, and never build server-side JavaScript from request data.
+      Data from the HTTP request reaches a MongoDB query or update document (PyMongo, Motor, or
+      MongoEngine): as a whole filter, update document, or field value from a JSON body it can
+      carry query/update operators such as `{"$ne": ""}`, and in `$where`, `$function`,
+      `$accumulator`, `.where()`, or `.exec_js()` it is run as server-side JavaScript. Convert
+      values to the expected type (`str(x)`, `int(x)`, `ObjectId(x)`), validate bodies with a
+      typed Pydantic model, wrap comparisons in `{"$eq": x}` or updates in `{"$set": {...}}`,
+      and never build server-side JavaScript from request data.
     metadata:
       title: MongoDB query built from HTTP request data (Python)
       quality: security
@@ -48,6 +49,12 @@ rules:
     # - An `isinstance(x, str)` guard before the query is not recognised as a sanitizer (todook).
     # - A Pydantic BaseModel parameter is treated as typed scalar fields; a BaseModel field typed
     #   as `dict` or `Any` is not tracked for operator injection (todoruleid).
+    # - `str()` counts as a conversion that removes nested operators, also for `$where` text
+    #   built with it, so `{"$where": "..." + str(x)}` is missed (todoruleid).
+    # - Positional non-dict `.find(x)` requires a recognisable PyMongo/Motor collection receiver
+    #   (from `MongoClient`, `AsyncIOMotorClient`, `get_collection`, `Collection`, or a typed
+    #   collection parameter) so `str.find()` and `bytes.find()` stay quiet; an untyped collection
+    #   returned by a helper in another module is missed for bare `.find(x)` (todoruleid).
     # - OpenGrep does not carry taint through a slice; slices of request chains follow the shared
     #   Python source block's rules.
     # - An allow-list is recognised as a lookup in a module-level upper-case dict literal of
@@ -540,8 +547,8 @@ rules:
       # (End of the shared Python source block; the items below are this rule's own.)
       # Operator injection needs a value that can hold nested dicts: Flask JSON bodies, any
       # request value parsed by json.loads()/json.load(), FastAPI/Starlette request.json(), and
-      # FastAPI route parameters typed as dict/Dict/Any/Mapping (not typed Pydantic BaseModels or
-      # scalar str/int parameters).
+      # FastAPI route parameters typed as dict/Dict/Any/Mapping (including Optional / | None /
+      # Annotated forms, not typed Pydantic BaseModels or scalar str/int parameters).
       - label: OBJ
         pattern-either:
           - pattern: flask.request.json
@@ -555,10 +562,6 @@ rules:
       - label: OBJ
         patterns:
           - pattern-either:
-              - pattern-inside: |
-                  @$APP.route(...)
-                  def $VIEW(..., $PARAM: $OBJTYPE, ...):
-                    ...
               - pattern-inside: |
                   @$APP.get(...)
                   def $VIEW(..., $PARAM: $OBJTYPE, ...):
@@ -581,7 +584,11 @@ rules:
                     ...
           - metavariable-regex:
               metavariable: $OBJTYPE
-              regex: ^(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[.*\])?$|^(typing\.)?Annotated\[(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[.*\])?,
+              regex: ^(?:(?:typing\.)?Optional\[(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[[^\]]*\])?\]|(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[[^\]]*\])?(?:\s*\|\s*None)?|None\s*\|\s*(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[[^\]]*\])?)$|^(typing\.)?Annotated\[(?:(?:typing\.)?Optional\[(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[[^\]]*\])?\]|(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[[^\]]*\])?(?:\s*\|\s*None)?|None\s*\|\s*(dict|typing\.Dict|Dict|typing\.Any|Any|(typing\.|collections\.abc\.)?(Mutable)?Mapping)(\[[^\]]*\])?),
+          - pattern-not-inside: |
+              @unittest.mock.patch(...)
+              def $VIEW(...):
+                ...
           - pattern-not-inside: |
               def $VIEW(..., $PARAM = fastapi.Depends(...), ...):
                 ...
@@ -594,24 +601,7 @@ rules:
           - pattern-not-inside: |
               def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Security(...)], ...):
                 ...
-          - pattern-not-inside: |
-              $ALIAS = typing.Annotated[$TYPE, fastapi.Depends(...)]
-              ...
-              @$DECORATOR(...)
-              def $VIEW(..., $PARAM: $ALIAS, ...):
-                ...
-          - pattern-not-inside: |
-              $ALIAS = typing.Annotated[$TYPE, fastapi.Security(...)]
-              ...
-              @$DECORATOR(...)
-              def $VIEW(..., $PARAM: $ALIAS, ...):
-                ...
           - focus-metavariable: $PARAM
-      # Converting a value to str() removes nested operator dicts while leaving the value tainted
-      # for server-side JavaScript sinks ($where/$function/$accumulator/.where()/.exec_js()).
-      - label: STR_CONV
-        exact: true
-        pattern: str(...)
     # dict.get(), pop() and setdefault(): the call carries the request data of its key and of its
     # default; an item assignment (`d[k] = value`) carries the value's. OpenGrep's
     # --taint-intrafile mode reads these calls as reads of the dict, and a later get() of an
@@ -699,6 +689,8 @@ rules:
                         ...
                         $DEFAULT = $ANY
                         ...
+      - pattern: str(...)
+        exact: true
       - pattern: bool(...)
         exact: true
       - pattern: bson.ObjectId(...)
@@ -709,10 +701,10 @@ rules:
         exact: true
     pattern-sinks:
       # Operator-injection sinks (PyMongo, Motor, and MongoEngine __raw__): an untyped JSON dict
-      # can carry query operators such as {"$ne": ""}. Plain query/form strings and str()-converted
-      # values cannot, so these sinks require OBJ and not STR_CONV. Grouped in one top-level sink
-      # under the MongoDB driver/ODM imports so OpenGrep's prefilter stays tiny and fast.
-      - requires: OBJ and not STR_CONV
+      # can carry query or update operators such as {"$ne": ""} or {"$set": ...}. Plain query/form
+      # strings cannot, so these sinks require OBJ. Grouped in one top-level sink under the MongoDB
+      # driver/ODM imports so OpenGrep's prefilter stays tiny and fast.
+      - requires: OBJ
         patterns:
           - pattern-either:
               - pattern-inside: |
@@ -725,7 +717,9 @@ rules:
                   import mongoengine
                   ...
           - pattern-either:
-              # PyMongo/Motor whole filter or pipeline variable/expression (not a dict/list literal).
+              # PyMongo/Motor whole filter, update document, or pipeline variable/expression (not a
+              # dict/list literal). Positional non-dict .find(x) is bound to recognisable MongoDB
+              # collection receivers so str.find() and bytes.find() stay quiet.
               - patterns:
                   - pattern-either:
                       - patterns:
@@ -734,20 +728,68 @@ rules:
                               - pattern: $C.$MONGOP(..., filter=$F, ...)
                           - metavariable-regex:
                               metavariable: $MONGOP
-                              regex: ^(find|find_one|find_one_and_update|find_one_and_replace|find_one_and_delete|update_one|update_many|replace_one|delete_one|delete_many|count_documents)$
+                              regex: ^(find_one|find_one_and_update|find_one_and_replace|find_one_and_delete|update_one|update_many|replace_one|delete_one|delete_many|count_documents)$
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $C.$UPDATEOP($FILTER, $F, ...)
+                              - pattern: $C.$UPDATEOP(..., update=$F, ...)
+                          - metavariable-regex:
+                              metavariable: $UPDATEOP
+                              regex: ^(update_one|update_many|find_one_and_update)$
+                      - pattern: $C.find(..., filter=$F, ...)
+                      - patterns:
+                          - pattern: $C.find($F, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $C.find($F, ...)
+                                - pattern-not: $DB.get_collection(...).find($F, ...)
+                                - pattern-not: pymongo.collection.Collection(...).find($F, ...)
+                                - pattern-not: pymongo.MongoClient(...)[$DBN][$CN].find($F, ...)
+                                - pattern-not: motor.motor_asyncio.AsyncIOMotorClient(...)[$DBN][$CN].find($F, ...)
+                                - pattern-not-inside: |
+                                    $C = $DB.get_collection(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $C = pymongo.collection.Collection(...)
+                                    ...
+                                - pattern-not-inside: |
+                                    $CLIENT = pymongo.MongoClient(...)
+                                    ...
+                                    $DB = $CLIENT[$DBN]
+                                    ...
+                                    $C = $DB[$CN]
+                                    ...
+                                - pattern-not-inside: |
+                                    $CLIENT = pymongo.MongoClient(...)
+                                    ...
+                                    $DB = $CLIENT.$DBN
+                                    ...
+                                    $C = $DB.$CN
+                                    ...
+                                - pattern-not-inside: |
+                                    $CLIENT = motor.motor_asyncio.AsyncIOMotorClient(...)
+                                    ...
+                                    $DB = $CLIENT[$DBN]
+                                    ...
+                                    $C = $DB[$CN]
+                                    ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: pymongo.collection.Collection, ...):
+                                      ...
+                                - pattern-not-inside: |
+                                    def $FN(..., $C: motor.motor_asyncio.AsyncIOMotorCollection, ...):
+                                      ...
                       - pattern: $C.distinct($KEY, $F, ...)
                       - pattern: $C.distinct(..., filter=$F, ...)
                       - pattern: $C.aggregate($F, ...)
                       - pattern: $C.aggregate(..., pipeline=$F, ...)
-                  - pattern-not: '"...".find(...)'
                   - metavariable-regex:
                       metavariable: $F
                       regex: ^[^{\[]
                   - focus-metavariable: $F
               # PyMongo/Motor field value inside a filter dict literal (including $or/$and/$nor
               # lists) or an aggregation $match stage. String literals, f-strings, nested dicts
-              # (such as {"$eq": x}), lists (handled by the $LOGIC branch) and inline str(...)
-              # cannot be operator dicts.
+              # (such as {"$eq": x}) and lists (handled by the $LOGIC branch) cannot be operators.
               - patterns:
                   - pattern-either:
                       - patterns:
@@ -762,6 +804,9 @@ rules:
                           - metavariable-regex:
                               metavariable: $MONGOP
                               regex: ^(find|find_one|find_one_and_update|find_one_and_replace|find_one_and_delete|update_one|update_many|replace_one|delete_one|delete_many|count_documents)$
+                          - metavariable-regex:
+                              metavariable: $LOGIC
+                              regex: ^['"]\$(or|and|nor)['"]$
                       - pattern: '$C.distinct($KEY, {..., $K: $F, ...}, ...)'
                       - pattern: '$C.distinct(..., filter={..., $K: $F, ...}, ...)'
                       - pattern: '$C.aggregate([..., {"$match": $F}, ...], ...)'
@@ -770,7 +815,7 @@ rules:
                       - pattern: '$C.aggregate(..., pipeline=[..., {"$match": {..., $K: $F, ...}}, ...], ...)'
                   - metavariable-regex:
                       metavariable: $F
-                      regex: ^(?!([rRbBuUfF]{0,2}["']|\{|\[|str\s*\())
+                      regex: ^(?!([rRbBuUfF]{0,2}["']|\{|\[))
                   - focus-metavariable: $F
               # MongoEngine raw PyMongo queries (__raw__), gated on import mongoengine.
               - patterns:
@@ -791,11 +836,11 @@ rules:
                               - pattern: '$QS.filter(..., __raw__={..., $K: $F, ...}, ...)'
                           - metavariable-regex:
                               metavariable: $F
-                              regex: ^(?!([rRbBuUfF]{0,2}["']|\{|str\s*\())
+                              regex: ^(?!([rRbBuUfF]{0,2}["']|\{))
                   - focus-metavariable: $F
       # Server-side JavaScript sinks: MongoDB $where/$function/$accumulator and MongoEngine
       # QuerySet.where()/exec_js(). Vulnerable to ANY request string (including query/form/path
-      # params and str()-converted values).
+      # params).
       - patterns:
           - pattern-either:
               - pattern-inside: |
