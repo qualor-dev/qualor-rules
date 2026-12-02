@@ -1,8 +1,36 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import {
+  All,
+  Body,
+  Controller,
+  DefaultValuePipe,
+  Delete,
+  Get,
+  Head,
+  Headers,
+  Options,
+  Param,
+  ParseBoolPipe,
+  ParseDatePipe,
+  ParseEnumPipe,
+  ParseFloatPipe,
+  ParseIntPipe,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  Request,
+  Sse,
+  UploadedFile,
+  UploadedFiles,
+  UseGuards,
+  ValidationPipe,
+} from '@nestjs/common';
 import type { NextRequest } from 'next/server';
 import Fastify, { FastifyRequest } from 'fastify';
 import { headers } from 'next/headers';
-import express, { Request, Response } from 'express';
+import express, { Request as ExpressRequest, Response } from 'express';
 import { Pool } from 'pg';
 import { DataSource } from 'typeorm';
 import { PrismaClient } from '@prisma/client';
@@ -14,7 +42,7 @@ const pool = new Pool();
 const dataSource = new DataSource({ type: 'postgres' });
 
 // TypeScript: typed Express handlers.
-app.get('/accounts/:id', async (req: Request, res: Response) => {
+app.get('/accounts/:id', async (req: ExpressRequest, res: Response) => {
   // ruleid: js.sql-injection
   const found = await pool.query(`SELECT * FROM accounts WHERE id = '${req.params.id}'`);
   // ok: js.sql-injection
@@ -23,7 +51,7 @@ app.get('/accounts/:id', async (req: Request, res: Response) => {
 });
 
 // TypeORM: DataSource.query with parameters, and the query builder with named parameters.
-app.get('/members', async (req: Request, res: Response) => {
+app.get('/members', async (req: ExpressRequest, res: Response) => {
   const name = String(req.query.name);
   // ok: js.sql-injection
   await dataSource.query('SELECT * FROM members WHERE name = $1', [name]);
@@ -34,15 +62,173 @@ app.get('/members', async (req: Request, res: Response) => {
   res.end();
 });
 
-// NestJS: parameters bound with @Param()/@Query()/@Body() are not sources yet.
+// NestJS: controller parameter decorators, @Req()/@Request(), and scalar Parse*Pipe exclusions.
+declare function Cookies(name?: string): ParameterDecorator;
+declare function ApiTags(tag: string): ClassDecorator;
+declare class AuthGuard {}
+enum CatKind { Tabby = 'tabby', Siamese = 'siamese' }
+class BaseNestController {}
+
+@ApiTags('cats')
+@UseGuards(AuthGuard)
 @Controller('cats')
-export class CatsController {
+export class CatsController extends BaseNestController {
   @Get(':id')
   async findOne(@Param('id') id: string) {
-    // todoruleid: js.sql-injection
+    // ruleid: js.sql-injection
     return pool.query("SELECT * FROM cats WHERE id = '" + id + "'");
   }
+
+  @Get('search')
+  async search(
+    @Param() allParams: Record<string, string>,
+    @Query('name') name: string,
+    @Query() query: Record<string, string>,
+    @Headers('x-tenant') tenant: string,
+    @Cookies('region') region: string,
+    @Param('num', ParseIntPipe) num: number,
+    @Param('num2', new ParseIntPipe()) num2: number,
+    @Query('ratio', ParseFloatPipe) ratio: number,
+    @Query('ratio2', new ParseFloatPipe()) ratio2: number,
+    @Query('active', new DefaultValuePipe(false), ParseBoolPipe) active: boolean,
+    @Query('active2', new ParseBoolPipe()) active2: boolean,
+    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('uuid2', new ParseUUIDPipe({ version: '4' })) uuid2: string,
+    @Query('since', ParseDatePipe) since: Date,
+    @Query('since2', new ParseDatePipe()) since2: Date,
+    @Query('kind', ParseEnumPipe) kind: CatKind,
+    @Query('kind2', new ParseEnumPipe(CatKind)) kind2: CatKind,
+  ) {
+    // ruleid: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE id = '${allParams.id}'`);
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE name = '" + name + "'");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE tag = '" + query.tag + "'");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE tenant = '" + tenant + "'");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE region = '" + region + "'");
+    // ok: js.sql-injection
+    await pool.query('SELECT * FROM cats WHERE name = $1', [name]);
+    // ok: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE id = ${num} OR id = ${num2}`);
+    // ok: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE ratio = ${ratio} OR ratio = ${ratio2}`);
+    // ok: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE active = ${active} OR active = ${active2}`);
+    // ok: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE uuid = '${uuid}' OR uuid = '${uuid2}'`);
+    // ok: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE created_at > '${since}' OR created_at > '${since2}'`);
+    // ok: js.sql-injection
+    await pool.query(`SELECT * FROM cats WHERE kind = '${kind}' OR kind = '${kind2}'`);
+  }
+
+  @Post()
+  async create(
+    @Body(ValidationPipe) dto: { name: string },
+    @Body('breed') breed: string,
+    @UploadedFile() file: { originalname: string },
+    @UploadedFiles() files: Array<{ originalname: string }>,
+    @Req() req: ExpressRequest,
+    @Request() rawReq: ExpressRequest,
+  ) {
+    // ValidationPipe still allows arbitrary strings in DTO fields.
+    // ruleid: js.sql-injection
+    await pool.query("INSERT INTO cats (name) VALUES ('" + dto.name + "')");
+    // ruleid: js.sql-injection
+    await pool.query("INSERT INTO cats (breed) VALUES ('" + breed + "')");
+    // ruleid: js.sql-injection
+    await pool.query("INSERT INTO uploads (name) VALUES ('" + file.originalname + "')");
+    // ruleid: js.sql-injection
+    await pool.query("INSERT INTO uploads (name) VALUES ('" + files[0].originalname + "')");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE q = '" + req.query.q + "'");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE h = '" + req.get('X-Cat') + "'");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE h2 = '" + req.header('X-Cat') + "'");
+    const { query } = req;
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE q2 = '" + query.q + "'");
+    const { body: { owner } } = req;
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE owner = '" + owner + "'");
+    // ruleid: js.sql-injection
+    await pool.query("SELECT * FROM cats WHERE p = '" + rawReq.params.p + "'");
+  }
+
+  // Known limit: destructured NestJS parameter decorators are not matched.
+  @Put(':id')
+  async update(@Body() { name }: { name: string }) {
+    // todoruleid: js.sql-injection
+    await pool.query("UPDATE cats SET name = '" + name + "'");
+  }
 }
+
+// Abstract base controller without @Controller, recognised by route method decorators.
+export abstract class AbstractCatsController {
+  @Patch(':slug')
+  async patchBySlug(@Param('slug') slug: string) {
+    // ruleid: js.sql-injection
+    return pool.query("UPDATE cats SET seen = true WHERE slug = '" + slug + "'");
+  }
+
+  @Delete(':slug')
+  async deleteBySlug(@Param('slug') slug: string) {
+    // ruleid: js.sql-injection
+    return pool.query("DELETE FROM cats WHERE slug = '" + slug + "'");
+  }
+
+  @Options(':slug')
+  async optionsBySlug(@Query('q') q: string) {
+    // ruleid: js.sql-injection
+    return pool.query("SELECT * FROM cats WHERE q = '" + q + "'");
+  }
+
+  @Head(':slug')
+  async headBySlug(@Headers('x-id') id: string) {
+    // ruleid: js.sql-injection
+    return pool.query("SELECT 1 FROM cats WHERE id = '" + id + "'");
+  }
+
+  @All('any')
+  async allCats(@Query('filter') filter: string) {
+    // ruleid: js.sql-injection
+    return pool.query("SELECT * FROM cats WHERE filter = '" + filter + "'");
+  }
+
+  @Sse('events')
+  async streamCats(@Query('topic') topic: string) {
+    // ruleid: js.sql-injection
+    return pool.query("SELECT * FROM events WHERE topic = '" + topic + "'");
+  }
+}
+
+// Non-NestJS class with a look-alike parameter decorator is not a source.
+declare function Cron(expr: string): MethodDecorator;
+class NonControllerService {
+  @Cron('0 * * * *')
+  run(@Param('id') id: string, @Req() req: ExpressRequest) {
+    // ok: js.sql-injection
+    pool.query("SELECT * FROM cats WHERE id = '" + id + "'");
+    // ok: js.sql-injection
+    return pool.query("SELECT * FROM cats WHERE q = '" + req.query.q + "'");
+  }
+}
+
+// Non-Koa single-parameter ctx functions in a file that does not import Koa are not sources.
+interface CanvasCtx { path: string; url: string; }
+function drawCanvas(ctx: CanvasCtx) {
+  // ok: js.sql-injection
+  return pool.query("SELECT * FROM shapes WHERE path = '" + ctx.path + "'");
+}
+const nonKoaPipeline = { use: (fn: (ctx: CanvasCtx) => unknown) => fn({ path: 'a', url: 'b' }) };
+nonKoaPipeline.use((ctx) => {
+  // ok: js.sql-injection
+  return pool.query("SELECT * FROM shapes WHERE url = '" + ctx.url + "'");
+});
 
 // Next.js App Router route handlers (app/**/route.ts): the request, and the dynamic segments in
 // the context's params.

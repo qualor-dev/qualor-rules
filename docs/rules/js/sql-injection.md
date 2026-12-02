@@ -8,7 +8,7 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-SQL text built from HTTP request data (Express, Fastify, Next.js) and run through:
+SQL text built from HTTP request data (Express, Fastify, Next.js, NestJS, Koa) and run through:
 
 - `query()` or `execute()` of a node-postgres (`pg`) or `mysql2` connection, pool or client made in
   the same file, or of any object when the text visibly starts as SQL; also their query-config
@@ -80,6 +80,8 @@ app.get('/orders', async (req, res) => {
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - node-postgres (pg)
 - mysql2
 - Knex.js
@@ -94,12 +96,16 @@ app.get('/orders', async (req, res) => {
   when the query text visibly starts as SQL; otherwise it is missed. This keeps use-case objects,
   GraphQL clients and other `query()` methods out.
 - Sources are Express-style handlers `(req, res, ...)`, Fastify handlers, Next.js Pages Router API
-  routes and App Router route handlers (`GET`, `POST`, ... and their `params`). NestJS parameter
-  decorators (`@Param()`, `@Query()`, `@Body()`) and Next.js `headers()`/`cookies()` are not
-  sources.
-- Handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`, `next`,
-  ...): a handler written as `(request, out)` is not checked, and a one-parameter callback passed
-  to `get()`/`post()` after a path is taken for a Fastify handler, also on HTTP clients.
+  routes and App Router route handlers (`GET`, `POST`, ... and their `params`), NestJS controller
+  parameter decorators (`@Param()`, `@Query()`, `@Body()`, `@Headers()`, `@Cookies()`,
+  `@UploadedFile()`, `@UploadedFiles()`, `@Req()`, `@Request()`; scalar `Parse*Pipe` parameters
+  are excluded), and Koa handlers (`(ctx, next)`, `@koa/router`/`koa-router` routes, `app.use` and
+  typed `Context` handlers in files importing Koa). Next.js `headers()`/`cookies()` and
+  destructured NestJS parameter decorators (`@Body() { x }`) are not sources.
+- Handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`, ...; or
+  `(ctx, next)` for Koa): a handler written as `(request, out)` is not checked, and a
+  one-parameter callback passed to `get()`/`post()` after a path is taken for a Fastify or Koa
+  handler, also on HTTP clients.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -117,6 +123,14 @@ app.get('/orders', async (req, res) => {
 - <https://nextjs.org/docs/pages/building-your-application/routing/api-routes>
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://knexjs.org/guide/query-builder.html>
 - <https://knexjs.org/guide/raw.html>
 - <https://sequelize.org/docs/v6/core-concepts/raw-queries/>
