@@ -21,7 +21,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 
 | Rule | Title | Kind | Severity | CWE |
 |---|---|---|---|---|
-| [`qualor:js/code-injection`](js/code-injection.md) | JavaScript code built from HTTP request data (Node.js) | Issue | High | [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) |
+| [`qualor:js/code-injection`](js/code-injection.md) | JavaScript code built from HTTP request or browser DOM data | Issue | High | [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) |
 | [`qualor:js/command-injection`](js/command-injection.md) | OS command built from HTTP request data (Node.js) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
 | [`qualor:js/cors-credentials`](js/cors-credentials.md) | Permissive CORS origin with credentials allowed (Node.js) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
 | [`qualor:js/dom-xss`](js/dom-xss.md) | Browser DOM data written into an HTML sink (DOM XSS) | Issue | High | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
