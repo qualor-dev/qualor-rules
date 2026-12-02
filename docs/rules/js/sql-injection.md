@@ -108,7 +108,8 @@ app.get('/orders', async (req, res) => {
   handler, also on HTTP clients.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
-  (`({ query = {} }, res)`), which is not checked.
+  (`({ query = {} }, res)`) and one-parameter Koa `app.use(({ query }) => ...)` or standalone
+  typed `({ query }: Context)` parameter destructuring, which are not checked.
 <!-- end: known-limits -->
 
 ## References

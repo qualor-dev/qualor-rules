@@ -164,6 +164,29 @@ export const getOrder = async (ctx: ParameterizedContext) => {
   return pool.query("SELECT * FROM orders WHERE id = '" + ctx.params.id + "'");
 };
 
+// 1-parameter destructured Koa router handlers (router.del, router.post({ request })).
+router.del('/orders/destr/:id', async ({ params }) => {
+  // ruleid: js.sql-injection
+  await pool.query("DELETE FROM orders WHERE id = '" + params.id + "'");
+});
+
+router.post('/orders/destr-req', async ({ request }) => {
+  // ruleid: js.sql-injection
+  await pool.query("SELECT * FROM orders WHERE b = '" + (request as any).body.name + "'");
+});
+
+// Known limit: 1-parameter Koa app.use() and standalone typed Context handlers that destructure
+// the context in the parameter list (without `next` or a route path) are not sources.
+app.use(async ({ query }) => {
+  // todoruleid: js.sql-injection
+  await pool.query("SELECT * FROM orders WHERE q = '" + query.q + "'");
+});
+
+export async function searchDestrTyped({ query }: Context) {
+  // todoruleid: js.sql-injection
+  return pool.query("SELECT * FROM orders WHERE q = '" + query.q + "'");
+}
+
 // Non-Koa ctx function even in a Koa file (wrong parameter type, not a route or middleware).
 function renderCanvas(ctx: CanvasRenderingContext2D) {
   // ok: js.sql-injection
