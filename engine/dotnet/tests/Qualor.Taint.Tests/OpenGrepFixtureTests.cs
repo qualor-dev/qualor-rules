@@ -78,10 +78,10 @@ public class OpenGrepFixtureCompileTests
     [Fact]
     public void The_annotation_counts_match_the_fixtures()
     {
-        // 703 ruleid, 550 ok, 110 todoruleid and 59 todook comments in the twenty fixtures and their two companions.
+        // 725 ruleid, 565 ok, 110 todoruleid and 59 todook comments in the twenty fixtures and their two companions.
         var annotations = FixtureFiles().SelectMany(f => Annotation.Parse(Path.GetFileName(f), File.ReadAllText(f))).ToList();
-        Assert.Equal(703, annotations.Count(a => a.Kind == "ruleid"));
-        Assert.Equal(550, annotations.Count(a => a.Kind == "ok"));
+        Assert.Equal(725, annotations.Count(a => a.Kind == "ruleid"));
+        Assert.Equal(565, annotations.Count(a => a.Kind == "ok"));
         Assert.Equal(110, annotations.Count(a => a.Kind == "todoruleid"));
         Assert.Equal(59, annotations.Count(a => a.Kind == "todook"));
     }

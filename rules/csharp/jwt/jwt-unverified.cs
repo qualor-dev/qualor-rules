@@ -6,6 +6,18 @@ using System.Threading.Tasks;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
+// Top-level statements: reading a JWT header and validating in top-level scope is safe.
+var topJwtHandler = new JwtSecurityTokenHandler();
+var topJsonHandler = new JsonWebTokenHandler();
+var topParams = new TokenValidationParameters();
+// ok: csharp.jwt-unverified
+var topHeader = topJwtHandler.ReadJwtToken("eyJ.eyJ.sig").Header;
+topJwtHandler.ValidateToken("eyJ.eyJ.sig", topParams, out _);
+// ok: csharp.jwt-unverified
+var topPreview = topJsonHandler.ReadJsonWebToken("eyJ.eyJ.sig");
+_ = topJsonHandler.ValidateTokenAsync("eyJ.eyJ.sig", topParams);
+_ = (topHeader, topPreview);
+
 public class UnsafeJwtValidation
 {
     public TokenValidationParameters DisableSignedTokensInline()
@@ -139,6 +151,15 @@ public class UnsafeJwtValidation
         };
     }
 
+    public void ParseOnlyBlockLambdaReadToken(TokenValidationParameters parameters, JwtSecurityTokenHandler handler)
+    {
+        // ruleid: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, _) =>
+        {
+            return handler.ReadToken(token);
+        };
+    }
+
     public void ParseOnlyBlockLambdaWithLocal(TokenValidationParameters parameters)
     {
         // ruleid: csharp.jwt-unverified
@@ -159,6 +180,46 @@ public class UnsafeJwtValidation
         };
     }
 
+    public void ParseOnlyBlockLambdaWithLocalReadJwt(TokenValidationParameters parameters, JwtSecurityTokenHandler handler)
+    {
+        // ruleid: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, _) =>
+        {
+            var parsed = handler.ReadJwtToken(token);
+            return parsed;
+        };
+    }
+
+    public void ParseOnlyBlockLambdaWithLocalReadJsonWebToken(TokenValidationParameters parameters, JsonWebTokenHandler handler)
+    {
+        // ruleid: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, _) =>
+        {
+            var parsed = handler.ReadJsonWebToken(token);
+            return parsed;
+        };
+    }
+
+    public void ParseOnlyBlockLambdaNewJwtHandler(TokenValidationParameters parameters)
+    {
+        // ruleid: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, _) =>
+        {
+            var h = new JwtSecurityTokenHandler();
+            return h.ReadJwtToken(token);
+        };
+    }
+
+    public void ParseOnlyBlockLambdaNewJsonHandler(TokenValidationParameters parameters)
+    {
+        // ruleid: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, _) =>
+        {
+            var h = new JsonWebTokenHandler();
+            return h.ReadJsonWebToken(token);
+        };
+    }
+
     public void ParseOnlyAnonymousMethod(TokenValidationParameters parameters)
     {
         // ruleid: csharp.jwt-unverified
@@ -168,31 +229,129 @@ public class UnsafeJwtValidation
         };
     }
 
-    public TokenValidationParameters ParseOnlyMultiLineInitializerReadJwt(JwtSecurityTokenHandler handler)
+    public TokenValidationParameters ParseOnlyInitializersAllForms(JwtSecurityTokenHandler jwtHandler, JsonWebTokenHandler jsonHandler)
     {
-        return new TokenValidationParameters
+        var a = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) => jwtHandler.ReadJwtToken(token),
+        };
+        var b = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) => jsonHandler.ReadJsonWebToken(token),
+        };
+        var c = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) => jwtHandler.ReadToken(token),
+        };
+        var d = new TokenValidationParameters
         {
             // ruleid: csharp.jwt-unverified
             SignatureValidator = (token, _) =>
             {
-                return handler.ReadJwtToken(token);
+                return new JwtSecurityToken(token);
             },
         };
-    }
-
-    public SignatureValidator ExplicitDelegateCreation()
-    {
-        // ruleid: csharp.jwt-unverified
-        return new SignatureValidator((token, _) => new JwtSecurityToken(token));
-    }
-
-    public SignatureValidator ExplicitDelegateCreationMultiLineReadJwt(JwtSecurityTokenHandler handler)
-    {
-        // ruleid: csharp.jwt-unverified
-        return new SignatureValidator((token, _) =>
+        var e = new TokenValidationParameters
         {
-            return handler.ReadJwtToken(token);
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) =>
+            {
+                return new JsonWebToken(token);
+            },
+        };
+        var f = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) =>
+            {
+                return jwtHandler.ReadJwtToken(token);
+            },
+        };
+        var g = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) =>
+            {
+                return jsonHandler.ReadJsonWebToken(token);
+            },
+        };
+        var h = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) =>
+            {
+                return jwtHandler.ReadToken(token);
+            },
+        };
+        var i = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) =>
+            {
+                var local = new JwtSecurityTokenHandler();
+                return local.ReadJwtToken(token);
+            },
+        };
+        var j = new TokenValidationParameters
+        {
+            // ruleid: csharp.jwt-unverified
+            SignatureValidator = (token, _) =>
+            {
+                var local = new JsonWebTokenHandler();
+                return local.ReadJsonWebToken(token);
+            },
+        };
+        _ = (a, b, c, d, e, f, g, h, i);
+        return j;
+    }
+
+    public void ExplicitDelegateAssignedOnce(TokenValidationParameters parameters, JwtSecurityTokenHandler jwtHandler, JsonWebTokenHandler jsonHandler)
+    {
+        // Must emit a single finding (not duplicated across assignment and new SignatureValidator).
+        // ruleid: csharp.jwt-unverified
+        parameters.SignatureValidator = new SignatureValidator((token, _) => new JwtSecurityToken(token));
+
+        // ruleid: csharp.jwt-unverified
+        var sv1 = new SignatureValidator((token, _) => new JsonWebToken(token));
+        // ruleid: csharp.jwt-unverified
+        var sv2 = new SignatureValidator((token, _) => jwtHandler.ReadJwtToken(token));
+        // ruleid: csharp.jwt-unverified
+        var sv3 = new SignatureValidator((token, _) => jsonHandler.ReadJsonWebToken(token));
+        // ruleid: csharp.jwt-unverified
+        var sv4 = new SignatureValidator((token, _) => jwtHandler.ReadToken(token));
+        // ruleid: csharp.jwt-unverified
+        var sv5 = new SignatureValidator((token, _) =>
+        {
+            return new JwtSecurityToken(token);
         });
+        // ruleid: csharp.jwt-unverified
+        var sv6 = new SignatureValidator((token, _) =>
+        {
+            return new JsonWebToken(token);
+        });
+        // ruleid: csharp.jwt-unverified
+        var sv7 = new SignatureValidator((token, _) =>
+        {
+            return jwtHandler.ReadJwtToken(token);
+        });
+        // ruleid: csharp.jwt-unverified
+        var sv8 = new SignatureValidator((token, _) =>
+        {
+            return jsonHandler.ReadJsonWebToken(token);
+        });
+        _ = (sv1, sv2, sv3, sv4, sv5, sv6, sv7, sv8);
+    }
+
+    public UnsafeJwtValidation() { }
+
+    public UnsafeJwtValidation(JwtSecurityTokenHandler handler, string rawToken)
+    {
+        // Constructor reading without validating must still report.
+        // ruleid: csharp.jwt-unverified
+        _ = handler.ReadJwtToken(rawToken).Subject;
     }
 
     public string ReadJwtWithoutValidation(JwtSecurityTokenHandler handler, string rawToken)
@@ -305,7 +464,7 @@ public class SafeJwtValidation
         };
     }
 
-    public void CustomSignatureValidatorCallingVerifier(TokenValidationParameters parameters)
+    public void CustomSignatureValidatorCallingVerifier(TokenValidationParameters parameters, JwtSecurityTokenHandler jwtHandler, JsonWebTokenHandler jsonHandler)
     {
         // ok: csharp.jwt-unverified
         parameters.SignatureValidator = (token, p) =>
@@ -313,6 +472,100 @@ public class SafeJwtValidation
             VerifyOrThrow(token, p);
             return new JwtSecurityToken(token);
         };
+
+        // Verified custom SignatureValidator calling ReadJwtToken / ReadJsonWebToken must stay quiet.
+        // ok: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, p) =>
+        {
+            VerifyOrThrow(token, p);
+            // ok: csharp.jwt-unverified
+            return jwtHandler.ReadJwtToken(token);
+        };
+
+        // ok: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, p) =>
+        {
+            VerifyOrThrow(token, p);
+            // ok: csharp.jwt-unverified
+            return jsonHandler.ReadJsonWebToken(token);
+        };
+
+        // Verified custom SignatureValidator with nested helper lambdas must stay quiet.
+        // ok: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, p) =>
+        {
+            Func<SecurityToken> helper = () => new JwtSecurityToken(token);
+            VerifyOrThrow(token, p);
+            return helper();
+        };
+
+        // ok: csharp.jwt-unverified
+        parameters.SignatureValidator = (token, p) =>
+        {
+            Func<SecurityToken> helper = () =>
+            {
+                return new JwtSecurityToken(token);
+            };
+            VerifyOrThrow(token, p);
+            return helper();
+        };
+
+        // Verified SignatureValidator in object initializer and explicit delegate creation must stay quiet.
+        var safeInit = new TokenValidationParameters
+        {
+            // ok: csharp.jwt-unverified
+            SignatureValidator = (token, p) =>
+            {
+                VerifyOrThrow(token, p);
+                return new JwtSecurityToken(token);
+            },
+        };
+        // ok: csharp.jwt-unverified
+        var safeDelegate = new SignatureValidator((token, p) =>
+        {
+            VerifyOrThrow(token, p);
+            return new JwtSecurityToken(token);
+        });
+        _ = (safeInit, safeDelegate);
+    }
+
+    public SafeJwtValidation() { }
+
+    public SafeJwtValidation(JwtSecurityTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+    {
+        // ok: csharp.jwt-unverified
+        var header = handler.ReadJwtToken(rawToken).Header;
+        handler.ValidateToken(rawToken, parameters, out _);
+        _ = header;
+    }
+
+    public SafeJwtValidation(JsonWebTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+    {
+        // ok: csharp.jwt-unverified
+        var preview = handler.ReadJsonWebToken(rawToken);
+        _ = handler.ValidateTokenAsync(rawToken, parameters);
+        _ = preview;
+    }
+
+    public void PreParseThenValidateInLambdas(JwtSecurityTokenHandler jwtHandler, JsonWebTokenHandler jsonHandler, string rawToken, TokenValidationParameters parameters)
+    {
+        Action syncCheck = () =>
+        {
+            // ok: csharp.jwt-unverified
+            var header = jwtHandler.ReadJwtToken(rawToken).Header;
+            jwtHandler.ValidateToken(rawToken, parameters, out _);
+            _ = header;
+        };
+
+        Func<Task> asyncCheck = async () =>
+        {
+            // ok: csharp.jwt-unverified
+            var preview = jsonHandler.ReadJsonWebToken(rawToken);
+            await jsonHandler.ValidateTokenAsync(rawToken, parameters);
+            _ = preview;
+        };
+
+        _ = (syncCheck, asyncCheck);
     }
 
     public void CustomSignatureValidatorDelegating(TokenValidationParameters parameters)
@@ -342,6 +595,13 @@ public class SafeJwtValidation
         handler.ValidateToken(rawToken, parameters, out _);
         // ok: csharp.jwt-unverified
         return handler.ReadJwtToken(rawToken).Subject;
+    }
+
+    public async Task<string> ValidateAsyncThenRead(JsonWebTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+    {
+        await handler.ValidateTokenAsync(rawToken, parameters);
+        // ok: csharp.jwt-unverified
+        return handler.ReadJsonWebToken(rawToken).Subject;
     }
 
     public JwtSecurityToken IssueSignedToken(IEnumerable<Claim> claims, SigningCredentials creds)

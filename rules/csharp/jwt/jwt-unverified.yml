@@ -64,48 +64,136 @@ rules:
       - pattern: RequireSignedTokens = false
       - pattern: $TVP.RequireSignedTokens = false
       # Parse-only SignatureValidator delegate returning a decoded token without verification.
+      # Uses direct RHS patterns inside a double-negated SignatureValidator anchor so the prefilter
+      # stays tiny and nested helper lambdas inside a verified SignatureValidator never match.
       - patterns:
-          - pattern-either:
+          - pattern-either: &sv-anchors
               - pattern: SignatureValidator = $SV
               - pattern: $TVP.SignatureValidator = $SV
               - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator($SV)
-          - metavariable-pattern:
-              metavariable: $SV
+          - pattern-not:
               patterns:
-                - pattern-either:
-                    - pattern: (...) => new JwtSecurityToken(...)
-                    - pattern: (...) => new JsonWebToken(...)
-                    - pattern: (...) => $H.ReadJwtToken(...)
-                    - pattern: (...) => $H.ReadJsonWebToken(...)
-                    - pattern: (...) => $H.ReadToken(...)
-                    - pattern: |
-                        (...) => {
-                          return new JwtSecurityToken(...);
-                        }
-                    - pattern: |
-                        (...) => {
-                          return new JsonWebToken(...);
-                        }
-                    - pattern: |
-                        (...) => {
-                          return $H.ReadJwtToken(...);
-                        }
-                    - pattern: |
-                        (...) => {
-                          return $H.ReadJsonWebToken(...);
-                        }
-                    - pattern: |
-                        (...) => {
-                          var $T = new JwtSecurityToken(...);
-                          return $T;
-                        }
-                    - pattern: |
-                        (...) => {
-                          var $T = new JsonWebToken(...);
-                          return $T;
-                        }
-      # Reading a JWT without verifying it in the same method (excluding calls inside a
-      # SignatureValidator assignment, which the branch above already reports).
+                - pattern-either: *sv-anchors
+                - pattern-not:
+                    pattern-either:
+                      # Property assignment: parameters.SignatureValidator = <parse-only lambda / delegate>
+                      - pattern: $TVP.SignatureValidator = (...) => new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...)
+                      - pattern: $TVP.SignatureValidator = (...) => new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...)
+                      - pattern: $TVP.SignatureValidator = (...) => $H.ReadJwtToken(...)
+                      - pattern: $TVP.SignatureValidator = (...) => $H.ReadJsonWebToken(...)
+                      - pattern: $TVP.SignatureValidator = (...) => $H.ReadToken(...)
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            return new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...);
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            return new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...);
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            return $H.ReadJwtToken(...);
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            return $H.ReadJsonWebToken(...);
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            return $H.ReadToken(...);
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            var $T = new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...);
+                            return $T;
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            var $T = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...);
+                            return $T;
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            var $T = $H.ReadJwtToken(...);
+                            return $T;
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            var $T = $H.ReadJsonWebToken(...);
+                            return $T;
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            var $H = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+                            return $H.ReadJwtToken(...);
+                          }
+                      - pattern: |
+                          $TVP.SignatureValidator = (...) => {
+                            var $H = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler();
+                            return $H.ReadJsonWebToken(...);
+                          }
+                      # Object initializer: new TokenValidationParameters { SignatureValidator = <parse-only lambda / delegate> }
+                      - pattern: SignatureValidator = (...) => new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...)
+                      - pattern: SignatureValidator = (...) => new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...)
+                      - pattern: SignatureValidator = (...) => $H.ReadJwtToken(...)
+                      - pattern: SignatureValidator = (...) => $H.ReadJsonWebToken(...)
+                      - pattern: SignatureValidator = (...) => $H.ReadToken(...)
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            return new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...);
+                          }
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            return new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...);
+                          }
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            return $H.ReadJwtToken(...);
+                          }
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            return $H.ReadJsonWebToken(...);
+                          }
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            return $H.ReadToken(...);
+                          }
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            var $H = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+                            return $H.ReadJwtToken(...);
+                          }
+                      - pattern: |
+                          SignatureValidator = (...) => {
+                            var $H = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler();
+                            return $H.ReadJsonWebToken(...);
+                          }
+                      # Explicit delegate creation: new SignatureValidator(<parse-only lambda / delegate>)
+                      # (also matches `parameters.SignatureValidator = new SignatureValidator(...)` once without duplicating).
+                      - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...))
+                      - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...))
+                      - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => $H.ReadJwtToken(...))
+                      - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => $H.ReadJsonWebToken(...))
+                      - pattern: new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => $H.ReadToken(...))
+                      - pattern: |
+                          new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => {
+                            return new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(...);
+                          })
+                      - pattern: |
+                          new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => {
+                            return new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(...);
+                          })
+                      - pattern: |
+                          new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => {
+                            return $H.ReadJwtToken(...);
+                          })
+                      - pattern: |
+                          new Microsoft.IdentityModel.Tokens.SignatureValidator((...) => {
+                            return $H.ReadJsonWebToken(...);
+                          })
+      # Reading a JWT without verifying it in the same block (method, constructor, lambda,
+      # property getter, local function) or top-level statements (excluding calls inside a
+      # SignatureValidator assignment, which the branch above handles).
       - patterns:
           - pattern-either:
               - pattern: $H.ReadJwtToken(...)
@@ -114,16 +202,22 @@ rules:
           - pattern-not-inside: $TVP.SignatureValidator = $SV
           - pattern-not-inside: new Microsoft.IdentityModel.Tokens.SignatureValidator($SV)
           - pattern-not-inside: |
-              $RET $M(...)
               {
                 ...
                 $V.ValidateToken(...);
                 ...
               }
           - pattern-not-inside: |
-              $RET $M(...)
               {
                 ...
                 $V.ValidateTokenAsync(...);
                 ...
               }
+          - pattern-not-inside: |
+              var $X = <... $H.ReadJwtToken(...) ...>;
+              ...
+              $V.ValidateToken(...);
+          - pattern-not-inside: |
+              var $X = <... $H.ReadJsonWebToken(...) ...>;
+              ...
+              $V.ValidateTokenAsync(...);
