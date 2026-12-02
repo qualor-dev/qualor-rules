@@ -2820,3 +2820,161 @@ func FiberSwitchParamCaller(c *fiber.Ctx) error {
 	renderSwitchParamMulti2(c, p)
 	return renderSwitchParamAddr(c, p)
 }
+
+// Switch allow-list: struct fields are excluded (closing field reassignment/re-bind bypasses),
+// and zero-value var declarations populated via &x guard against later mutations.
+func FiberSwitchStructFieldBypasses(c *fiber.Ctx) error {
+	var in1 FiberPost
+	c.QueryParser(&in1)
+	switch in1.Body {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	in1.Body = c.Query("evil")
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + in1.Body + "</p>")
+
+	var in2 FiberPost
+	c.QueryParser(&in2)
+	switch in2.Body {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	c.BodyParser(&in2)
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + in2.Body + "</p>")
+
+	// Known limit: a clean switch on a struct field is conservatively not sanitised.
+	var in3 FiberPost
+	c.QueryParser(&in3)
+	switch in3.Body {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	// todook: go.xss
+	return c.Type("html").SendString("<p>" + in3.Body + "</p>")
+}
+
+func FiberSwitchZeroValueVarGuards(c *fiber.Ctx) error {
+	// Clean zero-value var populated once via Unmarshal and never mutated again is safe.
+	var vOk string
+	json.Unmarshal(c.Body(), &vOk)
+	switch vOk {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	// ok: go.xss
+	c.Type("html").SendString("<p>" + vOk + "</p>")
+
+	// Mutated zero-value vars stay tainted across =, +=, multi-LHS, and second &x calls.
+	var v1 string
+	if err := json.Unmarshal(c.Body(), &v1); err != nil {
+		return err
+	}
+	switch v1 {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	v1 = c.Query("evil")
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + v1 + "</p>")
+
+	var v2 string
+	json.Unmarshal(c.Body(), &v2)
+	switch v2 {
+	case "day":
+		v2 += c.Query("evil")
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + v2 + "</p>")
+
+	var v3 string
+	json.Unmarshal(c.Body(), &v3)
+	switch v3 {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	v3, _ = strings.CutPrefix(c.Query("evil"), "p_")
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + v3 + "</p>")
+
+	var v4 string
+	json.Unmarshal(c.Body(), &v4)
+	switch v4 {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	_, v4 = splitFiber(c.Query("evil"))
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + v4 + "</p>")
+
+	var v5 string
+	json.Unmarshal(c.Body(), &v5)
+	switch v5 {
+	case "day":
+		json.Unmarshal(c.Body(), &v5)
+	default:
+		return nil
+	}
+	// ruleid: go.xss
+	c.Type("html").SendString("<p>" + v5 + "</p>")
+
+	var v6 string
+	if err := json.Unmarshal(c.Body(), &v6); err != nil {
+		return err
+	}
+	switch v6 {
+	case "day":
+		_ = 1
+	default:
+		return nil
+	}
+	json.Unmarshal(c.Body(), &v6)
+	// ruleid: go.xss
+	return c.Type("html").SendString("<p>" + v6 + "</p>")
+}
+
+// Re-override from plain text back to HTML/XML via Fiber MIME constants.
+func FiberReOverrideTxtToSetMimeHTML(c *fiber.Ctx) error {
+	c.Type("txt")
+	c.Set("Content-Type", fiber.MIMETextHTML)
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberReOverrideTxtToHeaderMimeHTML(c *fiber.Ctx) error {
+	c.Type("txt")
+	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+	// ruleid: go.xss
+	return c.SendString("<p>" + c.Query("name") + "</p>")
+}
+
+func FiberReOverrideSetPlainToSetMimeXML(c *fiber.Ctx) error {
+	c.Set("Content-Type", "text/plain")
+	c.Set("Content-Type", fiber.MIMETextXML)
+	// ruleid: go.xss
+	return c.SendString("<doc>" + c.Query("name") + "</doc>")
+}
+
+func FiberReOverrideHeaderPlainToHeaderMimeXML(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMETextPlain)
+	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationXML)
+	// ruleid: go.xss
+	return c.SendString("<doc>" + c.Query("name") + "</doc>")
+}

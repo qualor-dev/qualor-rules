@@ -135,12 +135,13 @@ rules:
     #   JSON decoder, io.CopyN, io.LimitReader) and a file opened in a `var` declaration are not
     #   recognised (`todook:`); the error of os.ReadFile is cleared with the call
     #   (`todoruleid:`).
-    # - A `switch` allow-list on a variable counts as safe (inside literal `case` branches and
-    #   after the switch) when every `case` is a string literal and `default` returns in at most
-    #   two statements. A `switch` with an init statement, a `default` with three or more
-    #   statements before `return`, or a variable reassigned before the `switch` is not recognised
-    #   (`todook:`); a non-literal inside a `case` list of four or more expressions is missed
-    #   because OpenGrep Go `case` patterns match fixed arity up to three (`todoruleid:`).
+    # - A `switch` allow-list on a simple variable counts as safe (inside literal `case` branches
+    #   and after the switch) when every `case` is a string literal and `default` returns in at
+    #   most two statements. Struct fields (`in.Mode`), a `switch` with an init statement, a
+    #   `default` with three or more statements before `return`, or a variable reassigned before
+    #   the `switch` are not recognised (`todook:`); a non-literal inside a `case` list of four or
+    #   more expressions is missed because OpenGrep Go `case` patterns match fixed arity up to
+    #   three (`todoruleid:`).
     # Inherited from the request source block (go.sql-injection):
     # - The Echo instance's binder (`c.Echo().Binder.Bind(&x, c)`) is not a source (`todoruleid:`).
     # - Numeric fields count as clean only when their type is known in the file: a struct declared
@@ -590,13 +591,16 @@ rules:
           - metavariable-regex:
               metavariable: $CONV
               regex: ^(int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64)$
-      # A switch allow-list on a variable where every case matches string literals and the
+      # A switch allow-list on a simple variable where every case matches string literals and the
       # default branch returns (directly, or after at most two statements): inside literal case
       # branches and after the switch, the variable holds only one of the fixed case strings.
-      # Statements inside default, a switch with a non-literal case (up to 3 values per case),
-      # or a variable mutated (=, +=, multi-LHS, or &x) in a case or after the switch stay
-      # request data.
+      # Struct fields, statements inside default, a switch with a non-literal case (up to 3 values
+      # per case), or a variable mutated (=, +=, multi-LHS, or &x) in a case or after the switch
+      # stay request data.
       - patterns:
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^[A-Za-z_][A-Za-z0-9_]*$
           - pattern-either:
               - pattern-inside: |
                   switch $X {
@@ -777,6 +781,37 @@ rules:
                       $F(..., &$X, ...)
                       ...
                     }
+                - pattern: |
+                    var $X $T
+                    ...
+                    $X = $V
+                    ...
+                - pattern: |
+                    var $X $T
+                    ...
+                    $X += $V
+                    ...
+                - pattern: |
+                    var $X $T
+                    ...
+                    $X, $Y = $V
+                    ...
+                - pattern: |
+                    var $X $T
+                    ...
+                    $Y, $X = $V
+                    ...
+                - pattern: |
+                    $F1(..., &$X, ...)
+                    ...
+                    $F2(..., &$X, ...)
+                    ...
+                - pattern: |
+                    switch $X {
+                    }
+                    ...
+                    $F(..., &$X, ...)
+                    ...
           - pattern: $X
       # Escaping: html.EscapeString and html/template's escapers turn <, >, &, ' and " into
       # entities or escapes (URLQueryEscaper into %XX).
@@ -1424,4 +1459,29 @@ rules:
                           ...
                           $C.Set(fiber.HeaderContentType, "=~/(?i)html|svg|xml/")
                           ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $C.Type("=~/(?i)^\.?(txt|text|json|js|css|csv|pdf|zip|png|jpe?g|gif|webp|bin|octet-stream)$/", ...)
+                                  ...
+                                  $C.Set("=~/(?i)^content-type$/", fiber.$HMIME2)
+                                  ...
+                              - pattern-inside: |
+                                  $C.Type("=~/(?i)^\.?(txt|text|json|js|css|csv|pdf|zip|png|jpe?g|gif|webp|bin|octet-stream)$/", ...)
+                                  ...
+                                  $C.Set(fiber.HeaderContentType, fiber.$HMIME2)
+                                  ...
+                              - pattern-inside: |
+                                  $C.Set("=~/(?i)^content-type$/", ...)
+                                  ...
+                                  $C.Set("=~/(?i)^content-type$/", fiber.$HMIME2)
+                                  ...
+                              - pattern-inside: |
+                                  $C.Set(fiber.HeaderContentType, ...)
+                                  ...
+                                  $C.Set(fiber.HeaderContentType, fiber.$HMIME2)
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $HMIME2
+                              regex: ^(MIMETextHTML|MIMETextHTMLCharsetUTF8|MIMETextXML|MIMETextXMLCharsetUTF8|MIMEApplicationXML|MIMEApplicationXMLCharsetUTF8)$
           - focus-metavariable: $DATA
