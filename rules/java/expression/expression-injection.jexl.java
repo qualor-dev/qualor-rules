@@ -1,6 +1,14 @@
 package com.acme.rules.jexl;
 
+import static org.apache.commons.jexl3.introspection.JexlPermissions.NONE;
+import static org.apache.commons.jexl3.introspection.JexlPermissions.RESTRICTED;
+import static org.apache.commons.jexl3.introspection.JexlPermissions.SECURE;
+import static org.apache.commons.jexl3.introspection.JexlPermissions.UNRESTRICTED;
+
+import java.io.BufferedReader;
+import java.io.CharArrayReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -14,6 +22,7 @@ import jakarta.ws.rs.QueryParam;
 import org.apache.commons.jexl3.JexlBuilder;
 import org.apache.commons.jexl3.JexlContext;
 import org.apache.commons.jexl3.JexlEngine;
+import org.apache.commons.jexl3.JexlFeatures;
 import org.apache.commons.jexl3.JexlInfo;
 import org.apache.commons.jexl3.JxltEngine;
 import org.apache.commons.jexl3.MapContext;
@@ -31,13 +40,19 @@ class JexlController {
     private final JexlEngine unrestrictedField = new JexlBuilder().permissions(JexlPermissions.UNRESTRICTED).create();
     private final JexlEngine denySandboxField = new JexlBuilder().sandbox(new JexlSandbox(true)).create();
     private final JexlEngine restrictedField = new JexlBuilder().permissions(JexlPermissions.RESTRICTED).create();
+    private final JexlEngine staticPermField = new JexlBuilder().permissions(RESTRICTED).create();
     private final JexlEngine allowSandboxField = new JexlBuilder().sandbox(new JexlSandbox(false)).create();
+    private final JexlEngine ctorRestrictedField;
     private final JxltEngine unsafeJxltField = defaultField.createJxltEngine();
     private final JxltEngine safeJxltField = restrictedField.createJxltEngine();
     private final JxltEngine allowJxltField = allowSandboxField.createJxltEngine();
     private JexlEngine injectedEngine;
     private JxltEngine injectedJxlt;
     private FormulaCatalog catalog;
+
+    JexlController() {
+        this.ctorRestrictedField = new JexlBuilder().permissions(JexlPermissions.RESTRICTED).create();
+    }
 
     private static JexlEngine buildSafeEngine() {
         return new JexlBuilder().permissions(JexlPermissions.RESTRICTED).create();
@@ -50,16 +65,35 @@ class JexlController {
         JexlInfo info = new JexlInfo("req", 1, 1);
 
         // Typed JexlEngine (injected and default/unsafe fields).
+        JexlFeatures defaultFeatures = JexlFeatures.createDefault();
         // ruleid: java.expression-injection
         injectedEngine.createExpression(expr).evaluate(ctx);
         // ruleid: java.expression-injection
         injectedEngine.createExpression(info, expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        injectedEngine.createExpression(null, expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        injectedEngine.createExpression(injectedEngine.createInfo(), expr).evaluate(ctx);
         // ruleid: java.expression-injection
         injectedEngine.createScript(script).execute(ctx);
         // ruleid: java.expression-injection
         injectedEngine.createScript(script, "amount").execute(ctx, 42);
         // ruleid: java.expression-injection
         injectedEngine.createScript(info, script, "amount").execute(ctx, 42);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(null, script).execute(ctx);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(injectedEngine.createInfo(), script, "amount").execute(ctx, 42);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(defaultFeatures, info, script, "amount").execute(ctx, 42);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(JexlFeatures.createDefault(), null, script).execute(ctx);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(null, info, script).execute(ctx);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(null, null, script).execute(ctx);
+        // ruleid: java.expression-injection
+        injectedEngine.createScript(null, injectedEngine.createInfo(), script).execute(ctx);
         // ruleid: java.expression-injection
         defaultField.createExpression(expr).evaluate(ctx);
         // ruleid: java.expression-injection
@@ -74,9 +108,16 @@ class JexlController {
         new JexlBuilder().cache(64).strict(true).create().createScript(script).execute(ctx);
         // ruleid: java.expression-injection
         new JexlBuilder().permissions(JexlPermissions.UNRESTRICTED).create().createExpression(expr).evaluate(ctx);
-        // Empty JexlPermissions.parse() defaults to UNRESTRICTED.
+        // Statically imported UNRESTRICTED is still unsafe.
+        // ruleid: java.expression-injection
+        new JexlBuilder().permissions(UNRESTRICTED).create().createExpression(expr).evaluate(ctx);
+        // Empty or whitespace-only JexlPermissions.parse() defaults to UNRESTRICTED.
         // ruleid: java.expression-injection
         new JexlBuilder().permissions(JexlPermissions.parse()).create().createExpression(expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        new JexlBuilder().permissions(JexlPermissions.parse("")).create().createExpression(expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        new JexlBuilder().permissions(JexlPermissions.parse("   ")).create().createExpression(expr).evaluate(ctx);
 
         // Denylist JexlSandbox: 0-arg and (true) allow everything not explicitly blocked.
         // ruleid: java.expression-injection
@@ -107,9 +148,24 @@ class JexlController {
         plainBuilder.cache(128);
         // ruleid: java.expression-injection
         plainBuilder.create().createExpression(expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        plainBuilder.create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
         var fromPlainBuilder = plainBuilder.create();
         // ruleid: java.expression-injection
         fromPlainBuilder.createExpression(expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        fromPlainBuilder.createJxltEngine().createExpression(expr).evaluate(ctx);
+        var jxltFromPlainBuilder = plainBuilder.create().createJxltEngine();
+        // ruleid: java.expression-injection
+        jxltFromPlainBuilder.createTemplate(tpl).evaluate(ctx, new StringWriter());
+        var jxltFromFromPlain = fromPlainBuilder.createJxltEngine();
+        // ruleid: java.expression-injection
+        jxltFromFromPlain.createExpression(expr).evaluate(ctx);
+        var varBuilder = new JexlBuilder();
+        // ruleid: java.expression-injection
+        varBuilder.create().createExpression(expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        varBuilder.create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
 
         // JxltEngine: typed, inline from JexlEngine, inline from builder, var-held.
         // ruleid: java.expression-injection
@@ -117,14 +173,41 @@ class JexlController {
         // ruleid: java.expression-injection
         injectedJxlt.createExpression(info, expr).evaluate(ctx);
         // ruleid: java.expression-injection
+        injectedJxlt.createExpression(null, expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        injectedJxlt.createExpression(injectedEngine.createInfo(), expr).evaluate(ctx);
+        // ruleid: java.expression-injection
         injectedJxlt.createTemplate(tpl).evaluate(ctx, new StringWriter());
         // ruleid: java.expression-injection
         injectedJxlt.createTemplate(tpl, "amount").evaluate(ctx, new StringWriter(), 42);
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(info, tpl).evaluate(ctx, new StringWriter());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(null, tpl).evaluate(ctx, new StringWriter());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(injectedEngine.createInfo(), tpl, "amount").evaluate(ctx, new StringWriter(), 42);
         // ruleid: java.expression-injection
         injectedJxlt.createTemplate("$$", new StringReader(tpl)).evaluate(ctx, new StringWriter());
         Reader tplReader = new StringReader(tpl);
         // ruleid: java.expression-injection
         injectedJxlt.createTemplate("$$", tplReader).evaluate(ctx, new StringWriter());
+        BufferedReader bufferedTpl = new BufferedReader(new StringReader(tpl));
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate("$$", bufferedTpl).evaluate(ctx, new StringWriter());
+        CharArrayReader charTpl = new CharArrayReader(tpl.toCharArray());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate("$$", charTpl).evaluate(ctx, new StringWriter());
+        InputStreamReader streamTpl = new InputStreamReader(new java.io.ByteArrayInputStream(tpl.getBytes()));
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate("$$", streamTpl).evaluate(ctx, new StringWriter());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(info, "$$", bufferedTpl).evaluate(ctx, new StringWriter());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(info, "$$", charTpl).evaluate(ctx, new StringWriter());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(info, "$$", streamTpl).evaluate(ctx, new StringWriter());
+        // ruleid: java.expression-injection
+        injectedJxlt.createTemplate(null, "$$", new StringReader(tpl)).evaluate(ctx, new StringWriter());
         // ruleid: java.expression-injection
         unsafeJxltField.createTemplate(tpl).evaluate(ctx, new StringWriter());
         // ruleid: java.expression-injection
@@ -135,14 +218,20 @@ class JexlController {
         new JexlBuilder().create().createJxltEngine().createExpression(expr).evaluate(ctx);
         // ruleid: java.expression-injection
         new JexlBuilder().permissions(JexlPermissions.UNRESTRICTED).create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
-        var jxltFromDefault = varEngine.createJxltEngine();
+        var chainedVarEngine = new JexlBuilder().strict(true).create();
         // ruleid: java.expression-injection
-        jxltFromDefault.createExpression(expr).evaluate(ctx);
+        chainedVarEngine.createJxltEngine().createExpression(expr).evaluate(ctx);
+        var jxltFromChained = chainedVarEngine.createJxltEngine();
+        // ruleid: java.expression-injection
+        jxltFromChained.createExpression(expr).evaluate(ctx);
         var jxltFromInjected = injectedEngine.createJxltEngine();
         // ruleid: java.expression-injection
         jxltFromInjected.createTemplate(tpl).evaluate(ctx, new StringWriter());
 
-        // Safe: constant expressions/scripts/templates with request data only in JexlContext.
+        // Safe: constant expressions/scripts/templates with request data only in JexlContext or
+        // script/template parameter names (not parsed as JEXL code).
+        String constScript = "amount * 2";
+        String constTpl = "Hello ${amount}";
         JexlContext userCtx = new MapContext();
         userCtx.set("expr", expr);
         userCtx.set("tpl", tpl);
@@ -151,9 +240,25 @@ class JexlController {
         // ok: java.expression-injection
         injectedEngine.createScript("return expr").execute(userCtx);
         // ok: java.expression-injection
+        injectedEngine.createScript(constScript, expr).execute(userCtx, 42);
+        // ok: java.expression-injection
+        injectedEngine.createScript("amount * 2", expr).execute(userCtx, 42);
+        // ok: java.expression-injection
+        injectedEngine.createScript(constScript, "a", expr).execute(userCtx, 1, 2);
+        // ok: java.expression-injection
+        injectedEngine.createScript("amount * 2", "a", expr).execute(userCtx, 1, 2);
+        // ok: java.expression-injection
+        injectedEngine.createScript(info, constScript, expr).execute(userCtx, 42);
+        // ok: java.expression-injection
+        injectedEngine.createScript(info, "amount * 2", expr).execute(userCtx, 42);
+        // ok: java.expression-injection
         injectedJxlt.createExpression("Hello ${expr}").evaluate(userCtx);
         // ok: java.expression-injection
         injectedJxlt.createTemplate("Hello ${tpl}").evaluate(userCtx, new StringWriter());
+        // ok: java.expression-injection
+        injectedJxlt.createTemplate(constTpl, expr).evaluate(userCtx, new StringWriter(), 42);
+        // ok: java.expression-injection
+        injectedJxlt.createTemplate("Hello ${amount}", expr).evaluate(userCtx, new StringWriter(), 42);
         // ok: java.expression-injection
         injectedEngine.createExpression(SAFE_RULES.get(expr)).evaluate(ctx);
         // ok: java.expression-injection
@@ -169,9 +274,18 @@ class JexlController {
         // ok: java.expression-injection
         allowSandboxField.createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
+        this.allowSandboxField.createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
         allowSandboxField.createJxltEngine().createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
+        this.allowSandboxField.createJxltEngine().createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
         allowJxltField.createTemplate(tpl).evaluate(ctx, new StringWriter());
+        // ok: java.expression-injection
+        this.allowJxltField.createTemplate(tpl).evaluate(ctx, new StringWriter());
+        JxltEngine jxltFromThisAllow = this.allowSandboxField.createJxltEngine();
+        // ok: java.expression-injection
+        jxltFromThisAllow.createTemplate(tpl).evaluate(ctx, new StringWriter());
         JexlEngine allowLocal = new JexlBuilder().sandbox(new JexlSandbox(false)).create();
         // ok: java.expression-injection
         allowLocal.createExpression(expr).evaluate(ctx);
@@ -190,6 +304,11 @@ class JexlController {
         // ok: java.expression-injection
         fromAllowSb.createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
+        fromAllowSb.createJxltEngine().createExpression(expr).evaluate(ctx);
+        JxltEngine fromAllowSbJxlt = fromAllowSb.createJxltEngine();
+        // ok: java.expression-injection
+        fromAllowSbJxlt.createTemplate(tpl).evaluate(ctx, new StringWriter());
+        // ok: java.expression-injection
         new JexlBuilder().sandbox(allowSb).create().createScript(script).execute(ctx);
         // ok: java.expression-injection
         new JexlBuilder().sandbox(allowSb).create().createJxltEngine().createExpression(expr).evaluate(ctx);
@@ -197,13 +316,40 @@ class JexlController {
         allowBuilder.sandbox(new JexlSandbox(false));
         // ok: java.expression-injection
         allowBuilder.create().createScript(script).execute(ctx);
+        // ok: java.expression-injection
+        allowBuilder.create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
+        JxltEngine fromAllowBuilderJxlt = allowBuilder.create().createJxltEngine();
+        // ok: java.expression-injection
+        fromAllowBuilderJxlt.createExpression(expr).evaluate(ctx);
         JexlEngine fromAllowBuilder = allowBuilder.create();
         // ok: java.expression-injection
         fromAllowBuilder.createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        fromAllowBuilder.createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
+        JxltEngine fromAllowBuilderEngJxlt = fromAllowBuilder.createJxltEngine();
+        // ok: java.expression-injection
+        fromAllowBuilderEngJxlt.createExpression(expr).evaluate(ctx);
+        JexlBuilder allowSbBuilder = new JexlBuilder();
+        allowSbBuilder.sandbox(allowSb);
+        // ok: java.expression-injection
+        allowSbBuilder.create().createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        allowSbBuilder.create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
+        JexlEngine fromAllowSbBuilder = allowSbBuilder.create();
+        // ok: java.expression-injection
+        fromAllowSbBuilder.createScript(script).execute(ctx);
 
-        // Safe: explicit JexlPermissions (RESTRICTED, SECURE, NONE, parse(...), create(...), compose(...)).
+        // Safe: explicit JexlPermissions (RESTRICTED, SECURE, NONE, parse(...), create(...), compose(...), static imports).
         // ok: java.expression-injection
         new JexlBuilder().permissions(JexlPermissions.RESTRICTED).create().createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        new JexlBuilder().permissions(RESTRICTED).create().createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        new JexlBuilder().permissions(SECURE).create().createScript(script).execute(ctx);
+        // ok: java.expression-injection
+        new JexlBuilder().permissions(NONE).create().createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        new JexlBuilder().permissions(RESTRICTED.compose("com.acme.*")).create().createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
         new JexlBuilder().permissions(JexlPermissions.RESTRICTED).create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
         // ok: java.expression-injection
@@ -223,9 +369,17 @@ class JexlController {
         // ok: java.expression-injection
         restrictedField.createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
+        this.restrictedField.createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        this.staticPermField.createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
         restrictedField.createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
         // ok: java.expression-injection
+        this.restrictedField.createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
+        // ok: java.expression-injection
         safeJxltField.createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        this.safeJxltField.createExpression(expr).evaluate(ctx);
         JexlEngine restrictedLocal = new JexlBuilder().permissions(JexlPermissions.RESTRICTED).create();
         // ok: java.expression-injection
         restrictedLocal.createExpression(expr).evaluate(ctx);
@@ -237,8 +391,13 @@ class JexlController {
         // ok: java.expression-injection
         fromParsedPerms.createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
+        fromParsedPerms.createJxltEngine().createExpression(expr).evaluate(ctx);
+        JxltEngine fromParsedPermsJxlt = fromParsedPerms.createJxltEngine();
+        // ok: java.expression-injection
+        fromParsedPermsJxlt.createTemplate(tpl).evaluate(ctx, new StringWriter());
+        // ok: java.expression-injection
         new JexlBuilder().permissions(parsedPerms).create().createJxltEngine().createExpression(expr).evaluate(ctx);
-        JexlPermissions restrictedPerms = JexlPermissions.RESTRICTED;
+        JexlPermissions restrictedPerms = RESTRICTED;
         // ok: java.expression-injection
         new JexlBuilder().permissions(restrictedPerms).create().createScript(script).execute(ctx);
         JexlBuilder permBuilder = new JexlBuilder();
@@ -248,11 +407,30 @@ class JexlController {
         fromPermBuilder.createExpression(expr).evaluate(ctx);
         // ok: java.expression-injection
         permBuilder.create().createScript(script).execute(ctx);
+        // ok: java.expression-injection
+        permBuilder.create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
+        JexlBuilder permVarBuilder = new JexlBuilder();
+        permVarBuilder.permissions(parsedPerms);
+        // ok: java.expression-injection
+        permVarBuilder.create().createExpression(expr).evaluate(ctx);
+        // ok: java.expression-injection
+        permVarBuilder.create().createJxltEngine().createTemplate(tpl).evaluate(ctx, new StringWriter());
+        var fromPermVarBuilder = permVarBuilder.create();
+        // ok: java.expression-injection
+        fromPermVarBuilder.createScript(script).execute(ctx);
 
-        // Known limit: a safe JexlEngine returned by a helper method is not recognised.
+        // Unsafe call after safe builder declarations MUST still fire (exclusions stay scoped).
+        // ruleid: java.expression-injection
+        injectedEngine.createExpression(expr).evaluate(ctx);
+
+        // Known limits: a safe JexlEngine returned by a helper method or initialized in a constructor is not recognised.
         JexlEngine helperEngine = buildSafeEngine();
         // todook: java.expression-injection
         helperEngine.createExpression(expr).evaluate(ctx);
+        // todook: java.expression-injection
+        ctorRestrictedField.createExpression(expr).evaluate(ctx);
+        // todook: java.expression-injection
+        this.ctorRestrictedField.createExpression(expr).evaluate(ctx);
 
         // Look-alike methods on an unrelated class.
         // ok: java.expression-injection
@@ -261,11 +439,14 @@ class JexlController {
         catalog.createScript(script);
         // ok: java.expression-injection
         catalog.createTemplate(tpl);
+        // ok: java.expression-injection
+        catalog.createJxltEngine().createExpression(expr);
         return null;
     }
 }
 
 class FormulaCatalog {
+    FormulaCatalog createJxltEngine() { return this; }
     Object createExpression(String s) { return s; }
     Object createScript(String s) { return s; }
     Object createTemplate(String s) { return s; }
@@ -283,13 +464,21 @@ class LegacyJexl2Servlet extends HttpServlet {
         org.apache.commons.jexl2.JexlContext ctx = new org.apache.commons.jexl2.MapContext();
         ctx.set("input", expr);
 
+        org.apache.commons.jexl2.JexlInfo info2 = new org.apache.commons.jexl2.DebugInfo("req", 1, 1);
+
         // ruleid: java.expression-injection
         jexl2Field.createExpression(expr).evaluate(ctx);
+        // ruleid: java.expression-injection
+        jexl2Field.createExpression(expr, info2).evaluate(ctx);
+        // ruleid: java.expression-injection
+        jexl2Field.createExpression(expr, null).evaluate(ctx);
         // ruleid: java.expression-injection
         jexl2Field.createScript(script).execute(ctx);
         // ruleid: java.expression-injection
         new org.apache.commons.jexl2.JexlEngine().createExpression(expr).evaluate(ctx);
         var localJexl2 = new org.apache.commons.jexl2.JexlEngine();
+        // ruleid: java.expression-injection
+        localJexl2.createExpression(expr, info2).evaluate(ctx);
         // ruleid: java.expression-injection
         localJexl2.createScript(script, null, new String[] { "x" }).execute(ctx, 1);
         // ruleid: java.expression-injection
@@ -299,6 +488,8 @@ class LegacyJexl2Servlet extends HttpServlet {
 
         // ok: java.expression-injection
         jexl2Field.createExpression("input.length()").evaluate(ctx);
+        // ok: java.expression-injection
+        jexl2Field.createExpression("input.length()", new org.apache.commons.jexl2.DebugInfo(expr, 1, 1)).evaluate(ctx);
         // ok: java.expression-injection
         jexl2Field.createScript("return input").execute(ctx);
         // ok: java.expression-injection

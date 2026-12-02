@@ -129,8 +129,9 @@ public class CalcController {
   reported.
 - An Apache Commons JEXL 3 engine built with allow-list `new JexlSandbox(false)` or explicit safe
   `JexlPermissions` is recognised when configured inline, in a local variable, in a builder
-  variable, or in a field of the same class; an engine returned by a helper method or configured in
-  another class is not recognised, so its calls are reported.
+  variable, or in a field initializer of the same class; an engine initialised in a constructor,
+  returned by a helper method or configured in another class is not recognised, so its calls are
+  reported.
 - Allow-list lookups are recognised as `Map.of(...)` of constants and as `valueOf` of an enum
   declared in the same file; an enum nested in a nested class and named from outside that class
   (`Inner.Kind.valueOf`) may still pass the request data on, and a lookup in any other map yields

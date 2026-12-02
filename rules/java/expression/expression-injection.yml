@@ -449,38 +449,56 @@ rules:
               metavariable: $M
               regex: ^(eval|evalToString|evalToBoolean|executeExpression|executeSetExpression)$
           - focus-metavariable: $X
-      # Apache Commons JEXL 3 (JexlEngine, JxltEngine) and JEXL 2 (JexlEngine): request data in
-      # the expression, script or template text. Engines explicitly built with an allow-list
-      # JexlSandbox(false, ...) or safe JexlPermissions (RESTRICTED, SECURE, NONE, create(...), or
-      # non-empty parse(...)) are excluded; JexlSandbox() and JexlSandbox(true, ...) are denylists
-      # and stay reported. Receiver binding and safe-builder checks live in exclusions to keep the
-      # prefilter CNF small.
+      # Apache Commons JEXL 3 (JexlEngine, JxltEngine): request data in the expression, script or
+      # template text. Engines explicitly built with an allow-list JexlSandbox(false, ...) or safe
+      # JexlPermissions (RESTRICTED, SECURE, NONE, create(...), or non-empty parse(...)) are
+      # excluded; JexlSandbox() and JexlSandbox(true, ...) are denylists and stay reported.
+      # Receiver binding and safe-builder checks live in exclusions to keep the prefilter CNF small.
       - patterns:
           - pattern-either: &jexl-calls
               - pattern: $E.createExpression($EXPR)
-              - pattern: $E.createExpression((org.apache.commons.jexl3.JexlInfo $INFO), $EXPR)
+              - pattern: $E.createExpression($INFO, $EXPR)
               - pattern: $E.createScript($EXPR, ...)
-              - pattern: $E.createScript((org.apache.commons.jexl3.JexlInfo $INFO), $EXPR, ...)
+              - patterns:
+                  - pattern: $E.createScript($INFO, $EXPR, ...)
+                  - pattern-not: $E.createScript((String $S), ...)
+              - patterns:
+                  - pattern: $E.createScript($FEAT, $INFO, $EXPR, ...)
+                  - pattern-not: $E.createScript($A, (String $S), ...)
               - pattern: $E.createTemplate($EXPR, ...)
-              - pattern: $E.createTemplate($PREFIX, (java.io.Reader $EXPR), ...)
-              - pattern: $E.createTemplate($PREFIX, new java.io.StringReader($EXPR), ...)
-          # Require $E to be a JEXL 3 JexlEngine/JxltEngine or JEXL 2 JexlEngine (typed, inline
-          # builder/factory, or var-inferred from a JexlBuilder / createJxltEngine()).
+              - patterns:
+                  - pattern: $E.createTemplate($INFO, $EXPR, ...)
+                  - pattern-not: $E.createTemplate((String $S), (String $P), ...)
+              - patterns:
+                  - pattern: $E.createTemplate($INFO, $PREFIX, $EXPR, ...)
+                  - metavariable-type:
+                      metavariable: $EXPR
+                      types:
+                        - java.io.Reader
+                        - java.io.StringReader
+                        - java.io.BufferedReader
+                        - java.io.InputStreamReader
+                        - java.io.CharArrayReader
+          # Require $E to be a JEXL 3 JexlEngine or JxltEngine (typed, inline builder/factory, or
+          # var-inferred from a JexlBuilder / createJxltEngine()).
           - pattern-not:
               patterns:
                 - pattern-either: *jexl-calls
                 - pattern-not: (org.apache.commons.jexl3.JexlEngine $E).$JM(...)
                 - pattern-not: (org.apache.commons.jexl3.JxltEngine $E).$JM(...)
-                - pattern-not: (org.apache.commons.jexl2.JexlEngine $E).$JM(...)
                 - pattern-not: new org.apache.commons.jexl3.JexlBuilder(). ... .create().$JM(...)
                 - pattern-not: new org.apache.commons.jexl3.JexlBuilder(). ... .create().createJxltEngine(...).$JM(...)
                 - pattern-not: (org.apache.commons.jexl3.JexlBuilder $B).create().$JM(...)
+                - pattern-not: (org.apache.commons.jexl3.JexlBuilder $B).create().createJxltEngine(...).$JM(...)
                 - pattern-not: (org.apache.commons.jexl3.JexlEngine $P).createJxltEngine(...).$JM(...)
                 - pattern-not-inside: |
                     $E = new org.apache.commons.jexl3.JexlBuilder(). ... .create();
                     ...
                 - pattern-not-inside: |
                     $E = (org.apache.commons.jexl3.JexlBuilder $B).create();
+                    ...
+                - pattern-not-inside: |
+                    $E = (org.apache.commons.jexl3.JexlBuilder $B).create().createJxltEngine(...);
                     ...
                 - pattern-not-inside: |
                     $E = (org.apache.commons.jexl3.JexlEngine $P).createJxltEngine(...);
@@ -490,6 +508,23 @@ rules:
                     ...
                     $E = $P.createJxltEngine(...);
                     ...
+                - pattern-not-inside: |
+                    $P = (org.apache.commons.jexl3.JexlBuilder $B).create();
+                    ...
+                    $E = $P.createJxltEngine(...);
+                    ...
+                - pattern-not:
+                    patterns:
+                      - pattern-inside: |
+                          $P = new org.apache.commons.jexl3.JexlBuilder(). ... .create();
+                          ...
+                      - pattern: $P.createJxltEngine(...).$JM(...)
+                - pattern-not:
+                    patterns:
+                      - pattern-inside: |
+                          $P = (org.apache.commons.jexl3.JexlBuilder $B).create();
+                          ...
+                      - pattern: $P.createJxltEngine(...).$JM(...)
           # Safe inline JexlBuilder with allow-list JexlSandbox(false, ...) (direct or var-held).
           - pattern-not: new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox(new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...)). ... .create().$JM(...)
           - pattern-not: new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox(new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...)). ... .create().createJxltEngine(...).$JM(...)
@@ -501,7 +536,7 @@ rules:
                 - pattern-either:
                     - pattern: new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox($SB). ... .create().$JM(...)
                     - pattern: new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox($SB). ... .create().createJxltEngine(...).$JM(...)
-          # Safe inline JexlBuilder with safe JexlPermissions (direct or var-held).
+          # Safe inline JexlBuilder with safe JexlPermissions (direct, static import, or var-held).
           - pattern-not:
               patterns:
                 - pattern-either:
@@ -509,7 +544,7 @@ rules:
                     - pattern: new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PERM). ... .create().createJxltEngine(...).$JM(...)
                 - metavariable-regex: &jexl-safe-perms
                     metavariable: $PERM
-                    regex: ^(org\.apache\.commons\.jexl3\.introspection\.)?JexlPermissions\.((RESTRICTED|SECURE|NONE)(\s*\.compose\([\s\S]*\))?|create\([\s\S]*\)|parse\(\s*[^)\s][\s\S]*\))$
+                    regex: ^(((org\.apache\.commons\.jexl3\.introspection\.)?JexlPermissions\.)?(RESTRICTED|SECURE|NONE)(\s*\.compose\([\s\S]*\))?|(org\.apache\.commons\.jexl3\.introspection\.)?JexlPermissions\.(create\([\s\S]*\)|parse\(\s*(?!["']\s*["'](?:\s*,\s*["']\s*["'])*\s*\))[^)\s][\s\S]*\)))$
           - pattern-not:
               patterns:
                 - pattern-inside: |
@@ -519,85 +554,102 @@ rules:
                 - pattern-either:
                     - pattern: new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PV). ... .create().$JM(...)
                     - pattern: new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PV). ... .create().createJxltEngine(...).$JM(...)
-          # Safe JexlEngine (or JxltEngine created from it) in a local variable or class field.
+          # Safe JexlEngine (or JxltEngine created from it) in a local variable or class field,
+          # accessed directly or via `this.`.
           - pattern-not:
               patterns:
-                - pattern-inside: |
-                    $P = new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox(new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...)). ... .create();
-                    ...
                 - pattern-either:
-                    - pattern: $P.$JM(...)
-                    - pattern: $P.createJxltEngine(...).$JM(...)
+                    - pattern-inside: |
+                        $P = new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox(new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...)). ... .create();
+                        ...
+                    - pattern-inside: |
+                        $SB = new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...);
+                        ...
+                        $P = new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox($SB). ... .create();
+                        ...
                     - patterns:
                         - pattern-inside: |
-                            $E = $P.createJxltEngine(...);
+                            $P = new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PERM). ... .create();
                             ...
-                        - pattern: $E.$JM(...)
-          - pattern-not:
-              patterns:
-                - pattern-inside: |
-                    $SB = new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...);
-                    ...
-                    $P = new org.apache.commons.jexl3.JexlBuilder(). ... .sandbox($SB). ... .create();
-                    ...
-                - pattern: $P.$JM(...)
-          - pattern-not:
-              patterns:
-                - pattern-inside: |
-                    $P = new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PERM). ... .create();
-                    ...
-                - metavariable-regex: *jexl-safe-perms
-                - pattern-either:
-                    - pattern: $P.$JM(...)
-                    - pattern: $P.createJxltEngine(...).$JM(...)
+                        - metavariable-regex: *jexl-safe-perms
                     - patterns:
                         - pattern-inside: |
-                            $E = $P.createJxltEngine(...);
+                            $PV = $PERM;
                             ...
-                        - pattern: $E.$JM(...)
+                            $P = new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PV). ... .create();
+                            ...
+                        - metavariable-regex: *jexl-safe-perms
+                - pattern-either:
+                    - pattern: $P.$JM(...)
+                    - pattern: this.$P.$JM(...)
+                    - pattern: $P.createJxltEngine(...).$JM(...)
+                    - pattern: this.$P.createJxltEngine(...).$JM(...)
+                    - patterns:
+                        - pattern-either:
+                            - pattern-inside: |
+                                $F = $P.createJxltEngine(...);
+                                ...
+                            - pattern-inside: |
+                                $F = this.$P.createJxltEngine(...);
+                                ...
+                        - pattern-either:
+                            - pattern: $F.$JM(...)
+                            - pattern: this.$F.$JM(...)
+          # Safe multi-statement JexlBuilder variable ($B.sandbox(...) or $B.permissions(...),
+          # direct or via $SB / $PV variable, producing a JexlEngine or JxltEngine).
           - pattern-not:
               patterns:
-                - pattern-inside: |
-                    $PV = $PERM;
-                    ...
-                    $P = new org.apache.commons.jexl3.JexlBuilder(). ... .permissions($PV). ... .create();
-                    ...
-                - metavariable-regex: *jexl-safe-perms
-                - pattern: $P.$JM(...)
-          # Safe multi-statement JexlBuilder variable ($B.sandbox(false) or $B.permissions(safe)).
-          - pattern-not:
-              patterns:
-                - pattern-inside: |
-                    $B.sandbox(new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...));
-                    ...
+                - pattern-either:
+                    - pattern-inside: |
+                        $B.sandbox(new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...));
+                        ...
+                    - pattern-inside: |
+                        $SB = new org.apache.commons.jexl3.introspection.JexlSandbox(false, ...);
+                        ...
+                        $B.sandbox($SB);
+                        ...
+                    - patterns:
+                        - pattern-inside: |
+                            $B.permissions($PERM);
+                            ...
+                        - metavariable-regex: *jexl-safe-perms
+                    - patterns:
+                        - pattern-inside: |
+                            $PV = $PERM;
+                            ...
+                            $B.permissions($PV);
+                            ...
+                        - metavariable-regex: *jexl-safe-perms
                 - metavariable-regex:
                     metavariable: $B
                     regex: ^[a-zA-Z_$]\w*$
                 - pattern-either:
                     - pattern: $B.create().$JM(...)
+                    - pattern: $B.create().createJxltEngine(...).$JM(...)
                     - patterns:
                         - pattern-inside: |
-                            $E = $B.create();
+                            $F = $B.create().createJxltEngine(...);
                             ...
-                        - pattern: $E.$JM(...)
-          - pattern-not:
-              patterns:
-                - pattern-inside: |
-                    $B.permissions($PERM);
-                    ...
-                - metavariable-regex:
-                    metavariable: $B
-                    regex: ^[a-zA-Z_$]\w*$
-                - metavariable-regex: *jexl-safe-perms
-                - pattern-either:
-                    - pattern: $B.create().$JM(...)
+                        - pattern: $F.$JM(...)
                     - patterns:
                         - pattern-inside: |
-                            $E = $B.create();
+                            $P = $B.create();
                             ...
-                        - pattern: $E.$JM(...)
+                        - pattern-either:
+                            - pattern: $P.$JM(...)
+                            - pattern: $P.createJxltEngine(...).$JM(...)
+                            - patterns:
+                                - pattern-inside: |
+                                    $F = $P.createJxltEngine(...);
+                                    ...
+                                - pattern: $F.$JM(...)
           - focus-metavariable: $EXPR
-      # Apache Commons JEXL 2 UnifiedJEXL: unified expression/template parsed from request data.
+      # Apache Commons JEXL 2 (JexlEngine, UnifiedJEXL): expression/script/template parsed from
+      # request data. Kept separate because JEXL 2 createExpression(expr, info) takes the expression
+      # first, opposite to JEXL 3 createExpression(info, expr).
       - patterns:
-          - pattern: (org.apache.commons.jexl2.UnifiedJEXL $U).parse($EXPR)
+          - pattern-either:
+              - pattern: (org.apache.commons.jexl2.JexlEngine $E).createExpression($EXPR, ...)
+              - pattern: (org.apache.commons.jexl2.JexlEngine $E).createScript($EXPR, ...)
+              - pattern: (org.apache.commons.jexl2.UnifiedJEXL $U).parse($EXPR)
           - focus-metavariable: $EXPR
