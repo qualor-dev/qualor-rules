@@ -110,9 +110,9 @@ must-find:
   - { rule: csharp.zip-slip, line: 717, why: "BuildPath(entry, destDir): expression-bodied helper returning entry.FullName" }
   - { rule: csharp.zip-slip, line: 734, why: "WritePending(entry): archive entry path passed across methods through field _pending" }
   # JWT unverified: conditional false, local delegate variable, and method group (OpenGrep Known limits; engine resolves all).
-  - { rule: csharp.jwt-unverified, line: 636, why: "parameters.RequireSignedTokens = shouldVerify ? true : false: engine inspects conditional branches" }
-  - { rule: csharp.jwt-unverified, line: 641, why: "parameters.SignatureValidator = parseOnly: engine follows local delegate variable" }
-  - { rule: csharp.jwt-unverified, line: 645, why: "parameters.SignatureValidator = ParseOnlyMethod: engine checks in-compilation method group body" }
+  - { rule: csharp.jwt-unverified, line: 648, why: "parameters.RequireSignedTokens = shouldVerify ? true : false: engine inspects conditional branches" }
+  - { rule: csharp.jwt-unverified, line: 653, why: "parameters.SignatureValidator = parseOnly: engine follows local delegate variable" }
+  - { rule: csharp.jwt-unverified, line: 657, why: "parameters.SignatureValidator = ParseOnlyMethod: engine checks in-compilation method group body" }
   # CORS credentials: local delegate, method group, conditional wildcard, and const attribute argument (OpenGrep Known limits; engine resolves all).
   - { rule: csharp.cors-credentials, line: 337, why: "policy.SetIsOriginAllowed(allowAll): engine follows local delegate variable" }
   - { rule: csharp.cors-credentials, line: 340, why: "policy.SetIsOriginAllowed(AlwaysAllow): engine checks in-compilation method group body" }
@@ -166,7 +166,7 @@ must-stay-quiet:
   - { rule: csharp.zip-slip, line: 745, why: "if (name.Contains('/') || name.Contains('\\\\')) continue: engine recognises both-separator checks" }
   - { rule: csharp.zip-slip, line: 759, why: "full.StartsWith($\"{root}{Path.DirectorySeparatorChar}\"): engine reads interpolated prefix text" }
   # JWT unverified: unrelated type property (OpenGrep matches by name; engine binds to TokenValidationParameters).
-  - { rule: csharp.jwt-unverified, line: 657, why: "other.RequireSignedTokens = false: engine binds by TokenValidationParameters type" }
+  - { rule: csharp.jwt-unverified, line: 669, why: "other.RequireSignedTokens = false: engine binds by TokenValidationParameters type" }
   # CORS credentials: unrelated builder type (OpenGrep matches by name; engine binds to CorsPolicyBuilder).
   - { rule: csharp.cors-credentials, line: 360, why: "custom.AllowAnyOrigin().AllowCredentials(): engine binds by CorsPolicyBuilder type" }
   # CSRF disabled: unrelated DisableAntiforgery method (OpenGrep matches by name; engine binds to RoutingEndpointConventionBuilderExtensions).
@@ -187,7 +187,7 @@ reported-todook:
   - { rule: csharp.weak-cipher, line: 269, why: "single-block ECB usage is reported like any other CipherMode.ECB assignment" }
   - { rule: csharp.xxe, line: 255, why: "an XmlUrlResolver on a document loaded only through a reader that refuses DTDs" }
   - { rule: csharp.zip-slip, line: 771, why: "an inline Path.GetFullPath containment check on a path built again at the sink" }
-  - { rule: csharp.jwt-unverified, line: 666, why: "handler.ReadJwtToken(rawToken) in a helper whose caller verifies the token" }
+  - { rule: csharp.jwt-unverified, line: 678, why: "handler.ReadJwtToken(rawToken) in a helper whose caller verifies the token" }
   - { rule: csharp.insecure-cookie, line: 451, why: "new CookieOptions { Path = \"/\" } whose Secure/HttpOnly flags are set inside helper HardenCookie(delegated)" }
 # Fixture lines that cannot compile in any form (an intentionally invalid shape); excluded from the engine comparison.
 uncompilable:

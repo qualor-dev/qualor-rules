@@ -6,17 +6,31 @@ using System.Threading.Tasks;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
-// Top-level statements: reading a JWT header and validating in top-level scope is safe.
+// Top-level statements: reading a JWT header and validating in top-level scope or a top-level
+// Minimal API lambda is safe.
 var topJwtHandler = new JwtSecurityTokenHandler();
 var topJsonHandler = new JsonWebTokenHandler();
 var topParams = new TokenValidationParameters();
+Func<string> topSyncLambda = () =>
+{
+    topJwtHandler.ValidateToken("eyJ.eyJ.sig", topParams, out _);
+    // ok: csharp.jwt-unverified
+    return topJwtHandler.ReadJwtToken("eyJ.eyJ.sig").Subject;
+};
+Func<Task<string>> topAsyncLambda = async () =>
+{
+    await topJsonHandler.ValidateTokenAsync("eyJ.eyJ.sig", topParams);
+    // ok: csharp.jwt-unverified
+    return topJsonHandler.ReadJsonWebToken("eyJ.eyJ.sig").Subject;
+};
+
 // ok: csharp.jwt-unverified
 var topHeader = topJwtHandler.ReadJwtToken("eyJ.eyJ.sig").Header;
 topJwtHandler.ValidateToken("eyJ.eyJ.sig", topParams, out _);
 // ok: csharp.jwt-unverified
 var topPreview = topJsonHandler.ReadJsonWebToken("eyJ.eyJ.sig");
 _ = topJsonHandler.ValidateTokenAsync("eyJ.eyJ.sig", topParams);
-_ = (topHeader, topPreview);
+_ = (topHeader, topPreview, topSyncLambda, topAsyncLambda);
 
 public class UnsafeJwtValidation
 {
@@ -534,17 +548,15 @@ public class SafeJwtValidation
     public SafeJwtValidation(JwtSecurityTokenHandler handler, string rawToken, TokenValidationParameters parameters)
     {
         // ok: csharp.jwt-unverified
-        var header = handler.ReadJwtToken(rawToken).Header;
+        _ = handler.ReadJwtToken(rawToken).Header;
         handler.ValidateToken(rawToken, parameters, out _);
-        _ = header;
     }
 
     public SafeJwtValidation(JsonWebTokenHandler handler, string rawToken, TokenValidationParameters parameters)
     {
         // ok: csharp.jwt-unverified
-        var preview = handler.ReadJsonWebToken(rawToken);
+        _ = handler.ReadJsonWebToken(rawToken).Kid;
         _ = handler.ValidateTokenAsync(rawToken, parameters);
-        _ = preview;
     }
 
     public void PreParseThenValidateInLambdas(JwtSecurityTokenHandler jwtHandler, JsonWebTokenHandler jsonHandler, string rawToken, TokenValidationParameters parameters)
@@ -675,4 +687,82 @@ public class AcmeTokenReader
 public class AcmeValidationOptions
 {
     public bool RequireSignedTokens { get; set; }
+}
+
+// Block-scoped namespace regression: ValidateToken / ValidateTokenAsync in one method or
+// constructor must not suppress unverified ReadJwtToken / ReadJsonWebToken calls in sibling
+// methods, sibling constructors, or peer classes inside the same namespace block.
+namespace JwtNamespaceRegression
+{
+    public class ValidatingService
+    {
+        public ValidatingService(JwtSecurityTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+        {
+            handler.ValidateToken(rawToken, parameters, out _);
+            // ok: csharp.jwt-unverified
+            _ = handler.ReadJwtToken(rawToken).Subject;
+        }
+
+        public ValidatingService(JsonWebTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+        {
+            _ = handler.ValidateTokenAsync(rawToken, parameters);
+            // ok: csharp.jwt-unverified
+            _ = handler.ReadJsonWebToken(rawToken).Subject;
+        }
+
+        public ValidatingService(JwtSecurityTokenHandler handler, string rawToken)
+        {
+            // ruleid: csharp.jwt-unverified
+            _ = handler.ReadJwtToken(rawToken).Subject;
+        }
+
+        public ValidatingService(JsonWebTokenHandler handler, string rawToken)
+        {
+            // ruleid: csharp.jwt-unverified
+            _ = handler.ReadJsonWebToken(rawToken).Subject;
+        }
+
+        public ClaimsPrincipal ValidateSync(JwtSecurityTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+        {
+            // ok: csharp.jwt-unverified
+            var header = handler.ReadJwtToken(rawToken).Header;
+            _ = header;
+            return handler.ValidateToken(rawToken, parameters, out _);
+        }
+
+        public async Task<TokenValidationResult> ValidateAsync(JsonWebTokenHandler handler, string rawToken, TokenValidationParameters parameters)
+        {
+            // ok: csharp.jwt-unverified
+            var preview = handler.ReadJsonWebToken(rawToken);
+            _ = preview;
+            return await handler.ValidateTokenAsync(rawToken, parameters);
+        }
+
+        public string UnvalidatedSiblingReadJwt(JwtSecurityTokenHandler handler, string rawToken)
+        {
+            // ruleid: csharp.jwt-unverified
+            return handler.ReadJwtToken(rawToken).Subject;
+        }
+
+        public string UnvalidatedSiblingReadJson(JsonWebTokenHandler handler, string rawToken)
+        {
+            // ruleid: csharp.jwt-unverified
+            return handler.ReadJsonWebToken(rawToken).Subject;
+        }
+    }
+
+    public class UnvalidatedPeerService
+    {
+        public string ReadJwtOnly(JwtSecurityTokenHandler handler, string rawToken)
+        {
+            // ruleid: csharp.jwt-unverified
+            return handler.ReadJwtToken(rawToken).Subject;
+        }
+
+        public string ReadJsonOnly(JsonWebTokenHandler handler, string rawToken)
+        {
+            // ruleid: csharp.jwt-unverified
+            return handler.ReadJsonWebToken(rawToken).Subject;
+        }
+    }
 }
