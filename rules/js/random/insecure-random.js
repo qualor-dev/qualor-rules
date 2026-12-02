@@ -38,12 +38,30 @@ function unsafeSecurityVariables(session, user, res) {
     authToken: Math.random().toString(36).slice(2),
     // ruleid: js.insecure-random
     userPin: Math.floor(1000 + Math.random() * 9000),
+    // ruleid: js.insecure-random
+    'X-CSRF-Token': Math.random().toString(36).slice(2),
   };
+
+  // Array.from and .map token/secret builders inside a non-security-named function.
+  const builtToken = Array.from(
+    { length: 32 },
+    // ruleid: js.insecure-random
+    () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)],
+  ).join('');
+
+  const builtSecret = [...Array(32)]
+    // ruleid: js.insecure-random
+    .map(() => Math.floor(Math.random() * 16).toString(16))
+    .join('');
 
   // ruleid: js.insecure-random
   res.cookie('session_id', Math.random().toString(36).slice(2));
   // ruleid: js.insecure-random
   res.cookie('csrfToken', Math.random().toString(16).slice(2));
+  // ruleid: js.insecure-random
+  res.setCookie('auth_token', Math.random().toString(36).slice(2));
+  // ruleid: js.insecure-random
+  res.cookies.set('session_id', Math.random().toString(36).slice(2));
 
   return {
     sessionToken,
@@ -57,6 +75,8 @@ function unsafeSecurityVariables(session, user, res) {
     pkceVerifier,
     password,
     payload,
+    builtToken,
+    builtSecret,
   };
 }
 
@@ -129,7 +149,11 @@ function safeNonSecurityMathRandom(baseMs, width, colors, items, res) {
   res.cookie('ab_variant', Math.random() < 0.5 ? 'a' : 'b');
 
   // Property named retryDelay on a security-named service object stays quiet.
-  const tokenService = { retryDelay: 0 };
+  const tokenService = {
+    retryDelay: 0,
+    // ok: js.insecure-random
+    nextJitter: () => Math.random() * 250,
+  };
   // ok: js.insecure-random
   tokenService.retryDelay = Math.random() * 250;
 

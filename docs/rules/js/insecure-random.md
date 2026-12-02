@@ -13,12 +13,14 @@
 <!-- begin: what-it-finds -->
 Calls to `Math.random()` in security-sensitive contexts:
 
-- assignments (including `+=`) to variables, object properties, or object-literal fields named for
-  security values such as tokens, secrets, passwords, nonces, salts, OTPs/PINs, session IDs,
-  CSRF/OAuth state, PKCE verifiers, JWT `jti` claims, API/signing/encryption keys, or
-  verification/reset/invite/recovery codes;
+- assignments (including `+=`) to variables, object properties, private class fields (`#secret`),
+  or object-literal fields named for security values such as tokens, secrets, passwords, nonces,
+  salts, OTPs/PINs, session IDs, CSRF/OAuth state, PKCE verifiers, JWT `jti` claims,
+  API/signing/encryption keys, or verification/reset/invite/recovery codes (including
+  `Array.from()` and `.map()` builders);
 - calls inside functions, arrow functions, or class methods with such names;
-- values passed to `res.cookie()` for session, authentication, token, or CSRF cookies.
+- values passed to `res.cookie()`, `reply.setCookie()`, or `cookies.set()` for session,
+  authentication, token, or CSRF cookies.
 
 Cryptographic generators (`crypto.randomBytes()`, `crypto.randomInt()`, `crypto.randomUUID()`,
 `crypto.getRandomValues()`), non-security uses of `Math.random()` (backoff jitter, animations,

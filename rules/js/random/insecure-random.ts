@@ -1,6 +1,15 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 
 export class AuthService {
+  // ruleid: js.insecure-random
+  #secret = Math.random().toString(36).slice(2);
+
+  rotate(): string {
+    // ruleid: js.insecure-random
+    this.#secret = Math.random().toString(36).slice(2);
+    return this.#secret;
+  }
+
   issueVerificationCode(): string {
     // ruleid: js.insecure-random
     return String(Math.floor(100000 + Math.random() * 900000));
