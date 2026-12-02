@@ -589,3 +589,43 @@ async def fastapi_regex_module(sep: str, rule: Rule):
     c = regex.fullmatch(r"[A-Za-z_]+", rule.name)
     return {"ok": all((a, b, c))}
 
+
+fake_escaper = None
+
+
+@app.route("/regex-mod-exact-and-alias")
+def regex_module_exact_and_alias():
+    q = request.args["q"]
+    # regex.Regex is a documented alias for regex.compile.
+    # ruleid: python.regex-injection
+    r1 = regex.Regex(q)
+    # ruleid: python.regex-injection
+    r2 = regex.Regex(pattern=q)
+    # ok: python.regex-injection
+    r3 = regex.Regex(SLUG).search(q)
+    # Sinks nested inside re.escape / regex.escape / map(..., escape) must still be reported.
+    # ruleid: python.regex-injection
+    n1 = re.escape(str(re.search(q, "text")))
+    # ruleid: python.regex-injection
+    n2 = list(map(re.escape, [str(re.compile(q))]))
+    # ruleid: python.regex-injection
+    n3 = regex.escape(str(regex.search(q, "text")))
+    # ruleid: python.regex-injection
+    n4 = list(map(regex.escape, [str(regex.compile(q))]))
+    return str((r1, r2, r3, n1, n2, n3, n4))
+
+
+@app.route("/regex-mod-fake-escape")
+def regex_local_shadow_escape():
+    # A shadowed local `regex` object's `.escape()` must not sanitize an `re` sink.
+    regex = fake_escaper
+    # ruleid: python.regex-injection
+    return str(re.compile(regex.escape(request.args["q"])))
+
+
+def regex_param_shadow_escape(regex):
+    # A shadowed parameter `regex` object's `.escape()` must not sanitize an `re` sink.
+    # ruleid: python.regex-injection
+    return re.compile(regex.escape(request.args["q"]))
+
+

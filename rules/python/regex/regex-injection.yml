@@ -5,11 +5,11 @@ rules:
     severity: WARNING
     message: >-
       Data from the HTTP request is used as a regular expression pattern (`re` or third-party
-      `regex`: compile(), search(), match(), fullmatch(), sub(), subn(), subf(), subfn(), split(),
-      splititer(), findall(), finditer()). A crafted pattern such as `(a+)+$` can make matching
-      take exponential time and tie up the server (ReDoS), or match more than intended. Escape
-      request text with `re.escape()` or `regex.escape()` before building a pattern, pick the
-      pattern from a fixed allow-list, or match request data against a constant pattern.
+      `regex`: compile(), Regex(), search(), match(), fullmatch(), sub(), subn(), subf(), subfn(),
+      split(), splititer(), findall(), finditer()). A crafted pattern such as `(a+)+$` can make
+      matching take exponential time and tie up the server (ReDoS), or match more than intended.
+      Escape request text with `re.escape()` or `regex.escape()` before building a pattern, pick
+      the pattern from a fixed allow-list, or match request data against a constant pattern.
     metadata:
       title: Regular expression built from HTTP request data (Python)
       quality: security
@@ -646,11 +646,27 @@ rules:
                         $DEFAULT = $ANY
                         ...
       # re.escape() and regex.escape() make request text match only itself (also mapped over a
-      # list, as the re docs show for alternatives).
+      # list, as the re docs show for alternatives). `exact: true` cleans only the call's return
+      # value so sinks nested inside its arguments are still checked; `regex.escape` is guarded by
+      # `import regex` and shadowing exclusions so a look-alike cannot sanitize `re` calls.
       - pattern: re.escape(...)
+        exact: true
       - pattern: map(re.escape, ...)
-      - pattern: regex.escape(...)
-      - pattern: map(regex.escape, ...)
+        exact: true
+      - exact: true
+        patterns:
+          - pattern-inside: |
+              import regex
+              ...
+          - pattern-not-inside: |
+              regex = $LOCAL
+              ...
+          - pattern-not-inside: |
+              def $FN(..., regex, ...):
+                ...
+          - pattern-either:
+              - pattern: regex.escape(...)
+              - pattern: map(regex.escape, ...)
     pattern-sinks:
       # The pattern of the re module's functions (not the subject, the replacement or the flags).
       - patterns:
@@ -689,6 +705,7 @@ rules:
                 ...
           - pattern-either:
               - pattern: regex.compile($PATTERN, ...)
+              - pattern: regex.Regex($PATTERN, ...)
               - pattern: regex.search($PATTERN, ...)
               - pattern: regex.match($PATTERN, ...)
               - pattern: regex.fullmatch($PATTERN, ...)
@@ -701,6 +718,7 @@ rules:
               - pattern: regex.findall($PATTERN, ...)
               - pattern: regex.finditer($PATTERN, ...)
               - pattern: regex.compile(..., pattern=$PATTERN, ...)
+              - pattern: regex.Regex(..., pattern=$PATTERN, ...)
               - pattern: regex.search(..., pattern=$PATTERN, ...)
               - pattern: regex.match(..., pattern=$PATTERN, ...)
               - pattern: regex.fullmatch(..., pattern=$PATTERN, ...)

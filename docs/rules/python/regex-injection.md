@@ -9,10 +9,10 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data used as a regular expression pattern: the pattern argument of `re` and
-third-party `regex` functions (`compile()`, `search()`, `match()`, `fullmatch()`, `sub()`,
-`subn()`, `subf()`, `subfn()`, `split()`, `splititer()`, `findall()`, and `finditer()`), in Flask,
-Django, and FastAPI applications. Request data used as the text to search or replace is fine and
-not reported.
+third-party `regex` functions (`compile()`, `Regex()`, `search()`, `match()`, `fullmatch()`,
+`sub()`, `subn()`, `subf()`, `subfn()`, `split()`, `splititer()`, `findall()`, and `finditer()`),
+in Flask, Django, and FastAPI applications. Request data used as the text to search or replace is
+fine and not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
