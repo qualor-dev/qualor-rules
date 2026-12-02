@@ -16,7 +16,11 @@ Request Forgery (antiforgery) validation:
 
 - `[IgnoreAntiforgeryToken]` and `[IgnoreAntiforgeryTokenAttribute]` applied to MVC controllers,
   Razor Pages `PageModel` classes, or action methods (with or without named arguments such as
-  `Order`), and `new IgnoreAntiforgeryTokenAttribute()` added as a filter;
+  `Order`);
+- Global MVC `FilterCollection` registrations via `new IgnoreAntiforgeryTokenAttribute()`,
+  `Add<IgnoreAntiforgeryTokenAttribute>()`, `AddService<IgnoreAntiforgeryTokenAttribute>()`,
+  `Add(typeof(IgnoreAntiforgeryTokenAttribute))`, or
+  `AddService(typeof(IgnoreAntiforgeryTokenAttribute))`;
 - Minimal API `.DisableAntiforgery()` (or static
   `RoutingEndpointConventionBuilderExtensions.DisableAntiforgery(...)`) called on an endpoint or
   route group.
@@ -91,12 +95,14 @@ public class AccountController : Controller
 <!-- begin: known-limits -->
 Under `qualor dotnet end`, Qualor's Roslyn engine checks this rule in OpenGrep's place on compiled
 projects, matching by semantic types rather than syntax. It also catches custom attributes deriving
-from `IgnoreAntiforgeryTokenAttribute`, keeps unrelated methods named `DisableAntiforgery()` quiet,
-and reads all C# the compiler accepts. The engine's own limits are listed in the
-[models' README](../../../models/README.md), sections "Misuse rules" and "Known limits". The bullets
-below describe the OpenGrep rule:
+from `IgnoreAntiforgeryTokenAttribute` and C# 10 attributes applied to Minimal API lambda handlers,
+keeps unrelated methods named `DisableAntiforgery()` quiet, and reads all C# the compiler accepts.
+The engine's own limits are listed in the [models' README](../../../models/README.md), sections
+"Misuse rules" and "Known limits". The bullets below describe the OpenGrep rule:
 
-- A custom attribute class subclassing `IgnoreAntiforgeryTokenAttribute` is missed.
+- A custom attribute class subclassing `IgnoreAntiforgeryTokenAttribute` and C# 10 attributes on
+  Minimal API lambda handlers (`[IgnoreAntiforgeryToken] () => ...`, dropped by OpenGrep 1.30's C#
+  parser) are missed.
 - An unrelated type's method named `DisableAntiforgery()` is reported.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax such as `$$"""` raw strings or
   bodyless type declarations) is skipped; findings in the skipped region are lost.
@@ -110,6 +116,7 @@ below describe the OpenGrep rule:
 - <https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html>
 - <https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.ignoreantiforgerytokenattribute>
+- <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.filters.filtercollection>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.routingendpointconventionbuilderextensions.disableantiforgery>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.validateantiforgerytokenattribute>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.autovalidateantiforgerytokenattribute>

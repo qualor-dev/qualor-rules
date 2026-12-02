@@ -118,8 +118,9 @@ must-find:
   - { rule: csharp.cors-credentials, line: 340, why: "policy.SetIsOriginAllowed(AlwaysAllow): engine checks in-compilation method group body" }
   - { rule: csharp.cors-credentials, line: 345, why: "policy.WithOrigins(isDev ? \"*\" : ...): engine inspects conditional branches" }
   - { rule: csharp.cors-credentials, line: 352, why: "[EnableCors(AnyOrigin, ...)]: engine resolves const field values in attribute arguments" }
-  # CSRF disabled: derived attribute subclassing IgnoreAntiforgeryTokenAttribute (OpenGrep Known limit; engine resolves inheritance).
-  - { rule: csharp.csrf-disabled, line: 141, why: "[CustomIgnoreAntiforgery]: engine checks attribute type inheritance" }
+  # CSRF disabled: derived attribute and C# 10 lambda attribute (OpenGrep Known limits; engine resolves both).
+  - { rule: csharp.csrf-disabled, line: 153, why: "[CustomIgnoreAntiforgery]: engine checks attribute type inheritance" }
+  - { rule: csharp.csrf-disabled, line: 162, why: "[IgnoreAntiforgeryToken] () => Results.Ok(): engine inspects lambda attributes that OpenGrep 1.30 drops" }
   # Insecure cookie: target-typed new() and conditional false (OpenGrep Known limits; engine resolves both).
   - { rule: csharp.insecure-cookie, line: 312, why: "CookieOptions targetTyped = new() { Path = \"/\" }: engine matches target-typed constructor calls" }
   - { rule: csharp.insecure-cookie, line: 316, why: "options.Secure = isDev ? false : true: engine inspects conditional branches" }
@@ -169,7 +170,7 @@ must-stay-quiet:
   # CORS credentials: unrelated builder type (OpenGrep matches by name; engine binds to CorsPolicyBuilder).
   - { rule: csharp.cors-credentials, line: 360, why: "custom.AllowAnyOrigin().AllowCredentials(): engine binds by CorsPolicyBuilder type" }
   # CSRF disabled: unrelated DisableAntiforgery method (OpenGrep matches by name; engine binds to RoutingEndpointConventionBuilderExtensions).
-  - { rule: csharp.csrf-disabled, line: 149, why: "custom.DisableAntiforgery(): engine binds by RoutingEndpointConventionBuilderExtensions declaring type" }
+  - { rule: csharp.csrf-disabled, line: 170, why: "custom.DisableAntiforgery(): engine binds by RoutingEndpointConventionBuilderExtensions declaring type" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:

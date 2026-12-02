@@ -62,6 +62,14 @@ public class UnsafeGlobalFilterAndMinimalApi
         {
             // ruleid: csharp.csrf-disabled
             options.Filters.Add(new IgnoreAntiforgeryTokenAttribute());
+            // ruleid: csharp.csrf-disabled
+            options.Filters.Add<IgnoreAntiforgeryTokenAttribute>();
+            // ruleid: csharp.csrf-disabled
+            options.Filters.AddService<IgnoreAntiforgeryTokenAttribute>();
+            // ruleid: csharp.csrf-disabled
+            options.Filters.Add(typeof(IgnoreAntiforgeryTokenAttribute));
+            // ruleid: csharp.csrf-disabled
+            options.Filters.AddService(typeof(IgnoreAntiforgeryTokenAttribute));
         });
     }
 
@@ -109,6 +117,10 @@ public class SafeGlobalAndMinimalApi
             options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
             // ok: csharp.csrf-disabled
             options.Filters.Add(new ValidateAntiForgeryTokenAttribute());
+            // ok: csharp.csrf-disabled
+            options.Filters.Add<AutoValidateAntiforgeryTokenAttribute>();
+            // ok: csharp.csrf-disabled
+            options.Filters.Add(typeof(ValidateAntiForgeryTokenAttribute));
         });
     }
 
@@ -140,6 +152,15 @@ public class CsrfLimits
     // todoruleid: csharp.csrf-disabled
     [CustomIgnoreAntiforgery]
     public void DerivedAttributeAction() { }
+
+    // C# 10 attributes on Minimal API lambda handlers are dropped by OpenGrep 1.30's C# parser
+    // (the Roslyn engine finds them).
+    public void LambdaAttributeHandler(WebApplication app)
+    {
+        app.MapPost("/lambda-hook",
+            // todoruleid: csharp.csrf-disabled
+            [IgnoreAntiforgeryToken] () => Results.Ok());
+    }
 
     // A non-ASP.NET method named DisableAntiforgery is reported by OpenGrep
     // (the Roslyn engine binds to RoutingEndpointConventionBuilderExtensions).

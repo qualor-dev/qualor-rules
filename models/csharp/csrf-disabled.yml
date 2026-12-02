@@ -3,16 +3,18 @@
 #
 # Sources (learn.microsoft.com): aspnet/core/security/anti-request-forgery,
 # dotnet/api/microsoft.aspnetcore.mvc.ignoreantiforgerytokenattribute,
+# microsoft.aspnetcore.mvc.filters.filtercollection,
 # microsoft.aspnetcore.builder.routingendpointconventionbuilderextensions.disableantiforgery,
 # microsoft.aspnetcore.mvc.validateantiforgerytokenattribute,
 # microsoft.aspnetcore.mvc.autovalidateantiforgerytokenattribute;
 # cheatsheetseries.owasp.org Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.
 #
 # Differences from the OpenGrep rule:
-# - `attributes` matches IgnoreAntiforgeryTokenAttribute and any custom subclass by semantic type
-#   (OpenGrep misses derived attributes).
-# - `calls` matches RoutingEndpointConventionBuilderExtensions.DisableAntiforgery by declaring type,
-#   so unrelated methods named DisableAntiforgery stay quiet.
+# - `attributes` matches IgnoreAntiforgeryTokenAttribute and any custom subclass by semantic type,
+#   including C# 10 attributes on Minimal API lambda handlers (OpenGrep drops lambda attributes and
+#   misses derived attributes).
+# - `calls` and `values` bind FilterCollection.Add / AddService and DisableAntiforgery by declaring
+#   type, so unrelated methods named DisableAntiforgery stay quiet and derived filter types match.
 rule: csharp.csrf-disabled
 kind: misuse
 misuse:
@@ -21,8 +23,25 @@ misuse:
   calls:
     - method: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute..ctor
       message: "constructs IgnoreAntiforgeryTokenAttribute to disable antiforgery validation"
+    - method: Microsoft.AspNetCore.Mvc.Filters.FilterCollection.Add
+      type-args:
+        - { arg: 0, type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute }
+      message: "adds IgnoreAntiforgeryTokenAttribute as a global MVC filter"
+    - method: Microsoft.AspNetCore.Mvc.Filters.FilterCollection.AddService
+      type-args:
+        - { arg: 0, type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute }
+      message: "adds IgnoreAntiforgeryTokenAttribute service as a global MVC filter"
     - method: Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.DisableAntiforgery
       message: "disables antiforgery validation on Minimal API endpoint"
+  values:
+    - method: Microsoft.AspNetCore.Mvc.Filters.FilterCollection.Add
+      args: [0]
+      typeof: [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute]
+      message: "adds IgnoreAntiforgeryTokenAttribute as a global MVC filter"
+    - method: Microsoft.AspNetCore.Mvc.Filters.FilterCollection.AddService
+      args: [0]
+      typeof: [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute]
+      message: "adds IgnoreAntiforgeryTokenAttribute service as a global MVC filter"
   attributes:
     - type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute
       message: "disables antiforgery validation"
