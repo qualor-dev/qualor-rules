@@ -9,9 +9,16 @@
 
 <!-- begin: what-it-finds -->
 HTTP request data in the text of an XPath expression (Jakarta Servlet, Spring MVC, Spring WebFlux,
-Jakarta REST): the expression given to `compile`, `evaluate` or `evaluateExpression` of a JAXP
-`javax.xml.xpath.XPath`. The document or `InputSource` the expression is evaluated against, the
-values of XPath variables, and encoded values are not reported.
+Jakarta REST):
+
+- JAXP `javax.xml.xpath.XPath`: `compile`, `evaluate` and `evaluateExpression`;
+- dom4j `Node` / `Document` / `Element` / `Branch` (`selectNodes`, `selectSingleNode`,
+  `selectObject`, `valueOf`, `numberValueOf`, `matches`, `createXPath`) and
+  `DocumentHelper.createXPath`;
+- JDOM2 `org.jdom2.xpath.XPathFactory.compile` and `XPathBuilder`.
+
+The document or `InputSource` evaluated against, XPath variable values, and encoded values are not
+reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -81,9 +88,14 @@ public class EmailController {
 ## How to fix
 
 <!-- begin: how-to-fix -->
-- Keep the expression constant and pass request values as XPath variables: write `$name` in the
-  expression and return the value from an `XPathVariableResolver` set with
-  `xpath.setXPathVariableResolver(...)` before the expression is compiled or evaluated.
+- Keep the expression constant and pass request values as XPath variables:
+  - JAXP: write `$name` in the expression and return the value from an `XPathVariableResolver` set
+    with `xpath.setXPathVariableResolver(...)` before compiling or evaluating;
+  - dom4j: pass a `SimpleVariableContext` (via `xpath.setVariableContext(ctx)` or
+    `DocumentHelper.createXPath(expr, ctx)`) with a constant expression;
+  - JDOM2: pass request values in the `variables` map of
+    `XPathFactory.instance().compile(expr, filter, variables)` or update them with
+    `XPathExpression.setVariable(...)` / `XPathBuilder.setVariable(...)`.
 - Or pick the expression or its parts from a fixed allow-list, or convert numbers with
   `Integer.parseInt` / `Long.parseLong`.
 - Where neither fits, encode the value with ESAPI `encodeForXPath`.
@@ -96,12 +108,13 @@ public class EmailController {
 - Spring WebFlux
 - Jakarta REST (JAX-RS)
 - `javax.xml.xpath`
+- dom4j
+- JDOM
 
 ## Known limits
 
 <!-- begin: known-limits -->
-- Only the JAXP `javax.xml.xpath` API is checked: the XPath methods of dom4j (`selectNodes`,
-  `createXPath`), JDOM and Jaxen are not.
+- Direct Jaxen (`org.jaxen.*`) XPath APIs are not checked.
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
@@ -134,6 +147,12 @@ public class EmailController {
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPathFactory.html>
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPathVariableResolver.html>
 - <https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPathExpression.html>
+- <https://dom4j.github.io/javadoc/2.1.3/org/dom4j/Node.html>
+- <https://dom4j.github.io/javadoc/2.1.3/org/dom4j/DocumentHelper.html>
+- <https://dom4j.github.io/javadoc/2.1.3/org/dom4j/XPath.html>
+- <https://www.jdom.org/docs/apidocs/org/jdom2/xpath/XPathFactory.html>
+- <https://www.jdom.org/docs/apidocs/org/jdom2/xpath/XPathExpression.html>
+- <https://www.jdom.org/docs/apidocs/org/jdom2/xpath/XPathBuilder.html>
 - <https://www.javadoc.io/static/org.owasp.esapi/esapi/2.7.0.0/org/owasp/esapi/Encoder.html>
 - <https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/servletrequest>
 - <https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletrequest>

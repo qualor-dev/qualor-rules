@@ -4,11 +4,12 @@ rules:
     languages: [java]
     severity: ERROR
     message: >-
-      Data from the HTTP request reaches the text of an XPath expression, so quotes and operators
-      in it can change what the expression selects (XPath injection), for example to match every
-      user of a login query. Keep the expression constant and pass the value as an XPath variable
-      (`$name` in the expression, its value from an XPathVariableResolver set with
-      setXPathVariableResolver), or encode it with ESAPI `encodeForXPath`.
+      Data from the HTTP request reaches the text of an XPath expression (JAXP javax.xml.xpath,
+      dom4j or JDOM2), so quotes and operators in it can change what the expression selects (XPath
+      injection), for example to match every user of a login query. Keep the expression constant
+      and pass the value as an XPath variable (`$name` resolved via JAXP `XPathVariableResolver`,
+      dom4j `VariableContext` / `SimpleVariableContext`, or JDOM2 `compile(..., variables)` /
+      `setVariable`), or encode it with ESAPI `encodeForXPath`.
     metadata:
       title: XPath expression built from HTTP request data (Java)
       quality: security
@@ -17,7 +18,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs, javax.xml.xpath]
+      frameworks: [servlet, spring-mvc, spring-webflux, jax-rs, javax.xml.xpath, dom4j, jdom]
       sources:
         - https://cwe.mitre.org/data/definitions/643.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
@@ -27,6 +28,12 @@ rules:
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPathFactory.html
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPathVariableResolver.html
         - https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPathExpression.html
+        - https://dom4j.github.io/javadoc/2.1.3/org/dom4j/Node.html
+        - https://dom4j.github.io/javadoc/2.1.3/org/dom4j/DocumentHelper.html
+        - https://dom4j.github.io/javadoc/2.1.3/org/dom4j/XPath.html
+        - https://www.jdom.org/docs/apidocs/org/jdom2/xpath/XPathFactory.html
+        - https://www.jdom.org/docs/apidocs/org/jdom2/xpath/XPathExpression.html
+        - https://www.jdom.org/docs/apidocs/org/jdom2/xpath/XPathBuilder.html
         - https://www.javadoc.io/static/org.owasp.esapi/esapi/2.7.0.0/org/owasp/esapi/Encoder.html
         - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/servletrequest
         - https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletrequest
@@ -72,8 +79,7 @@ rules:
     #   in a nested class and named from outside that class (Inner.Kind.valueOf). An enum of this
     #   file counts by its simple name or qualified by its class or interface, and only valueOf
     #   with one argument does (an overload the enum declares may hand the text back).
-    # - Only the JAXP javax.xml.xpath API is checked: the XPath methods of dom4j (selectNodes,
-    #   createXPath), JDOM (XPathFactory.compile) and Jaxen are not.
+    # - Direct Jaxen (org.jaxen.*) XPath APIs are not checked.
     # - In OpenGrep's --taint-intrafile mode a two-argument insert on an object whose class has
     #   no body in this file (a MyBatis SqlSession's insert(statement, parameter)) counts as a
     #   write into a container: what the object returns afterwards (selectOne) is taken for
@@ -378,4 +384,56 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(compile|evaluate|evaluateExpression)$
+          - focus-metavariable: $EXPR
+      # dom4j: XPath evaluation and creation on Node, Document, Element and Branch (typed, inline
+      # from DocumentHelper.parseText / SAXReader.read / getRootElement, or var-inferred from them)
+      # and DocumentHelper.createXPath. Bound strictly to org.dom4j receivers so String.valueOf and
+      # String.matches never match.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.dom4j.Node $N).$DM($EXPR, ...)
+              - pattern: (org.dom4j.Document $N).$DM($EXPR, ...)
+              - pattern: (org.dom4j.Element $N).$DM($EXPR, ...)
+              - pattern: (org.dom4j.Branch $N).$DM($EXPR, ...)
+              - pattern: org.dom4j.DocumentHelper.parseText(...).$DM($EXPR, ...)
+              - pattern: (org.dom4j.io.SAXReader $R).read(...).$DM($EXPR, ...)
+              - pattern: (org.dom4j.Document $D).getRootElement().$DM($EXPR, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $N = org.dom4j.DocumentHelper.parseText(...);
+                          ...
+                      - pattern-inside: |
+                          $N = (org.dom4j.io.SAXReader $R).read(...);
+                          ...
+                      - pattern-inside: |
+                          $N = (org.dom4j.Document $D).getRootElement();
+                          ...
+                  - pattern: $N.$DM($EXPR, ...)
+          - metavariable-regex:
+              metavariable: $DM
+              regex: ^(selectNodes|selectSingleNode|selectObject|valueOf|numberValueOf|matches|createXPath)$
+          - focus-metavariable: $EXPR
+      - patterns:
+          - pattern: org.dom4j.DocumentHelper.createXPath($EXPR, ...)
+          - focus-metavariable: $EXPR
+      # JDOM2: XPathFactory.compile (typed, inline instance/newInstance, or var-inferred) and
+      # XPathBuilder. The variables map and setVariable(...) hold bound values, not the expression.
+      - patterns:
+          - pattern-either:
+              - pattern: (org.jdom2.xpath.XPathFactory $JF).compile($EXPR, ...)
+              - pattern: org.jdom2.xpath.XPathFactory.instance().compile($EXPR, ...)
+              - pattern: org.jdom2.xpath.XPathFactory.newInstance(...).compile($EXPR, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $JF = org.jdom2.xpath.XPathFactory.instance();
+                          ...
+                      - pattern-inside: |
+                          $JF = org.jdom2.xpath.XPathFactory.newInstance(...);
+                          ...
+                  - pattern: $JF.compile($EXPR, ...)
+              - pattern: new org.jdom2.xpath.XPathBuilder($EXPR, ...)
+              - pattern: new org.jdom2.xpath.XPathBuilder<$T>($EXPR, ...)
+              - pattern: new org.jdom2.xpath.XPathBuilder<>($EXPR, ...)
           - focus-metavariable: $EXPR

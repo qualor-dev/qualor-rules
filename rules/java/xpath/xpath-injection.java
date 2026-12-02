@@ -372,11 +372,11 @@ class CatalogResource {
         return xpath.evaluate("//book[title='" + body + "']", catalog);
     }
 
-    // Other XPath libraries (dom4j, JDOM, Jaxen) are not checked.
+    // dom4j Document.selectNodes is checked.
     @GET
     @jakarta.ws.rs.Path("/dom4j")
     public Object dom4j(@QueryParam("title") String title, org.dom4j.Document tree) {
-        // todoruleid: java.xpath-injection
+        // ruleid: java.xpath-injection
         return tree.selectNodes("//book[title='" + title + "']");
     }
 }
