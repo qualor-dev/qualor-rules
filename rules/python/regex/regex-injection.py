@@ -1,6 +1,15 @@
 from starlette.middleware.base import BaseHTTPMiddleware
 import json
 import re
+import regex
+import regex as rx
+from regex import (
+    compile as rx_compile,
+    escape as rx_escape,
+    search as rx_search,
+    splititer as rx_splititer,
+    subf as rx_subf,
+)
 from typing import Annotated
 
 from django.http import HttpResponse, JsonResponse
@@ -433,3 +442,150 @@ class FilterRouter:
 def filter_hook():
     # ruleid: python.regex-injection
     re.compile(request.args["q"])
+
+
+# Third-party `regex` module: all 12 pattern-accepting functions (positional and pattern= keyword,
+# direct imports, and module aliases) plus regex.escape() sanitizer and shadowing guards.
+@app.post("/regex-mod/<expr>")
+def regex_module_unsafe(expr):
+    q = request.args.get("q", "")
+    body = request.get_json()
+    # ruleid: python.regex-injection
+    a1 = regex.compile(q, regex.IGNORECASE)
+    # ruleid: python.regex-injection
+    a2 = regex.compile(pattern=q)
+    # ruleid: python.regex-injection
+    b1 = rx.search(expr, "text")
+    # ruleid: python.regex-injection
+    b2 = regex.search(pattern=expr, string="text")
+    # ruleid: python.regex-injection
+    c1 = regex.match("^" + q, "text")
+    # ruleid: python.regex-injection
+    c2 = rx.match(pattern=q, string="text")
+    # ruleid: python.regex-injection
+    d1 = regex.fullmatch(body["rule"], body["value"])
+    # ruleid: python.regex-injection
+    d2 = regex.fullmatch(pattern=body["rule"], string="v")
+    # ruleid: python.regex-injection
+    e1 = regex.sub("(%s)" % q, r"[\1]", "text")
+    # ruleid: python.regex-injection
+    e2 = regex.sub(pattern=q, repl="", string="text")
+    # ruleid: python.regex-injection
+    f1 = regex.subn(q, "", "text")
+    # ruleid: python.regex-injection
+    f2 = regex.subn(pattern=q, repl="", string="text")
+    # ruleid: python.regex-injection
+    g1 = regex.subf(q, "{0}", "text")
+    # ruleid: python.regex-injection
+    g2 = regex.subf(pattern=q, format="{0}", string="text")
+    # ruleid: python.regex-injection
+    h1 = regex.subfn(q, "{0}", "text")
+    # ruleid: python.regex-injection
+    h2 = regex.subfn(pattern=q, format="{0}", string="text")
+    # ruleid: python.regex-injection
+    i1 = regex.split(q, "a,b;c")
+    # ruleid: python.regex-injection
+    i2 = regex.split(pattern=q, string="a,b")
+    # ruleid: python.regex-injection
+    j1 = list(regex.splititer(q, "a,b;c"))
+    # ruleid: python.regex-injection
+    j2 = list(regex.splititer(pattern=q, string="a,b"))
+    # ruleid: python.regex-injection
+    k1 = regex.findall(q, "text")
+    # ruleid: python.regex-injection
+    k2 = regex.findall(pattern=q, string="text")
+    # ruleid: python.regex-injection
+    l1 = list(regex.finditer(q, "text"))
+    # ruleid: python.regex-injection
+    l2 = list(regex.finditer(pattern=q, string="text"))
+    # Direct imports from regex.
+    # ruleid: python.regex-injection
+    m1 = rx_compile(q)
+    # ruleid: python.regex-injection
+    m2 = rx_search(q, "text")
+    # ruleid: python.regex-injection
+    m3 = rx_subf(q, "{0}", "text")
+    # ruleid: python.regex-injection
+    m4 = list(rx_splititer(q, "a,b"))
+    return str(
+        (
+            a1, a2, b1, b2, c1, c2, d1, d2, e1, e2, f1, f2,
+            g1, g2, h1, h2, i1, i2, j1, j2, k1, k2, l1, l2,
+            m1, m2, m3, m4,
+        )
+    )
+
+
+@app.route("/regex-mod-safe/<kind>")
+def regex_module_safe(kind):
+    q = request.args.get("q", "")
+    # Escaped with regex.escape (including special_only and map forms).
+    # ok: python.regex-injection
+    a = regex.compile(regex.escape(q), regex.IGNORECASE)
+    # ok: python.regex-injection
+    b = regex.search(r"\b" + regex.escape(q, special_only=True) + r"\b", "text")
+    # ok: python.regex-injection
+    c = regex.compile("|".join(map(regex.escape, request.args.getlist("w"))))
+    # ok: python.regex-injection
+    d = rx.compile("|".join(map(rx_escape, request.args.getlist("w"))))
+    # Request data in subject or replacement position, not pattern.
+    # ok: python.regex-injection
+    e = regex.search(r"^\w+$", q)
+    # ok: python.regex-injection
+    f = regex.match(SLUG, q)
+    # ok: python.regex-injection
+    g = regex.fullmatch(SLUG, q)
+    # ok: python.regex-injection
+    h = regex.sub(r"\s+", " ", q)
+    # ok: python.regex-injection
+    i = regex.sub(r"\s+", request.args["sep"], q)
+    # ok: python.regex-injection
+    j = regex.subf(r"(\w+)", "{1}", q)
+    # ok: python.regex-injection
+    k = regex.split(r",", q)
+    # ok: python.regex-injection
+    l = list(regex.splititer(r",", q))
+    # Constant pattern, allow-list dict lookup, compiled pattern methods, and look-alikes.
+    # ok: python.regex-injection
+    m = regex.compile(SLUG).match(q)
+    # ok: python.regex-injection
+    n = regex.findall(FILTERS.get(kind, FILTERS["words"]), q)
+    # ok: python.regex-injection
+    o = index.match(q)
+    return str((a, b, c, d, e, f, g, h, i, j, k, l, m, n, o))
+
+
+@app.route("/regex-mod-shadow")
+def regex_local_shadow():
+    # A local variable named `regex` holding a compiled constant pattern is not the regex module.
+    regex = re.compile(SLUG)
+    # ok: python.regex-injection
+    return str(regex.search(request.args["q"]))
+
+
+def regex_param_shadow(regex):
+    # A parameter named `regex` shadows the module name.
+    # ok: python.regex-injection
+    return regex.match(request.args["q"])
+
+
+def django_regex_module(request):
+    # ruleid: python.regex-injection
+    a = regex.search(request.GET["q"], "text")
+    # ruleid: python.regex-injection
+    b = rx.subf(request.POST["p"], "{0}", "text")
+    # ok: python.regex-injection
+    c = regex.search(r"^\w+$", request.GET["q"])
+    return HttpResponse(str((a, b, c)))
+
+
+@api.post("/regex-mod-api/{sep}")
+async def fastapi_regex_module(sep: str, rule: Rule):
+    # ruleid: python.regex-injection
+    a = regex.compile(rule.pattern)
+    # ruleid: python.regex-injection
+    b = list(rx.splititer(sep, "a,b"))
+    # ok: python.regex-injection
+    c = regex.fullmatch(r"[A-Za-z_]+", rule.name)
+    return {"ok": all((a, b, c))}
+

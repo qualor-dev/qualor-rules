@@ -4,11 +4,12 @@ rules:
     languages: [python]
     severity: WARNING
     message: >-
-      Data from the HTTP request is used as a regular expression pattern (re.compile(), search(),
-      match(), fullmatch(), sub(), subn(), split(), findall(), finditer()). A crafted pattern such
-      as `(a+)+$` can make matching take exponential time and tie up the server (ReDoS), or match
-      more than intended. Escape request text with `re.escape()` before building a pattern, pick
-      the pattern from a fixed allow-list, or match request data against a constant pattern.
+      Data from the HTTP request is used as a regular expression pattern (`re` or third-party
+      `regex`: compile(), search(), match(), fullmatch(), sub(), subn(), subf(), subfn(), split(),
+      splititer(), findall(), finditer()). A crafted pattern such as `(a+)+$` can make matching
+      take exponential time and tie up the server (ReDoS), or match more than intended. Escape
+      request text with `re.escape()` or `regex.escape()` before building a pattern, pick the
+      pattern from a fixed allow-list, or match request data against a constant pattern.
     metadata:
       title: Regular expression built from HTTP request data (Python)
       quality: security
@@ -17,13 +18,14 @@ rules:
       kind: issue
       severity: medium
       confidence: high
-      frameworks: [flask, django, fastapi, starlette]
+      frameworks: [flask, django, fastapi, starlette, regex]
       sources:
         - https://cwe.mitre.org/data/definitions/1333.html
         - https://cwe.mitre.org/data/definitions/400.html
         - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
         - https://docs.python.org/3/library/re.html#functions
         - https://docs.python.org/3/library/re.html#re.escape
+        - https://pypi.org/project/regex/
         - https://peps.python.org/pep-0008/#constants
         - https://flask.palletsprojects.com/en/stable/api/#flask.Request
         - https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules
@@ -643,10 +645,12 @@ rules:
                         ...
                         $DEFAULT = $ANY
                         ...
-      # re.escape() makes request text match only itself (also mapped over a list, as the re docs
-      # show for alternatives).
+      # re.escape() and regex.escape() make request text match only itself (also mapped over a
+      # list, as the re docs show for alternatives).
       - pattern: re.escape(...)
       - pattern: map(re.escape, ...)
+      - pattern: regex.escape(...)
+      - pattern: map(regex.escape, ...)
     pattern-sinks:
       # The pattern of the re module's functions (not the subject, the replacement or the flags).
       - patterns:
@@ -669,4 +673,43 @@ rules:
               - pattern: re.split(..., pattern=$PATTERN, ...)
               - pattern: re.findall(..., pattern=$PATTERN, ...)
               - pattern: re.finditer(..., pattern=$PATTERN, ...)
+          - focus-metavariable: $PATTERN
+      # The pattern of the third-party `regex` module's functions (guarded by `import regex` and
+      # excluding local/parameter shadowing so compiled `regex = re.compile(...)` variables stay
+      # quiet).
+      - patterns:
+          - pattern-inside: |
+              import regex
+              ...
+          - pattern-not-inside: |
+              regex = $LOCAL
+              ...
+          - pattern-not-inside: |
+              def $FN(..., regex, ...):
+                ...
+          - pattern-either:
+              - pattern: regex.compile($PATTERN, ...)
+              - pattern: regex.search($PATTERN, ...)
+              - pattern: regex.match($PATTERN, ...)
+              - pattern: regex.fullmatch($PATTERN, ...)
+              - pattern: regex.sub($PATTERN, ...)
+              - pattern: regex.subn($PATTERN, ...)
+              - pattern: regex.subf($PATTERN, ...)
+              - pattern: regex.subfn($PATTERN, ...)
+              - pattern: regex.split($PATTERN, ...)
+              - pattern: regex.splititer($PATTERN, ...)
+              - pattern: regex.findall($PATTERN, ...)
+              - pattern: regex.finditer($PATTERN, ...)
+              - pattern: regex.compile(..., pattern=$PATTERN, ...)
+              - pattern: regex.search(..., pattern=$PATTERN, ...)
+              - pattern: regex.match(..., pattern=$PATTERN, ...)
+              - pattern: regex.fullmatch(..., pattern=$PATTERN, ...)
+              - pattern: regex.sub(..., pattern=$PATTERN, ...)
+              - pattern: regex.subn(..., pattern=$PATTERN, ...)
+              - pattern: regex.subf(..., pattern=$PATTERN, ...)
+              - pattern: regex.subfn(..., pattern=$PATTERN, ...)
+              - pattern: regex.split(..., pattern=$PATTERN, ...)
+              - pattern: regex.splititer(..., pattern=$PATTERN, ...)
+              - pattern: regex.findall(..., pattern=$PATTERN, ...)
+              - pattern: regex.finditer(..., pattern=$PATTERN, ...)
           - focus-metavariable: $PATTERN

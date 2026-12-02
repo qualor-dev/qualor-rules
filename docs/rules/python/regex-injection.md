@@ -8,10 +8,11 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data used as a regular expression pattern: the pattern argument of `re.compile()`,
-`re.search()`, `re.match()`, `re.fullmatch()`, `re.sub()`, `re.subn()`, `re.split()`,
-`re.findall()` and `re.finditer()`, in Flask, Django and FastAPI applications. Request data used as
-the text to search is fine and not reported.
+HTTP request data used as a regular expression pattern: the pattern argument of `re` and
+third-party `regex` functions (`compile()`, `search()`, `match()`, `fullmatch()`, `sub()`,
+`subn()`, `subf()`, `subfn()`, `split()`, `splititer()`, `findall()`, and `finditer()`), in Flask,
+Django, and FastAPI applications. Request data used as the text to search or replace is fine and
+not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -66,7 +67,8 @@ def search():
 ## How to fix
 
 <!-- begin: how-to-fix -->
-- Escape request text with `re.escape()` before building a pattern from it.
+- Escape request text with `re.escape()` (or `regex.escape()` when using the third-party `regex`
+  module) before building a pattern from it.
 - If users choose between a few patterns, pick the pattern from a fixed allow-list.
 - For plain substring search, skip regular expressions: `term in text`.
 - Match request data against a constant pattern instead: `re.fullmatch(r"[a-z]+", value)`.
@@ -78,6 +80,7 @@ def search():
 - Django
 - FastAPI
 - Starlette
+- regex (Python)
 
 ## Known limits
 
@@ -112,6 +115,7 @@ def search():
 - <https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS>
 - <https://docs.python.org/3/library/re.html#functions>
 - <https://docs.python.org/3/library/re.html#re.escape>
+- <https://pypi.org/project/regex/>
 - <https://peps.python.org/pep-0008/#constants>
 - <https://flask.palletsprojects.com/en/stable/api/#flask.Request>
 - <https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules>
