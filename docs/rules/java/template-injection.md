@@ -8,8 +8,8 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data that becomes the source text of a template (Jakarta Servlet, Spring MVC, Jakarta
-REST):
+HTTP request data that becomes the source text of a template (Jakarta Servlet, Spring MVC, Spring
+WebFlux, Jakarta REST):
 
 - FreeMarker: the source of a `Template` (a `String` or `Reader`) and a `StringTemplateLoader`
   entry;
@@ -108,6 +108,7 @@ public class GreetingServlet extends HttpServlet {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 - Apache FreeMarker
 - Apache Velocity
@@ -126,10 +127,11 @@ public class GreetingServlet extends HttpServlet {
 - Sandbox settings do not stop the finding: the FreeMarker FAQ lists other risks as well.
 - A handler parameter without an annotation is not a source (except a Spring `HttpEntity` or
   `RequestEntity`), and taint is followed through the methods of one file, not into other files.
-  Allow-list lookups are recognised as `Map.of(...)` of constants and as `valueOf` of an enum
-  declared in the same file; an enum nested in a nested class and named from outside that class
-  (`Inner.Kind.valueOf`) may still pass the request data on, and a lookup in any other map yields
-  that map's values.
+  Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed). Allow-list lookups are recognised as
+  `Map.of(...)` of constants and as `valueOf` of an enum declared in the same file; an enum nested
+  in a nested class and named from outside that class (`Inner.Kind.valueOf`) may still pass the
+  request data on, and a lookup in any other map yields that map's values.
 - With OpenGrep's `--taint-intrafile` mode, a two-argument `insert` on an object whose class is not
   in the same file (a MyBatis `SqlSession.insert(statement, parameter)`) counts as a write into a
   container, so what that object returns afterwards (`selectOne`) is taken for request data.
@@ -161,6 +163,13 @@ public class GreetingServlet extends HttpServlet {
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuilder.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
