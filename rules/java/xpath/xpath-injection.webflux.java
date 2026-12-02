@@ -82,6 +82,14 @@ class ReactiveXPathController {
             } catch (XPathExpressionException ignored) {}
             return Mono.empty();
         });
+        skuMono.map(Integer::parseInt).flatMap(n -> {
+            try {
+                // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+                // todook: java.xpath-injection
+                xpath.evaluate("//item[@id=" + n + "]", catalog);
+            } catch (XPathExpressionException ignored) {}
+            return Mono.empty();
+        });
         // ESAPI-encoded value is safe.
         skuMono.flatMap(sku -> {
             try {
@@ -283,6 +291,13 @@ class ReactiveXPathHandler {
                         } catch (XPathExpressionException ignored) {}
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{sku}", req -> {
+                    try {
+                        // ruleid: java.xpath-injection
+                        xpath.evaluate("//item[@sku='" + req.pathVariable("sku") + "']", catalog);
+                    } catch (XPathExpressionException ignored) {}
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

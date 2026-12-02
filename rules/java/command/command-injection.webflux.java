@@ -65,6 +65,12 @@ class ReactiveCommandController {
             new ProcessBuilder("sh", "-c", "ping " + host);
             return Mono.empty();
         });
+        hostMono.map(Integer::parseInt).flatMap(n -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.command-injection
+            new ProcessBuilder("sh", "-c", "ping -c " + n + " 127.0.0.1");
+            return Mono.empty();
+        });
         // Fixed program with argument vector is safe.
         hostMono.flatMap(host -> {
             // ok: java.command-injection
@@ -233,6 +239,11 @@ class ReactiveCommandHandler {
                         new ProcessBuilder("sh", "-c", "ping " + form.getFirst("host"));
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{host}", req -> {
+                    // ruleid: java.command-injection
+                    new ProcessBuilder("sh", "-c", "ping " + req.pathVariable("host"));
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

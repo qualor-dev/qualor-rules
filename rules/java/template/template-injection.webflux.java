@@ -65,6 +65,12 @@ class ReactiveTemplateController {
             templateEngine.process(tpl, ctx);
             return Mono.empty();
         });
+        tplMono.map(Integer::parseInt).flatMap(n -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.template-injection
+            templateEngine.process("page-" + n, ctx);
+            return Mono.empty();
+        });
         // Constant template with request data as context variable is safe.
         tplMono.flatMap(val -> {
             Context c = new Context();
@@ -238,6 +244,11 @@ class ReactiveTemplateHandler {
                         templateEngine.process(form.getFirst("tpl"), c);
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{tpl}", req -> {
+                    // ruleid: java.template-injection
+                    templateEngine.process(req.pathVariable("tpl"), ctx);
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

@@ -65,6 +65,12 @@ class ReactiveDeserializationController {
             SerializationUtils.deserialize(bytes);
             return Mono.empty();
         });
+        payloadMono.map(b -> Integer.parseInt(new String(b))).flatMap(n -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.unsafe-deserialization
+            SerializationUtils.deserialize(String.valueOf(n).getBytes());
+            return Mono.empty();
+        });
         // Filtered ObjectInputStream is safe.
         payloadMono.flatMap(bytes -> {
             try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(bytes))) {
@@ -234,6 +240,11 @@ class ReactiveDeserializationHandler {
                         SerializationUtils.deserialize(Base64.getDecoder().decode(form.getFirst("bin")));
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{bin}", req -> {
+                    // ruleid: java.unsafe-deserialization
+                    SerializationUtils.deserialize(Base64.getDecoder().decode(req.pathVariable("bin")));
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

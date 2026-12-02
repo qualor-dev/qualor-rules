@@ -66,6 +66,12 @@ class ReactiveLdapController {
             ldapTemplate.search("ou=users", "(uid=" + u + ")", CN);
             return Mono.empty();
         });
+        userMono.map(Integer::parseInt).flatMap(n -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.ldap-injection
+            ldapTemplate.search("ou=users", "(uidNumber=" + n + ")", CN);
+            return Mono.empty();
+        });
         // Encoded filter value is safe.
         userMono.flatMap(u -> {
             // ok: java.ldap-injection
@@ -235,6 +241,11 @@ class ReactiveLdapHandler {
                         ldapTemplate.search("ou=users", "(uid=" + form.getFirst("u") + ")", CN);
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{user}", req -> {
+                    // ruleid: java.ldap-injection
+                    ldapTemplate.search("ou=users", "(uid=" + req.pathVariable("user") + ")", CN);
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

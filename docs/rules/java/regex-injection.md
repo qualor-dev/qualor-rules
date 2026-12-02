@@ -106,8 +106,11 @@ public class NameController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
-- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
-  references (`mono.flatMap(this::helper)` is missed).
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters (directly and across
+  chained operators), not through method references (`mono.flatMap(this::helper)` is missed). A
+  `.map(...)` step on a tainted publisher keeps it tainted even when the mapping parses a scalar or
+  sanitises the value: apply the sanitiser in the sink step or decode directly to a scalar
+  (`Mono<Integer>`, `bodyToMono(Integer.class)`).
 - Taint is followed through the methods of one file, not into other files, and conditions are not
   evaluated: a helper in another file that returns a constant, or a switch over a constant, still
   passes the request data on, and a wrapper class in another file that reads the request is not a

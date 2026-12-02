@@ -95,8 +95,11 @@ public class PingController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
-- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
-  references (`mono.flatMap(this::helper)` is missed).
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters (directly and across
+  chained operators), not through method references (`mono.flatMap(this::helper)` is missed). A
+  `.map(...)` step on a tainted publisher keeps it tainted even when the mapping parses a scalar or
+  sanitises the value: apply the sanitiser in the sink step or decode directly to a scalar
+  (`Mono<Integer>`, `bodyToMono(Integer.class)`).
 - A shell is recognised when its name is a string literal first in the command, in a list that gets
   a shell literal added, or in a variable assigned a shell literal in the same method; a shell
   chosen by a ternary, or put into an array element by element, is missed.

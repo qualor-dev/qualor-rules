@@ -107,8 +107,11 @@ public class CartServlet extends HttpServlet {
 - A handler parameter without an annotation is not a source, except the raw body (an `InputStream`
   or `Reader` parameter, a Spring `HttpEntity` or `RequestEntity`); a Spring `MultipartFile`
   without an annotation (`@RequestParam` or `@RequestPart`) is missed.
-- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
-  references (`mono.flatMap(this::helper)` is missed).
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters (directly and across
+  chained operators), not through method references (`mono.flatMap(this::helper)` is missed). A
+  `.map(...)` step on a tainted publisher keeps it tainted even when the mapping parses a scalar or
+  sanitises the value: apply the sanitiser in the sink step or decode directly to a scalar
+  (`Mono<Integer>`, `bodyToMono(Integer.class)`).
 - Only a stream created as `ObjectInputStream` or `XMLDecoder` in the same method is followed; one
   opened by a helper is missed. A named subclass of `ObjectInputStream` is never reported, and an
   anonymous subclass counts as safe when its `resolveClass` throws, even if it rejects only a few

@@ -61,6 +61,12 @@ class ReactiveRegexController {
             Pattern.compile(re);
             return Mono.empty();
         });
+        patternMono.map(Pattern::quote).flatMap(safe -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.regex-injection
+            Pattern.compile(safe);
+            return Mono.empty();
+        });
         // Pattern.quote and Pattern.LITERAL are safe.
         patternMono.flatMap(re -> {
             // ok: java.regex-injection
@@ -229,6 +235,11 @@ class ReactiveRegexHandler {
                         Pattern.compile(form.getFirst("re"));
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{re}", req -> {
+                    // ruleid: java.regex-injection
+                    Pattern.compile(req.pathVariable("re"));
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

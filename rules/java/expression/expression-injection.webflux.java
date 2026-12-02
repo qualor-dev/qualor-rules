@@ -65,6 +65,12 @@ class ReactiveExpressionController {
             parser.parseExpression(expr).getValue();
             return Mono.empty();
         });
+        exprMono.map(Integer::parseInt).flatMap(n -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.expression-injection
+            parser.parseExpression("1 + " + n).getValue();
+            return Mono.empty();
+        });
         // Evaluated with SimpleEvaluationContext is safe.
         exprMono.flatMap(expr -> {
             var ctx = SimpleEvaluationContext.forReadOnlyDataBinding().build();
@@ -234,6 +240,11 @@ class ReactiveExpressionHandler {
                         parser.parseExpression(form.getFirst("expr")).getValue();
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{expr}", req -> {
+                    // ruleid: java.expression-injection
+                    parser.parseExpression(req.pathVariable("expr")).getValue();
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

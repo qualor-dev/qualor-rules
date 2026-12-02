@@ -177,6 +177,11 @@ class ReactiveOrderController {
             // ruleid: java.sql-injection
             databaseClient.sql("SELECT * FROM notes WHERE body = '" + note + "'").then()
         );
+        noteMono.map(Integer::parseInt).flatMap(n ->
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.sql-injection
+            databaseClient.sql("SELECT * FROM notes WHERE id = " + n).then()
+        );
         // Reactive scalar body types cannot carry SQL.
         countMono.flatMap(count ->
             // ok: java.sql-injection
@@ -469,6 +474,11 @@ class ReactiveOrderHandler {
                         // ruleid: java.sql-injection
                         databaseClient.sql("SELECT * FROM orders WHERE f = '" + form.getFirst("f") + "'").then()
                     );
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{id}", req -> {
+                    // ruleid: java.sql-injection
+                    databaseClient.sql("SELECT * FROM orders WHERE id = '" + req.pathVariable("id") + "'").then();
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

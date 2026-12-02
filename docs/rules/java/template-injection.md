@@ -125,10 +125,14 @@ public class GreetingServlet extends HttpServlet {
   (only a label in error messages) is quiet when the reader is visibly a `Reader`; with a reader
   returned by a call, the source name is reported.
 - Sandbox settings do not stop the finding: the FreeMarker FAQ lists other risks as well.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters (directly and across
+  chained operators), not through method references (`mono.flatMap(this::helper)` is missed). A
+  `.map(...)` step on a tainted publisher keeps it tainted even when the mapping parses a scalar or
+  sanitises the value: apply the sanitiser in the sink step or decode directly to a scalar
+  (`Mono<Integer>`, `bodyToMono(Integer.class)`).
 - A handler parameter without an annotation is not a source (except a Spring `HttpEntity` or
   `RequestEntity`), and taint is followed through the methods of one file, not into other files.
-  Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
-  references (`mono.flatMap(this::helper)` is missed). Allow-list lookups are recognised as
+  Allow-list lookups are recognised as
   `Map.of(...)` of constants and as `valueOf` of an enum declared in the same file; an enum nested
   in a nested class and named from outside that class (`Inner.Kind.valueOf`) may still pass the
   request data on, and a lookup in any other map yields that map's values.

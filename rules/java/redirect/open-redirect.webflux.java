@@ -179,6 +179,11 @@ class ReactiveRedirectController {
             // ruleid: java.open-redirect
             ServerResponse.seeOther(URI.create(t)).build()
         );
+        targetMono.map(Integer::parseInt).flatMap(n ->
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.open-redirect
+            ServerResponse.seeOther(URI.create("https://app-" + n + ".example.com/")).build()
+        );
         idMono.flatMap(n ->
             // ok: java.open-redirect
             ServerResponse.seeOther(URI.create("/" + n)).build()
@@ -342,7 +347,11 @@ class ReactiveRedirectHandler {
                         ServerResponse.seeOther(URI.create(form.getFirst("next"))).build()
                     );
                     return ServerResponse.ok().build();
-                }))
+                })
+                .POST("/nested-chained/{next}", req ->
+                    // ruleid: java.open-redirect
+                    ServerResponse.seeOther(URI.create(req.pathVariable("next"))).build()
+                ))
             .nest(RequestPredicates.path("/fn/v2"), b -> b
                 .POST("/nested/{dest}", req ->
                     // ruleid: java.open-redirect

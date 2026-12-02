@@ -141,7 +141,7 @@ rules:
                                   - metavariable-regex:
                                       metavariable: $NEST
                                       regex: ^(path|nest)$
-                                  - pattern-inside: $B.$VERB(..., $SR -> $BODY)
+                                  - pattern-inside: $B. ... .$VERB(..., $SR -> $BODY)
               - patterns:
                   - pattern-inside: |
                       $R = $SR.exchange().getRequest();
@@ -242,7 +242,9 @@ rules:
         to: $SB
       # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
       # into its single-argument lambda parameter (directly or across chained operators without
-      # tainting constant expressions inside earlier lambdas).
+      # tainting constant expressions inside earlier lambdas). A .map(...) step on a tainted
+      # publisher keeps the publisher tainted even when it parses a scalar or sanitises the value
+      # (see Known limits and todook: tests).
       - patterns:
           - pattern: $M.$OP($X -> $BODY)
           - metavariable-regex:

@@ -171,6 +171,11 @@ class ReactiveProxyController {
             // ruleid: java.ssrf
             webClient.get().uri(u).retrieve().bodyToMono(String.class)
         );
+        urlMono.map(Integer::parseInt).flatMap(n ->
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.ssrf
+            webClient.get().uri("https://host-" + n + ".example.com/status").retrieve().bodyToMono(String.class)
+        );
         // Scalar Mono/Flux body types stay clean.
         portMono.flatMap(p ->
             // ok: java.ssrf
@@ -331,6 +336,11 @@ class ReactiveProxyHandler {
                         // ruleid: java.ssrf
                         webClient.get().uri(form.getFirst("url")).retrieve().bodyToMono(String.class)
                     );
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{host}", req -> {
+                    // ruleid: java.ssrf
+                    webClient.get().uri("https://" + req.pathVariable("host") + "/info").retrieve().bodyToMono(String.class);
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b

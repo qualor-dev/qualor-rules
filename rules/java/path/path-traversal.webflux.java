@@ -86,6 +86,12 @@ class ReactiveFileController {
             BASE.resolve(name);
             return Mono.empty();
         });
+        nameMono.map(Integer::parseInt).flatMap(n -> {
+            // Known limit: .map(...) on a tainted publisher keeps the publisher tainted.
+            // todook: java.path-traversal
+            BASE.resolve(n + ".txt");
+            return Mono.empty();
+        });
         idMono.flatMap(id -> {
             // ok: java.path-traversal
             BASE.resolve(id + ".bin");
@@ -251,6 +257,11 @@ class ReactiveFileHandler {
                         BASE.resolve(form.getFirst("file"));
                         return Mono.empty();
                     });
+                    return ServerResponse.ok().build();
+                })
+                .POST("/nested-chained/{file}", req -> {
+                    // ruleid: java.path-traversal
+                    BASE.resolve(req.pathVariable("file"));
                     return ServerResponse.ok().build();
                 }))
             .nest(RequestPredicates.path("/fn/v2"), b -> b
