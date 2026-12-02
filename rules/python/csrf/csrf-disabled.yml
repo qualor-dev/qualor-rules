@@ -50,8 +50,14 @@ rules:
     patterns:
       - pattern-regex: (?si)\A(?=.*?csrf).*\z
       - pattern-either:
-          # Django: @csrf_exempt decorator, csrf_exempt(view) call, and @method_decorator(csrf_exempt, ...).
-          - pattern: django.views.decorators.csrf.csrf_exempt
+          # Django: @csrf_exempt decorator, csrf_exempt(view) call, and @method_decorator(csrf_exempt, ...),
+          # excluding identity/equality comparisons.
+          - patterns:
+              - pattern: django.views.decorators.csrf.csrf_exempt
+              - pattern-not-inside: $X is django.views.decorators.csrf.csrf_exempt
+              - pattern-not-inside: $X is not django.views.decorators.csrf.csrf_exempt
+              - pattern-not-inside: $X == django.views.decorators.csrf.csrf_exempt
+              - pattern-not-inside: $X != django.views.decorators.csrf.csrf_exempt
           # Flask-WTF: WTF_CSRF_ENABLED = False in config assignments, update/from_mapping/setdefault, or
           # class/module settings.
           - pattern: WTF_CSRF_ENABLED = False
@@ -86,6 +92,16 @@ rules:
                     - pattern-not-inside: |
                         $M = dict(..., csrf=False, ...)
                         ...
+              - pattern-not-inside: |
+                  $M = {..., "csrf": False, ...}
+                  ...
+                  $M = {..., "csrf": True, ...}
+                  ...
+              - pattern-not-inside: |
+                  $M = dict(..., csrf=False, ...)
+                  ...
+                  $M = dict(..., csrf=True, ...)
+                  ...
           # Flask-WTF: @csrf.exempt or csrf.exempt(view_or_bp) on a local or typed CSRFProtect instance.
           - patterns:
               - pattern: $CSRF.exempt

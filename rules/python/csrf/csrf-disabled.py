@@ -366,7 +366,29 @@ def wtforms_meta_safe(csrf_flag):
     f3 = NormalForm(meta=dict(csrf=True))
     # ok: python.csrf-disabled
     f4 = NormalForm(meta={"csrf": csrf_flag})
-    return f1, f2, f3, f4
+    # Local meta reassigned to safe {"csrf": True} before form creation.
+    reassigned_dict = {"csrf": False}
+    reassigned_dict = {"csrf": True}
+    # ok: python.csrf-disabled
+    f5 = NormalForm(meta=reassigned_dict)
+    reassigned_kw = dict(csrf=False)
+    reassigned_kw = dict(csrf=True)
+    # ok: python.csrf-disabled
+    f6 = NormalForm(meta=reassigned_kw)
+    return f1, f2, f3, f4, f5, f6
+
+
+def django_comparison_safe(decorator):
+    # Identity and equality checks referencing csrf_exempt do not disable CSRF.
+    # ok: python.csrf-disabled
+    a = decorator is csrf_exempt
+    # ok: python.csrf-disabled
+    b = decorator is not csrf_exempt
+    # ok: python.csrf-disabled
+    c = decorator == csrf_exempt
+    # ok: python.csrf-disabled
+    d = decorator != csrf_exempt
+    return a, b, c, d
 
 
 class NonFormFlags:
