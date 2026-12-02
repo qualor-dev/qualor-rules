@@ -1,0 +1,175 @@
+rules:
+  - id: python.debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Debug mode or the Werkzeug interactive debugger is enabled here (Flask `app.run(debug=True)`,
+      `app.debug = True`, `app.config["DEBUG"] = True`, Werkzeug `run_simple(use_debugger=True)` or
+      `DebuggedApplication`, or `DEBUG = True` in Django settings or Flask config). In production,
+      debug mode exposes sensitive settings, stack traces, and (with Flask/Werkzeug) an interactive
+      debugger that executes arbitrary Python code. Set `debug=False` / `DEBUG = False`, or read
+      the flag from an environment variable that defaults to `False`.
+    metadata:
+      title: Debug mode enabled (Python)
+      quality: security
+      cwe: ['CWE-489', 'CWE-215']
+      owasp: ['A02:2025', 'A10:2025', 'A05:2021']
+      kind: hotspot
+      severity: medium
+      confidence: high
+      frameworks: [django, flask, werkzeug]
+      sources:
+        - https://cwe.mitre.org/data/definitions/489.html
+        - https://cwe.mitre.org/data/definitions/215.html
+        - https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/
+        - https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/
+        - https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/
+        - https://docs.djangoproject.com/en/stable/ref/settings/#debug
+        - https://docs.djangoproject.com/en/stable/howto/deployment/checklist/#debug
+        - https://flask.palletsprojects.com/en/stable/debugging/
+        - https://flask.palletsprojects.com/en/stable/config/#DEBUG
+        - https://flask.palletsprojects.com/en/stable/api/#flask.Flask.run
+        - https://werkzeug.palletsprojects.com/en/stable/serving/#werkzeug.serving.run_simple
+        - https://werkzeug.palletsprojects.com/en/stable/debug/#werkzeug.debug.DebuggedApplication
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Hotspot: enabling debug mode in Django, Flask, or Werkzeug. Local development files often set
+    # DEBUG = True intentionally, so a reviewer confirms production deployments do not load it.
+    # Bare `DEBUG = True` is scoped to modules/classes that also assign a Django or Flask setting
+    # (INSTALLED_APPS, MIDDLEWARE, ROOT_URLCONF, DATABASES, TEMPLATES, ALLOWED_HOSTS, SECRET_KEY,
+    # WSGI_APPLICATION, STATIC_URL, SQLALCHEMY_DATABASE_URI) or to Flask *Config classes, avoiding
+    # unrelated module-level `DEBUG = True` constants and function-local variables.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - Options unpacked via **kwargs (`app.run(**opts)`, `app.config.update(**cfg)`,
+    #   `run_simple(..., **opts)`) are not read (`todoruleid:`).
+    # - Bare `DEBUG = True` in a Django split-settings file that only imports another settings
+    #   module (`from .base import *`) without any local Django setting assignment is not matched.
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    # Performance: case-sensitive top-level word gate skips files that only call logger.debug(...)
+    # (which has `debug(` rather than `debug=`), keeping scans fast on large repos.
+    patterns:
+      - pattern-regex: (?s)\A(?=.*?(?:\b(?:DEBUG|use_debugger|DebuggedApplication)\b|\bdebug\s*=)).*\z
+      - pattern-either:
+          # Flask: app.run(debug=True), app.run(use_debugger=True), app.debug = True on a local or
+          # typed Flask instance.
+          - patterns:
+              - pattern-either:
+                  - pattern: $APP.run(..., debug=True, ...)
+                  - pattern: $APP.run(..., use_debugger=True, ...)
+                  - pattern: $APP.debug = True
+              - pattern-not:
+                  patterns:
+                    - pattern-either:
+                        - pattern: $APP.run(..., debug=True, ...)
+                        - pattern: $APP.run(..., use_debugger=True, ...)
+                        - pattern: $APP.debug = True
+                    - pattern-not-inside: |
+                        $APP = flask.Flask(...)
+                        ...
+                    - pattern-not-inside: |
+                        def $F(..., $APP: flask.Flask, ...):
+                            ...
+          # Flask: inline Flask(...).run(debug=True / use_debugger=True) and current_app.debug = True.
+          - pattern: flask.Flask(...).run(..., debug=True, ...)
+          - pattern: flask.Flask(...).run(..., use_debugger=True, ...)
+          - pattern: flask.current_app.debug = True
+          # Flask: imported `app` calling app.run(debug=True / use_debugger=True) or app.debug = True
+          # (excluding local reassignments to non-Flask objects).
+          - patterns:
+              - pattern-either:
+                  - pattern: app.run(..., debug=True, ...)
+                  - pattern: app.run(..., use_debugger=True, ...)
+                  - pattern: app.debug = True
+              - pattern-not-inside: |
+                  app = $OTHER
+                  ...
+          # Flask: app.config["DEBUG"] = True, update, from_mapping, and setdefault.
+          - pattern: '$APP.config["DEBUG"] = True'
+          - pattern: $APP.config.update(..., DEBUG=True, ...)
+          - pattern: '$APP.config.update(..., {..., "DEBUG": True, ...}, ...)'
+          - pattern: $APP.config.from_mapping(..., DEBUG=True, ...)
+          - pattern: '$APP.config.from_mapping(..., {..., "DEBUG": True, ...}, ...)'
+          - pattern: '$APP.config.setdefault("DEBUG", True)'
+          # Werkzeug: run_simple(..., use_debugger=True) and DebuggedApplication(...).
+          - pattern: werkzeug.serving.run_simple(..., use_debugger=True, ...)
+          - pattern: werkzeug.debug.DebuggedApplication(...)
+          # Django: django.conf.settings.DEBUG = True.
+          - pattern: django.conf.settings.DEBUG = True
+          # Django settings / Flask config: bare DEBUG = True alongside a Django/Flask setting
+          # assignment in the same module or class (outside functions).
+          - patterns:
+              - pattern: DEBUG = True
+              - pattern-not-inside: |
+                  def $F(...):
+                      ...
+              - pattern-not:
+                  patterns:
+                    - pattern: DEBUG = True
+                    - pattern-not-inside: |
+                        INSTALLED_APPS = $V
+                        ...
+                    - pattern-not-inside: |
+                        MIDDLEWARE = $V
+                        ...
+                    - pattern-not-inside: |
+                        ROOT_URLCONF = $V
+                        ...
+                    - pattern-not-inside: |
+                        DATABASES = $V
+                        ...
+                    - pattern-not-inside: |
+                        TEMPLATES = $V
+                        ...
+                    - pattern-not-inside: |
+                        ALLOWED_HOSTS = $V
+                        ...
+                    - pattern-not-inside: |
+                        SECRET_KEY = $V
+                        ...
+                    - pattern-not-inside: |
+                        WSGI_APPLICATION = $V
+                        ...
+                    - pattern-not-inside: |
+                        STATIC_URL = $V
+                        ...
+                    - pattern-not-inside: |
+                        SQLALCHEMY_DATABASE_URI = $V
+                        ...
+                    - pattern-not-inside:
+                        patterns:
+                          - pattern-inside: |
+                              DEBUG = True
+                              ...
+                              $SETTING = $V
+                          - metavariable-regex:
+                              metavariable: $SETTING
+                              regex: ^(?:INSTALLED_APPS|MIDDLEWARE|ROOT_URLCONF|DATABASES|TEMPLATES|ALLOWED_HOSTS|SECRET_KEY|WSGI_APPLICATION|STATIC_URL|SQLALCHEMY_DATABASE_URI)$
+          # Flask config classes: class Config / DevelopmentConfig / class X(Config) setting DEBUG = True.
+          - patterns:
+              - pattern: DEBUG = True
+              - pattern-not-inside: |
+                  def $F(...):
+                      ...
+              - pattern-not:
+                  patterns:
+                    - pattern: DEBUG = True
+                    - pattern-not-inside:
+                        patterns:
+                          - pattern-inside: |
+                              class $CLS(...):
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $CLS
+                              regex: (?i)^(?:Base|Default|Dev|Development|Local|Staging|Prod|Production|App|Flask)?Config$
+                    - pattern-not-inside:
+                        patterns:
+                          - pattern-inside: |
+                              class $CLS(..., $BASE, ...):
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $BASE
+                              regex: (?i)^.*Config$

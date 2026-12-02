@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 84 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 85 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -48,6 +48,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:python/command-injection`](python/command-injection.md) | OS command built from HTTP request data (Python) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
 | [`qualor:python/cors-credentials`](python/cors-credentials.md) | CORS allows credentials with wildcard or catch-all origin (Python) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
 | [`qualor:python/csrf-disabled`](python/csrf-disabled.md) | CSRF protection disabled (Python) | Hotspot | Medium | [CWE-352](https://cwe.mitre.org/data/definitions/352.html) |
+| [`qualor:python/debug-enabled`](python/debug-enabled.md) | Debug mode enabled (Python) | Hotspot | Medium | [CWE-489](https://cwe.mitre.org/data/definitions/489.html), [CWE-215](https://cwe.mitre.org/data/definitions/215.html) |
 | [`qualor:python/insecure-cookie`](python/insecure-cookie.md) | Cookie without Secure or HttpOnly (Python) | Hotspot | Low | [CWE-614](https://cwe.mitre.org/data/definitions/614.html), [CWE-1004](https://cwe.mitre.org/data/definitions/1004.html) |
 | [`qualor:python/jwt-unverified`](python/jwt-unverified.md) | JWT signature verification disabled or "none" algorithm allowed (Python) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
 | [`qualor:python/open-redirect`](python/open-redirect.md) | Redirect to a URL from HTTP request data (Python) | Issue | Medium | [CWE-601](https://cwe.mitre.org/data/definitions/601.html) |
