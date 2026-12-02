@@ -678,6 +678,13 @@ public sealed class MisusePredicateTests : TempDirs
                     - Microsoft.IdentityModel.JsonWebTokens.JsonWebToken..ctor
                     - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
                   message: "replaces signature validation with a parse-only delegate"
+                - method: Microsoft.IdentityModel.Tokens.SignatureValidator..ctor
+                  args: [0]
+                  returns-only:
+                    - System.IdentityModel.Tokens.Jwt.JwtSecurityToken..ctor
+                    - Microsoft.IdentityModel.JsonWebTokens.JsonWebToken..ctor
+                    - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
+                  message: "creates a parse-only SignatureValidator delegate"
             """;
 
         const string code = """
@@ -688,6 +695,12 @@ public sealed class MisusePredicateTests : TempDirs
             public class JwtUsage
             {
                 private static SecurityToken ParseGroup(string token, TokenValidationParameters _) => new JwtSecurityToken(token);
+                private static SecurityToken ParseViaHandler(string token, TokenValidationParameters _) => new JwtSecurityTokenHandler().ReadJwtToken(token);
+                private static SecurityToken VerifyAndRead(string token, TokenValidationParameters p)
+                {
+                    VerifyOrThrow(token, p);
+                    return new JwtSecurityTokenHandler().ReadJwtToken(token);
+                }
                 private static void VerifyOrThrow(string token, TokenValidationParameters p) { }
 
                 public void BadCases(TokenValidationParameters tvp, JwtSecurityTokenHandler handler, string raw)
@@ -701,6 +714,11 @@ public sealed class MisusePredicateTests : TempDirs
                     tvp.SignatureValidator = (t, _) => new JwtSecurityTokenHandler().ReadJwtToken(t); /*sink*/
                     tvp.SignatureValidator = delegate (string t, TokenValidationParameters p) { var jwt = new JwtSecurityToken(t); return jwt; }; /*sink*/
                     tvp.SignatureValidator = ParseGroup; /*sink*/
+                    tvp.SignatureValidator = ParseViaHandler; /*sink*/
+                    SignatureValidator unsafeLocal = (t, _) => handler.ReadJwtToken(t);
+                    tvp.SignatureValidator = unsafeLocal; /*sink*/
+                    tvp.SignatureValidator = /*sink*/
+                        new SignatureValidator((t, _) => new JwtSecurityToken(t));
                     _ = handler.ReadJwtToken(raw); /*sink*/
                 }
 
@@ -711,6 +729,18 @@ public sealed class MisusePredicateTests : TempDirs
                         VerifyOrThrow(t, p);
                         return new JwtSecurityToken(t);
                     };
+                    tvp.SignatureValidator = (t, p) =>
+                    {
+                        VerifyOrThrow(t, p);
+                        return handler.ReadJwtToken(t);
+                    };
+                    SignatureValidator safeLocal = (t, p) =>
+                    {
+                        VerifyOrThrow(t, p);
+                        return handler.ReadJwtToken(t);
+                    };
+                    tvp.SignatureValidator = safeLocal;
+                    tvp.SignatureValidator = VerifyAndRead;
                     tvp.SignatureValidator = (t, p) =>
                     {
                         if (string.IsNullOrEmpty(t)) throw new SecurityTokenException();
@@ -789,5 +819,153 @@ public sealed class MisusePredicateTests : TempDirs
 
         var result = AnalyzeWith("cookie-check.yml", yaml, code);
         Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.cookie-check"));
+    }
+
+    [Fact]
+    public void Cookie_deletion_distinguishes_DateTime_MinValue_and_handles_DateTimeOffset_and_mixed_TimeSpan()
+    {
+        const string yaml = """
+            rule: csharp.cookie-deletion-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Http.CookieOptions..ctor
+                  param-count: 0
+                  missing-properties: [Secure, HttpOnly]
+                  unless-deleted-cookie: true
+                - method: System.Web.HttpCookie..ctor
+                  missing-properties: [Secure, HttpOnly]
+                  unless-deleted-cookie: true
+            """;
+
+        const string code = """
+            using System;
+            using System.Web;
+            using Microsoft.AspNetCore.Http;
+
+            namespace System.Web
+            {
+                public sealed class HttpCookie
+                {
+                    public HttpCookie(string name) { }
+                    public DateTime Expires { get; set; }
+                    public bool Secure { get; set; }
+                    public bool HttpOnly { get; set; }
+                }
+            }
+
+            public class CookieDeletionCases
+            {
+                public void Cases()
+                {
+                    // CookieOptions (Nullable<DateTimeOffset>): MinValue, UnixEpoch, DateTimeOffset(DateTime), negative TimeSpan delete.
+                    var optMin = new CookieOptions { Expires = DateTimeOffset.MinValue };
+                    var optDtoEpoch = new CookieOptions { Expires = new DateTimeOffset(DateTime.UnixEpoch) };
+                    var optDtoPast = new CookieOptions { Expires = new DateTimeOffset(DateTime.UtcNow.AddDays(-1)) };
+                    var optMixedNeg = new CookieOptions { MaxAge = new TimeSpan(0, 1, -120) };
+                    var optMixedPos = new CookieOptions { MaxAge = new TimeSpan(1, -30, 0) }; /*sink*/
+
+                    // HttpCookie (System.DateTime): DateTime.MinValue and new DateTime() create a session cookie, NOT deletion.
+                    var httpMin = new HttpCookie("sid") { Expires = DateTime.MinValue }; /*sink*/
+                    var httpDefaultCtor = new HttpCookie("sid") { Expires = new DateTime() }; /*sink*/
+                    var httpEpoch = new HttpCookie("sid") { Expires = DateTime.UnixEpoch };
+                    var httpPast = new HttpCookie("sid") { Expires = DateTime.UtcNow.AddDays(-1) };
+
+                    _ = (optMin, optDtoEpoch, optDtoPast, optMixedNeg, optMixedPos, httpMin, httpDefaultCtor, httpEpoch, httpPast);
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("cookie-deletion-check.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.cookie-deletion-check"));
+    }
+
+    [Fact]
+    public void Type_args_typeof_with_matches_accepts_all_method_group_and_opposite_if_branch_work()
+    {
+        const string yaml = """
+            rule: csharp.extended-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Mvc.Filters.FilterCollection.Add
+                  type-args:
+                    - { arg: 0, type: Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute }
+                - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyOrigin
+                  with-call:
+                    - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+              values:
+                - method: Microsoft.AspNetCore.Mvc.Filters.FilterCollection.Add
+                  args: [0]
+                  typeof: [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute]
+                - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.SetIsOriginAllowed
+                  args: [0]
+                  accepts-all: true
+                  with-call:
+                    - Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials
+                - property-set: FakeCors.EnableCorsObj.SupportsCredentials
+                  constant: true
+                  with: { property: Origins, matches: '(^|,)\s*\*\s*(,|$)' }
+                  at: object
+            """;
+
+        const string code = """
+            using System;
+            using Microsoft.AspNetCore.Cors.Infrastructure;
+            using Microsoft.AspNetCore.Mvc;
+            using Microsoft.AspNetCore.Mvc.Filters;
+
+            namespace FakeCors
+            {
+                public sealed class EnableCorsObj
+                {
+                    public EnableCorsObj(string origins) { Origins = origins; }
+                    public string Origins { get; }
+                    public bool SupportsCredentials { get; set; }
+                }
+            }
+
+            public class DerivedIgnoreAttribute : IgnoreAntiforgeryTokenAttribute { }
+
+            public class ExtendedCases
+            {
+                private static bool AlwaysAllow(string origin) => true;
+                private static bool CheckOrigin(string origin) => origin == "https://app.example";
+
+                public void Cases(FilterCollection filters, CorsPolicyBuilder policy, bool allowCreds)
+                {
+                    filters.Add<IgnoreAntiforgeryTokenAttribute>(); /*sink*/
+                    filters.Add<DerivedIgnoreAttribute>(); /*sink*/
+                    filters.Add<ValidateAntiForgeryTokenAttribute>();
+
+                    filters.Add(typeof(IgnoreAntiforgeryTokenAttribute)); /*sink*/
+                    var t = typeof(DerivedIgnoreAttribute);
+                    filters.Add(t); /*sink*/
+                    filters.Add(typeof(ValidateAntiForgeryTokenAttribute));
+
+                    policy.SetIsOriginAllowed(AlwaysAllow).AllowCredentials(); /*sink*/
+                    policy.SetIsOriginAllowed(CheckOrigin).AllowCredentials();
+
+                    var badCors = new FakeCors.EnableCorsObj("*") { SupportsCredentials = true }; /*sink*/
+                    var badCorsSep = new FakeCors.EnableCorsObj("https://a.example, *");
+                    badCorsSep.SupportsCredentials = true; /*sink*/
+                    var safeCors = new FakeCors.EnableCorsObj("https://app.example") { SupportsCredentials = true };
+                    _ = (badCors, badCorsSep, safeCors);
+                }
+
+                public void OppositeBranchSafe(CorsPolicyBuilder policy, bool allowCreds)
+                {
+                    if (allowCreds)
+                        policy.WithOrigins("https://app.example").AllowCredentials();
+                    else
+                        policy.AllowAnyOrigin();
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("extended-check.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.extended-check"));
     }
 }

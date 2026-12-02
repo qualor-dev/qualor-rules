@@ -681,6 +681,8 @@ misuse:
   its `new`. Optional predicates and `message:`:
   - `param-count: N` (`method:` / `..ctor` only): match only overloads whose declaration has exactly `N` parameters
     (e.g. `param-count: 0` for parameterless `HashAlgorithm.Create()`, skipping `HashAlgorithm.Create(string)`).
+  - `type-args: [{ arg: N, type: Full.Type }, ...]` (`method:` only): match only generic invocations whose type
+    argument at ordinal `N` equals or derives from `type` (e.g. `FilterCollection.Add<IgnoreAntiforgeryTokenAttribute>()`).
   - `non-constant-args: [0, ...]` (`method:` / `..ctor` only): skip reporting when every listed parameter ordinal is a
     compile-time constant (literals, `const`s, `null`, locals assigned only constants); non-constant or `dynamic`
     arguments are reported.
@@ -688,16 +690,18 @@ misuse:
     (the true branch of `if (M())`, the `else` branch of `if (!M())`, a single-assignment bool local holding `M()`, or
     after an early-return/throw guard `if (!M()) return;` in the same block or top-level statements).
   - `with-call: [Type.Method, ...]`: report only when one of these methods is also invoked on the same receiver
-    object or fluent call chain (e.g. `policy.AllowAnyOrigin().AllowCredentials()` or separate statements on the
-    same variable/parameter; separate objects do not match).
+    object or fluent call chain in the enclosing body (skipping companions in opposite `if`/`else` or `switch`
+    branches; separate objects do not match).
   - `without-call: [Type.Method, ...]`: skip reporting when one of these methods is invoked anywhere in the same
     enclosing body (e.g. `ReadJwtToken` when `ValidateToken` or `ValidateTokenAsync` is also called).
   - `missing-properties: [Prop, ...]` (`..ctor` only): report only when at least one named property is never
     assigned on the constructed object (in its initializer or via assignments to the variable holding it) in the
     enclosing body.
   - `unless-deleted-cookie: true` (`..ctor` or `property-set` value check): skip reporting when the object sets
-    `Expires` to a past date/epoch (`UnixEpoch`, `MinValue`, negative `AddDays`/`Add*`, `FromUnixTimeSeconds(0)`,
-    past year `<= 1970`, or `Now - positive TimeSpan`) or `MaxAge` to a zero or negative `TimeSpan`.
+    `Expires` to a past date/epoch (`UnixEpoch`, negative `AddDays`/`Add*`, `FromUnixTimeSeconds(0)`, past year
+    `<= 1970`, `Now - positive TimeSpan`, or `DateTimeOffset` wrapping one; `MinValue` / parameterless `new DateTime()`
+    counts only on `Nullable<DateTimeOffset>` such as `CookieOptions.Expires`, not on `System.DateTime` where
+    `DateTime.MinValue` creates a session cookie) or `MaxAge` to a zero or negative `TimeSpan`.
   - `unless-passed-to: [Type.Method, ...]` (`..ctor` or `property-set` value check): skip reporting when the object
     is passed as an argument to one of these methods in the enclosing body (e.g. `IResponseCookies.Delete`).
   - `message: "..."`: optional custom finding message (used as the SARIF result message and appended to the path step).
@@ -711,27 +715,31 @@ misuse:
   `method:` (also a constructor; `D..ctor` of a delegate type D is `new D(x)`, x at 0). Exactly one of:
   - `created: [T, ...]`: the value may be a creation of one of these types (exactly the type: any constructor, with
     or without an object initializer and parentheses);
-  - `accepts-all: true`: the value may be a lambda or anonymous method that accepts all (below). A method group is
-    not (its declaration is, under `accepts-all-methods`);
+  - `accepts-all: true`: the value may be a lambda, anonymous method, or in-compilation method group (unless already
+    reported by `accepts-all-methods`) that accepts all (below);
   - `returns-only: [Type.Member, ...]`: the value may be a lambda, anonymous method, or in-compilation method group
     whose body has no `throw`, no control-flow branch, and no invocations other than the listed methods/constructors
     (or constructors of their declaring types), and whose every `return` yields one of those calls or creations
     (directly or through a local), e.g. a parse-only `SignatureValidator` returning `new JwtSecurityToken(token)`
-    without verifying the signature. Calls inside a matched anonymous callback are not re-reported by the same
-    rule's `calls:` checks;
+    without verifying the signature. Same-rule `calls:` inside any callback checked against `returns-only:` (inline,
+    local delegate, or method group, safe or unsafe) are suppressed so custom verified callbacks stay quiet and unsafe
+    ones are reported once;
   - `constant: <value>`: the value may be a compile-time constant equal to `<value>` (boolean `true`/`false`, string,
     or integer; `params` array and collection-expression elements are inspected too);
   - `matches: '<regex>'`: the value may be a compile-time string constant matching the .NET regular expression;
-  - `is: Type.Member`: the value may read the named field or property (e.g. `System.Security.Cryptography.HashAlgorithmName.MD5`).
+  - `is: Type.Member`: the value may read the named field or property (e.g. `System.Security.Cryptography.HashAlgorithmName.MD5`);
+  - `typeof: [T, ...]`: the value may be a `typeof(...)` expression whose operand equals or derives from one of the
+    listed types (e.g. `FilterCollection.Add(typeof(IgnoreAntiforgeryTokenAttribute))`).
 
   The value "may be" what it is directly, through conversions, both branches of `?:` and `??`, a delegate creation's
   target, array/collection elements, and a local's values: its initializer and the values assigned to it anywhere in the
   body (flow-insensitive), unless it is also written another way (`ref`, `out`, a compound assignment, `++`, a
   deconstruction). A parameter, a field or a call's result is not followed.
 
-  For a `property-set:` only: `with: { property: P, values: [...] }` holds when the object written to has its
-  property P set, anywhere in the same body (flow-insensitive), to a value that may be one of these enum members
-  (a constant or a local holding one); `without:` holds when it never is. The object is told apart by access path, as
+  For a `property-set:` only: `with: { property: P, values: [...] }` or `with: { property: P, matches: '<regex>' }`
+  holds when the object written to has its property P (or matching constructor parameter) set, anywhere in the same
+  body (flow-insensitive), to a value that may be one of these enum members or a string constant matching the regex;
+  `without:` holds when it never is. The object is told apart by access path, as
   for the conditional sinks' `property:` (a variable assigned exactly one object creation is that object; an object
   initializer's object is the created one). `at: object`: an assignment in an object initializer is reported at the
   object's `new`; otherwise a value is reported at the assignment (or the argument).

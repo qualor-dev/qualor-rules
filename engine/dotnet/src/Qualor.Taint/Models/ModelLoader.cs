@@ -437,13 +437,25 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(cn))
             {
-                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "non-constant-args", "outside-if", "with-call", "without-call", "missing-properties", "unless-deleted-cookie", "unless-passed-to", "message");
+                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "type-args", "non-constant-args", "outside-if", "with-call", "without-call", "missing-properties", "unless-deleted-cookie", "unless-passed-to", "message");
                 int? paramCount = null;
                 if (c.Optional("param-count") is { } pcNode)
                 {
                     if (pattern.Kind == MemberKind.PropertyGet)
                         throw doc.Error(pcNode, "param-count belongs to a method or constructor call check");
                     paramCount = doc.Ordinal(pcNode, "param-count");
+                }
+                var typeArgs = new List<TypeArgCheck>();
+                if (c.Optional("type-args") is { } taNode)
+                {
+                    if (pattern.Kind != MemberKind.Method)
+                        throw doc.Error(taNode, "type-args belongs to a method call check");
+                    foreach (var elem in doc.Sequence(taNode))
+                    {
+                        var e = doc.Fields(elem, "arg", "type");
+                        typeArgs.Add(new TypeArgCheck(doc.Ordinal(e.Required("arg"), "arg"), doc.Type(e.Required("type"))));
+                    }
+                    if (typeArgs.Count == 0) throw doc.Error(taNode, "type-args must not be empty");
                 }
                 IReadOnlyList<int> nonConstantArgs = Array.Empty<int>();
                 if (c.Optional("non-constant-args") is { } ncaNode)
@@ -485,6 +497,7 @@ public static class ModelLoader
                 calls.Add(new CallCheck(pattern)
                 {
                     ParamCount = paramCount,
+                    TypeArgs = typeArgs,
                     NonConstantArgs = nonConstantArgs,
                     OutsideIf = outsideIf,
                     WithCall = withCall,
@@ -512,9 +525,9 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(vn))
             {
-                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "returns-only", "constant", "matches", "is", "with", "without", "outside-if", "with-call", "unless-deleted-cookie", "unless-passed-to", "at", "message");
-                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("returns-only") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0) + (v.Optional("matches") != null ? 1 : 0) + (v.Optional("is") != null ? 1 : 0);
-                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or returns-only or constant or matches or is (one of them)");
+                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "returns-only", "constant", "matches", "is", "typeof", "with", "without", "outside-if", "with-call", "unless-deleted-cookie", "unless-passed-to", "at", "message");
+                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("returns-only") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0) + (v.Optional("matches") != null ? 1 : 0) + (v.Optional("is") != null ? 1 : 0) + (v.Optional("typeof") != null ? 1 : 0);
+                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or returns-only or constant or matches or is or typeof (one of them)");
                 IReadOnlyList<int> args = Array.Empty<int>();
                 if (pattern.Kind == MemberKind.PropertySet)
                 {
@@ -534,6 +547,12 @@ public static class ModelLoader
                 var constant = v.Optional("constant") is { } constNode ? doc.Constant(constNode) : null;
                 var matches = v.Optional("matches") is { } matchNode ? doc.Regex(matchNode) : null;
                 var isMember = v.Optional("is") is { } isNode ? ValuePattern(doc, isNode) : null;
+                IReadOnlyList<string> typeOf = Array.Empty<string>();
+                if (v.Optional("typeof") is { } toNode)
+                {
+                    typeOf = doc.Types(toNode);
+                    if (typeOf.Count == 0) throw doc.Error(toNode, "typeof must not be empty");
+                }
                 var outsideIf = v.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
                 var withCall = v.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
                 var unlessDeletedCookie = v.Optional("unless-deleted-cookie") is { } udcNode && (doc.Bool(udcNode) ? true : throw doc.Error(udcNode, "unless-deleted-cookie: true, or leave it out"));
@@ -553,6 +572,7 @@ public static class ModelLoader
                     Constant = constant,
                     Matches = matches,
                     Is = isMember,
+                    TypeOf = typeOf,
                     With = v.Optional("with") is { } w ? ReadPropertyValues(doc, w) : null,
                     Without = v.Optional("without") is { } wo ? ReadPropertyValues(doc, wo) : null,
                     OutsideIf = outsideIf,
@@ -642,10 +662,14 @@ public static class ModelLoader
         return list;
     }
 
-    /// `{ property: P, values: [V, ...] }`: a property name and enum member names.
+    /// `{ property: P, values: [V, ...] }` (enum member names) or `{ property: P, matches: R }` (string constant regex).
     private static PropertyValues ReadPropertyValues(Doc doc, YamlNode node)
     {
-        var f = doc.Fields(node, "property", "values");
+        var f = doc.Fields(node, "property", "values", "matches");
+        var hasValues = f.Optional("values") != null;
+        var hasMatches = f.Optional("matches") != null;
+        if (hasValues == hasMatches) throw doc.Error(node, "with/without names values or matches (one of them)");
+        if (hasMatches) return new PropertyValues(doc.Name(f.Required("property")), Array.Empty<string>(), doc.Regex(f.Required("matches")));
         var values = doc.Names(f.Required("values"));
         if (values.Count == 0) throw doc.Error(f.Required("values"), "values must not be empty");
         return new PropertyValues(doc.Name(f.Required("property")), values);

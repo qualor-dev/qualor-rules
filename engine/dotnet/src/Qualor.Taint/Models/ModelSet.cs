@@ -149,6 +149,8 @@ public sealed record CallCheck(MemberPattern Member)
 {
     public int? ParamCount { get; init; }
 
+    public IReadOnlyList<TypeArgCheck> TypeArgs { get; init; } = Array.Empty<TypeArgCheck>();
+
     public IReadOnlyList<int> NonConstantArgs { get; init; } = Array.Empty<int>();
 
     public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
@@ -165,6 +167,10 @@ public sealed record CallCheck(MemberPattern Member)
 
     public string? Message { get; init; }
 }
+
+/// One generic type-argument constraint on a call check (`type-args:`): type parameter at ordinal Arg equals or derives
+/// from Type.
+public sealed record TypeArgCheck(int Arg, string Type);
 
 /// `attributes:` an attribute of Type (or a class derived from it) applied to any declaration, optionally constrained by
 /// positional constructor arguments (Args) and named property/field arguments (Named).
@@ -209,6 +215,8 @@ public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
 
     public MemberPattern? Is { get; init; }
 
+    public IReadOnlyList<string> TypeOf { get; init; } = Array.Empty<string>();
+
     public PropertyValues? With { get; init; }
 
     public PropertyValues? Without { get; init; }
@@ -226,8 +234,9 @@ public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
     public string? Message { get; init; }
 }
 
-/// A property of the object a value check writes to, and the names of the enum members it is compared with.
-public sealed record PropertyValues(string Property, IReadOnlyList<string> Values);
+/// A property of the object a value check writes to, matched either against enum member names (Values) or a regex on
+/// constant string values (Matches).
+public sealed record PropertyValues(string Property, IReadOnlyList<string> Values, System.Text.RegularExpressions.Regex? Matches = null);
 
 /// One rule's model (`models/csharp/<name>.yml`, rule id `csharp.<name>`). Misuse holds the checks of a misuse rule;
 /// null for a taint rule.

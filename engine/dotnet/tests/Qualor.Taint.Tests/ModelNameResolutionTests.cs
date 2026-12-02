@@ -172,7 +172,9 @@ public class ModelNameResolutionTests
             if (rule.Misuse is { } misuse)
             {
                 foreach (var e in misuse.EnumValues) yield return (e.Type, rule.RuleId + " enum-values");
+                foreach (var t in misuse.Calls.SelectMany(c => c.TypeArgs)) yield return (t.Type, rule.RuleId + " calls type-args");
                 foreach (var n in misuse.Values.SelectMany(v => v.Created)) yield return (n, rule.RuleId + " values created");
+                foreach (var n in misuse.Values.SelectMany(v => v.TypeOf)) yield return (n, rule.RuleId + " values typeof");
                 foreach (var a in misuse.Attributes) yield return (a.Type, rule.RuleId + " attributes");
                 if (misuse.AcceptsAllMethods != null) yield return (misuse.AcceptsAllMethods, rule.RuleId + " accepts-all-methods");
             }
