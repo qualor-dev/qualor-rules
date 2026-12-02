@@ -1,0 +1,97 @@
+rules:
+  - id: java.weak-hash
+    languages: [java]
+    severity: INFO
+    message: >-
+      MD2, MD5, and SHA-1 are cryptographically broken hash functions whose collisions can be
+      produced deliberately (CWE-328). Review this use: a non-security checksum, ETag, or cache key
+      is fine; password storage, digital signatures, tokens, and tamper-evident integrity checks
+      need SHA-256 or stronger (`MessageDigest.getInstance("SHA-256")`, `Hashing.sha256()`,
+      `DigestUtils.sha256Hex`), or a dedicated password-hashing function (Argon2, bcrypt, PBKDF2).
+    metadata:
+      title: Weak hash MD2, MD5, or SHA-1 (Java)
+      quality: security
+      cwe: ['CWE-328']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [java.security, guava, commons-codec, org.springframework.util]
+      sources:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+        - https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/MessageDigest.html
+        - https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html#messagedigest-algorithms
+        - https://guava.dev/releases/snapshot-jre/api/docs/com/google/common/hash/Hashing.html
+        - https://commons.apache.org/proper/commons-codec/apidocs/org/apache/commons/codec/digest/DigestUtils.html
+        - https://commons.apache.org/proper/commons-codec/apidocs/org/apache/commons/codec/digest/MessageDigestAlgorithms.html
+        - https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/util/DigestUtils.html
+        - https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html
+        - https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#includes
+        - https://maven.apache.org/surefire/maven-failsafe-plugin/integration-test-mojo.html#includes
+        - https://docs.gradle.org/current/userguide/java_testing.html
+        - https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html
+      since: 2026.12.1
+    # Hotspot: every MD2, MD5, or SHA-1 digest call is reported for a person to review. Checksums,
+    # ETags, and cache keys are fine; password hashes, signatures, tokens, and tamper-evident
+    # integrity checks need SHA-256+ or a password-hashing function. HMAC (Mac.getInstance,
+    # Hashing.hmacSha1, Commons Codec HmacUtils) is intentionally excluded. Test code is excluded.
+    # Known limits (each has a `todo` line in the test file):
+    # - Only constant algorithm names (literals, local/static constants, and MessageDigestAlgorithms
+    #   constants) are checked; algorithm names read from parameters or configuration are missed
+    #   (`todoruleid:`).
+    paths:
+      exclude:
+        - 'src/test/'
+        - 'src/testFixtures/'
+        - 'src/integrationTest/'
+        - 'src/intTest/'
+        - '*Test.java'
+        - '*Tests.java'
+        - '*TestCase.java'
+        - '*IT.java'
+        - '*ITCase.java'
+    pattern-either:
+      # java.security.MessageDigest, Commons Codec DigestUtils.getDigest, and new DigestUtils
+      # with a weak algorithm name literal or constant (case-insensitive).
+      - patterns:
+          - pattern-either:
+              - pattern: java.security.MessageDigest.getInstance("$ALG", ...)
+              - pattern: org.apache.commons.codec.digest.DigestUtils.getDigest("$ALG", ...)
+              - pattern: new org.apache.commons.codec.digest.DigestUtils("$ALG")
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)^(MD2|MD5|SHA|SHA-1|SHA1)$
+      # java.security.MessageDigest, DigestUtils.getDigest, and new DigestUtils with
+      # Apache Commons Codec MessageDigestAlgorithms constants.
+      - pattern: java.security.MessageDigest.getInstance(org.apache.commons.codec.digest.MessageDigestAlgorithms.MD2, ...)
+      - pattern: java.security.MessageDigest.getInstance(org.apache.commons.codec.digest.MessageDigestAlgorithms.MD5, ...)
+      - pattern: java.security.MessageDigest.getInstance(org.apache.commons.codec.digest.MessageDigestAlgorithms.SHA_1, ...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getDigest(org.apache.commons.codec.digest.MessageDigestAlgorithms.MD2, ...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getDigest(org.apache.commons.codec.digest.MessageDigestAlgorithms.MD5, ...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getDigest(org.apache.commons.codec.digest.MessageDigestAlgorithms.SHA_1, ...)
+      - pattern: new org.apache.commons.codec.digest.DigestUtils(org.apache.commons.codec.digest.MessageDigestAlgorithms.MD2)
+      - pattern: new org.apache.commons.codec.digest.DigestUtils(org.apache.commons.codec.digest.MessageDigestAlgorithms.MD5)
+      - pattern: new org.apache.commons.codec.digest.DigestUtils(org.apache.commons.codec.digest.MessageDigestAlgorithms.SHA_1)
+      # Guava Hashing.
+      - pattern: com.google.common.hash.Hashing.md5()
+      - pattern: com.google.common.hash.Hashing.sha1()
+      # Apache Commons Codec DigestUtils static weak-hash helpers.
+      - pattern: org.apache.commons.codec.digest.DigestUtils.md2(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.md2Hex(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.md5(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.md5Hex(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.sha(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.shaHex(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.sha1(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.sha1Hex(...)
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getMd2Digest()
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getMd5Digest()
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getShaDigest()
+      - pattern: org.apache.commons.codec.digest.DigestUtils.getSha1Digest()
+      # Spring org.springframework.util.DigestUtils MD5 helpers.
+      - pattern: org.springframework.util.DigestUtils.md5Digest(...)
+      - pattern: org.springframework.util.DigestUtils.md5DigestAsHex(...)
+      - pattern: org.springframework.util.DigestUtils.appendMd5DigestAsHex(...)
