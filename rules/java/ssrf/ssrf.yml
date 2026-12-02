@@ -132,7 +132,9 @@ rules:
               regex: ^(org\.springframework\.http\.)?(HttpEntity|RequestEntity)\s*<
           - pattern: $P
       # Spring WebFlux: ServerHttpRequest getters (typed, or reached through
-      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest()).
+      # ServerWebExchange.getRequest() or ServerRequest.exchange().getRequest(), including inside
+      # RouterFunctions lambdas). getLocalAddress() is the server's own listening socket address
+      # and RequestPath.contextPath() is the server-configured base path, so both are excluded.
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.http.server.reactive.ServerHttpRequest $R).$WF_GET(...)
@@ -148,32 +150,65 @@ rules:
                       $R = (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().getRequest();
                       ...
                   - pattern: $R.$WF_GET(...)
+              - patterns:
+                  - pattern: $SR.exchange().getRequest().$WF_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.exchange().getRequest().$WF_GET(...)
+                        - pattern-not-inside: &webflux-router-fn
+                            pattern-either:
+                              - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
+                              - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                              - patterns:
+                                  - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$NEST(..., $B -> $NBODY)
+                                  - metavariable-regex:
+                                      metavariable: $NEST
+                                      regex: ^(path|nest)$
+                                  - pattern-inside: $B.$VERB(..., $SR -> $BODY)
+              - patterns:
+                  - pattern-inside: |
+                      $R = $SR.exchange().getRequest();
+                      ...
+                  - pattern: $R.$WF_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-inside: |
+                            $R = $SR.exchange().getRequest();
+                            ...
+                        - pattern: $R.$WF_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
           - metavariable-regex:
               metavariable: $WF_GET
-              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress|getLocalAddress)$
-          # RequestPath.contextPath() is the server-configured application base path (like Servlet
-          # getContextPath()), not attacker-controlled request data.
+              regex: ^(getQueryParams|getHeaders|getCookies|getPath|getURI|getBody|getRemoteAddress)$
           - pattern-not-inside: $ANY.getPath().contextPath()
       # Spring WebFlux: ServerWebExchange form and multipart bodies (directly or through
-      # ServerRequest.exchange()).
+      # ServerRequest.exchange(), including inside RouterFunctions lambdas).
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.web.server.ServerWebExchange $E).$EX_GET(...)
               - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).exchange().$EX_GET(...)
+              - patterns:
+                  - pattern: $SR.exchange().$EX_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.exchange().$EX_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
           - metavariable-regex:
               metavariable: $EX_GET
               regex: ^(getFormData|getMultipartData)$
       # Spring WebFlux functional endpoints: ServerRequest getters on a typed parameter or on the
-      # untyped lambda parameter of RouterFunctions.route(...). Scalar body targets
-      # (bodyToMono(Integer.class), etc.) are excluded.
+      # untyped lambda parameter of RouterFunctions.route(...) (direct, builder, or nested
+      # path/nest builder). Scalar body targets (bodyToMono(Integer.class), etc.) are excluded.
       - patterns:
           - pattern-either:
               - pattern: (org.springframework.web.reactive.function.server.ServerRequest $SR).$SR_GET(...)
               - patterns:
-                  - pattern-either:
-                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route($PRED, $SR -> $BODY)
-                      - pattern-inside: org.springframework.web.reactive.function.server.RouterFunctions.route(). ... .$VERB(..., $SR -> $BODY)
+                  - pattern-regex: (?s)\A.*\bRouterFunctions\b.*\z
                   - pattern: $SR.$SR_GET(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $SR.$SR_GET(...)
+                        - pattern-not-inside: *webflux-router-fn
           - metavariable-regex:
               metavariable: $SR_GET
               regex: ^(queryParam|queryParams|pathVariable|pathVariables|headers|cookies|bodyToMono|bodyToFlux|body|formData|multipartData|uri|uriBuilder|path|pathContainer|remoteAddress)$
@@ -213,8 +248,8 @@ rules:
         from: $X
         to: $SB
       # Reactor (Mono/Flux) and Optional pipelines: propagate taint from the publisher or Optional
-      # into its single-argument lambda parameter, and keep Optional.orElseGet tainted when the
-      # Optional itself holds request data.
+      # into its single-argument lambda parameter (directly or across chained operators without
+      # tainting constant expressions inside earlier lambdas).
       - patterns:
           - pattern: $M.$OP($X -> $BODY)
           - metavariable-regex:
@@ -222,13 +257,35 @@ rules:
               regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
         from: $M
         to: $X
+      - patterns:
+          - pattern: $M.$OP1(...). ... .$OP2($Y -> $BODY)
+          - metavariable-regex:
+              metavariable: $OP1
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|defaultIfEmpty|switchIfEmpty)$
+          - metavariable-regex:
+              metavariable: $OP2
+              regex: ^(map|flatMap|flatMapMany|flatMapIterable|concatMap|concatMapIterable|switchMap|filter|filterWhen|doOnNext|doOnSuccess|ifPresent)$
+        from: $M
+        to: $Y
+      # Optional.orElseGet: propagate to an assigned variable (never tainting constant sinks inside
+      # a fallback block) and inline for constant-string lambdas.
+      - pattern: $V = $M.orElseGet(...);
+        from: $M
+        to: $V
       - by-side-effect: false
         patterns:
           - pattern: $OUT
-          - pattern: $M.orElseGet(...)
+          - pattern: $M.orElseGet(() -> "$CONST")
         from: $M
         to: $OUT
     pattern-sanitizers:
+      # Spring WebFlux: RequestPath.contextPath() is the server-configured application base path.
+      - exact: true
+        patterns:
+          - pattern-inside: |
+              $RP = $ANY.getPath();
+              ...
+          - pattern: $RP.contextPath()
       - pattern: Integer.parseInt(...)
       - pattern: Long.parseLong(...)
       - pattern: Integer.valueOf(...)
@@ -701,15 +758,14 @@ rules:
                     regex: ^(?!(get|head|post|put|patch|delete|options|method)$)
           - focus-metavariable: $URL
       # Spring WebClient and RestClient: uri(uriBuilder -> ...) calls that set the target host,
-      # scheme, port, user info, or whole URI from request data (leaving path/queryParam on a
-      # fixed baseUrl clean). Context is checked by exclusion to keep the prefilter small.
+      # scheme, port or user info from request data (leaving path/queryParam on a fixed baseUrl
+      # clean). Context is checked by exclusion to keep the prefilter small.
       - patterns:
           - pattern-either: &spring-uribuilder-origin
               - pattern: $UB. ... .host($URL)
               - pattern: $UB. ... .scheme($URL)
               - pattern: $UB. ... .port($URL)
               - pattern: $UB. ... .userInfo($URL)
-              - pattern: $UB. ... .uri($URL)
           - pattern-not:
               patterns:
                 - pattern-either: *spring-uribuilder-origin
@@ -719,6 +775,11 @@ rules:
                       - pattern-inside: (org.springframework.web.client.RestClient $C).$V(...).uri(..., $UB -> $BODY)
                       - pattern-inside: WebClient.create(...).$V(...).uri(..., $UB -> $BODY)
                       - pattern-inside: RestClient.create(...).$V(...).uri(..., $UB -> $BODY)
+                      - patterns:
+                          - pattern-inside: $WB.build().$V(...).uri(..., $UB -> $BODY)
+                          - metavariable-regex:
+                              metavariable: $WB
+                              regex: (?s)^(org\.springframework\.web\.(reactive\.function\.client\.WebClient|client\.RestClient)|WebClient|RestClient)\s*\.\s*builder\s*\(
                       - patterns:
                           - pattern-either:
                               - pattern-inside: |
@@ -744,4 +805,5 @@ rules:
               - pattern: (org.springframework.web.client.RestClient.Builder $B).baseUrl($URL)
               - pattern: (org.springframework.web.reactive.function.client.WebClient.Builder $B).baseUrl($URL)
               - pattern: (org.springframework.web.reactive.function.client.WebClient $C).mutate(). ... .baseUrl($URL)
+              - pattern: (org.springframework.web.client.RestClient $C).mutate(). ... .baseUrl($URL)
           - focus-metavariable: $URL

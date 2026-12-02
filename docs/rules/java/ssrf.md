@@ -11,9 +11,9 @@
 Outgoing HTTP requests whose URL is decided by HTTP request data (Jakarta Servlet, Spring MVC,
 Spring WebFlux, Jakarta REST): a `java.net.URL` that is opened, the URI of a
 `java.net.http.HttpRequest`, the URL of Spring's `RestTemplate`, and the URI, `uriBuilder` origin
-(`host`, `scheme`, `port`, `userInfo`, `uri`) or base URL of a `RestClient` or `WebClient`. Request
-data after a fixed scheme, host and `/`, in URI template variables, or in `uriBuilder` path and
-query calls on a fixed base URL is not reported.
+(`host`, `scheme`, `port`, `userInfo`) or base URL of a `RestClient` or `WebClient`. Request data
+after a fixed scheme, host and `/`, in URI template variables, or in `uriBuilder` path and query
+calls on a fixed base URL is not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters

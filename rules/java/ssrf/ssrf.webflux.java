@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +34,13 @@ class ReactiveProxyController {
     private RestClient restClient;
 
     record WebhookSpec(String targetUrl, String host) {}
+    static class FakeHostBuilder {
+        FakeHostBuilder host(String h) { return this; }
+        FakeHostBuilder build() { return this; }
+        FakeHostBuilder get() { return this; }
+        FakeHostBuilder uri(java.util.function.Function<FakeHostBuilder, FakeHostBuilder> fn) { return this; }
+        static FakeHostBuilder builder() { return new FakeHostBuilder(); }
+    }
 
     @GetMapping("/reactive/proxy/{id}")
     Mono<String> proxy(
@@ -59,6 +67,8 @@ class ReactiveProxyController {
         RestClient.builder().baseUrl(url).build();
         // ruleid: java.ssrf
         webClient.mutate().baseUrl(spec.targetUrl()).build().get().retrieve().bodyToMono(String.class);
+        // ruleid: java.ssrf
+        restClient.mutate().baseUrl(spec.targetUrl()).build().get().retrieve().body(String.class);
         WebClient.Builder wcBuilder = WebClient.builder();
         // ruleid: java.ssrf
         wcBuilder.baseUrl(url);
@@ -78,9 +88,9 @@ class ReactiveProxyController {
         // ruleid: java.ssrf
         webClient.get().uri(b -> b.userInfo(userInfo).path("/status").build()).retrieve().bodyToMono(String.class);
         // ruleid: java.ssrf
-        webClient.get().uri(b -> b.uri(URI.create(url)).build()).retrieve().bodyToMono(String.class);
-        // ruleid: java.ssrf
         WebClient.create().get().uri(b -> b.host(host).path("/status").build()).retrieve().bodyToMono(String.class);
+        // ruleid: java.ssrf
+        WebClient.builder().baseUrl("https://api.example.com").build().get().uri(b -> b.host(host).path("/status").build()).retrieve().bodyToMono(String.class);
         var createdWc = WebClient.create();
         // ruleid: java.ssrf
         createdWc.get().uri(b -> b.host(host).path("/status").build()).retrieve().bodyToMono(String.class);
@@ -92,6 +102,8 @@ class ReactiveProxyController {
         restClient.get().uri(b -> b.host(host).path("/status").build()).retrieve().body(String.class);
         // ruleid: java.ssrf
         RestClient.create().get().uri(b -> b.host(host).path("/status").build()).retrieve().body(String.class);
+        // ruleid: java.ssrf
+        RestClient.builder().baseUrl("https://api.example.com").build().get().uri(b -> b.host(host).path("/status").build()).retrieve().body(String.class);
         var createdRc = RestClient.create();
         // ruleid: java.ssrf
         createdRc.get().uri(b -> b.host(host).path("/status").build()).retrieve().body(String.class);
@@ -116,6 +128,11 @@ class ReactiveProxyController {
         WebClient.create("https://api.example.com").get().uri("/items/" + id).retrieve().bodyToMono(String.class);
         // ok: java.ssrf
         webClient.get().uri("https://api.example.com/status?page=" + page + "&trace=" + traceId).retrieve().bodyToMono(String.class);
+        // Unrelated non-WebClient class with a host() or builder().build().get().uri(...) chain is not an SSRF sink.
+        // ok: java.ssrf
+        new FakeHostBuilder().host(host);
+        // ok: java.ssrf
+        FakeHostBuilder.builder().build().get().uri(b -> b.host(host).build());
         return Mono.just("ok");
     }
 
@@ -185,6 +202,12 @@ class ReactiveProxyController {
         webClient.get().uri(String.valueOf(endpoint)).retrieve().bodyToMono(String.class);
         // ok: java.ssrf
         webClient.get().uri(exchange.getRequest().getPath().contextPath().value() + "/health").retrieve().bodyToMono(String.class);
+        RequestPath typedPath = request.getPath();
+        // ok: java.ssrf
+        webClient.get().uri(typedPath.contextPath().value() + "/health").retrieve().bodyToMono(String.class);
+        var varPath = request.getPath();
+        // ok: java.ssrf
+        webClient.get().uri(varPath.contextPath().value() + "/health").retrieve().bodyToMono(String.class);
         return Mono.empty();
     }
 }
@@ -192,6 +215,20 @@ class ReactiveProxyController {
 // Functional WebFlux endpoints (ServerRequest and RouterFunctions).
 class ReactiveProxyHandler {
     private WebClient webClient;
+    private String defaultUrl = "https://api.example.com";
+    private String getDefaultUrl() { return "https://api.example.com"; }
+
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
 
     private Mono<String> fetchHelper(String url) {
         // Method reference passed to flatMap is not followed into the target method.
@@ -206,7 +243,46 @@ class ReactiveProxyHandler {
         webClient.get().uri(request.queryParam("url").orElse("https://api.example.com")).retrieve().bodyToMono(String.class);
         // ruleid: java.ssrf
         webClient.get().uri(request.queryParam("url").orElseGet(() -> "https://api.example.com")).retrieve().bodyToMono(String.class);
+        // ruleid: java.ssrf
+        webClient.get().uri(request.queryParam("url").orElseGet(() -> defaultUrl)).retrieve().bodyToMono(String.class);
+        // ruleid: java.ssrf
+        webClient.get().uri(request.queryParam("url").orElseGet(this::getDefaultUrl)).retrieve().bodyToMono(String.class);
+        String orElseDecl = request.queryParam("url").orElseGet(() -> {
+            // ok: java.ssrf
+            webClient.get().uri("https://api.example.com/health").retrieve().bodyToMono(String.class);
+            return "https://api.example.com";
+        });
+        // ruleid: java.ssrf
+        webClient.get().uri(orElseDecl).retrieve().bodyToMono(String.class);
+        String orElseAssign;
+        orElseAssign = request.queryParam("url").orElseGet(() -> {
+            // ok: java.ssrf
+            webClient.get().uri("https://api.example.com/health").retrieve().bodyToMono(String.class);
+            return "https://api.example.com";
+        });
+        // ruleid: java.ssrf
+        webClient.get().uri(orElseAssign).retrieve().bodyToMono(String.class);
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.ssrf
+        webClient.get().uri(fakeReq.pathVariable("url")).retrieve().bodyToMono(String.class);
+        // ok: java.ssrf
+        webClient.get().uri(fakeReq.exchange().getRequest().getQueryParams()).retrieve().bodyToMono(String.class);
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.ssrf
+        webClient.get().uri(fakeHttpReq.getQueryParams()).retrieve().bodyToMono(String.class);
+        fakeReq.exchange().getFormData().flatMap(f ->
+            // ok: java.ssrf
+            webClient.get().uri(f).retrieve().bodyToMono(String.class)
+        );
         request.bodyToMono(String.class).flatMap(u ->
+            // ruleid: java.ssrf
+            webClient.get().uri(u).retrieve().bodyToMono(String.class)
+        );
+        request.bodyToMono(String.class).flatMapMany(u -> {
+            // ok: java.ssrf
+            webClient.get().uri("https://api.example.com/health").retrieve().bodyToMono(String.class);
+            return Flux.just(u);
+        }).flatMap(u ->
             // ruleid: java.ssrf
             webClient.get().uri(u).retrieve().bodyToMono(String.class)
         );
@@ -242,6 +318,27 @@ class ReactiveProxyHandler {
                 webClient.get().uri("https://" + req.pathVariable("host") + "/info").retrieve().bodyToMono(String.class);
                 return ServerResponse.ok().build();
             })
+            .path("/fn/api", b -> b
+                .GET("/nested/{host}", req -> {
+                    // ruleid: java.ssrf
+                    webClient.get().uri("https://" + req.pathVariable("host") + "/info").retrieve().bodyToMono(String.class);
+                    // ruleid: java.ssrf
+                    webClient.get().uri(req.exchange().getRequest().getQueryParams().getFirst("url")).retrieve().bodyToMono(String.class);
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.ssrf
+                    webClient.get().uri(nestedExReq.getHeaders().getFirst("X-Url")).retrieve().bodyToMono(String.class);
+                    req.exchange().getFormData().flatMap(form ->
+                        // ruleid: java.ssrf
+                        webClient.get().uri(form.getFirst("url")).retrieve().bodyToMono(String.class)
+                    );
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{host}", req -> {
+                    // ruleid: java.ssrf
+                    webClient.get().uri("https://" + req.pathVariable("host") + "/info").retrieve().bodyToMono(String.class);
+                    return ServerResponse.ok().build();
+                }))
             .build();
     }
 }
