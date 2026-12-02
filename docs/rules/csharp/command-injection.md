@@ -8,8 +8,9 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) that
-reaches a command the server starts with `System.Diagnostics.Process`:
+HTTP request data in ASP.NET Core (MVC and Web API controllers, Minimal APIs, Razor Pages) and
+classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) that reaches a command the server
+starts with `System.Diagnostics.Process`:
 
 - as the program itself: the file name given to `Process.Start`, to a `ProcessStartInfo`
   constructor or initializer, or assigned to `FileName` (also `process.StartInfo.FileName`);
@@ -18,13 +19,18 @@ reaches a command the server starts with `System.Diagnostics.Process`:
   `-EncodedCommand`) or is built elsewhere, and in an argument vector or `ArgumentList` the element
   that the shell runs as code (the script after `-c`, everything after `/c` or `-Command`).
 
-Request data means the parameters of controller actions, Razor Pages handlers and Minimal API
-handlers (strings, string arrays, `StringValues`, forms, uploaded files, the body stream, and any
-parameter bound with `[FromQuery]`, `[FromRoute]`, `[FromForm]`, `[FromHeader]`, `[FromBody]` or
-`[AsParameters]`), `[BindProperty]` properties, and the request object itself (`Request.Query`,
-`Form`, `Headers`, `Cookies`, `RouteValues`, `Path`, `QueryString`, `Body`, `ReadFormAsync()`,
-`ReadFromJsonAsync()`). Numbers, booleans, GUIDs, dates and enums declared earlier in the file are
-not reported.
+Request data means the parameters of controller actions (ASP.NET Core, classic MVC 5
+`Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
+excepted), Razor Pages handlers and Minimal API handlers (strings, string arrays, `StringValues`,
+forms, uploaded files, the body stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`,
+`[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]`
+properties, and the request object itself: ASP.NET Core `Request.*`, classic ASP.NET `Request` /
+`HttpContext.Current.Request` / `HttpRequestBase` properties (`QueryString`, `Form`, `Params`,
+`Headers`, `Cookies`, `RawUrl`, `Url`, `Path`, `PathInfo`, `FilePath`, `UserAgent`,
+`UserHostAddress`, `UserHostName`, `UrlReferrer`, `InputStream`, `Files`, `Unvalidated.*`),
+`Request["key"]`, `HttpPostedFile`/`HttpPostedFileBase`, and Web API 2 `ApiController.Request`
+(`RequestUri`, `Headers`, `Content`). Numbers, booleans, GUIDs, dates and enums declared earlier in
+the file are not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -105,6 +111,7 @@ public class NetworkController : ControllerBase
 - ASP.NET Core MVC and Web API
 - ASP.NET Core Minimal APIs
 - ASP.NET Core Razor Pages
+- Classic ASP.NET (System.Web, MVC 5, Web API 2)
 - System.Diagnostics.Process
 
 ## Known limits
@@ -153,6 +160,10 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.start>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.argumentlist>
