@@ -175,6 +175,20 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(Query|Queries|Params|AllParams|Get|GetReqHeaders|GetHeaders|Cookies|Body|BodyRaw|FormValue|MultipartForm|OriginalURL|Path|BaseURL|IP|IPs|Hostname|Subdomains)$
+      # Fiber v3 generic package-level accessors: only the string instantiation carries untrusted
+      # text; numeric and boolean instantiations (fiber.Query[int], etc.) stay clean. Keep the
+      # type-argument filter in a pattern-not so it does not multiply the prefilter CNF.
+      - patterns:
+          - pattern-either:
+              - pattern: 'fiber.Query(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.Params(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.GetReqHeader(($C : fiber.Ctx), ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $CALL
+                - metavariable-regex:
+                    metavariable: $CALL
+                    regex: '^(?![^(\[]+\[\s*string\s*\]\()'
       # Gin, Echo and Fiber binding: the struct the request is bound into.
       - by-side-effect: true
         patterns:
@@ -845,11 +859,19 @@ rules:
               - pattern-inside: '($C : echo.Context).Redirect($CODE, $URL)'
               - pattern-inside: '($C : *echo.Context).Redirect($CODE, $URL)'
               - pattern-inside: '($C : *fiber.Ctx).Redirect($URL, ...)'
+              - pattern-inside: '($C : *fiber.Ctx).Status(...).Redirect($URL, ...)'
+              - pattern-inside: '($C : *fiber.Ctx).RedirectBack($URL, ...)'
+              - pattern-inside: '($C : *fiber.Ctx).Status(...).RedirectBack($URL, ...)'
               - pattern-inside: '($C : fiber.Ctx).Redirect().To($URL)'
               - pattern-inside: '($C : fiber.Ctx).Redirect().$CHAIN(...).To($URL)'
               - pattern-inside: '($C : fiber.Ctx).Redirect().$CHAIN(...).$CHAIN2(...).To($URL)'
+              - pattern-inside: '($C : fiber.Ctx).Redirect().Back($URL)'
+              - pattern-inside: '($C : fiber.Ctx).Redirect().$CHAIN(...).Back($URL)'
+              - pattern-inside: '($C : fiber.Ctx).Redirect().$CHAIN(...).$CHAIN2(...).Back($URL)'
               - pattern-inside: '($C : *fiber.Ctx).Location($URL)'
               - pattern-inside: '($C : fiber.Ctx).Location($URL)'
+              - pattern-inside: '($C : *fiber.Ctx).Status(...).Location($URL)'
+              - pattern-inside: '($C : fiber.Ctx).Status(...).Location($URL)'
               - pattern-inside: '($C : *fiber.Ctx).Set("=~/(?i)^location$/", $URL)'
               - pattern-inside: '($C : fiber.Ctx).Set("=~/(?i)^location$/", $URL)'
               - pattern-inside: '($C : *fiber.Ctx).Set(fiber.HeaderLocation, $URL)'

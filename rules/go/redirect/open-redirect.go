@@ -1135,7 +1135,21 @@ func (s *Server) FiberV2Login(c *fiber.Ctx) error {
 	// ruleid: go.open-redirect
 	c.Redirect(c.FormValue("return_to"), fiber.StatusSeeOther)
 	// ruleid: go.open-redirect
+	c.Status(fiber.StatusFound).Redirect(c.Query("next"))
+	// ruleid: go.open-redirect
+	c.RedirectBack(c.Query("fallback"))
+	// ruleid: go.open-redirect
+	c.RedirectBack(c.FormValue("fallback"), fiber.StatusSeeOther)
+	// ruleid: go.open-redirect
+	c.Status(fiber.StatusSeeOther).RedirectBack(c.Query("fallback"))
+	// ok: go.open-redirect
+	c.RedirectBack("/home")
+	// ok: go.open-redirect
+	c.Status(fiber.StatusSeeOther).RedirectBack("/home")
+	// ruleid: go.open-redirect
 	c.Location(c.Get("X-Next"))
+	// ruleid: go.open-redirect
+	c.Status(fiber.StatusFound).Location(c.Get("X-Next"))
 	// ruleid: go.open-redirect
 	c.Set("Location", c.Cookies("after_login"))
 	// ruleid: go.open-redirect
@@ -1230,7 +1244,29 @@ func (s *Server) FiberV3Login(c fiberv3.Ctx) error {
 	// ruleid: go.open-redirect
 	c.Redirect().Status(fiberv3.StatusFound).With("notice", "ok").To(c.Get("X-Next"))
 	// ruleid: go.open-redirect
+	c.Redirect().Back(c.Query("fallback"))
+	// ruleid: go.open-redirect
+	c.Redirect().Status(fiberv3.StatusSeeOther).Back(c.FormValue("fallback"))
+	// ruleid: go.open-redirect
+	c.Redirect().Status(fiberv3.StatusFound).With("notice", "ok").Back(c.Get("X-Fallback"))
+	// ok: go.open-redirect
+	c.Redirect().Back("/home")
+	// ok: go.open-redirect
+	c.Redirect().Status(fiberv3.StatusSeeOther).Back("/home")
+	// ok: go.open-redirect
+	c.Redirect().Back()
+	// ruleid: go.open-redirect
 	c.Location(c.Cookies("after_login"))
+	// ruleid: go.open-redirect
+	c.Status(fiberv3.StatusFound).Location(c.Cookies("after_login"))
+	// ruleid: go.open-redirect
+	c.Redirect().To(fiberv3.Query[string](c, "next"))
+	// ruleid: go.open-redirect
+	c.Redirect().To(fiberv3.Params[string](c, "target"))
+	// ruleid: go.open-redirect
+	c.Redirect().To(fiberv3.GetReqHeader[string](c, "X-Next"))
+	// ok: go.open-redirect
+	c.Redirect().To(fmt.Sprintf("/page/%d", fiberv3.Query[int](c, "page")))
 	// ruleid: go.open-redirect
 	c.Set("location", string(c.Body()))
 	// ruleid: go.open-redirect
