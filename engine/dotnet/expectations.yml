@@ -126,9 +126,10 @@ must-find:
   - { rule: csharp.insecure-cookie, line: 456, why: "options.Secure = isDev ? false : true: engine inspects conditional branches" }
   # Debug enabled: typeof(DeveloperExceptionPageMiddleware) held in a local variable (OpenGrep Known limit; engine resolves locals).
   - { rule: csharp.debug-enabled, line: 535, why: "app.UseMiddleware(middlewareType): engine follows local variable holding typeof(DeveloperExceptionPageMiddleware)" }
-  # Razor raw HTML: target-typed new(bio) and untyped var IHtmlHelper local (OpenGrep Known limits; engine resolves both).
-  - { rule: csharp.razor-raw-html, line: 235, why: "Microsoft.AspNetCore.Html.HtmlString raw = new(bio): engine matches target-typed constructor calls" }
-  - { rule: csharp.razor-raw-html, line: 244, why: "helper.Raw(bio): engine resolves IHtmlHelper type on var local returned from helper" }
+  # Razor raw HTML: target-typed new(bio), untyped var IHtmlHelper local, and loop-reassigned encoded local (OpenGrep Known limits; engine resolves all).
+  - { rule: csharp.razor-raw-html, line: 379, why: "Microsoft.AspNetCore.Html.HtmlString raw = new(bio): engine matches target-typed constructor calls" }
+  - { rule: csharp.razor-raw-html, line: 388, why: "helper.Raw(bio): engine resolves IHtmlHelper type on var local returned from helper" }
+  - { rule: csharp.razor-raw-html, line: 401, why: "Html.Raw(safe): engine tracks reassignment inside while loop" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
@@ -180,7 +181,7 @@ must-stay-quiet:
   - { rule: csharp.debug-enabled, line: 544, why: "#if DEBUG app.UseDeveloperExceptionPage(): engine skips preprocessor DEBUG guards" }
   - { rule: csharp.debug-enabled, line: 553, why: "custom.UseDeveloperExceptionPage(): engine binds by DeveloperExceptionPageExtensions declaring type" }
   # Razor raw HTML: cross-class const string (OpenGrep does not resolve cross-class const; engine checks ConstantValue).
-  - { rule: csharp.razor-raw-html, line: 251, why: "Html.Raw(SharedHtmlConstants.SafeFooter): engine evaluates compile-time const across classes" }
+  - { rule: csharp.razor-raw-html, line: 408, why: "Html.Raw(SharedHtmlConstants.SafeFooter): engine evaluates compile-time const across classes" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:

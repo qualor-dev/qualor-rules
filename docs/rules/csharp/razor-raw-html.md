@@ -115,6 +115,9 @@ bullets below describe the OpenGrep rule:
 - OpenGrep scans `.cs` files only and does not parse `.cshtml` Razor view files directly.
 - Target-typed `HtmlString x = new(expr)` and `IHtmlHelper` / `HtmlHelper` returned into an untyped
   `var` local (`var h = GetHtmlHelper(); h.Raw(expr);`) are missed.
+- A local initialized from an encoder call and reassigned inside a loop (`while`/`for`) or `try`
+  block before being passed to `Html.Raw(...)` is missed (the Roslyn engine tracks every assignment
+  in the body).
 - A `const string` declared on another type (`OtherClass.ConstHtml`) passed to a raw HTML helper is
   reported.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax such as `$$"""` raw strings or
