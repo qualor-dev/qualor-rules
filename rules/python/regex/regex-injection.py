@@ -660,12 +660,14 @@ def django_orm_regex_unsafe(request, slug):
     # ruleid: python.regex-injection
     a10 = Article.objects.filter(**{"title__regex": q})
     # ruleid: python.regex-injection
+    a10b = Article.objects.filter(**{r"title__regex": q})
+    # ruleid: python.regex-injection
     a11 = qs.exclude(**{"author__bio__iregex": q})
     # ruleid: python.regex-injection
     a12 = Article.objects.get(**{"slug__regex": slug})
     # ruleid: python.regex-injection
     a13 = Q(**{"email__iregex": q})
-    return HttpResponse(str((a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13)))
+    return HttpResponse(str((a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a10b, a11, a12, a13)))
 
 
 class ArticleSearchView(View):

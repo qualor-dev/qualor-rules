@@ -765,5 +765,5 @@ rules:
                       - pattern: 'django.db.models.Q(..., **{..., $DICTKEY: $PATTERN, ...}, ...)'
                   - metavariable-regex:
                       metavariable: $DICTKEY
-                      regex: ^['"][A-Za-z_]\w*__i?regex['"]$
+                      regex: ^[rRuU]?['"][A-Za-z_]\w*__i?regex['"]$
           - focus-metavariable: $PATTERN
