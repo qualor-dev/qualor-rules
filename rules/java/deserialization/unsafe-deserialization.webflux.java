@@ -6,6 +6,7 @@ import java.io.ObjectInputStream;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.util.SerializationUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -106,11 +107,30 @@ class ReactiveDeserializationController {
         SerializationUtils.deserialize((byte[]) attr);
         // ok: java.unsafe-deserialization
         SerializationUtils.deserialize(exchange.getRequest().getPath().contextPath().value().getBytes());
+        RequestPath typedPath = request.getPath();
+        // ok: java.unsafe-deserialization
+        SerializationUtils.deserialize(typedPath.contextPath().value().getBytes());
+        var varPath = request.getPath();
+        // ok: java.unsafe-deserialization
+        SerializationUtils.deserialize(varPath.contextPath().value().getBytes());
         return Mono.empty();
     }
 }
 
 class ReactiveDeserializationHandler {
+    private String defaultBin = "";
+    private String getDefaultBin() { return ""; }
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
     private Mono<Void> loadHelper(byte[] data) {
         // Method reference passed to flatMap is not followed into the target method.
         // todoruleid: java.unsafe-deserialization
@@ -125,6 +145,47 @@ class ReactiveDeserializationHandler {
         SerializationUtils.deserialize(Base64.getDecoder().decode(request.queryParam("bin").orElse("")));
         // ruleid: java.unsafe-deserialization
         SerializationUtils.deserialize(Base64.getDecoder().decode(request.queryParam("bin").orElseGet(() -> "")));
+        // ruleid: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(request.queryParam("bin").orElseGet(() -> defaultBin)));
+        // ruleid: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(request.queryParam("bin").orElseGet(this::getDefaultBin)));
+        String orElseDecl = request.queryParam("bin").orElseGet(() -> {
+            // ok: java.unsafe-deserialization
+            SerializationUtils.deserialize(new byte[0]);
+            return "";
+        });
+        // ruleid: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(orElseDecl));
+        String orElseAssign;
+        orElseAssign = request.queryParam("bin").orElseGet(() -> {
+            // ok: java.unsafe-deserialization
+            SerializationUtils.deserialize(new byte[0]);
+            return "";
+        });
+        // ruleid: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(orElseAssign));
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(fakeReq.pathVariable("bin")));
+        // ok: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(fakeReq.exchange().getRequest().getQueryParams()));
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.unsafe-deserialization
+        SerializationUtils.deserialize(Base64.getDecoder().decode(fakeHttpReq.getQueryParams()));
+        fakeReq.exchange().getFormData().flatMap(f -> {
+            // ok: java.unsafe-deserialization
+            SerializationUtils.deserialize(Base64.getDecoder().decode(f));
+            return Mono.empty();
+        });
+        request.bodyToMono(String.class).flatMapMany(b -> {
+            // ok: java.unsafe-deserialization
+            SerializationUtils.deserialize(new byte[0]);
+            return Flux.just(b);
+        }).flatMap(b -> {
+            // ruleid: java.unsafe-deserialization
+            SerializationUtils.deserialize(Base64.getDecoder().decode(b));
+            return Mono.empty();
+        });
         // ruleid: java.unsafe-deserialization
         SerializationUtils.deserialize(Base64.getDecoder().decode(request.exchange().getRequest().getHeaders().getFirst("X-Bin")));
         var exReq = request.exchange().getRequest();
@@ -159,6 +220,28 @@ class ReactiveDeserializationHandler {
                 SerializationUtils.deserialize(Base64.getDecoder().decode(req.pathVariable("bin")));
                 return ServerResponse.ok().build();
             })
+            .path("/fn/api", b -> b
+                .GET("/nested/{bin}", req -> {
+                    // ruleid: java.unsafe-deserialization
+                    SerializationUtils.deserialize(Base64.getDecoder().decode(req.pathVariable("bin")));
+                    // ruleid: java.unsafe-deserialization
+                    SerializationUtils.deserialize(Base64.getDecoder().decode(req.exchange().getRequest().getQueryParams().getFirst("bin")));
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.unsafe-deserialization
+                    SerializationUtils.deserialize(Base64.getDecoder().decode(nestedExReq.getHeaders().getFirst("X-Bin")));
+                    req.exchange().getFormData().flatMap(form -> {
+                        // ruleid: java.unsafe-deserialization
+                        SerializationUtils.deserialize(Base64.getDecoder().decode(form.getFirst("bin")));
+                        return Mono.empty();
+                    });
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{bin}", req -> {
+                    // ruleid: java.unsafe-deserialization
+                    SerializationUtils.deserialize(Base64.getDecoder().decode(req.pathVariable("bin")));
+                    return ServerResponse.ok().build();
+                }))
             .build();
     }
 }

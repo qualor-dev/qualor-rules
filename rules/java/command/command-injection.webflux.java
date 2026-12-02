@@ -3,6 +3,7 @@ package com.acme.ops.webflux;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -103,11 +104,32 @@ class ReactiveCommandController {
         new ProcessBuilder("sh", "-c", "ping " + attr);
         // ok: java.command-injection
         new ProcessBuilder("sh", "-c", "echo " + exchange.getRequest().getPath().contextPath().value());
+        RequestPath typedPath = request.getPath();
+        // ok: java.command-injection
+        new ProcessBuilder("sh", "-c", "echo " + typedPath.contextPath().value());
+        var varPath = request.getPath();
+        // ok: java.command-injection
+        new ProcessBuilder("sh", "-c", "echo " + varPath.contextPath().value());
         return Mono.empty();
     }
 }
 
 class ReactiveCommandHandler {
+    private String defaultHost = "localhost";
+    private String getDefaultHost() { return "localhost"; }
+
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
+
     private Mono<Void> execHost(String host) {
         // Method reference passed to flatMap is not followed into the target method.
         // todoruleid: java.command-injection
@@ -122,6 +144,47 @@ class ReactiveCommandHandler {
         new ProcessBuilder("sh", "-c", "ping " + request.queryParam("host").orElse("localhost"));
         // ruleid: java.command-injection
         new ProcessBuilder("sh", "-c", "ping " + request.queryParam("host").orElseGet(() -> "localhost"));
+        // ruleid: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + request.queryParam("host").orElseGet(() -> defaultHost));
+        // ruleid: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + request.queryParam("host").orElseGet(this::getDefaultHost));
+        String orElseDecl = request.queryParam("host").orElseGet(() -> {
+            // ok: java.command-injection
+            new ProcessBuilder("sh", "-c", "echo ok");
+            return "localhost";
+        });
+        // ruleid: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + orElseDecl);
+        String orElseAssign;
+        orElseAssign = request.queryParam("host").orElseGet(() -> {
+            // ok: java.command-injection
+            new ProcessBuilder("sh", "-c", "echo ok");
+            return "localhost";
+        });
+        // ruleid: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + orElseAssign);
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + fakeReq.pathVariable("host"));
+        // ok: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + fakeReq.exchange().getRequest().getQueryParams());
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.command-injection
+        new ProcessBuilder("sh", "-c", "ping " + fakeHttpReq.getQueryParams());
+        fakeReq.exchange().getFormData().flatMap(f -> {
+            // ok: java.command-injection
+            new ProcessBuilder("sh", "-c", "ping " + f);
+            return Mono.empty();
+        });
+        request.bodyToMono(String.class).flatMapMany(h -> {
+            // ok: java.command-injection
+            new ProcessBuilder("sh", "-c", "echo ok");
+            return Flux.just(h);
+        }).flatMap(h -> {
+            // ruleid: java.command-injection
+            new ProcessBuilder("sh", "-c", "ping " + h);
+            return Mono.empty();
+        });
         // ruleid: java.command-injection
         new ProcessBuilder("sh", "-c", "ping " + request.exchange().getRequest().getHeaders().getFirst("X-Host"));
         var exReq = request.exchange().getRequest();
@@ -156,6 +219,28 @@ class ReactiveCommandHandler {
                 new ProcessBuilder("sh", "-c", "ping " + req.pathVariable("host"));
                 return ServerResponse.ok().build();
             })
+            .path("/fn/api", b -> b
+                .GET("/nested/{host}", req -> {
+                    // ruleid: java.command-injection
+                    new ProcessBuilder("sh", "-c", "ping " + req.pathVariable("host"));
+                    // ruleid: java.command-injection
+                    new ProcessBuilder("sh", "-c", "ping " + req.exchange().getRequest().getQueryParams().getFirst("host"));
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.command-injection
+                    new ProcessBuilder("sh", "-c", "ping " + nestedExReq.getHeaders().getFirst("X-Host"));
+                    req.exchange().getFormData().flatMap(form -> {
+                        // ruleid: java.command-injection
+                        new ProcessBuilder("sh", "-c", "ping " + form.getFirst("host"));
+                        return Mono.empty();
+                    });
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{host}", req -> {
+                    // ruleid: java.command-injection
+                    new ProcessBuilder("sh", "-c", "ping " + req.pathVariable("host"));
+                    return ServerResponse.ok().build();
+                }))
             .build();
     }
 }

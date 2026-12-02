@@ -2,6 +2,7 @@ package com.acme.templates.webflux;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -106,12 +107,31 @@ class ReactiveTemplateController {
         templateEngine.process(String.valueOf(attr), ctx);
         // ok: java.template-injection
         templateEngine.process(exchange.getRequest().getPath().contextPath().value() + "/home", ctx);
+        RequestPath typedPath = request.getPath();
+        // ok: java.template-injection
+        templateEngine.process(typedPath.contextPath().value() + "/home", ctx);
+        var varPath = request.getPath();
+        // ok: java.template-injection
+        templateEngine.process(varPath.contextPath().value() + "/home", ctx);
         return Mono.empty();
     }
 }
 
 class ReactiveTemplateHandler {
     private TemplateEngine templateEngine;
+    private String defaultTpl = "home";
+    private String getDefaultTpl() { return "home"; }
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
 
     private Mono<Void> renderHelper(String tpl) {
         // Method reference passed to flatMap is not followed into the target method.
@@ -128,6 +148,47 @@ class ReactiveTemplateHandler {
         templateEngine.process(request.queryParam("tpl").orElse("home"), ctx);
         // ruleid: java.template-injection
         templateEngine.process(request.queryParam("tpl").orElseGet(() -> "home"), ctx);
+        // ruleid: java.template-injection
+        templateEngine.process(request.queryParam("tpl").orElseGet(() -> defaultTpl), ctx);
+        // ruleid: java.template-injection
+        templateEngine.process(request.queryParam("tpl").orElseGet(this::getDefaultTpl), ctx);
+        String orElseDecl = request.queryParam("tpl").orElseGet(() -> {
+            // ok: java.template-injection
+            templateEngine.process("home", ctx);
+            return "home";
+        });
+        // ruleid: java.template-injection
+        templateEngine.process(orElseDecl, ctx);
+        String orElseAssign;
+        orElseAssign = request.queryParam("tpl").orElseGet(() -> {
+            // ok: java.template-injection
+            templateEngine.process("home", ctx);
+            return "home";
+        });
+        // ruleid: java.template-injection
+        templateEngine.process(orElseAssign, ctx);
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.template-injection
+        templateEngine.process(fakeReq.pathVariable("tpl"), ctx);
+        // ok: java.template-injection
+        templateEngine.process(fakeReq.exchange().getRequest().getQueryParams(), ctx);
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.template-injection
+        templateEngine.process(fakeHttpReq.getQueryParams(), ctx);
+        fakeReq.exchange().getFormData().flatMap(f -> {
+            // ok: java.template-injection
+            templateEngine.process(f, ctx);
+            return Mono.empty();
+        });
+        request.bodyToMono(String.class).flatMapMany(t -> {
+            // ok: java.template-injection
+            templateEngine.process("home", ctx);
+            return Flux.just(t);
+        }).flatMap(t -> {
+            // ruleid: java.template-injection
+            templateEngine.process(t, ctx);
+            return Mono.empty();
+        });
         // ruleid: java.template-injection
         templateEngine.process(request.exchange().getRequest().getHeaders().getFirst("X-Tpl"), ctx);
         var exReq = request.exchange().getRequest();
@@ -162,6 +223,29 @@ class ReactiveTemplateHandler {
                 templateEngine.process(req.pathVariable("name"), new Context());
                 return ServerResponse.ok().build();
             })
+            .path("/fn/api", b -> b
+                .GET("/nested/{name}", req -> {
+                    Context c = new Context();
+                    // ruleid: java.template-injection
+                    templateEngine.process(req.pathVariable("name"), c);
+                    // ruleid: java.template-injection
+                    templateEngine.process(req.exchange().getRequest().getQueryParams().getFirst("tpl"), c);
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.template-injection
+                    templateEngine.process(nestedExReq.getHeaders().getFirst("X-Tpl"), c);
+                    req.exchange().getFormData().flatMap(form -> {
+                        // ruleid: java.template-injection
+                        templateEngine.process(form.getFirst("tpl"), c);
+                        return Mono.empty();
+                    });
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{name}", req -> {
+                    // ruleid: java.template-injection
+                    templateEngine.process(req.pathVariable("name"), new Context());
+                    return ServerResponse.ok().build();
+                }))
             .build();
     }
 }

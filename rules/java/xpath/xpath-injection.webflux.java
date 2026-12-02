@@ -6,6 +6,7 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 import org.owasp.esapi.ESAPI;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -128,6 +129,12 @@ class ReactiveXPathController {
         xpath.evaluate("//item[@sku='" + attr + "']", catalog);
         // ok: java.xpath-injection
         xpath.evaluate("//item[@ctx='" + exchange.getRequest().getPath().contextPath().value() + "']", catalog);
+        RequestPath typedPath = request.getPath();
+        // ok: java.xpath-injection
+        xpath.evaluate("//item[@ctx='" + typedPath.contextPath().value() + "']", catalog);
+        var varPath = request.getPath();
+        // ok: java.xpath-injection
+        xpath.evaluate("//item[@ctx='" + varPath.contextPath().value() + "']", catalog);
         return Mono.empty();
     }
 }
@@ -135,6 +142,19 @@ class ReactiveXPathController {
 class ReactiveXPathHandler {
     private final XPath xpath = XPathFactory.newInstance().newXPath();
     private Document catalog;
+    private String defaultSku = "A1";
+    private String getDefaultSku() { return "A1"; }
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
 
     private Mono<Void> lookupHelper(String sku) {
         try {
@@ -152,6 +172,57 @@ class ReactiveXPathHandler {
         xpath.evaluate("//item[@sku='" + request.queryParam("sku").orElse("A1") + "']", catalog);
         // ruleid: java.xpath-injection
         xpath.evaluate("//item[@sku='" + request.queryParam("sku").orElseGet(() -> "A1") + "']", catalog);
+        // ruleid: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + request.queryParam("sku").orElseGet(() -> defaultSku) + "']", catalog);
+        // ruleid: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + request.queryParam("sku").orElseGet(this::getDefaultSku) + "']", catalog);
+        String orElseDecl = request.queryParam("sku").orElseGet(() -> {
+            try {
+                // ok: java.xpath-injection
+                xpath.evaluate("//item[@sku='A1']", catalog);
+            } catch (XPathExpressionException ignored) {}
+            return "A1";
+        });
+        // ruleid: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + orElseDecl + "']", catalog);
+        String orElseAssign;
+        orElseAssign = request.queryParam("sku").orElseGet(() -> {
+            try {
+                // ok: java.xpath-injection
+                xpath.evaluate("//item[@sku='A1']", catalog);
+            } catch (XPathExpressionException ignored) {}
+            return "A1";
+        });
+        // ruleid: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + orElseAssign + "']", catalog);
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + fakeReq.pathVariable("sku") + "']", catalog);
+        // ok: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + fakeReq.exchange().getRequest().getQueryParams() + "']", catalog);
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.xpath-injection
+        xpath.evaluate("//item[@sku='" + fakeHttpReq.getQueryParams() + "']", catalog);
+        fakeReq.exchange().getFormData().flatMap(f -> {
+            try {
+                // ok: java.xpath-injection
+                xpath.evaluate("//item[@sku='" + f + "']", catalog);
+            } catch (XPathExpressionException ignored) {}
+            return Mono.empty();
+        });
+        request.bodyToMono(String.class).flatMapMany(s -> {
+            try {
+                // ok: java.xpath-injection
+                xpath.evaluate("//item[@sku='A1']", catalog);
+            } catch (XPathExpressionException ignored) {}
+            return Flux.just(s);
+        }).flatMap(s -> {
+            try {
+                // ruleid: java.xpath-injection
+                xpath.evaluate("//item[@sku='" + s + "']", catalog);
+            } catch (XPathExpressionException ignored) {}
+            return Mono.empty();
+        });
         // ruleid: java.xpath-injection
         xpath.evaluate("//item[@sku='" + request.exchange().getRequest().getHeaders().getFirst("X-Sku") + "']", catalog);
         var exReq = request.exchange().getRequest();
@@ -194,6 +265,34 @@ class ReactiveXPathHandler {
                 } catch (XPathExpressionException ignored) {}
                 return ServerResponse.ok().build();
             })
+            .path("/fn/api", b -> b
+                .GET("/nested/{sku}", req -> {
+                    try {
+                        // ruleid: java.xpath-injection
+                        xpath.evaluate("//item[@sku='" + req.pathVariable("sku") + "']", catalog);
+                        // ruleid: java.xpath-injection
+                        xpath.evaluate("//item[@sku='" + req.exchange().getRequest().getQueryParams().getFirst("sku") + "']", catalog);
+                        var nestedExReq = req.exchange().getRequest();
+                        // ruleid: java.xpath-injection
+                        xpath.evaluate("//item[@sku='" + nestedExReq.getHeaders().getFirst("X-Sku") + "']", catalog);
+                    } catch (XPathExpressionException ignored) {}
+                    req.exchange().getFormData().flatMap(form -> {
+                        try {
+                            // ruleid: java.xpath-injection
+                            xpath.evaluate("//item[@sku='" + form.getFirst("sku") + "']", catalog);
+                        } catch (XPathExpressionException ignored) {}
+                        return Mono.empty();
+                    });
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{sku}", req -> {
+                    try {
+                        // ruleid: java.xpath-injection
+                        xpath.evaluate("//item[@sku='" + req.pathVariable("sku") + "']", catalog);
+                    } catch (XPathExpressionException ignored) {}
+                    return ServerResponse.ok().build();
+                }))
             .build();
     }
 }
