@@ -437,7 +437,7 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(cn))
             {
-                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "type-args", "non-constant-args", "outside-if", "with-call", "without-call", "missing-properties", "unless-deleted-cookie", "unless-passed-to", "message");
+                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "type-args", "non-constant-args", "safe-arg-calls", "outside-if", "with-call", "without-call", "missing-properties", "unless-deleted-cookie", "unless-passed-to", "message");
                 int? paramCount = null;
                 if (c.Optional("param-count") is { } pcNode)
                 {
@@ -467,7 +467,14 @@ public static class ModelLoader
                         throw doc.Error(ncaNode, "non-constant-args must be distinct parameter ordinals, at least one");
                     nonConstantArgs = ordinals;
                 }
-                var outsideIf = c.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
+                IReadOnlyList<MemberPattern> safeArgCalls = Array.Empty<MemberPattern>();
+                if (c.Optional("safe-arg-calls") is { } sacNode)
+                {
+                    if (nonConstantArgs.Count == 0)
+                        throw doc.Error(sacNode, "safe-arg-calls requires non-constant-args");
+                    safeArgCalls = ReadMethodPatterns(doc, sacNode, "safe-arg-calls");
+                }
+                var outsideIf = c.Optional("outside-if") is { } oiNode ? ReadOutsideIfGuards(doc, oiNode) : Array.Empty<OutsideIfGuard>();
                 var withCall = c.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
                 var withoutCall = c.Optional("without-call") is { } wocNode ? ReadMethodPatterns(doc, wocNode, "without-call") : Array.Empty<MemberPattern>();
                 IReadOnlyList<string> missingProperties = Array.Empty<string>();
@@ -499,6 +506,7 @@ public static class ModelLoader
                     ParamCount = paramCount,
                     TypeArgs = typeArgs,
                     NonConstantArgs = nonConstantArgs,
+                    SafeArgCalls = safeArgCalls,
                     OutsideIf = outsideIf,
                     WithCall = withCall,
                     WithoutCall = withoutCall,
@@ -553,7 +561,7 @@ public static class ModelLoader
                     typeOf = doc.Types(toNode);
                     if (typeOf.Count == 0) throw doc.Error(toNode, "typeof must not be empty");
                 }
-                var outsideIf = v.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
+                var outsideIf = v.Optional("outside-if") is { } oiNode ? ReadOutsideIfGuards(doc, oiNode) : Array.Empty<OutsideIfGuard>();
                 var withCall = v.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
                 var unlessDeletedCookie = v.Optional("unless-deleted-cookie") is { } udcNode && (doc.Bool(udcNode) ? true : throw doc.Error(udcNode, "unless-deleted-cookie: true, or leave it out"));
                 var unlessPassedTo = v.Optional("unless-passed-to") is { } uptNode ? ReadMethodPatterns(doc, uptNode, "unless-passed-to") : Array.Empty<MemberPattern>();
@@ -634,7 +642,81 @@ public static class ModelLoader
         };
     }
 
-    /// A non-empty list of method patterns (`outside-if:`, `with-call:`, `without-call:`, `unless-passed-to:`).
+    /// A non-empty list of `outside-if:` guards: plain method names (`Type.Method`), method calls with an argument
+    /// constraint (`{ method: T.M, arg: N, matches|is: ... }`), property comparisons (`{ property: T.P, matches|is: ... }`),
+    /// or preprocessor symbols (`{ preprocessor: DEBUG }`).
+    private static IReadOnlyList<OutsideIfGuard> ReadOutsideIfGuards(Doc doc, YamlNode node)
+    {
+        var list = new List<OutsideIfGuard>();
+        foreach (var item in doc.Sequence(node))
+        {
+            if (item is YamlScalarNode)
+            {
+                var pattern = doc.Pattern(item, MemberKind.Method);
+                if (pattern.Kind != MemberKind.Method) throw doc.Error(item, "outside-if names methods");
+                list.Add(new OutsideIfGuard(pattern));
+                continue;
+            }
+            var g = doc.Fields(item, "method", "property", "preprocessor", "arg", "matches", "is");
+            var kinds = new[] { "method", "property", "preprocessor" }.Where(k => g.Optional(k) != null).ToList();
+            if (kinds.Count != 1) throw doc.Error(item, "outside-if entry names exactly one of method, property, preprocessor");
+            switch (kinds[0])
+            {
+                case "preprocessor":
+                {
+                    foreach (var extra in new[] { "arg", "matches", "is" })
+                        if (g.Optional(extra) is { } ex) throw doc.Error(ex, $"{extra} does not belong to a preprocessor guard");
+                    list.Add(new OutsideIfGuard(null) { Preprocessor = doc.Name(g.Required("preprocessor")) });
+                    break;
+                }
+                case "method":
+                {
+                    var mNode = g.Required("method");
+                    var pattern = doc.Pattern(mNode, MemberKind.Method);
+                    if (pattern.Kind != MemberKind.Method) throw doc.Error(mNode, "outside-if names methods");
+                    var argNode = g.Optional("arg");
+                    var matchesNode = g.Optional("matches");
+                    var isNode = g.Optional("is");
+                    if (argNode == null && matchesNode == null && isNode == null)
+                    {
+                        list.Add(new OutsideIfGuard(pattern));
+                        break;
+                    }
+                    if (argNode == null) throw doc.Error(item, "outside-if method matches/is requires arg");
+                    if ((matchesNode == null) == (isNode == null))
+                        throw doc.Error(item, "outside-if method arg requires matches or is (one of them)");
+                    list.Add(new OutsideIfGuard(pattern)
+                    {
+                        Arg = doc.Ordinal(argNode, "arg"),
+                        Matches = matchesNode != null ? doc.Regex(matchesNode) : null,
+                        Is = isNode != null ? ValuePattern(doc, isNode) : null,
+                    });
+                    break;
+                }
+                case "property":
+                {
+                    if (g.Optional("arg") is { } ex) throw doc.Error(ex, "arg does not belong to a property guard");
+                    var pNode = g.Required("property");
+                    var pattern = doc.Pattern(pNode, MemberKind.PropertyGet);
+                    if (pattern.Prefix) throw doc.Error(pNode, $"{pattern}: property guard names one property (no '*')");
+                    var matchesNode = g.Optional("matches");
+                    var isNode = g.Optional("is");
+                    if ((matchesNode == null) == (isNode == null))
+                        throw doc.Error(item, "outside-if property requires matches or is (one of them)");
+                    list.Add(new OutsideIfGuard(pattern)
+                    {
+                        Matches = matchesNode != null ? doc.Regex(matchesNode) : null,
+                        Is = isNode != null ? ValuePattern(doc, isNode) : null,
+                    });
+                    break;
+                }
+            }
+        }
+        if (list.Count == 0) throw doc.Error(node, "outside-if must not be empty");
+        return list;
+    }
+
+    /// A non-empty list of method patterns (`with-call:`, `without-call:`, `unless-passed-to:`, `safe-arg-calls:`).
     private static IReadOnlyList<MemberPattern> ReadMethodPatterns(Doc doc, YamlNode node, string key)
     {
         var list = new List<MemberPattern>();

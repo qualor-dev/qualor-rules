@@ -306,7 +306,7 @@ internal sealed class MisuseChecks
                     if (c.Member.Kind != MemberKind.Method) continue;
                     var match = candidates.FirstOrDefault(m => SymbolMatch.Matches(c.Member, m) && (c.ParamCount is not { } count || (m.ReducedFrom ?? m).Parameters.Length == count));
                     if (match == null) continue;
-                    if (c.NonConstantArgs.Count > 0 && AllDynamicArgsConstant(call, c.NonConstantArgs)) continue;
+                    if (c.NonConstantArgs.Count > 0 && AllDynamicArgsSafe(call, c.NonConstantArgs, c.SafeArgCalls)) continue;
                     if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, call, c.OutsideIf)) continue;
                     if (c.WithCall.Count > 0 && !HasWithCall(call, receiver, c.WithCall)) continue;
                     if (c.WithoutCall.Count > 0 && HasAnyCall(call, c.WithoutCall)) continue;
@@ -592,7 +592,7 @@ internal sealed class MisuseChecks
 
         private bool CallPredicatesHold(CallCheck check, IOperation op, SyntaxNode syntax, IOperation? receiver)
         {
-            if (check.NonConstantArgs.Count > 0 && AllArgsConstant(op, check.NonConstantArgs)) return false;
+            if (check.NonConstantArgs.Count > 0 && AllArgsSafe(op, check.NonConstantArgs, check.SafeArgCalls)) return false;
             if (check.OutsideIf.Count > 0 && IsGuardedByIf(syntax, op, check.OutsideIf)) return false;
             if (check.WithCall.Count > 0 && !HasWithCall(op, receiver, check.WithCall)) return false;
             if (check.WithoutCall.Count > 0 && HasAnyCall(op, check.WithoutCall)) return false;
@@ -782,7 +782,7 @@ internal sealed class MisuseChecks
             }
         }
 
-        private bool AllArgsConstant(IOperation call, IReadOnlyList<int> ordinals)
+        private bool AllArgsSafe(IOperation call, IReadOnlyList<int> ordinals, IReadOnlyList<MemberPattern> safeCalls)
         {
             BodyFacts? facts = null;
             foreach (var ordinal in ordinals)
@@ -790,37 +790,129 @@ internal sealed class MisuseChecks
                 var arg = SinkConditions.ArgumentValue(call, ordinal);
                 if (arg == null) continue;
                 facts ??= Facts(call);
-                var candidates = Candidates(arg, facts, 0).ToList();
-                if (candidates.Count == 0 || !candidates.All(HasConstantValue)) return false;
+                if (!IsConstantOrSafe(arg, facts, safeCalls, 0, new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default)))
+                    return false;
             }
             return true;
         }
 
-        private bool AllDynamicArgsConstant(IDynamicInvocationOperation call, IReadOnlyList<int> ordinals)
+        private bool AllDynamicArgsSafe(IDynamicInvocationOperation call, IReadOnlyList<int> ordinals, IReadOnlyList<MemberPattern> safeCalls)
         {
             BodyFacts? facts = null;
             foreach (var ordinal in ordinals)
             {
                 if (ordinal >= call.Arguments.Length) continue;
                 facts ??= Facts(call);
-                var candidates = Candidates(call.Arguments[ordinal], facts, 0).ToList();
-                if (candidates.Count == 0 || !candidates.All(HasConstantValue)) return false;
+                if (!IsConstantOrSafe(call.Arguments[ordinal], facts, safeCalls, 0, new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default)))
+                    return false;
             }
             return true;
         }
 
-        private static bool HasConstantValue(IOperation? op)
+        /// Whether `op` is built solely from compile-time constants (`string.Empty` included) and calls matching
+        /// `safeCalls`, through conversions, `?:`, `??`, string `+`, interpolated strings, `string.Concat`/`Format`/
+        /// `Join`, locals assigned only safe values, and immediately-preceding unconditional field assignments.
+        private bool IsConstantOrSafe(IOperation? op, BodyFacts facts, IReadOnlyList<MemberPattern> safeCalls, int depth, HashSet<ILocalSymbol> visiting)
         {
-            for (; op != null; op = (op as IConversionOperation)?.Operand)
+            if (depth > 16) return false;
+            while (op is IConversionOperation or IParenthesizedOperation)
+            {
                 if (op.ConstantValue.HasValue) return true;
+                op = op is IConversionOperation c ? c.Operand : ((IParenthesizedOperation)op).Operand;
+            }
+            if (op == null) return false;
+            if (op.ConstantValue.HasValue) return true;
+            switch (op)
+            {
+                case IDefaultValueOperation:
+                    return true;
+                case IFieldReferenceOperation fieldRef:
+                    if (fieldRef.Field.Name == "Empty" && fieldRef.Field.ContainingType.SpecialType == SpecialType.System_String)
+                        return true;
+                    return safeCalls.Count > 0 && TryPriorFieldAssignment(fieldRef, facts, safeCalls, depth, visiting);
+                case IConditionalOperation cond:
+                    return IsConstantOrSafe(cond.WhenTrue, facts, safeCalls, depth + 1, visiting)
+                        && IsConstantOrSafe(cond.WhenFalse, facts, safeCalls, depth + 1, visiting);
+                case ICoalesceOperation coal:
+                    return IsConstantOrSafe(coal.Value, facts, safeCalls, depth + 1, visiting)
+                        && IsConstantOrSafe(coal.WhenNull, facts, safeCalls, depth + 1, visiting);
+                case ILocalReferenceOperation local:
+                {
+                    if (facts.LocalValues(local.Local) is not { Count: > 0 } values) return false;
+                    if (!visiting.Add(local.Local)) return false;
+                    try
+                    {
+                        return values.All(v => IsConstantOrSafe(v, facts, safeCalls, depth + 1, visiting));
+                    }
+                    finally
+                    {
+                        visiting.Remove(local.Local);
+                    }
+                }
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } add when add.Type?.SpecialType == SpecialType.System_String:
+                    return IsConstantOrSafe(add.LeftOperand, facts, safeCalls, depth + 1, visiting)
+                        && IsConstantOrSafe(add.RightOperand, facts, safeCalls, depth + 1, visiting);
+                case IInterpolatedStringOperation interp:
+                    foreach (var part in interp.Parts)
+                    {
+                        if (part is IInterpolatedStringTextOperation) continue;
+                        if (part is IInterpolationOperation hole)
+                        {
+                            if (!IsConstantOrSafe(hole.Expression, facts, safeCalls, depth + 1, visiting)) return false;
+                            continue;
+                        }
+                        return false;
+                    }
+                    return true;
+                case IInvocationOperation inv:
+                    if (safeCalls.Count > 0 && safeCalls.Any(p => SymbolMatch.Matches(p, inv.TargetMethod)))
+                        return true;
+                    if (inv.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String
+                        && inv.TargetMethod.Name is "Concat" or "Format" or "Join")
+                    {
+                        return inv.Arguments.Length > 0 && inv.Arguments.All(a =>
+                            (a.Parameter?.Type is { } pt && SymbolMatch.MetadataName(pt) == "System.IFormatProvider")
+                            || IsConstantOrSafe(a.Value, facts, safeCalls, depth + 1, visiting));
+                    }
+                    return false;
+                case IArrayCreationOperation { Initializer: { } init } when depth > 0:
+                    return init.ElementValues.All(e => IsConstantOrSafe(e, facts, safeCalls, depth + 1, visiting));
+                case ICollectionExpressionOperation coll when depth > 0:
+                    return coll.Elements.All(e => e is not ISpreadOperation && IsConstantOrSafe(e, facts, safeCalls, depth + 1, visiting));
+                default:
+                    return false;
+            }
+        }
+
+        /// Checks whether `fieldRef` (an instance field of `this` or a static field) is unconditionally assigned by the
+        /// immediately preceding simple-assignment statement in the same block (e.g. Razor's generated
+        /// `__tagHelperStringValueBuffer = EndWriteTagHelperAttribute();`).
+        private bool TryPriorFieldAssignment(IFieldReferenceOperation fieldRef, BodyFacts facts, IReadOnlyList<MemberPattern> safeCalls, int depth, HashSet<ILocalSymbol> visiting)
+        {
+            if (fieldRef.Instance is not (null or IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }))
+                return false;
+            var currentStmt = fieldRef.Syntax.FirstAncestorOrSelf<StatementSyntax>();
+            if (currentStmt?.Parent is not BlockSyntax block) return false;
+            var index = block.Statements.IndexOf(currentStmt);
+            if (index <= 0) return false;
+            if (block.Statements[index - 1] is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assign }
+                && Model.GetOperation(assign, _ct) is ISimpleAssignmentOperation assignOp
+                && SinkConditions.Unwrap(assignOp.Target) is IFieldReferenceOperation assignedField
+                && SymbolEqualityComparer.Default.Equals(assignedField.Field, fieldRef.Field)
+                && (assignedField.Instance == null) == (fieldRef.Instance == null)
+                && (assignedField.Instance == null || assignedField.Instance is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }))
+            {
+                return IsConstantOrSafe(assignOp.Value, facts, safeCalls, depth + 1, visiting);
+            }
             return false;
         }
 
-        /// Whether `syntax` is inside a branch guarded by a call to one of `methods` (true branch of `if (M())`,
-        /// else branch of `if (!M())`, or after an early-exit guard `if (!M()) return/throw;` in the same block or
-        /// top-level statements).
-        private bool IsGuardedByIf(SyntaxNode syntax, IOperation op, IReadOnlyList<MemberPattern> methods)
+        /// Whether `syntax` is inside a branch guarded by one of `guards` (an `if`/`else`/early-exit condition
+        /// matching a method or property guard, or an active `#if SYMBOL` preprocessor block).
+        private bool IsGuardedByIf(SyntaxNode syntax, IOperation op, IReadOnlyList<OutsideIfGuard> guards)
         {
+            if (guards.Any(g => g.Preprocessor != null) && IsGuardedByPreprocessor(syntax, guards))
+                return true;
             BodyFacts? facts = null;
             BodyFacts GetFacts() => facts ??= Facts(op);
             for (SyntaxNode child = syntax, parent = syntax.Parent!; parent != null; child = parent, parent = parent.Parent!)
@@ -830,23 +922,23 @@ internal sealed class MisuseChecks
                     case BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or BaseTypeDeclarationSyntax:
                         return false;
                     case IfStatementSyntax ifStmt:
-                        if (ifStmt.Statement == child && ConditionGuarantees(ifStmt.Condition, true, methods, GetFacts)) return true;
-                        if (ifStmt.Else == child && ConditionGuarantees(ifStmt.Condition, false, methods, GetFacts)) return true;
+                        if (ifStmt.Statement == child && ConditionGuarantees(ifStmt.Condition, true, guards, GetFacts)) return true;
+                        if (ifStmt.Else == child && ConditionGuarantees(ifStmt.Condition, false, guards, GetFacts)) return true;
                         break;
                     case ConditionalExpressionSyntax conditional:
-                        if (conditional.WhenTrue == child && ConditionGuarantees(conditional.Condition, true, methods, GetFacts)) return true;
-                        if (conditional.WhenFalse == child && ConditionGuarantees(conditional.Condition, false, methods, GetFacts)) return true;
+                        if (conditional.WhenTrue == child && ConditionGuarantees(conditional.Condition, true, guards, GetFacts)) return true;
+                        if (conditional.WhenFalse == child && ConditionGuarantees(conditional.Condition, false, guards, GetFacts)) return true;
                         break;
                     case BlockSyntax block when child is StatementSyntax stmt:
-                        if (HasEarlyExitGuard(block.Statements, block.Statements.IndexOf(stmt), methods, GetFacts)) return true;
+                        if (HasEarlyExitGuard(block.Statements, block.Statements.IndexOf(stmt), guards, GetFacts)) return true;
                         break;
                     case SwitchSectionSyntax section when child is StatementSyntax stmt:
-                        if (HasEarlyExitGuard(section.Statements, section.Statements.IndexOf(stmt), methods, GetFacts)) return true;
+                        if (HasEarlyExitGuard(section.Statements, section.Statements.IndexOf(stmt), guards, GetFacts)) return true;
                         break;
                     case CompilationUnitSyntax unit when child is GlobalStatementSyntax globalStmt:
                         var idx = unit.Members.IndexOf(globalStmt);
                         for (var k = idx - 1; k >= 0; k--)
-                            if (unit.Members[k] is GlobalStatementSyntax { Statement: IfStatementSyntax guard } && GuardProtectsFollowing(guard, methods, GetFacts))
+                            if (unit.Members[k] is GlobalStatementSyntax { Statement: IfStatementSyntax guard } && GuardProtectsFollowing(guard, guards, GetFacts))
                                 return true;
                         return false;
                 }
@@ -854,18 +946,62 @@ internal sealed class MisuseChecks
             return false;
         }
 
-        private bool HasEarlyExitGuard(SyntaxList<StatementSyntax> statements, int index, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts)
+        private bool IsGuardedByPreprocessor(SyntaxNode syntax, IReadOnlyList<OutsideIfGuard> guards)
+        {
+            var symbols = guards.Where(g => g.Preprocessor != null).Select(g => g.Preprocessor!).ToHashSet(StringComparer.Ordinal);
+            var stack = new Stack<(bool ElseGuaranteed, bool CurrentGuaranteed)>();
+            for (var d = _tree.GetRoot(_ct).GetFirstDirective(); d != null && d.SpanStart < syntax.SpanStart; d = d.GetNextDirective())
+            {
+                switch (d)
+                {
+                    case IfDirectiveTriviaSyntax ifDir:
+                        stack.Push((DirectiveGuarantees(ifDir.Condition, false, symbols), DirectiveGuarantees(ifDir.Condition, true, symbols)));
+                        break;
+                    case ElifDirectiveTriviaSyntax elifDir:
+                        if (stack.Count > 0) stack.Pop();
+                        stack.Push((false, DirectiveGuarantees(elifDir.Condition, true, symbols)));
+                        break;
+                    case ElseDirectiveTriviaSyntax:
+                        if (stack.Count > 0)
+                        {
+                            var (elseGuaranteed, _) = stack.Pop();
+                            stack.Push((false, elseGuaranteed));
+                        }
+                        break;
+                    case EndIfDirectiveTriviaSyntax:
+                        if (stack.Count > 0) stack.Pop();
+                        break;
+                }
+            }
+            return stack.Any(frame => frame.CurrentGuaranteed);
+        }
+
+        private static bool DirectiveGuarantees(ExpressionSyntax expr, bool expected, HashSet<string> symbols) => expr switch
+        {
+            ParenthesizedExpressionSyntax p => DirectiveGuarantees(p.Expression, expected, symbols),
+            IdentifierNameSyntax id => expected && symbols.Contains(id.Identifier.ValueText),
+            PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } not => DirectiveGuarantees(not.Operand, !expected, symbols),
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression } and => expected
+                ? DirectiveGuarantees(and.Left, true, symbols) || DirectiveGuarantees(and.Right, true, symbols)
+                : DirectiveGuarantees(and.Left, false, symbols) && DirectiveGuarantees(and.Right, false, symbols),
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalOrExpression } or => expected
+                ? DirectiveGuarantees(or.Left, true, symbols) && DirectiveGuarantees(or.Right, true, symbols)
+                : DirectiveGuarantees(or.Left, false, symbols) || DirectiveGuarantees(or.Right, false, symbols),
+            _ => false,
+        };
+
+        private bool HasEarlyExitGuard(SyntaxList<StatementSyntax> statements, int index, IReadOnlyList<OutsideIfGuard> guards, Func<BodyFacts> getFacts)
         {
             for (var k = index - 1; k >= 0; k--)
-                if (statements[k] is IfStatementSyntax guard && GuardProtectsFollowing(guard, methods, getFacts))
+                if (statements[k] is IfStatementSyntax guard && GuardProtectsFollowing(guard, guards, getFacts))
                     return true;
             return false;
         }
 
-        private bool GuardProtectsFollowing(IfStatementSyntax guard, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts)
+        private bool GuardProtectsFollowing(IfStatementSyntax guard, IReadOnlyList<OutsideIfGuard> guards, Func<BodyFacts> getFacts)
         {
-            if (AlwaysExits(guard.Statement) && ConditionGuarantees(guard.Condition, false, methods, getFacts)) return true;
-            if (guard.Else != null && AlwaysExits(guard.Else.Statement) && ConditionGuarantees(guard.Condition, true, methods, getFacts)) return true;
+            if (AlwaysExits(guard.Statement) && ConditionGuarantees(guard.Condition, false, guards, getFacts)) return true;
+            if (guard.Else != null && AlwaysExits(guard.Else.Statement) && ConditionGuarantees(guard.Condition, true, guards, getFacts)) return true;
             return false;
         }
 
@@ -877,46 +1013,117 @@ internal sealed class MisuseChecks
             _ => false,
         };
 
-        private bool ConditionGuarantees(ExpressionSyntax condition, bool expected, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts) =>
-            Model.GetOperation(condition, _ct) is { } op && OperationGuarantees(op, expected, methods, getFacts, 0);
+        private bool ConditionGuarantees(ExpressionSyntax condition, bool expected, IReadOnlyList<OutsideIfGuard> guards, Func<BodyFacts> getFacts) =>
+            Model.GetOperation(condition, _ct) is { } op && OperationGuarantees(op, expected, guards, getFacts, 0);
 
-        /// Whether `op` evaluating to `expected` guarantees that one of `methods` returned `true`.
-        private static bool OperationGuarantees(IOperation op, bool expected, IReadOnlyList<MemberPattern> methods, Func<BodyFacts> getFacts, int depth)
+        /// Whether `op` evaluating to `expected` guarantees that one of `guards` holds.
+        private static bool OperationGuarantees(IOperation op, bool expected, IReadOnlyList<OutsideIfGuard> guards, Func<BodyFacts> getFacts, int depth)
         {
             if (depth > 16) return false;
             while (op is IConversionOperation c) op = c.Operand;
             switch (op)
             {
                 case IInvocationOperation call:
-                    return expected && methods.Any(p => SymbolMatch.Matches(p, call.TargetMethod));
+                {
+                    if (!expected) return false;
+                    foreach (var guard in guards)
+                    {
+                        if (guard.Member is { Kind: MemberKind.Method } && SymbolMatch.Matches(guard.Member, call.TargetMethod))
+                        {
+                            if (guard.Arg < 0) return true;
+                            if (SinkConditions.ArgumentValue(call, guard.Arg) is { } argVal && GuardValueMatches(argVal, guard, getFacts()))
+                                return true;
+                        }
+                    }
+                    if (call.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String && call.TargetMethod.Name == "Equals")
+                    {
+                        IOperation? left = null;
+                        IOperation? right = null;
+                        if (call.TargetMethod.IsStatic && call.Arguments.Length >= 2)
+                        {
+                            left = call.Arguments[0].Value;
+                            right = call.Arguments[1].Value;
+                        }
+                        else if (!call.TargetMethod.IsStatic && call.Instance != null && call.Arguments.Length >= 1)
+                        {
+                            left = call.Instance;
+                            right = call.Arguments[0].Value;
+                        }
+                        if (left != null && right != null && PropertyComparisonMatches(left, right, guards, getFacts))
+                            return true;
+                    }
+                    return false;
+                }
                 case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not:
-                    return OperationGuarantees(not.Operand, !expected, methods, getFacts, depth + 1);
+                    return OperationGuarantees(not.Operand, !expected, guards, getFacts, depth + 1);
                 case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd } and:
                     return expected
-                        ? OperationGuarantees(and.LeftOperand, true, methods, getFacts, depth + 1)
-                            || OperationGuarantees(and.RightOperand, true, methods, getFacts, depth + 1)
-                        : OperationGuarantees(and.LeftOperand, false, methods, getFacts, depth + 1)
-                            && OperationGuarantees(and.RightOperand, false, methods, getFacts, depth + 1);
+                        ? OperationGuarantees(and.LeftOperand, true, guards, getFacts, depth + 1)
+                            || OperationGuarantees(and.RightOperand, true, guards, getFacts, depth + 1)
+                        : OperationGuarantees(and.LeftOperand, false, guards, getFacts, depth + 1)
+                            && OperationGuarantees(and.RightOperand, false, guards, getFacts, depth + 1);
                 case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } or:
                     return expected
-                        ? OperationGuarantees(or.LeftOperand, true, methods, getFacts, depth + 1)
-                            && OperationGuarantees(or.RightOperand, true, methods, getFacts, depth + 1)
-                        : OperationGuarantees(or.LeftOperand, false, methods, getFacts, depth + 1)
-                            || OperationGuarantees(or.RightOperand, false, methods, getFacts, depth + 1);
+                        ? OperationGuarantees(or.LeftOperand, true, guards, getFacts, depth + 1)
+                            && OperationGuarantees(or.RightOperand, true, guards, getFacts, depth + 1)
+                        : OperationGuarantees(or.LeftOperand, false, guards, getFacts, depth + 1)
+                            || OperationGuarantees(or.RightOperand, false, guards, getFacts, depth + 1);
                 case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } eq:
                 {
                     var isEq = eq.OperatorKind == BinaryOperatorKind.Equals;
-                    if (Constant(eq.RightOperand) is bool r) return OperationGuarantees(eq.LeftOperand, (isEq ? r : !r) == expected, methods, getFacts, depth + 1);
-                    if (Constant(eq.LeftOperand) is bool l) return OperationGuarantees(eq.RightOperand, (isEq ? l : !l) == expected, methods, getFacts, depth + 1);
+                    if (Constant(eq.RightOperand) is bool r) return OperationGuarantees(eq.LeftOperand, (isEq ? r : !r) == expected, guards, getFacts, depth + 1);
+                    if (Constant(eq.LeftOperand) is bool l) return OperationGuarantees(eq.RightOperand, (isEq ? l : !l) == expected, guards, getFacts, depth + 1);
+                    if (isEq == expected && PropertyComparisonMatches(eq.LeftOperand, eq.RightOperand, guards, getFacts)) return true;
                     return false;
                 }
-                case IIsPatternOperation { Pattern: IConstantPatternOperation { Value: { } val } } isPat when Constant(val) is bool b:
-                    return OperationGuarantees(isPat.Value, b == expected, methods, getFacts, depth + 1);
+                case IIsPatternOperation isPat:
+                {
+                    if (isPat.Pattern is IConstantPatternOperation { Value: { } val } && Constant(val) is bool b)
+                        return OperationGuarantees(isPat.Value, b == expected, guards, getFacts, depth + 1);
+                    return PatternGuardMatches(isPat.Value, isPat.Pattern, expected, guards, getFacts);
+                }
                 case ILocalReferenceOperation local when getFacts().LocalValues(local.Local) is [var single]:
-                    return OperationGuarantees(single, expected, methods, getFacts, depth + 1);
+                    return OperationGuarantees(single, expected, guards, getFacts, depth + 1);
                 default:
                     return false;
             }
+        }
+
+        private static bool PropertyComparisonMatches(IOperation a, IOperation b, IReadOnlyList<OutsideIfGuard> guards, Func<BodyFacts> getFacts)
+        {
+            foreach (var guard in guards)
+            {
+                if (guard.Member is not { Kind: MemberKind.PropertyGet }) continue;
+                if (SinkConditions.Reads(a, guard.Member) && GuardValueMatches(b, guard, getFacts())) return true;
+                if (SinkConditions.Reads(b, guard.Member) && GuardValueMatches(a, guard, getFacts())) return true;
+            }
+            return false;
+        }
+
+        private static bool PatternGuardMatches(IOperation value, IPatternOperation pattern, bool expected, IReadOnlyList<OutsideIfGuard> guards, Func<BodyFacts> getFacts)
+        {
+            switch (pattern)
+            {
+                case INegatedPatternOperation neg:
+                    return PatternGuardMatches(value, neg.Pattern, !expected, guards, getFacts);
+                case IConstantPatternOperation { Value: { } val }:
+                    return expected && PropertyComparisonMatches(value, val, guards, getFacts);
+                case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } orPat:
+                    return expected
+                        && PatternGuardMatches(value, orPat.LeftPattern, true, guards, getFacts)
+                        && PatternGuardMatches(value, orPat.RightPattern, true, guards, getFacts);
+                default:
+                    return false;
+            }
+        }
+
+        private static bool GuardValueMatches(IOperation value, OutsideIfGuard guard, BodyFacts facts)
+        {
+            var candidates = Candidates(value, facts, 0).ToList();
+            if (candidates.Count == 0) return false;
+            return candidates.All(c =>
+                (guard.Matches != null && Constant(c) is string s && guard.Matches.IsMatch(s))
+                || (guard.Is != null && SinkConditions.Reads(c, guard.Is)));
         }
 
         /// Whether the enclosing body invokes one of `companions` on the same receiver object or fluent chain as `site`,

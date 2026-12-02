@@ -968,4 +968,225 @@ public sealed class MisusePredicateTests : TempDirs
         var result = AnalyzeWith("extended-check.yml", yaml, code);
         Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.extended-check"));
     }
+
+    [Fact]
+    public void Safe_arg_calls_skips_encoded_values_string_empty_combinators_and_razor_tag_helper_buffer()
+    {
+        const string yaml = """
+            rule: csharp.raw-html-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Raw
+                  non-constant-args: [0]
+                  safe-arg-calls:
+                    - System.Text.Encodings.Web.TextEncoder.Encode
+                    - System.Net.WebUtility.HtmlEncode
+                    - System.Web.HttpUtility.HtmlEncode
+                    - Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Encode
+                    - Microsoft.AspNetCore.Mvc.Razor.RazorPageBase.EndWriteTagHelperAttribute
+                  message: "renders unencoded HTML"
+                - method: Microsoft.AspNetCore.Html.HtmlString..ctor
+                  non-constant-args: [0]
+                  safe-arg-calls:
+                    - System.Text.Encodings.Web.TextEncoder.Encode
+                    - System.Net.WebUtility.HtmlEncode
+                    - System.Web.HttpUtility.HtmlEncode
+                  message: "constructs raw HtmlString"
+            """;
+
+        const string code = """
+            using System.Globalization;
+            using System.Net;
+            using System.Text.Encodings.Web;
+            using System.Web;
+            using Microsoft.AspNetCore.Html;
+            using Microsoft.AspNetCore.Mvc.Rendering;
+
+            public class SafeRawCases
+            {
+                private string _field = "";
+
+                public void Cases(IHtmlHelper html, string bio, bool cond)
+                {
+                    html.Raw(string.Empty);
+                    html.Raw(HtmlEncoder.Default.Encode(bio));
+                    html.Raw(WebUtility.HtmlEncode(bio));
+                    html.Raw(HttpUtility.HtmlEncode(bio));
+                    html.Raw(html.Encode(bio));
+                    var encoded = HtmlEncoder.Default.Encode(bio);
+                    html.Raw(encoded);
+                    html.Raw("<b>" + WebUtility.HtmlEncode(bio) + "</b>");
+                    html.Raw($"<b>{HtmlEncoder.Default.Encode(bio)}</b>");
+                    html.Raw(string.Format(CultureInfo.InvariantCulture, "<b>{0}</b>", HttpUtility.HtmlEncode(bio)));
+                    html.Raw(string.Concat("<i>", WebUtility.HtmlEncode(bio), "</i>"));
+                    html.Raw(string.Join(", ", new[] { WebUtility.HtmlEncode(bio), "ok" }));
+                    html.Raw(cond ? "<b>ok</b>" : WebUtility.HtmlEncode(bio));
+                    var prefix = "<b>";
+                    html.Raw(prefix + "ok</b>");
+                    _ = new HtmlString(string.Empty);
+                    _ = new HtmlString(HtmlEncoder.Default.Encode(bio));
+
+                    // Reassigned local or mixed raw value still reports.
+                    var mixed = HtmlEncoder.Default.Encode(bio);
+                    if (cond) mixed = bio;
+                    html.Raw(mixed); /*sink*/
+                    html.Raw("<b>" + bio + "</b>"); /*sink*/
+                    html.Raw(string.Format("<b>{0}</b>", bio)); /*sink*/
+                    html.Raw(cond ? WebUtility.HtmlEncode(bio) : bio); /*sink*/
+                    if (cond) _field = WebUtility.HtmlEncode(bio);
+                    html.Raw(_field); /*sink*/
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("raw-html-check.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.raw-html-check"));
+
+        // Razor-generated tag helper attribute buffer must stay quiet while real @Html.Raw(Model.Bio) reports at .cshtml.
+        const string razorGenerated = """
+            using Microsoft.AspNetCore.Mvc.Rendering;
+
+            public class ItemVm { public string Bio { get; set; } = ""; }
+
+            internal sealed class Views_Item_Show : global::Microsoft.AspNetCore.Mvc.Razor.RazorPage<ItemVm>
+            {
+                private string __tagHelperStringValueBuffer = "";
+                private string __unboundValue = "";
+                public override global::System.Threading.Tasks.Task ExecuteAsync()
+                {
+                    BeginWriteTagHelperAttribute();
+            #line (2,20)-(2,29) 6 "/src/App/Views/Item/Show.cshtml"
+            Write(Model.Bio
+            #line default
+            #line hidden
+                    );
+                    __tagHelperStringValueBuffer = EndWriteTagHelperAttribute();
+                    __unboundValue = Html.Raw(__tagHelperStringValueBuffer).ToString()!;
+            #line (5,2)-(5,21) 6 "/src/App/Views/Item/Show.cshtml"
+            Write(Html.Raw(Model.Bio)
+            #line default
+            #line hidden
+                    );
+                    return global::System.Threading.Tasks.Task.CompletedTask;
+                }
+                public IHtmlHelper<ItemVm> Html { get; set; } = default!;
+            }
+            """;
+
+        var razorResult = AnalyzeWith("raw-html-check.yml", yaml, razorGenerated, "/src/App/obj/Views_Item_Show_cshtml.g.cs");
+        var finding = Assert.Single(razorResult.Findings, f => f.RuleId == "csharp.raw-html-check");
+        Assert.Equal("/src/App/Views/Item/Show.cshtml", finding.SinkSpan.Path);
+        Assert.Equal(5, finding.SinkSpan.StartLinePosition.Line + 1);
+    }
+
+    [Fact]
+    public void Outside_if_supports_method_args_property_checks_and_preprocessor_debug_guards()
+    {
+        const string yaml = """
+            rule: csharp.debug-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions.UseDeveloperExceptionPage
+                  outside-if:
+                    - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+                    - { method: Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsEnvironment, arg: 1, matches: '(?i)^(dev(elopment)?|local)$' }
+                    - { method: Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsEnvironment, arg: 1, is: Microsoft.Extensions.Hosting.Environments.Development }
+                    - { property: Microsoft.Extensions.Hosting.IHostEnvironment.EnvironmentName, matches: '(?i)^(dev(elopment)?|local)$' }
+                    - { property: Microsoft.Extensions.Hosting.IHostEnvironment.EnvironmentName, is: Microsoft.Extensions.Hosting.Environments.Development }
+                    - { preprocessor: DEBUG }
+                  message: "developer exception page enabled outside Development"
+            """;
+
+        const string code = """
+            using System;
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.Hosting;
+
+            public class DebugGuards
+            {
+                public void Cases(IApplicationBuilder app, IHostEnvironment env, bool flag)
+                {
+                    if (env.IsEnvironment("Development")) app.UseDeveloperExceptionPage();
+                    if (env.IsEnvironment("Local")) app.UseDeveloperExceptionPage();
+                    if (env.IsEnvironment(Environments.Development)) app.UseDeveloperExceptionPage();
+                    if (env.IsDevelopment() || env.IsEnvironment("Local")) app.UseDeveloperExceptionPage();
+                    if (env.EnvironmentName == "Development") app.UseDeveloperExceptionPage();
+                    if (env.EnvironmentName == Environments.Development) app.UseDeveloperExceptionPage();
+                    if (string.Equals(env.EnvironmentName, Environments.Development, StringComparison.OrdinalIgnoreCase))
+                        app.UseDeveloperExceptionPage();
+                    if (env.EnvironmentName is "Development" or "Local") app.UseDeveloperExceptionPage();
+
+                    if (env.IsEnvironment("Staging")) app.UseDeveloperExceptionPage(); /*sink*/
+                    if (env.IsEnvironment(flag ? "Development" : "Production")) app.UseDeveloperExceptionPage(); /*sink*/
+                    if (env.EnvironmentName == "Production") app.UseDeveloperExceptionPage(); /*sink*/
+                    if (env.EnvironmentName != "Development") app.UseDeveloperExceptionPage(); /*sink*/
+                    if (env.EnvironmentName is "Development" or "Staging") app.UseDeveloperExceptionPage(); /*sink*/
+
+            #if DEBUG
+                    app.UseDeveloperExceptionPage();
+            #endif
+
+            #if DEBUG && TRACE
+                    app.UseDeveloperExceptionPage();
+            #endif
+
+            #if DEBUG || OTHER
+                    app.UseDeveloperExceptionPage(); /*sink*/
+            #endif
+
+            #if !DEBUG
+                    app.UseHsts();
+            #else
+                    app.UseDeveloperExceptionPage();
+            #endif
+
+                    app.UseDeveloperExceptionPage(); /*sink*/
+                }
+
+                public void EarlyReturnProp(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (env.EnvironmentName != Environments.Development) return;
+                    app.UseDeveloperExceptionPage();
+                }
+
+                public void EarlyReturnIsNot(IApplicationBuilder app, IHostEnvironment env)
+                {
+                    if (env.EnvironmentName is not "Development") return;
+                    app.UseDeveloperExceptionPage();
+                }
+            }
+            """;
+
+        // Compile WITH DEBUG and TRACE defined to verify active #if DEBUG branches are recognised as guarded.
+        var dir = TempDir();
+        foreach (var f in Directory.GetFiles(ModelLoaderTests.ShippedModels(), "*.yml"))
+            File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
+        File.WriteAllText(Path.Combine(dir, "debug-check.yml"), yaml, new UTF8Encoding(false));
+        var models = ModelLoader.Load(dir);
+
+        var parse = new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(
+            Microsoft.CodeAnalysis.CSharp.LanguageVersion.CSharp12,
+            preprocessorSymbols: new[] { "DEBUG", "TRACE" });
+        var trees = new[]
+        {
+            Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(code, parse, "Snippet.cs"),
+            Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(Qualor.Taint.Tests.Fixtures.FixtureRunner.ImplicitUsings, parse, "GlobalUsings.g.cs"),
+        };
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "DebugCheck", trees, Qualor.Taint.Tests.Fixtures.FixtureReferences.All,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToList();
+        Assert.Empty(errors);
+        var input = new CompilationInput(
+            "DebugCheck.csproj", "net8.0", "DebugCheck", Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary,
+            Microsoft.CodeAnalysis.CSharp.LanguageVersion.CSharp12, Microsoft.CodeAnalysis.NullableContextOptions.Disable,
+            new[] { "DEBUG", "TRACE" }, true, null, new[] { "Snippet.cs" }, Array.Empty<string>(), Array.Empty<string>(), "DebugCheck.csproj");
+        var solution = new LoadedSolution(new[] { new ProjectCompilation(input, compilation, errors) });
+        var result = new TaintEngine(models, Snippet.Options).Analyze(solution, CancellationToken.None);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.debug-check"));
+    }
 }

@@ -683,12 +683,19 @@ misuse:
     (e.g. `param-count: 0` for parameterless `HashAlgorithm.Create()`, skipping `HashAlgorithm.Create(string)`).
   - `type-args: [{ arg: N, type: Full.Type }, ...]` (`method:` only): match only generic invocations whose type
     argument at ordinal `N` equals or derives from `type` (e.g. `FilterCollection.Add<IgnoreAntiforgeryTokenAttribute>()`).
-  - `non-constant-args: [0, ...]` (`method:` / `..ctor` only): skip reporting when every listed parameter ordinal is a
-    compile-time constant (literals, `const`s, `null`, locals assigned only constants); non-constant or `dynamic`
-    arguments are reported.
-  - `outside-if: [Type.Method, ...]`: skip reporting when the call is inside a branch guarded by one of these methods
-    (the true branch of `if (M())`, the `else` branch of `if (!M())`, a single-assignment bool local holding `M()`, or
-    after an early-return/throw guard `if (!M()) return;` in the same block or top-level statements).
+  - `non-constant-args: [0, ...]` (`method:` / `..ctor` only): skip reporting when every listed parameter ordinal is
+    built solely from compile-time constants (`string.Empty` included) and calls matching `safe-arg-calls:` (through
+    `?:`, `??`, string `+`, interpolated strings, `string.Concat`/`Format`/`Join`, locals assigned only safe values,
+    and immediately-preceding unconditional field assignments such as Razor's `EndWriteTagHelperAttribute()` buffer);
+    non-constant or `dynamic` arguments are reported.
+  - `safe-arg-calls: [Type.Method, ...]` (`method:` / `..ctor` with `non-constant-args:` only): methods whose return
+    values count as safe (encoded or compiler-generated) when evaluating `non-constant-args:`.
+  - `outside-if: [...]`: skip reporting when the call is inside a branch guarded by one of the entries — a plain method
+    name (`Type.Method`), a method call with an argument constraint (`{ method: Type.Method, arg: N, matches|is: ... }`),
+    a property comparison (`{ property: Type.Prop, matches|is: ... }` via `==`, `!=`, `string.Equals`, or `is` patterns),
+    or an active preprocessor block (`{ preprocessor: DEBUG }`). Supports the true branch of `if (G)`, the `else` branch
+    of `if (!G)`, a single-assignment bool local holding `G`, and early-return/throw guards `if (!G) return;` in the
+    same block or top-level statements.
   - `with-call: [Type.Method, ...]`: report only when one of these methods is also invoked on the same receiver
     object or fluent call chain in the enclosing body (skipping companions in opposite `if`/`else` or `switch`
     branches; separate objects do not match).

@@ -413,10 +413,15 @@ public sealed class ModelLoaderTests : TempDirs
                   calls:
                     - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Raw
                       non-constant-args: [0]
+                      safe-arg-calls:
+                        - System.Net.WebUtility.HtmlEncode
                       message: "renders unencoded HTML"
                     - method: Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions.UseDeveloperExceptionPage
                       outside-if:
                         - Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment
+                        - { method: Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsEnvironment, arg: 1, matches: '(?i)^(dev(elopment)?|local)$' }
+                        - { property: Microsoft.Extensions.Hosting.IHostEnvironment.EnvironmentName, is: Microsoft.Extensions.Hosting.Environments.Development }
+                        - { preprocessor: DEBUG }
                       message: "enables developer exception page"
                     - method: Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyOrigin
                       with-call:
@@ -471,14 +476,21 @@ public sealed class ModelLoaderTests : TempDirs
         var m = cors.Misuse!;
         Assert.Equal(4, m.Calls.Count);
         Assert.Equal(new[] { 0 }, m.Calls[0].NonConstantArgs);
+        Assert.Equal("System.Net.WebUtility.HtmlEncode", Assert.Single(m.Calls[0].SafeArgCalls).ToString());
         Assert.Equal("renders unencoded HTML", m.Calls[0].Message);
-        Assert.Equal("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", Assert.Single(m.Calls[1].OutsideIf).ToString());
+        Assert.Equal(4, m.Calls[1].OutsideIf.Count);
+        Assert.Equal("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", m.Calls[1].OutsideIf[0].Member!.ToString());
+        Assert.Equal(1, m.Calls[1].OutsideIf[1].Arg);
+        Assert.Matches(m.Calls[1].OutsideIf[1].Matches!, "Local");
+        Assert.Equal(MemberKind.PropertyGet, m.Calls[1].OutsideIf[2].Member!.Kind);
+        Assert.Equal("Microsoft.Extensions.Hosting.Environments.Development", m.Calls[1].OutsideIf[2].Is!.ToString());
+        Assert.Equal("DEBUG", m.Calls[1].OutsideIf[3].Preprocessor);
         Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Calls[2].WithCall).ToString());
         Assert.Equal(0, m.Calls[3].ParamCount);
 
         Assert.Equal(5, m.Values.Count);
         Assert.Equal(false, m.Values[0].Constant);
-        Assert.Equal(new[] { "Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment" }, m.Values[0].OutsideIf.Select(p => p.ToString()));
+        Assert.Equal(new[] { "Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment" }, m.Values[0].OutsideIf.Select(p => p.Member!.ToString()));
         Assert.Equal("disables signature verification", m.Values[0].Message);
         Assert.Equal("*", m.Values[1].Constant);
         Assert.Equal("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", Assert.Single(m.Values[1].WithCall).ToString());
@@ -531,6 +543,11 @@ public sealed class ModelLoaderTests : TempDirs
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      non-constant-args: [0, 0]\n", 7, "non-constant-args")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if: []\n", 7, "outside-if")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if: [A..ctor]\n", 7, "methods")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      safe-arg-calls: [A.C]\n", 7, "non-constant-args")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      non-constant-args: [0]\n      safe-arg-calls: []\n", 8, "safe-arg-calls")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if:\n        - { method: A.C, arg: 1 }\n", 8, "matches or is")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if:\n        - { property: A.P }\n", 8, "matches or is")]
+    [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      outside-if:\n        - { preprocessor: DEBUG, arg: 0 }\n", 8, "preprocessor")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      with-call: []\n", 7, "with-call")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      with-call: [A..ctor]\n", 7, "methods")]
     [InlineData("misuse:\n  test-code: []\n  calls:\n    - method: A.B\n      without-call: []\n", 7, "without-call")]

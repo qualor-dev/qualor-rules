@@ -71,7 +71,17 @@ public class ModelNameResolutionTests
                         {
                             new CallCheck(new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowAnyOrigin", false, MemberKind.Method))
                             {
-                                OutsideIf = new[] { new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsDevelopment", false, MemberKind.Method) },
+                                OutsideIf = new[]
+                                {
+                                    new OutsideIfGuard(new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsDevelopment", false, MemberKind.Method)),
+                                    new OutsideIfGuard(new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsEnvironment", false, MemberKind.Method))
+                                    {
+                                        Arg = 1,
+                                        Is = new MemberPattern("Microsoft.Extensions.Hosting.Environments", "Development", false, MemberKind.PropertyGet),
+                                    },
+                                    new OutsideIfGuard(null) { Preprocessor = "DEBUG" },
+                                },
+                                SafeArgCalls = new[] { new MemberPattern("System.Net.WebUtility", "HtmlEncode", false, MemberKind.Method) },
                                 WithCall = new[] { new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowCredentials", false, MemberKind.Method) },
                             },
                         },
@@ -80,7 +90,7 @@ public class ModelNameResolutionTests
                             new ValueCheck(new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "WithOrigins", false, MemberKind.Method), new[] { 0 })
                             {
                                 Constant = "*",
-                                OutsideIf = new[] { new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsStaging", false, MemberKind.Method) },
+                                OutsideIf = new[] { new OutsideIfGuard(new MemberPattern("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", "IsStaging", false, MemberKind.Method)) },
                                 WithCall = new[] { new MemberPattern("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder", "AllowAnyHeader", false, MemberKind.Method) },
                             },
                             new ValueCheck(new MemberPattern("System.Security.Cryptography.IncrementalHash", "CreateHash", false, MemberKind.Method), new[] { 0 })
@@ -104,10 +114,13 @@ public class ModelNameResolutionTests
         Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions", types);
         Assert.Contains("System.Security.Cryptography.HashAlgorithmName", types);
         Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment", members);
+        Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsEnvironment", members);
         Assert.Contains("Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsStaging", members);
+        Assert.Contains("System.Net.WebUtility.HtmlEncode", members);
         Assert.Contains("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowCredentials", members);
         Assert.Contains("Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.AllowAnyHeader", members);
         Assert.Contains("System.Security.Cryptography.HashAlgorithmName.MD5", values);
+        Assert.Contains("Microsoft.Extensions.Hosting.Environments.Development", values);
 
         var compilation = CSharpCompilation.Create("ModelNames", references: FixtureReferences.All);
         Assert.NotNull(Resolve(compilation, "Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute"));
@@ -190,7 +203,9 @@ public class ModelNameResolutionTests
             .Concat(rule.KeySanitizers.Where(k => k.Is != null).Select(k => (k.Is!, rule.RuleId + " key-is")))
             .Concat(rule.Misuse == null
                 ? Array.Empty<(MemberPattern, string)>()
-                : rule.Misuse.Values.Where(v => v.Is != null).Select(v => (v.Is!, rule.RuleId + " values is"))))
+                : rule.Misuse.Values.Where(v => v.Is != null).Select(v => (v.Is!, rule.RuleId + " values is"))
+                    .Concat(rule.Misuse.Calls.SelectMany(c => c.OutsideIf).Where(o => o.Is != null).Select(o => (o.Is!, rule.RuleId + " calls outside-if is")))
+                    .Concat(rule.Misuse.Values.SelectMany(v => v.OutsideIf).Where(o => o.Is != null).Select(o => (o.Is!, rule.RuleId + " values outside-if is")))))
         .Concat(m.KnownTexts.Keys.Select(k => (new MemberPattern(k[..k.LastIndexOf('.')], k[(k.LastIndexOf('.') + 1)..], false, MemberKind.PropertyGet), "known-text")));
 
     private static IEnumerable<(MemberPattern Pattern, string Where)> Members(ModelSet m)
@@ -217,7 +232,8 @@ public class ModelNameResolutionTests
                 foreach (var c in misuse.Calls)
                 {
                     yield return (c.Member, rule.RuleId + " calls");
-                    foreach (var o in c.OutsideIf) yield return (o, rule.RuleId + " calls outside-if");
+                    foreach (var s in c.SafeArgCalls) yield return (s, rule.RuleId + " calls safe-arg-calls");
+                    foreach (var o in c.OutsideIf) if (o.Member != null) yield return (o.Member, rule.RuleId + " calls outside-if");
                     foreach (var w in c.WithCall) yield return (w, rule.RuleId + " calls with-call");
                     foreach (var wo in c.WithoutCall) yield return (wo, rule.RuleId + " calls without-call");
                     foreach (var up in c.UnlessPassedTo) yield return (up, rule.RuleId + " calls unless-passed-to");
@@ -226,7 +242,7 @@ public class ModelNameResolutionTests
                 {
                     yield return (v.Member, rule.RuleId + " values");
                     foreach (var r in v.ReturnsOnly) yield return (r, rule.RuleId + " values returns-only");
-                    foreach (var o in v.OutsideIf) yield return (o, rule.RuleId + " values outside-if");
+                    foreach (var o in v.OutsideIf) if (o.Member != null) yield return (o.Member, rule.RuleId + " values outside-if");
                     foreach (var w in v.WithCall) yield return (w, rule.RuleId + " values with-call");
                     foreach (var up in v.UnlessPassedTo) yield return (up, rule.RuleId + " values unless-passed-to");
                 }

@@ -139,7 +139,8 @@ public sealed record MisuseModel(IReadOnlyList<string> TestCode)
 
 /// `calls:` a call of Member (method or constructor) or a read of Member (property-get) is a finding, optionally
 /// gated by ParamCount (match only overloads with this exact parameter count), NonConstantArgs (skip when every listed
-/// parameter ordinal is a compile-time constant), OutsideIf (skip when guarded by a call to one of these methods),
+/// parameter ordinal is a compile-time constant or built from SafeArgCalls), SafeArgCalls (methods whose return values
+/// count as safe for NonConstantArgs), OutsideIf (skip when guarded by a call, property check, or preprocessor symbol),
 /// WithCall (report only when one of these methods is invoked on the same receiver object or fluent chain in the
 /// enclosing body), WithoutCall (skip when one of these methods is invoked anywhere in the enclosing body),
 /// MissingProperties (for a constructor: report only when at least one named property is never assigned on the
@@ -153,7 +154,9 @@ public sealed record CallCheck(MemberPattern Member)
 
     public IReadOnlyList<int> NonConstantArgs { get; init; } = Array.Empty<int>();
 
-    public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
+    public IReadOnlyList<MemberPattern> SafeArgCalls { get; init; } = Array.Empty<MemberPattern>();
+
+    public IReadOnlyList<OutsideIfGuard> OutsideIf { get; init; } = Array.Empty<OutsideIfGuard>();
 
     public IReadOnlyList<MemberPattern> WithCall { get; init; } = Array.Empty<MemberPattern>();
 
@@ -166,6 +169,20 @@ public sealed record CallCheck(MemberPattern Member)
     public IReadOnlyList<MemberPattern> UnlessPassedTo { get; init; } = Array.Empty<MemberPattern>();
 
     public string? Message { get; init; }
+}
+
+/// One guard of `outside-if:`: a method call (optionally requiring parameter Arg to match Matches or read Is), a
+/// property comparison (Member is a PropertyGet equal to a constant matching Matches or reading Is), or an active
+/// preprocessor symbol (`#if SYMBOL`).
+public sealed record OutsideIfGuard(MemberPattern? Member)
+{
+    public int Arg { get; init; } = -1;
+
+    public System.Text.RegularExpressions.Regex? Matches { get; init; }
+
+    public MemberPattern? Is { get; init; }
+
+    public string? Preprocessor { get; init; }
 }
 
 /// One generic type-argument constraint on a call check (`type-args:`): type parameter at ordinal Arg equals or derives
@@ -221,7 +238,7 @@ public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
 
     public PropertyValues? Without { get; init; }
 
-    public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
+    public IReadOnlyList<OutsideIfGuard> OutsideIf { get; init; } = Array.Empty<OutsideIfGuard>();
 
     public IReadOnlyList<MemberPattern> WithCall { get; init; } = Array.Empty<MemberPattern>();
 
