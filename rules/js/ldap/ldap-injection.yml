@@ -47,7 +47,14 @@ rules:
     # Known limits (each has a `todo` line in the test file):
     # - Mixing an `escapeFilter` / `Filter.escape()` value with an unescaped request value in the
     #   same filter string merges taint labels, so the unescaped part is missed (todoruleid).
-    # - A custom RFC 4514 DN escaping helper is not recognised as a sanitizer for baseDN (todook).
+    # - A sink nested inside an `escapeFilter\`...\`` tagged template interpolation (such as
+    #   `escapeFilter\`(uid=${parseFilter(x)})\``) is missed because OpenGrep evaluates template
+    #   interpolations inside the tagged template range (todoruleid).
+    # - `client.bind(dn, password)` is not flagged because LDAP and Active Directory binds accept
+    #   plain UPNs (`user@domain`) or usernames as well as RFC 4514 DNs (todoruleid).
+    # - Custom RFC 4514 DN escaping helpers and allow-list membership checks (`Object.hasOwn()`,
+    #   `Array.includes()`, `Set.has()`) are not recognised as sanitizers (todook); use a const
+    #   lookup table for base DNs.
     # - Inherited from the shared JS request source block: a handler whose second parameter has a
     #   name outside res/resp/response/reply/rep/h/ctx/_res/_response (`(request, out)`) and a
     #   destructured parameter with a default value (`({ query = {} }, res)`) are not sources
@@ -545,30 +552,159 @@ rules:
                   - focus-metavariable: $KV
       # (End of the shared JS request source block; any rule-specific sources follow below.)
       # RFC 4515 filter-only escaping and structured filter objects. Kept on a dedicated
-      # FILTER_ESC label so filter escaping never clears RFC 4514 baseDN sinks. All call and
-      # constructor forms use exact: true so nested sinks inside arguments stay reported; the
-      # tagged template form `escapeFilter`...`` omits exact because OpenGrep evaluates template
-      # interpolations inside the tagged template range.
+      # FILTER_ESC label so filter escaping never clears RFC 4514 DN sinks. Structured filter
+      # classes require a constant string `attribute` (or constant `matchType` and constant/absent
+      # `rule` for `ExtensibleFilter`) because attribute names and matching-rule OIDs are NOT
+      # value-escaped; `PresenceFilter` has no value field and is excluded. Composite filters
+      # (`AndFilter`, `OrFilter`, `NotFilter`) inherit `FILTER_ESC` from safe inner filters and
+      # stay reported if any inner filter is unsafe. All call and constructor forms use exact: true
+      # so nested sinks stay reported; the tagged template form `escapeFilter`...`` omits exact
+      # because OpenGrep evaluates interpolations inside the template range.
       - label: FILTER_ESC
         exact: true
-        pattern-either:
-          - pattern: ldapts.escapeFilter(...)
-          - pattern: ldapts.Filter.escape(...)
-          - patterns:
-              - pattern-either:
-                  - pattern: new ldapjs.$FCLS(...)
-                  - pattern: new ldapts.$FCLS(...)
-              - metavariable-regex:
-                  metavariable: $FCLS
-                  regex: ^(?:Equality|Substring|Presence|GreaterThanEquals|LessThanEquals|Approximate|Extensible|And|Or|Not)Filter$
+        patterns:
+          - pattern-regex: '(?s)\A.*(?:from\s+["''`](?:ldapts|ldapjs|@ldapjs/filter)["''`]|require\s*\(\s*["''`](?:ldapts|ldapjs|@ldapjs/filter)["''`]\s*\)).*\z'
+          - pattern-either:
+              - pattern: ldapts.escapeFilter(...)
+              - pattern: require("ldapts").escapeFilter(...)
+              - patterns:
+                  - pattern: $L.escapeFilter(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $L.escapeFilter(...)
+                        - pattern-not-inside: |
+                            import $L from "ldapts";
+                            ...
+              - pattern: ldapts.Filter.escape(...)
+              - pattern: require("ldapts").Filter.escape(...)
+              - patterns:
+                  - pattern: $L.Filter.escape(...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $L.Filter.escape(...)
+                        - pattern-not-inside: |
+                            import $L from "ldapts";
+                            ...
+              - patterns:
+                  - pattern: 'new $CLS({..., attribute: "...", ...})'
+                  - pattern-not:
+                      patterns:
+                        - pattern: 'new $CLS({..., attribute: "...", ...})'
+                        - pattern-not:
+                            patterns:
+                              - pattern-either:
+                                  - pattern: 'new ldapjs.$FCLS({..., attribute: "...", ...})'
+                                  - pattern: 'new ldapts.$FCLS({..., attribute: "...", ...})'
+                              - metavariable-regex:
+                                  metavariable: $FCLS
+                                  regex: ^(?:Equality|Substring|GreaterThanEquals|LessThanEquals|Approximate)Filter$
+                        - pattern-not:
+                            patterns:
+                              - pattern: 'new $L.$FCLS({..., attribute: "...", ...})'
+                              - metavariable-regex:
+                                  metavariable: $FCLS
+                                  regex: ^(?:Equality|Substring|GreaterThanEquals|LessThanEquals|Approximate)Filter$
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      import $L from "ldapjs";
+                                      ...
+                                  - pattern-inside: |
+                                      import $L from "ldapts";
+                                      ...
+                                  - pattern-inside: |
+                                      import $L from "@ldapjs/filter";
+                                      ...
+                                  - pattern-inside: |
+                                      import * as $L from "@ldapjs/filter";
+                                      ...
+                                  - pattern-inside: |
+                                      $L = require("@ldapjs/filter");
+                                      ...
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., $FCLS, ...} from "@ldapjs/filter";
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $FCLS
+                                  regex: ^(?:Equality|Substring|GreaterThanEquals|LessThanEquals|Approximate)Filter$
+                              - pattern: 'new $FCLS({..., attribute: "...", ...})'
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., $FCLS as $A, ...} from "@ldapjs/filter";
+                                  ...
+                              - metavariable-regex:
+                                  metavariable: $FCLS
+                                  regex: ^(?:Equality|Substring|GreaterThanEquals|LessThanEquals|Approximate)Filter$
+                              - pattern: 'new $A({..., attribute: "...", ...})'
+              - patterns:
+                  - pattern-either:
+                      - patterns:
+                          - pattern: 'new $EXT({..., matchType: "...", ...})'
+                          - pattern-not: 'new $EXT({..., rule: $R, ...})'
+                      - pattern: 'new $EXT({..., matchType: "...", rule: "...", ...})'
+                  - pattern-not:
+                      patterns:
+                        - pattern: 'new $EXT({..., matchType: "...", ...})'
+                        - pattern-not: 'new ldapjs.ExtensibleFilter({..., matchType: "...", ...})'
+                        - pattern-not: 'new ldapts.ExtensibleFilter({..., matchType: "...", ...})'
+                        - pattern-not:
+                            patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      import $L from "ldapjs";
+                                      ...
+                                  - pattern-inside: |
+                                      import $L from "ldapts";
+                                      ...
+                                  - pattern-inside: |
+                                      import $L from "@ldapjs/filter";
+                                      ...
+                                  - pattern-inside: |
+                                      import * as $L from "@ldapjs/filter";
+                                      ...
+                                  - pattern-inside: |
+                                      $L = require("@ldapjs/filter");
+                                      ...
+                              - pattern: 'new $L.ExtensibleFilter({..., matchType: "...", ...})'
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., ExtensibleFilter, ...} from "@ldapjs/filter";
+                                  ...
+                              - pattern: 'new ExtensibleFilter({..., matchType: "...", ...})'
+                        - pattern-not:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., ExtensibleFilter as $A, ...} from "@ldapjs/filter";
+                                  ...
+                              - pattern: 'new $A({..., matchType: "...", ...})'
       - label: FILTER_ESC
-        pattern: ldapts.escapeFilter`...`
+        patterns:
+          - pattern-regex: '(?s)\A.*(?:from\s+["''`]ldapts["''`]|require\s*\(\s*["''`]ldapts["''`]\s*\)).*\z'
+          - pattern-either:
+              - pattern: ldapts.escapeFilter`...`
+              - pattern: require("ldapts").escapeFilter`...`
+              - patterns:
+                  - pattern: $L.escapeFilter`...`
+                  - pattern-not:
+                      patterns:
+                        - pattern: $L.escapeFilter`...`
+                        - pattern-not-inside: |
+                            import $L from "ldapts";
+                            ...
     pattern-sanitizers:
-      - pattern: Number.parseInt(...)
-      - pattern: Number.parseFloat(...)
-      - pattern: parseInt(...)
-      - pattern: parseFloat(...)
-      - pattern: Number(...)
+      - exact: true
+        pattern: Number.parseInt(...)
+      - exact: true
+        pattern: Number.parseFloat(...)
+      - exact: true
+        pattern: parseInt(...)
+      - exact: true
+        pattern: parseFloat(...)
+      - exact: true
+        pattern: Number(...)
       # An allow-list lookup: an index into a const object or array declared in the file with
       # literal keys and values only (comments allowed, optionally wrapped in Object.freeze or
       # `as const`), and never mutated. Exact so sinks nested in the index expression stay
@@ -615,49 +751,137 @@ rules:
               ...
     pattern-sinks:
       # LDAP search filter sinks in files importing ldapts, ldapjs, or @ldapjs/filter.
-      # Cleared only by FILTER_ESC (RFC 4515 escapeFilter, Filter.escape, structured Filter classes).
+      # Cleared only by FILTER_ESC (RFC 4515 escapeFilter, Filter.escape, structured Filter classes
+      # with constant attribute/matchType). Local options objects focus strictly on `filter`.
       - requires: __SOURCE__ and not FILTER_ESC
         patterns:
-          - pattern-regex: '(?s)\A.*["''`](?:ldapts|ldapjs|@ldapjs/filter)["''`].*\z'
+          - pattern-regex: '(?s)\A.*(?:from\s+["''`](?:ldapts|ldapjs|@ldapjs/filter)["''`]|require\s*\(\s*["''`](?:ldapts|ldapjs|@ldapjs/filter)["''`]\s*\)).*\z'
           - pattern-either:
               - pattern: '$C.search($BASE, {..., filter: $FILTER, ...}, ...)'
               - pattern: '$C.searchPaginated($BASE, {..., filter: $FILTER, ...}, ...)'
+              - pattern: |
+                  $OPTS = {..., filter: $FILTER, ...};
+                  ...
+                  $C.search($BASE, $OPTS, ...)
+              - pattern: |
+                  $OPTS = {..., filter: $FILTER, ...};
+                  ...
+                  $C.searchPaginated($BASE, $OPTS, ...)
+              - patterns:
+                  - pattern: |
+                      $OPTS = $OBJ;
+                      ...
+                      for await (const $P of $C.searchPaginated($BASE, $OPTS, ...)) { ... }
+                  - metavariable-pattern:
+                      metavariable: $OBJ
+                      pattern: '{..., filter: $FILTER, ...}'
               - pattern: ldapjs.parseFilter($FILTER)
               - pattern: require("ldapjs").parseFilter($FILTER)
+              - pattern: require("@ldapjs/filter").parseFilter($FILTER)
+              - patterns:
+                  - pattern: $L.parseFilter($FILTER)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $L.parseFilter($FILTER)
+                        - pattern-not-inside: |
+                            import $L from "ldapjs";
+                            ...
+                        - pattern-not-inside: |
+                            import $L from "@ldapjs/filter";
+                            ...
+                        - pattern-not-inside: |
+                            import * as $L from "@ldapjs/filter";
+                            ...
+                        - pattern-not-inside: |
+                            $L = require("@ldapjs/filter");
+                            ...
+              - patterns:
+                  - pattern: $PF($FILTER)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $PF($FILTER)
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., parseFilter, ...} from "@ldapjs/filter";
+                                  ...
+                              - pattern: parseFilter($FILTER)
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-inside: |
+                                  import {..., parseFilter as $PF, ...} from "@ldapjs/filter";
+                                  ...
+                              - pattern: $PF($FILTER)
               - pattern: ldapts.FilterParser.parseString($FILTER)
               - pattern: require("ldapts").FilterParser.parseString($FILTER)
+              - patterns:
+                  - pattern: $L.FilterParser.parseString($FILTER)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $L.FilterParser.parseString($FILTER)
+                        - pattern-not-inside: |
+                            import $L from "ldapts";
+                            ...
           - focus-metavariable: $FILTER
-      # Search options object held in a local variable before search()/searchPaginated().
-      - requires: __SOURCE__ and not FILTER_ESC
-        patterns:
-          - pattern-regex: '(?s)\A.*["''`](?:ldapts|ldapjs)["''`].*\z'
-          - pattern-inside: |
-              $OPTS = {..., filter: $FVAL, ...};
-              ...
-          - pattern-not-inside: |
-              $OPTS = {..., filter: "...", ...};
-              ...
-          - pattern-either:
-              - pattern: $C.search($BASE, $OPTS, ...)
-              - pattern: $C.searchPaginated($BASE, $OPTS, ...)
-          - focus-metavariable: $OPTS
-      # LDAP base DN sinks in ldapts / ldapjs search() and searchPaginated(): NOT cleared by
-      # FILTER_ESC (RFC 4515 filter escaping does not escape RFC 4514 DN metacharacters).
+      # LDAP distinguished name (DN) sinks in ldapts / ldapjs: search(), searchPaginated(), add(),
+      # del(), modify(), modifyDN() (old and new DN), and compare(). NOT cleared by FILTER_ESC
+      # (RFC 4515 filter escaping does not escape RFC 4514 DN metacharacters).
       - requires: __SOURCE__
         patterns:
-          - pattern-regex: '(?s)\A.*["''`](?:ldapts|ldapjs)["''`].*\z'
+          - pattern-regex: '(?s)\A.*(?:from\s+["''`](?:ldapts|ldapjs)["''`]|require\s*\(\s*["''`](?:ldapts|ldapjs)["''`]\s*\)).*\z'
           - pattern-either:
               - pattern: '$C.search($DN, {..., filter: $FILTER, ...}, ...)'
               - pattern: '$C.searchPaginated($DN, {..., filter: $FILTER, ...}, ...)'
+              - pattern: |
+                  $OPTS = {..., filter: $FVAL, ...};
+                  ...
+                  $C.search($DN, $OPTS, ...)
               - patterns:
-                  - pattern-either:
-                      - pattern-inside: |
-                          $C = new ldapts.Client(...);
-                          ...
-                      - pattern-inside: |
-                          $C = ldapjs.createClient(...);
-                          ...
+                  - pattern-inside: |
+                      $OPTS = {..., filter: $FVAL, ...};
+                      ...
+                  - pattern: $C.searchPaginated($DN, $OPTS, ...)
+              - patterns:
                   - pattern-either:
                       - pattern: $C.search($DN, ...)
                       - pattern: $C.searchPaginated($DN, ...)
+                      - pattern: $C.add($DN, ...)
+                      - pattern: $C.del($DN, ...)
+                      - pattern: $C.modify($DN, ...)
+                      - pattern: $C.modifyDN($DN, ...)
+                      - pattern: $C.modifyDN($OLD, $DN, ...)
+                      - pattern: $C.compare($DN, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: $C.$M($DN, ...)
+                            - pattern: $C.modifyDN($OLD, $DN, ...)
+                        - pattern-not-inside: |
+                            $C = new ldapts.Client(...);
+                            ...
+                        - pattern-not-inside: |
+                            $C = new (require("ldapts")).Client(...);
+                            ...
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-inside: |
+                                  import $L from "ldapts";
+                                  ...
+                              - pattern: |
+                                  $C = new $L.Client(...);
+                                  ...
+                        - pattern-not-inside: |
+                            $C = ldapjs.createClient(...);
+                            ...
+                        - pattern-not-inside: |
+                            $C = require("ldapjs").createClient(...);
+                            ...
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-inside: |
+                                  import $L from "ldapjs";
+                                  ...
+                              - pattern: |
+                                  $C = $L.createClient(...);
+                                  ...
           - focus-metavariable: $DN

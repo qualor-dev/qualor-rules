@@ -8,18 +8,22 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-HTTP request data built into an LDAP search filter or base distinguished name (DN) in files that
-import `ldapts`, `ldapjs`, or `@ldapjs/filter`:
+HTTP request data built into an LDAP search filter or distinguished name (DN) in files that import
+`ldapts`, `ldapjs`, or `@ldapjs/filter`:
 
 - `ldapts`: `client.search()` and `client.searchPaginated()` (`filter` option and `baseDN`
-  argument), plus `FilterParser.parseString()`;
-- `ldapjs`: `client.search()` (`filter` option and `base` argument) and `parseFilter()`.
+  argument), `client.add()`, `client.del()`, `client.modify()`, `client.modifyDN()` (old and new
+  DN), `client.compare()` on a constructed `Client`, plus `FilterParser.parseString()`;
+- `ldapjs` and `@ldapjs/filter`: `client.search()` (`filter` option and `base` argument), DN
+  modification/comparison operations on a constructed client, and `parseFilter()`.
 
 Request data is followed in Express, Fastify, Next.js (Pages and App Router), NestJS, Koa, and
 Node.js `http` handlers. RFC 4515 filter escaping (`escapeFilter` tagged template or function,
-`Filter.escape()`) and structured filter classes (`EqualityFilter`, `AndFilter`, `OrFilter`,
-`SubstringFilter`, ...) clear filter sinks only and never clear base DN sinks. Unrelated
-`.search()` calls (such as `String.prototype.search()` or full-text search clients) stay quiet.
+`Filter.escape()`) and structured filter classes (`EqualityFilter`, `SubstringFilter`,
+`GreaterThanEqualsFilter`, `LessThanEqualsFilter`, `ApproximateFilter`, `ExtensibleFilter`) with a
+constant `attribute`/`matchType` (and constant or absent `rule`) clear filter sinks only and never
+clear DN sinks. Unrelated `.search()` calls (such as `String.prototype.search()` or full-text
+search clients) stay quiet.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -97,7 +101,14 @@ app.get('/directory', async (req, res) => {
 - Flows are followed within one file (helpers in other modules are not traced).
 - Mixing an `escapeFilter`/`Filter.escape()` value with an unescaped request value in the same
   filter string merges taint labels, so the unescaped part is missed.
-- Custom RFC 4514 DN escaping functions are not recognised as sanitizers for base DN arguments.
+- A sink nested inside an `escapeFilter` tagged template interpolation (such as
+  ``escapeFilter`(uid=${parseFilter(x)})` ``) is missed because OpenGrep evaluates template
+  interpolations inside the tagged template range.
+- `client.bind(dn, password)` is not flagged because LDAP and Active Directory binds accept plain
+  UPNs (`user@domain`) or usernames as well as RFC 4514 DNs.
+- Custom RFC 4514 DN escaping functions and allow-list membership checks (`Object.hasOwn()`,
+  `Array.includes()`, `Set.has()`) are not recognised as sanitizers; use a `const` lookup table for
+  base DNs.
 - Handlers whose second parameter is not a recognised response name (`(request, out)`) and
   destructured parameters with default values (`({ query = {} }, res)`) are not traced as sources.
 <!-- end: known-limits -->
