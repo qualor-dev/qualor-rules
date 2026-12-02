@@ -298,8 +298,8 @@ public class PeopleServlet extends HttpServlet {
             // A wrapper class of another file that reads the request is not a source.
             // todoruleid: java.ldap-injection
             ctx.search(BASE, "(uid=" + new com.acme.shop.web.RequestValues(request).value("uid") + ")", new SearchControls());
-            // The search base (a distinguished name) is not a sink: only the filter is.
-            // todoruleid: java.ldap-injection
+            // The search base (a distinguished name) is a DN sink too.
+            // ruleid: java.ldap-injection
             ctx.search("uid=" + request.getParameter("uid") + "," + BASE, "(objectClass=*)", new SearchControls());
         } catch (NamingException e) {
             throw new IOException(e);
