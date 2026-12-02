@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 99 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 100 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -24,6 +24,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:js/code-injection`](js/code-injection.md) | JavaScript code built from HTTP request data (Node.js) | Issue | High | [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-95](https://cwe.mitre.org/data/definitions/95.html) |
 | [`qualor:js/command-injection`](js/command-injection.md) | OS command built from HTTP request data (Node.js) | Issue | High | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) |
 | [`qualor:js/cors-credentials`](js/cors-credentials.md) | Permissive CORS origin with credentials allowed (Node.js) | Hotspot | Medium | [CWE-942](https://cwe.mitre.org/data/definitions/942.html) |
+| [`qualor:js/dom-xss`](js/dom-xss.md) | Browser DOM data written into an HTML sink (DOM XSS) | Issue | High | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:js/insecure-cookie`](js/insecure-cookie.md) | Cookie without Secure or HttpOnly (Node.js) | Hotspot | Low | [CWE-614](https://cwe.mitre.org/data/definitions/614.html), [CWE-1004](https://cwe.mitre.org/data/definitions/1004.html) |
 | [`qualor:js/insecure-random`](js/insecure-random.md) | Non-cryptographic Math.random() in security context (JavaScript / TypeScript) | Hotspot | Low | [CWE-330](https://cwe.mitre.org/data/definitions/330.html), [CWE-338](https://cwe.mitre.org/data/definitions/338.html) |
 | [`qualor:js/jwt-unverified`](js/jwt-unverified.md) | JWT accepted without signature verification (Node.js) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
