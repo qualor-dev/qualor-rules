@@ -14,6 +14,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/jmoiron/sqlx"
 	"github.com/labstack/echo/v4"
@@ -719,4 +721,254 @@ func fixtureHandler(w http.ResponseWriter, r *http.Request) {
 func TestFixtureHandler(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(fixtureHandler))
 	defer srv.Close()
+}
+
+// Fiber v2: direct request accessors, scalar helpers, and *Parser binders on *fiber.Ctx.
+func (h *Handler) FiberV2Items(c *fiber.Ctx) error {
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + c.Query("name") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + c.Queries()["name"] + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE id = '" + c.Params("id") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE id = '" + c.AllParams()["id"] + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + c.Get("X-Sku") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + c.GetReqHeaders()["X-Sku"][0] + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE session = '" + c.Cookies("session") + "'")
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO log (body) VALUES ('" + string(c.Body()) + "')")
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO log (raw) VALUES ('" + string(c.BodyRaw()) + "')")
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET note = '" + c.FormValue("note") + "'")
+	mf, _ := c.MultipartForm()
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET note = '" + mf.Value["note"][0] + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM pages WHERE url = '" + c.OriginalURL() + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM pages WHERE path = '" + c.Path() + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM sites WHERE base = '" + c.BaseURL() + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM audit WHERE ip = '" + c.IP() + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM audit WHERE ip = '" + c.IPs()[0] + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM tenants WHERE host = '" + c.Hostname() + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM tenants WHERE sub = '" + c.Subdomains()[0] + "'")
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO log (body) VALUES ('" + string(c.Request().Body()) + "')")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + string(c.Request().Header.Peek("X-Sku")) + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM pages WHERE path = '" + string(c.Request().URI().Path()) + "'")
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET note = '" + string(c.Request().PostArgs().Peek("note")) + "'")
+	// Parameterized queries and scalar accessors are safe.
+	// ok: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE id = ? AND name = ?", c.Params("id"), c.Query("name"))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items LIMIT %d", c.QueryInt("limit")))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items WHERE price >= %f", c.QueryFloat("min")))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items WHERE active = %t", c.QueryBool("active")))
+	paramID, _ := c.ParamsInt("id")
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items WHERE id = %d", paramID))
+	// Body decoded with encoding/json.
+	var decoded OrderInput
+	json.Unmarshal(c.Body(), &decoded)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM orders WHERE customer = '" + decoded.Customer + "'")
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM orders WHERE id = %d", decoded.ID))
+	return c.SendString("ok")
+}
+
+func (h *Handler) FiberV2Binders(c *fiber.Ctx) error {
+	var body OrderInput
+	if err := c.BodyParser(&body); err != nil {
+		return err
+	}
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO orders (customer) VALUES ('" + body.Customer + "')")
+	// ok: go.sql-injection
+	h.db.Exec("INSERT INTO orders (customer) VALUES (?)", body.Customer)
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM orders WHERE id = %d", body.ID))
+	var query ItemInput
+	if c.QueryParser(&query) == nil {
+		// ruleid: go.sql-injection
+		h.db.Query("SELECT * FROM items WHERE name = '" + query.Name + "'")
+	}
+	var params ItemInput
+	c.ParamsParser(&params)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + params.Name + "'")
+	var hdr ItemInput
+	c.ReqHeaderParser(&hdr)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + hdr.Name + "'")
+	var ck ItemInput
+	c.CookieParser(&ck)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ck.Name + "'")
+	// Pointer targets created with new(T) or &T{} and passed without `&`.
+	ptrBody := new(ItemInput)
+	c.BodyParser(ptrBody)
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET name = '" + ptrBody.Name + "'")
+	ptrQuery := &ItemInput{}
+	c.QueryParser(ptrQuery)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrQuery.Name + "'")
+	ptrParams := new(ItemInput)
+	c.ParamsParser(ptrParams)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrParams.Name + "'")
+	ptrHdr := &ItemInput{}
+	c.ReqHeaderParser(ptrHdr)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrHdr.Name + "'")
+	ptrCookie := new(ItemInput)
+	c.CookieParser(ptrCookie)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrCookie.Name + "'")
+	// The boolean result of a bind comparison is clean, while the struct stays tainted.
+	var draft ItemInput
+	parsed := c.BodyParser(&draft) == nil
+	// ok: go.sql-injection
+	h.db.Exec(fmt.Sprintf("UPDATE drafts SET valid = %t", parsed))
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM drafts WHERE name = '" + draft.Name + "'")
+	return nil
+}
+
+// Fiber v3: fiber.Ctx interface (non-pointer) direct accessors and unified c.Bind() API.
+func (h *Handler) FiberV3Items(c fiberv3.Ctx) error {
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + c.Query("name") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE id = '" + c.Params("id") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + c.Get("X-Sku") + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + c.GetHeaders()["X-Sku"][0] + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE session = '" + c.Cookies("session") + "'")
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO log (body) VALUES ('" + string(c.Body()) + "')")
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET note = '" + c.FormValue("note") + "'")
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO log (body) VALUES ('" + string(c.Request().Body()) + "')")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE sku = '" + string(c.Request().Header.Peek("X-Sku")) + "'")
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM pages WHERE path = '" + string(c.Request().URI().Path()) + "'")
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET note = '" + string(c.Request().PostArgs().Peek("note")) + "'")
+	// ok: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE id = ?", c.Params("id"))
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM items LIMIT %d", c.QueryInt("limit")))
+	var b1 OrderInput
+	if err := c.Bind().Body(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.sql-injection
+	h.db.Exec("INSERT INTO orders (customer) VALUES ('" + b1.Customer + "')")
+	// ok: go.sql-injection
+	h.db.Query(fmt.Sprintf("SELECT * FROM orders WHERE id = %d", b1.ID))
+	var b2 ItemInput
+	if c.Bind().Query(&b2) == nil {
+		// ruleid: go.sql-injection
+		h.db.Query("SELECT * FROM items WHERE name = '" + b2.Name + "'")
+	}
+	var b3 ItemInput
+	c.Bind().URI(&b3)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b3.Name + "'")
+	var b4 ItemInput
+	c.Bind().Header(&b4)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b4.Name + "'")
+	var b5 ItemInput
+	c.Bind().Cookie(&b5)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b5.Name + "'")
+	var b6 ItemInput
+	c.Bind().Form(&b6)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b6.Name + "'")
+	var b7 ItemInput
+	c.Bind().JSON(&b7)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b7.Name + "'")
+	var b8 ItemInput
+	c.Bind().XML(&b8)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b8.Name + "'")
+	var b9 ItemInput
+	c.Bind().CBOR(&b9)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b9.Name + "'")
+	var b10 ItemInput
+	c.Bind().All(&b10)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + b10.Name + "'")
+	// Chained Bind options (WithAutoHandling, SkipValidation).
+	var auto ItemInput
+	if err := c.Bind().WithAutoHandling().Body(&auto); err != nil {
+		return err
+	}
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + auto.Name + "'")
+	var skip ItemInput
+	c.Bind().SkipValidation(true).Query(&skip)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + skip.Name + "'")
+	// Pointer targets passed without `&`.
+	ptrV3 := new(ItemInput)
+	c.Bind().Body(ptrV3)
+	// ruleid: go.sql-injection
+	h.db.Exec("UPDATE items SET name = '" + ptrV3.Name + "'")
+	ptrAuto := &ItemInput{}
+	c.Bind().WithAutoHandling().All(ptrAuto)
+	// ruleid: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrAuto.Name + "'")
+	// RespHeader reads response headers, not request input.
+	var resp1 ItemInput
+	c.Bind().RespHeader(&resp1)
+	// ok: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + resp1.Name + "'")
+	var resp2 ItemInput
+	c.Bind().WithAutoHandling().RespHeader(&resp2)
+	// ok: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + resp2.Name + "'")
+	ptrResp1 := new(ItemInput)
+	c.Bind().RespHeader(ptrResp1)
+	// ok: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrResp1.Name + "'")
+	ptrResp2 := &ItemInput{}
+	c.Bind().WithAutoHandling().RespHeader(ptrResp2)
+	// ok: go.sql-injection
+	h.db.Query("SELECT * FROM items WHERE name = '" + ptrResp2.Name + "'")
+	return c.SendString("ok")
+}
+
+func TestFiberOrders(t *testing.T) {
+	app := fiber.New()
+	app.Get("/orders/:id", func(c *fiber.Ctx) error {
+		// ok: go.sql-injection
+		_, err := fixtureDB.Query("SELECT * FROM orders WHERE id = " + c.Params("id"))
+		return err
+	})
 }

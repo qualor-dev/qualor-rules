@@ -10,8 +10,9 @@
 <!-- begin: what-it-finds -->
 SQL text built from HTTP request data and run through `database/sql` (`Query`, `QueryRow`, `Exec`
 and their `Context` forms on a `*sql.DB`, `*sql.Tx` or `*sql.Conn`) or GORM (`Raw`, `Exec`,
-`Where` with SQL text, and similar). The request data may come from `net/http`, Gin, Echo, chi or
-gorilla/mux: query and form values, path parameters, headers, cookies and decoded JSON bodies.
+`Where` with SQL text, and similar). The request data may come from `net/http`, Gin, Echo, Fiber,
+chi or gorilla/mux: query and form values, path parameters, headers, cookies and decoded or bound
+bodies.
 
 Code inside a test (a function or method that takes a `*testing.T`, `*testing.B`, `*testing.F`,
 `*testing.M` or `testing.TB`, such as the handler of an `httptest` server a test helper starts) is
@@ -98,6 +99,7 @@ func (h *Handler) Orders(w http.ResponseWriter, r *http.Request) {
 - `database/sql`
 - Gin
 - Echo
+- Fiber (Go)
 - chi
 - gorilla/mux
 - GORM
@@ -134,6 +136,9 @@ func (h *Handler) Orders(w http.ResponseWriter, r *http.Request) {
 - <https://pkg.go.dev/github.com/labstack/echo/v4#DefaultBinder>
 - <https://echo.labstack.com/guide/request/>
 - <https://echo.labstack.com/guide/binding/>
+- <https://docs.gofiber.io/api/ctx/>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v3>
 - <https://pkg.go.dev/github.com/go-chi/chi/v5>
 - <https://pkg.go.dev/github.com/gorilla/mux>
 - <https://gorm.io/docs/query.html>
