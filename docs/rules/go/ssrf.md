@@ -103,6 +103,7 @@ func Fetch(w http.ResponseWriter, r *http.Request) {
 - `encoding/json`
 - Gin
 - Echo
+- Fiber (Go)
 - chi
 - gorilla/mux
 
@@ -159,6 +160,9 @@ func Fetch(w http.ResponseWriter, r *http.Request) {
 - <https://pkg.go.dev/github.com/labstack/echo/v4#DefaultBinder>
 - <https://echo.labstack.com/guide/request/>
 - <https://echo.labstack.com/guide/binding/>
+- <https://docs.gofiber.io/api/ctx/>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v3>
 - <https://pkg.go.dev/github.com/go-chi/chi/v5>
 - <https://pkg.go.dev/github.com/gorilla/mux>
 - <https://pkg.go.dev/testing>

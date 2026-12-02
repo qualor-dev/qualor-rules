@@ -16,7 +16,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [net/http, net/http/httputil, net/url, encoding/json, gin, echo, chi, gorilla/mux]
+      frameworks: [net/http, net/http/httputil, net/url, encoding/json, gin, echo, fiber, chi, gorilla/mux]
       sources:
         - https://cwe.mitre.org/data/definitions/918.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
@@ -45,6 +45,9 @@ rules:
         - https://pkg.go.dev/github.com/labstack/echo/v4#DefaultBinder
         - https://echo.labstack.com/guide/request/
         - https://echo.labstack.com/guide/binding/
+        - https://docs.gofiber.io/api/ctx/
+        - https://pkg.go.dev/github.com/gofiber/fiber/v2
+        - https://pkg.go.dev/github.com/gofiber/fiber/v3
         - https://pkg.go.dev/github.com/go-chi/chi/v5
         - https://pkg.go.dev/github.com/gorilla/mux
         - https://pkg.go.dev/testing
@@ -93,13 +96,15 @@ rules:
       # A map lookup keyed by request data (an allow-list of servers) yields the map's values.
       taint_assume_safe_indexes: true
     pattern-sources:
-      # The request: net/http's *http.Request, and the same request through Gin and Echo.
+      # The request: net/http's *http.Request, and the same request through Gin, Echo and Fiber.
       - patterns:
           - pattern-either:
               - pattern: '($R : *http.Request).$F'
               - pattern: '($C : *gin.Context).Request.$F'
               - pattern: '($C : echo.Context).Request().$F'
               - pattern: '($C : *echo.Context).Request().$F'
+              - pattern: '($C : *fiber.Ctx).Request().$F'
+              - pattern: '($C : fiber.Ctx).Request().$F'
           - metavariable-regex:
               metavariable: $F
               regex: ^(URL|Form|PostForm|MultipartForm|Header|Body|RequestURI)$
@@ -109,40 +114,11 @@ rules:
               - pattern: '($C : *gin.Context).Request.$F(...)'
               - pattern: '($C : echo.Context).Request().$F(...)'
               - pattern: '($C : *echo.Context).Request().$F(...)'
+              - pattern: '($C : *fiber.Ctx).Request().$F(...)'
+              - pattern: '($C : fiber.Ctx).Request().$F(...)'
           - metavariable-regex:
               metavariable: $F
-              regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|Referer|UserAgent)$
-      # The inbound request inside a reverse proxy's Rewrite function (net/http/httputil): In, and
-      # the request data Out copies from it (not its URL, which SetURL may have fixed already).
-      # The names are written out: a metavariable-regex per form multiplied the rule's prefilter
-      # (OpenGrep builds it again for every file: 67 kB and 0.58 s per file with three of them).
-      - pattern-either:
-          - pattern: '($PR : *httputil.ProxyRequest).In.URL'
-          - pattern: '($PR : *httputil.ProxyRequest).In.Form'
-          - pattern: '($PR : *httputil.ProxyRequest).In.PostForm'
-          - pattern: '($PR : *httputil.ProxyRequest).In.MultipartForm'
-          - pattern: '($PR : *httputil.ProxyRequest).In.Header'
-          - pattern: '($PR : *httputil.ProxyRequest).In.Body'
-          - pattern: '($PR : *httputil.ProxyRequest).In.RequestURI'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.Form'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.PostForm'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.MultipartForm'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.Header'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.Body'
-          - pattern: '($PR : *httputil.ProxyRequest).In.FormValue(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).In.PostFormValue(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).In.PathValue(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).In.Cookie(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).In.Cookies(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).In.Referer(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).In.UserAgent(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.FormValue(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.PostFormValue(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.PathValue(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.Cookie(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.Cookies(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.Referer(...)'
-          - pattern: '($PR : *httputil.ProxyRequest).Out.UserAgent(...)'
+              regex: ^(FormValue|PostFormValue|PathValue|Cookie|Cookies|Referer|UserAgent|Body|URI|PostArgs)$
       - pattern-either:
           # Route variables of routers built on net/http.
           - pattern: chi.URLParam(...)
@@ -161,7 +137,16 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(Param|ParamValues|QueryParam|QueryParams|QueryString|FormValue|FormParams|Cookie|Cookies)$
-      # Gin and Echo binding: the struct the request is bound into.
+      # Fiber (v2 and v3): path parameters, query strings, forms, headers, cookies, body and URL
+      # details. Scalar helpers (QueryInt, QueryFloat, QueryBool, ParamsInt) are not sources.
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).$M(...)'
+              - pattern: '($C : fiber.Ctx).$M(...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|Queries|Params|AllParams|Get|GetReqHeaders|GetHeaders|Cookies|Body|BodyRaw|FormValue|MultipartForm|OriginalURL|Path|BaseURL|IP|IPs|Hostname|Subdomains)$
+      # Gin, Echo and Fiber binding: the struct the request is bound into.
       - by-side-effect: true
         patterns:
           - pattern: '($C : *gin.Context).$BIND(&$X, ...)'
@@ -175,18 +160,13 @@ rules:
               - pattern: '($C : echo.Context).Bind(&$X)'
               - pattern: '($C : *echo.Context).Bind(&$X)'
           - focus-metavariable: $X
-      - by-side-effect: true
-        patterns:
-          - pattern: echo.$BIND($C, &$X)
-          - metavariable-regex:
-              metavariable: $BIND
-              regex: ^(BindBody|BindQueryParams|BindPathParams|BindPathValues|BindHeaders)$
-          - focus-metavariable: $X
-      # Echo's DefaultBinder used directly: a *echo.DefaultBinder value, `new(echo.DefaultBinder)`
-      # or `&echo.DefaultBinder{}`, made in the same function or typed.
+      # Echo's package bind functions and DefaultBinder used directly: a *echo.DefaultBinder
+      # value, `new(echo.DefaultBinder)` or `&echo.DefaultBinder{}`, made in the same function
+      # or typed.
       - by-side-effect: true
         patterns:
           - pattern-either:
+              - pattern: echo.$BIND($C, &$X)
               - pattern: '($B : *echo.DefaultBinder).$BIND($C, &$X)'
               - pattern: '($B : echo.DefaultBinder).$BIND($C, &$X)'
               - pattern: (&echo.DefaultBinder{}).$BIND($C, &$X)
@@ -220,6 +200,28 @@ rules:
                           ...
                   - pattern: $B.Bind(&$X, $C)
           - focus-metavariable: $X
+      # Fiber v2 parsers and Fiber v3 unified Bind API (direct and chained options such as
+      # WithAutoHandling). Keep the v3 method filter in a pattern-not so Bind() + regex does not
+      # multiply the prefilter CNF.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).BodyParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser(&$X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND(&$X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND(&$X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
+          - focus-metavariable: $X
       # The same binders given a pointer made with new(T) or &T{} in the same function, passed
       # without `&` (Echo's request guide: `u := new(User); c.Bind(u)`).
       - by-side-effect: true
@@ -251,7 +253,54 @@ rules:
               - pattern: '($B : *echo.DefaultBinder).Bind($X, $C)'
               - pattern: '($B : echo.DefaultBinder).Bind($X, $C)'
               - pattern: (&echo.DefaultBinder{}).Bind($X, $C)
+              - pattern: '($C : *fiber.Ctx).BodyParser($X)'
+              - pattern: '($C : *fiber.Ctx).QueryParser($X)'
+              - pattern: '($C : *fiber.Ctx).ParamsParser($X)'
+              - pattern: '($C : *fiber.Ctx).ReqHeaderParser($X)'
+              - pattern: '($C : *fiber.Ctx).CookieParser($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+              - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).Bind().$FBIND($X)'
+                    - pattern: '($C : fiber.Ctx).Bind().$OPT(...).$FBIND($X)'
+                - metavariable-regex:
+                    metavariable: $FBIND
+                    regex: ^(?!Body$|Query$|URI$|Header$|Cookie$|Form$|JSON$|XML$|CBOR$|All$)
           - focus-metavariable: $X
+      # (End of the shared Go source block; the items below are this rule's own.)
+      # The inbound request inside a reverse proxy's Rewrite function (net/http/httputil): In, and
+      # the request data Out copies from it (not its URL, which SetURL may have fixed already).
+      # The names are written out: a metavariable-regex per form multiplied the rule's prefilter
+      # (OpenGrep builds it again for every file: 67 kB and 0.58 s per file with three of them).
+      - pattern-either:
+          - pattern: '($PR : *httputil.ProxyRequest).In.URL'
+          - pattern: '($PR : *httputil.ProxyRequest).In.Form'
+          - pattern: '($PR : *httputil.ProxyRequest).In.PostForm'
+          - pattern: '($PR : *httputil.ProxyRequest).In.MultipartForm'
+          - pattern: '($PR : *httputil.ProxyRequest).In.Header'
+          - pattern: '($PR : *httputil.ProxyRequest).In.Body'
+          - pattern: '($PR : *httputil.ProxyRequest).In.RequestURI'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.Form'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.PostForm'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.MultipartForm'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.Header'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.Body'
+          - pattern: '($PR : *httputil.ProxyRequest).In.FormValue(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).In.PostFormValue(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).In.PathValue(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).In.Cookie(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).In.Cookies(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).In.Referer(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).In.UserAgent(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.FormValue(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.PostFormValue(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.PathValue(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.Cookie(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.Cookies(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.Referer(...)'
+          - pattern: '($PR : *httputil.ProxyRequest).Out.UserAgent(...)'
     pattern-propagators:
       # encoding/json: decoding a tainted body taints the value it fills.
       - pattern: json.NewDecoder($R).Decode(&$X)
@@ -361,13 +410,17 @@ rules:
               metavariable: $FIELD
               regex: ^(Path|RawPath|RawQuery|Fragment|RawFragment)$
           - pattern: $X
-      # The request's own path or request URI (net/http: it starts with "/") after a base: the
-      # base decides the scheme and host. A lone "" or "/" in front is not a base.
+      # The request's own path or request URI (net/http, Fiber: it starts with "/") after a base:
+      # the base decides the scheme and host. A lone "" or "/" in front is not a base.
       - patterns:
           - pattern-either:
               - pattern-inside: '$LEFT + ($R : *http.Request).URL.$PATH'
               - pattern-inside: '$LEFT + ($R : *http.Request).URL.$PATHFN()'
               - pattern-inside: '$LEFT + ($R : *http.Request).RequestURI'
+              - pattern-inside: '$LEFT + ($C : *fiber.Ctx).Path()'
+              - pattern-inside: '$LEFT + ($C : fiber.Ctx).Path()'
+              - pattern-inside: '$LEFT + ($C : *fiber.Ctx).OriginalURL()'
+              - pattern-inside: '$LEFT + ($C : fiber.Ctx).OriginalURL()'
           - pattern-either:
               - patterns:
                   - pattern: $R.URL.$PATH
@@ -380,6 +433,8 @@ rules:
                       metavariable: $PATHFN
                       regex: ^(EscapedPath|RequestURI)$
               - pattern: $R.RequestURI
+              - pattern: $C.Path()
+              - pattern: $C.OriginalURL()
           - metavariable-regex:
               metavariable: $LEFT
               regex: ^(?!"/?"$)

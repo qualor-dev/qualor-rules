@@ -21,6 +21,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/labstack/echo/v4"
 )
@@ -1086,4 +1088,152 @@ func fixtureHandler(w http.ResponseWriter, r *http.Request) {
 func TestFixtureHandler(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(fixtureHandler))
 	defer srv.Close()
+}
+
+// Fiber v2: direct accessors, scalar helpers, and *Parser binders on *fiber.Ctx.
+func (p *Proxy) FiberV2Fetch(c *fiber.Ctx) error {
+	// ruleid: go.ssrf
+	http.Get(c.Query("url"))
+	// ruleid: go.ssrf
+	http.Get("https://" + c.Params("host") + "/feed.xml")
+	// ruleid: go.ssrf
+	p.client.Post(c.FormValue("callback"), "application/json", nil)
+	// ruleid: go.ssrf
+	http.Get(c.Get("X-Upstream"))
+	// ruleid: go.ssrf
+	http.Get("https://" + c.Cookies("region") + ".example.com/health")
+	// ruleid: go.ssrf
+	http.Get(string(c.Body()))
+	// ruleid: go.ssrf
+	http.Get(string(c.Request().Body()))
+	// ruleid: go.ssrf
+	http.Get(string(c.Request().Header.Peek("X-Upstream")))
+	// ruleid: go.ssrf
+	http.Get(c.BaseURL() + "/health")
+	// ruleid: go.ssrf
+	http.Get("https://" + c.Hostname() + "/health")
+	var b1 Webhook
+	if err := c.BodyParser(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.ssrf
+	http.Post(b1.URL, "application/json", nil)
+	// ok: go.ssrf
+	http.Get(fmt.Sprintf("%s/hooks/%d", catalogHost, b1.Retries))
+	var b2 Webhook
+	if c.QueryParser(&b2) == nil {
+		// ruleid: go.ssrf
+		http.Get(b2.URL)
+	}
+	var b3 Webhook
+	c.ParamsParser(&b3)
+	// ruleid: go.ssrf
+	http.Get(b3.URL)
+	var b4 Webhook
+	c.ReqHeaderParser(&b4)
+	// ruleid: go.ssrf
+	http.Get(b4.URL)
+	var b5 Webhook
+	c.CookieParser(&b5)
+	// ruleid: go.ssrf
+	http.Get(b5.URL)
+	p1 := new(Webhook)
+	c.BodyParser(p1)
+	// ruleid: go.ssrf
+	http.Get(p1.URL)
+	p2 := &Webhook{}
+	c.QueryParser(p2)
+	// ruleid: go.ssrf
+	http.Get(p2.URL)
+	p3 := new(Webhook)
+	c.ParamsParser(p3)
+	// ruleid: go.ssrf
+	http.Get(p3.URL)
+	p4 := &Webhook{}
+	c.ReqHeaderParser(p4)
+	// ruleid: go.ssrf
+	http.Get(p4.URL)
+	p5 := new(Webhook)
+	c.CookieParser(p5)
+	// ruleid: go.ssrf
+	http.Get(p5.URL)
+	// Safe forms: fixed origin, request's own path/OriginalURL after a base, scalar helpers.
+	// ok: go.ssrf
+	http.Get(catalogHost + "/products/" + c.Params("id"))
+	// ok: go.ssrf
+	http.Get(p.baseURL + c.Path())
+	// ok: go.ssrf
+	http.Get(p.baseURL + c.OriginalURL())
+	// ok: go.ssrf
+	http.Get(fmt.Sprintf("https://shard%d.example.com/", c.QueryInt("shard")))
+	paramShard, _ := c.ParamsInt("shard")
+	// ok: go.ssrf
+	http.Get(fmt.Sprintf("https://shard%d.example.com/", paramShard))
+	return c.SendString("ok")
+}
+
+// Fiber v3: fiber.Ctx interface (non-pointer) direct accessors and unified c.Bind() API.
+func (p *Proxy) FiberV3Fetch(c fiberv3.Ctx) error {
+	// ruleid: go.ssrf
+	http.Get(c.Query("url"))
+	// ruleid: go.ssrf
+	http.Get("https://" + c.Params("host") + "/feed.xml")
+	// ruleid: go.ssrf
+	http.Get(string(c.Request().Body()))
+	// ruleid: go.ssrf
+	http.Get(string(c.Request().Header.Peek("X-Upstream")))
+	var in Webhook
+	if err := c.Bind().Body(&in); err != nil {
+		return err
+	}
+	// ruleid: go.ssrf
+	http.Post(in.URL, "application/json", nil)
+	// ok: go.ssrf
+	http.Get(fmt.Sprintf("%s/hooks/%d", catalogHost, in.Retries))
+	var auto Webhook
+	if c.Bind().WithAutoHandling().Query(&auto) == nil {
+		// ruleid: go.ssrf
+		http.Get(auto.URL)
+	}
+	p1 := new(Webhook)
+	c.Bind().JSON(p1)
+	// ruleid: go.ssrf
+	http.Get(p1.URL)
+	p2 := &Webhook{}
+	c.Bind().WithAutoHandling().All(p2)
+	// ruleid: go.ssrf
+	http.Get(p2.URL)
+	// RespHeader reads response headers, not request input.
+	var r1 Webhook
+	c.Bind().RespHeader(&r1)
+	// ok: go.ssrf
+	http.Get(r1.URL)
+	var r2 Webhook
+	c.Bind().WithAutoHandling().RespHeader(&r2)
+	// ok: go.ssrf
+	http.Get(r2.URL)
+	pr1 := new(Webhook)
+	c.Bind().RespHeader(pr1)
+	// ok: go.ssrf
+	http.Get(pr1.URL)
+	pr2 := &Webhook{}
+	c.Bind().WithAutoHandling().RespHeader(pr2)
+	// ok: go.ssrf
+	http.Get(pr2.URL)
+	// ok: go.ssrf
+	http.Get(p.baseURL + c.Path())
+	// ok: go.ssrf
+	http.Get(p.baseURL + c.OriginalURL())
+	// ok: go.ssrf
+	http.Get(fmt.Sprintf("https://shard%d.example.com/", c.QueryInt("shard")))
+	return c.SendString("ok")
+}
+
+func TestFiberFetch(t *testing.T) {
+	app := fiber.New()
+	app.Get("/proxy", func(c *fiber.Ctx) error {
+		// ok: go.ssrf
+		_, err := http.Get(c.Query("url"))
+		return err
+	})
 }
