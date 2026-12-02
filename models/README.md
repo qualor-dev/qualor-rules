@@ -72,6 +72,8 @@ sinks:                           # a taint rule needs at least one
 sources:                         # optional: the rule's own sources (below)
   - property-get: Microsoft.AspNetCore.Http.HttpRequest.Host
 own-sources-only: true           # optional (taint rules only; requires sources:): ignore shared HTTP sources
+test-code:                       # optional (taint rules only): skip findings in matching test paths
+  - 'tests/'
 sanitizers:                      # optional: the member's result is clean
   - method: System.Int32.Parse
 guards:                          # optional: the checked argument is clean on the branch where the
@@ -95,6 +97,9 @@ reports a serializer built for a type the request names). Like the taint rules, 
   `ZipArchiveEntry.FullName` for `csharp.zip-slip`, without duplicating `csharp.path-traversal` on HTTP parameters).
   Any unit that reads one of the rule's `sources:` is treated as an implicit entry point (like shared request reads),
   so non-controller helpers are analysed; guards and sanitizers clean the taint as usual.
+- `test-code:` (a taint rule, optional): path globs matching test files whose findings this rule suppresses (same glob
+  rules as `misuse.test-code` and the OpenGrep rule's `paths: exclude`, e.g. hotspot taint rules such as
+  `csharp.log-injection`).
 - `message:` on a sink: the finding's SARIF message, `<rule id>: <message>`, instead of the rule's generic one, where the
   generic one would mislead (a DataTable filter is reported under csharp.sql-injection, a request-chosen type under a
   misuse rule).
@@ -147,11 +152,19 @@ sanitizers:
 sanitizers:
   - by-name: Encoder.LdapFilterEncode   # a method LdapFilterEncode of a type named Encoder, in any namespace
   - allow-list: literal-tables          # the shared allow-lists (below)
+  - strip-chars: "\r\n"                 # calls that strip or safely replace every named character
 ```
 
 - `by-name: T.M`: the result of a call of a method named M on a type whose simple name is T (any namespace, any
   body: the name wins over what the method's body does) is clean. For an API the OpenGrep rule binds by name only.
 - `allow-list: literal-tables`: the shared allow-lists apply to this rule (section "Allow-lists").
+- `strip-chars: "..."`: cleans the result of calls that remove or replace every character in the string with a constant
+  free of those characters: 1-argument `string.ReplaceLineEndings(replacementText)` (when all required characters are
+  Unicode line endings; 0-argument `ReplaceLineEndings()` inserts `Environment.NewLine` and does not clean), chained
+  ordinal `string.Replace(...)` calls replayed in execution order, and `Regex.Replace` (static overloads and 2-argument
+  instance calls on inline `new Regex`, readonly fields, single-assignment locals, or `[GeneratedRegex]` methods) with a
+  constant substitution-free replacement and an anchor-, lookaround-, and backreference-free pattern that removes every
+  required character.
 
 ### Guards
 
@@ -465,7 +478,8 @@ The metacharacters, per rule (each model file says why):
 - xss: angle brackets, quotes and the backquote, `& = ( ) [ ] { } : ; \`, whitespace, control characters, U+2028/U+2029;
 - ldap-injection: the specials of RFC 4515 and RFC 4514, `/`, control characters;
 - xpath-injection: quotes, brackets, parentheses, `/ | = < > @ * : , . ! $`, whitespace and control characters;
-- regex-injection: the pattern metacharacters, `#`, whitespace and control characters.
+- regex-injection: the pattern metacharacters, `#`, whitespace and control characters;
+- log-injection: CR, LF, control characters, and Unicode line/paragraph separators U+2028/U+2029.
 
 A rule without `validation:` (the misuse rules' taint forms) is cleaned by `[Range]` and enums only.
 

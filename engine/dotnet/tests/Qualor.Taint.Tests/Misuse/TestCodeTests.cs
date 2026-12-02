@@ -11,13 +11,17 @@ public sealed class TestCodeTests : TempDirs
 {
     private static readonly string[] CSharpGlobs = { "test/", "tests/", "*.Tests/", "*.UnitTests/", "*.IntegrationTests/", "*.Test/", "*.Specs/", "*Tests.cs", "*Test.cs" };
 
-    /// A misuse model's `test-code` is its OpenGrep rule's `paths: exclude`, in the same order (one list, two copies).
+    /// Every model with `test-code` (misuse rules and hotspot taint rules such as csharp.log-injection) skips the same
+    /// globs as its OpenGrep rule's `paths: exclude`, in the same order (one list, two copies).
     [Fact]
-    public void The_misuse_models_skip_what_their_OpenGrep_rules_skip()
+    public void The_models_with_test_code_skip_what_their_OpenGrep_rules_skip()
     {
         var misuse = Intraprocedural.Snippet.Models.Rules.Where(r => r.Kind == RuleKind.Misuse).ToList();
         Assert.Equal(12, misuse.Count);
-        foreach (var rule in misuse)
+        var taintSkipping = Intraprocedural.Snippet.Models.Rules.Where(r => r.Kind == RuleKind.Taint && r.TestCode.Count > 0).ToList();
+        Assert.Single(taintSkipping, r => r.RuleId == "csharp.log-injection");
+
+        foreach (var rule in misuse.Concat(taintSkipping))
         {
             var name = rule.RuleId["csharp.".Length..];
             var file = Directory.GetFiles(Path.Combine(Repo.Root, "rules", "csharp"), name + ".yml", SearchOption.AllDirectories).Single();
@@ -25,8 +29,9 @@ public sealed class TestCodeTests : TempDirs
             using (var reader = new StreamReader(file)) yaml.Load(reader);
             var opengrep = ((YamlDotNet.RepresentationModel.YamlSequenceNode)yaml.Documents[0].RootNode["rules"])[0]["paths"]["exclude"];
             var globs = ((YamlDotNet.RepresentationModel.YamlSequenceNode)opengrep).Children.Select(n => ((YamlDotNet.RepresentationModel.YamlScalarNode)n).Value!).ToList();
-            Assert.Equal(globs, rule.Misuse!.TestCode);
-            Assert.Equal(CSharpGlobs, rule.Misuse.TestCode);
+            var configured = rule.Kind == RuleKind.Misuse ? rule.Misuse!.TestCode : rule.TestCode;
+            Assert.Equal(globs, configured);
+            Assert.Equal(CSharpGlobs, configured);
         }
     }
 
@@ -60,7 +65,9 @@ public sealed class TestCodeTests : TempDirs
         }
         public class FormattersController : ControllerBase
         {
-            public IActionResult Find(string q) { new Formatters().Count(q); return Ok(); }
+            private readonly ILogger<FormattersController> _logger;
+            public FormattersController(ILogger<FormattersController> logger) => _logger = logger;
+            public IActionResult Find(string q) { new Formatters().Count(q); _logger.LogInformation("Find {Q}", q); return Ok(); }
         }
         """;
 
@@ -69,11 +76,12 @@ public sealed class TestCodeTests : TempDirs
     [InlineData("tests/App/Formatters.cs", 0)]
     [InlineData("src/App.Tests/Formatters.cs", 0)]
     [InlineData("src/App/FormattersTests.cs", 0)]
-    public void A_misuse_rule_skips_test_code_and_a_taint_rule_does_not(string path, int misuse)
+    public void A_misuse_rule_skips_test_code_and_a_taint_rule_does_not(string path, int skipped)
     {
         var findings = Analyze(Code, path).Findings;
 
-        Assert.Equal(misuse, findings.Count(f => f.RuleId == Deserialization));
+        Assert.Equal(skipped, findings.Count(f => f.RuleId == Deserialization));
+        Assert.Equal(skipped, findings.Count(f => f.RuleId == "csharp.log-injection"));
         Assert.Single(findings, f => f.RuleId == "csharp.sql-injection");
     }
 

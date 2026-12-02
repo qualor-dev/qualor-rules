@@ -13,6 +13,8 @@ internal sealed class AnalysisContext
     private readonly Dictionary<(string Rule, SyntaxTree Tree, TextSpan Span), Trail> _findingTrails = new();
     private readonly HashSet<(SyntaxTree, TextSpan)> _unmodelledSites = new();
     private readonly Dictionary<ISymbol, string> _names = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<string, IReadOnlyList<string>> _testCode = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _relativePaths = new(StringComparer.Ordinal);
 
     public AnalysisContext(ModelSet models, TaintEngineOptions options)
     {
@@ -23,6 +25,8 @@ internal sealed class AnalysisContext
         UnmodelledPasses = models.UnmodelledExternal == "string-or-collection-return";
         RuleIds = models.Rules.Select(r => r.RuleId).ToArray();
         OwnSourcesOnlyRules = models.Rules.Where(r => r.OwnSourcesOnly).Select(r => r.RuleId).ToArray();
+        foreach (var r in models.Rules)
+            if (r.TestCode.Count > 0) _testCode[r.RuleId] = r.TestCode;
         KnownTexts = models.KnownTexts;
         Validation = new ModelValidation(models.Sources.Validation, models.Rules, RuleIds);
     }
@@ -138,6 +142,17 @@ internal sealed class AnalysisContext
     /// found). The same file in several compilations (target frameworks) is deduplicated by TaintEngine.
     public void Report(string rule, SyntaxNode site, TaintValue value, ISymbol member)
     {
+        if (_testCode.TryGetValue(rule, out var globs))
+        {
+            var mapped = site.GetLocation().GetMappedLineSpan().Path;
+            var filePath = string.IsNullOrEmpty(mapped) ? site.SyntaxTree.FilePath : mapped;
+            if (!string.IsNullOrEmpty(filePath))
+            {
+                if (!_relativePaths.TryGetValue(filePath, out var relative))
+                    _relativePaths[filePath] = relative = TestCode.Relative(filePath, Options.SourceRoot);
+                if (TestCode.Matches(relative, globs)) return;
+            }
+        }
         var key = (rule, site.SyntaxTree, site.Span);
         var sink = site.GetLocation();
         var trail = value.Path.Add(new PathStep(sink, $"reaches the {rule} sink {Name(member)}"));
@@ -1963,6 +1978,8 @@ internal sealed partial class MethodAnalyzer
             var receiverOperation = instance;
             while (receiverOperation is IConversionOperation { Operand: { } inner }) receiverOperation = inner;
             result = result.CleanedFor(_ctx.Sinks.SanitizesOnReceiver(method, receiverOperation?.Type));
+            if (result.Any && _ctx.Sinks.HasStripCharSanitizers)
+                result = result.CleanedFor(SanitizesByStripping(operation, method, instance));
         }
         return result.WithTaintOf(ownSource);
     }

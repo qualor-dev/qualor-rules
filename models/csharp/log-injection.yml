@@ -1,0 +1,106 @@
+# The engine's model of csharp.log-injection (format v1, models/README.md): the ILogger /
+# LoggerExtensions sinks, CR/LF-neutralizing sanitizers, and test-code exclusions of
+# rules/csharp/log/log-injection.yml with types in place of names. Sources and propagators:
+# sources.yml and propagators.yml (shared).
+#
+# Sources (learn.microsoft.com): dotnet/core/extensions/logging,
+# dotnet/core/extensions/console-log-formatter,
+# dotnet/api/microsoft.extensions.logging.ilogger,
+# microsoft.extensions.logging.ilogger.log,
+# microsoft.extensions.logging.loggerextensions,
+# system.string.replace, system.string.replacelineendings,
+# system.text.regularexpressions.regex.replace,
+# system.uri.escapedatastring, system.net.webutility.urlencode,
+# system.web.httputility.urlencode, system.text.encodings.web.urlencoder,
+# system.text.encodings.web.javascriptencoder,
+# system.convert.tobase64string, system.convert.tohexstring,
+# system.text.json.jsonserializer.serialize.
+#
+# Differences from the OpenGrep rule:
+# - Binds ILogger / ILogger<T> and LoggerExtensions by semantic type across files and implicit
+#   global usings (OpenGrep misses inherited Logger properties when `using Microsoft.Extensions.Logging;`
+#   is absent from the file).
+# - `strip-chars: "\r\n"` tracks exact removed-character transitions across chained string.Replace
+#   calls (so `.Replace("\r", "\n").Replace("\n", " ")` is clean), 1-arg string.ReplaceLineEndings,
+#   and Regex.Replace using .NET's own Regex engine.
+# - `TextEncoder.Encode` with `receiver-type: UrlEncoder` / `JavaScriptEncoder` covers Default,
+#   Create(...), and injected encoder instances alike.
+rule: csharp.log-injection
+kind: taint
+# Hotspot rule: skip C# test code (same globs as rules/csharp/log/log-injection.yml `paths: exclude`,
+# COVERAGE.md "Test code").
+test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+# PathString.ToString() / ToUriComponent() percent-encode CR/LF, so Request.Path and Request.PathBase are sanitized
+# below, while their unescaped .Value read in place stays request data (same convention as xss.yml).
+sources:
+  - property-get: Microsoft.AspNetCore.Http.PathString.Value
+    receiver: Microsoft.AspNetCore.Http.HttpRequest.Path
+  - property-get: Microsoft.AspNetCore.Http.PathString.Value
+    receiver: Microsoft.AspNetCore.Http.HttpRequest.PathBase
+sinks:
+  # LoggerExtensions level methods: message template (param `message`) and structured template
+  # arguments (param `args`, `params object?[]`). Overloads put `message` at ordinal 1, 2 or 3
+  # and `args` at ordinal 2, 3 or 4 (`this ILogger logger` is 0; EventId and Exception are excluded
+  # by `param-names`).
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.LogInformation
+    args: [1, 2, 3, 4]
+    param-names: [message, args]
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.LogWarning
+    args: [1, 2, 3, 4]
+    param-names: [message, args]
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.LogError
+    args: [1, 2, 3, 4]
+    param-names: [message, args]
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.LogDebug
+    args: [1, 2, 3, 4]
+    param-names: [message, args]
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.LogTrace
+    args: [1, 2, 3, 4]
+    param-names: [message, args]
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.LogCritical
+    args: [1, 2, 3, 4]
+    param-names: [message, args]
+  # LoggerExtensions.Log(this ILogger, LogLevel, [EventId], [Exception], string? message, params object?[] args).
+  - method: Microsoft.Extensions.Logging.LoggerExtensions.Log
+    args: [2, 3, 4, 5]
+    param-names: [message, args]
+  # Core ILogger.Log<TState>(LogLevel, EventId, TState state, Exception?, Func<TState, Exception?, string>).
+  - method: Microsoft.Extensions.Logging.ILogger.Log
+    args: [2]
+    param-names: [state]
+# Shared C# sanitizers (as in every taint model; see sql-injection.yml), shared allow-lists, then
+# this rule's own CR/LF neutralizers and encoders.
+sanitizers:
+  - method: System.Int32.Parse
+  - method: System.Int64.Parse
+  - method: System.Guid.Parse
+  - method: System.DateTime.Parse
+  - method: System.Convert.ToInt32
+  - method: System.Convert.ToInt64
+  - method: System.Enum.Parse
+  - allow-list: literal-tables
+  - method: System.Uri.EscapeDataString
+  - method: System.Net.WebUtility.UrlEncode
+  - method: System.Web.HttpUtility.UrlEncode
+  - method: System.Text.Encodings.Web.TextEncoder.Encode
+    receiver-type: System.Text.Encodings.Web.UrlEncoder
+  - method: System.Text.Encodings.Web.TextEncoder.Encode
+    receiver-type: System.Text.Encodings.Web.JavaScriptEncoder
+  - method: System.Convert.ToBase64String
+  - method: System.Convert.ToHexString
+  - method: System.Text.Json.JsonSerializer.Serialize
+  # ASP.NET Core Request.Path and Request.PathBase are PathString values whose ToString() and ToUriComponent()
+  # percent-encode CR (%0D) and LF (%0A); their unescaped .Value read in place stays a source above.
+  - property-get: Microsoft.AspNetCore.Http.HttpRequest.Path
+  - property-get: Microsoft.AspNetCore.Http.HttpRequest.PathBase
+  - method: Microsoft.AspNetCore.Http.PathString.ToString
+  - method: Microsoft.AspNetCore.Http.PathString.ToUriComponent
+  - method: Microsoft.AspNetCore.Http.PathString.op_Implicit
+  - strip-chars: "\r\n"
+guards: []
+
+# Model validation (Task 31, decision R-12; models/README.md "Model validation"): carriage return,
+# line feed, control characters (\p{Cc}, including ESC and NEL), and Unicode line/paragraph
+# separators (U+2028, U+2029).
+validation:
+  metacharacters: '[\r\n\p{Cc}\u2028\u2029]'

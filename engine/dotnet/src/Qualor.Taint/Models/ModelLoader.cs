@@ -217,7 +217,7 @@ public static class ModelLoader
 
     private static RuleModel ReadRule(Doc doc, string expectedId)
     {
-        var top = doc.Fields(doc.Root, "rule", "kind", "own-sources-only", "sources", "sinks", "sanitizers", "guards", "misuse", "validation");
+        var top = doc.Fields(doc.Root, "rule", "kind", "own-sources-only", "test-code", "sources", "sinks", "sanitizers", "guards", "misuse", "validation");
         var idNode = top.Required("rule");
         var id = doc.String(idNode);
         if (id != expectedId) throw doc.Error(idNode, $"rule must be {expectedId} (the file's name)");
@@ -234,6 +234,13 @@ public static class ModelLoader
         {
             if (kind != RuleKind.Taint) throw doc.Error(osoNode, "own-sources-only belongs to a taint rule");
             ownSourcesOnly = doc.Bool(osoNode);
+        }
+
+        IReadOnlyList<string> testCode = Array.Empty<string>();
+        if (top.Optional("test-code") is { } tcNode)
+        {
+            if (kind != RuleKind.Taint) throw doc.Error(tcNode, "test-code at top level belongs to a taint rule (put misuse test-code under misuse:)");
+            testCode = doc.Sequence(tcNode).Select(doc.String).ToList();
         }
 
         var sinks = new List<SinkModel>();
@@ -275,13 +282,14 @@ public static class ModelLoader
         var keepingSanitizers = new List<(MemberPattern, IReadOnlyList<string>)>();
         var namedSanitizers = new List<(string, string)>();
         var keySanitizers = new List<KeySanitizer>();
+        var stripCharSanitizers = new List<string>();
         var allowLists = false;
         if (top.Optional("sanitizers") is { } sn)
         {
-            var sanitizerKinds = new[] { "method", "property-get", "string-prefix", "lookup", "by-name", "allow-list" };
+            var sanitizerKinds = new[] { "method", "property-get", "string-prefix", "lookup", "by-name", "allow-list", "strip-chars" };
             foreach (var n in doc.Sequence(sn))
             {
-                var f = doc.Fields(n, "method", "property-get", "string-prefix", "type", "lookup", "awaited", "receiver-type", "by-name", "allow-list", "key", "key-is",
+                var f = doc.Fields(n, "method", "property-get", "string-prefix", "type", "lookup", "awaited", "receiver-type", "by-name", "allow-list", "strip-chars", "key", "key-is",
                     "keep-members");
                 var present = sanitizerKinds.Where(k => f.Optional(k) != null).ToList();
                 if (present.Count != 1) throw doc.Error(n, $"a sanitizer names exactly one of {string.Join(", ", sanitizerKinds)}");
@@ -320,6 +328,9 @@ public static class ModelLoader
                         allowLists = true;
                         break;
                     }
+                    case "strip-chars":
+                        stripCharSanitizers.Add(doc.String(f.Required("strip-chars")));
+                        break;
                     case "property-get" or "method" when f.Optional("key") != null || f.Optional("key-is") != null:
                     {
                         // A keyed read: an indexer (`property-get: T.Item`), or a method whose `out` values are the entry
@@ -420,6 +431,8 @@ public static class ModelLoader
                 && (doc.String(never) == "never" ? true : throw doc.Error(never, "validation is never or a mapping with metacharacters")),
             Sources = ruleSources,
             OwnSourcesOnly = ownSourcesOnly,
+            TestCode = testCode,
+            StripCharSanitizers = stripCharSanitizers,
         };
     }
 

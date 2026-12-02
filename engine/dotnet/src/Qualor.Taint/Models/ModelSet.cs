@@ -306,6 +306,16 @@ public sealed record RuleModel(
 
     /// `validation: never` (ruling R-E34): no validation attribute cleans the rule, [Range] and [EnumDataType] neither.
     public bool ValidationNever { get; init; }
+
+    /// Test-code globs for a taint rule (`test-code:`, e.g. a taint hotspot such as csharp.log-injection, copied from
+    /// the OpenGrep rule's `paths: exclude`); empty for taint rules that scan test code.
+    public IReadOnlyList<string> TestCode { get; init; } = Array.Empty<string>();
+
+    /// Character-stripping sanitizers (`strip-chars: "\r\n"`): a string value is clean for this rule when every
+    /// character listed here has been removed or replaced with a safe constant (chained `string.Replace`, 1-argument
+    /// `string.ReplaceLineEndings`, or `Regex.Replace` with an unconditional pattern and backreference-free constant
+    /// replacement).
+    public IReadOnlyList<string> StripCharSanitizers { get; init; } = Array.Empty<string>();
 }
 
 /// A keyed-read sanitizer: the read of Member (an indexer), or the `out` values of a call of Member (a method such as

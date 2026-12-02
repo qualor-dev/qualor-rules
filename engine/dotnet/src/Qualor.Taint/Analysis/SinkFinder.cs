@@ -70,6 +70,7 @@ internal sealed class SinkFinder
     private readonly List<(string Rule, string Type, string Method)> _named = new();
     private readonly Dictionary<ISymbol, string[]> _namedCache = new(SymbolEqualityComparer.Default);
     private readonly MemberTable<(string Rule, KeySanitizer Sanitizer)> _keySanitizers = new();
+    private readonly List<(string Rule, string Chars)> _stripCharSanitizers = new();
 
     public SinkFinder(IEnumerable<RuleModel> rules)
     {
@@ -90,11 +91,18 @@ internal sealed class SinkFinder
             foreach (var (member, receiverType) in rule.ReceiverSanitizers) _receiverSanitizers.Add(member, (rule.RuleId, receiverType));
             foreach (var (member, kept) in rule.KeepingSanitizers) _keepingSanitizers.Add(member, kept);
             foreach (var (type, method) in rule.NamedSanitizers) _named.Add((rule.RuleId, type, method));
+            foreach (var chars in rule.StripCharSanitizers) _stripCharSanitizers.Add((rule.RuleId, chars));
             foreach (var g in rule.Guards) Guards.Add(g.Member, (rule.RuleId, g));
             if (rule.AllowLists) allowLists.Add(rule.RuleId);
         }
         AllowListRules = allowLists.ToArray();
     }
+
+    /// Whether any rule has a `strip-chars:` sanitizer.
+    public bool HasStripCharSanitizers => _stripCharSanitizers.Count > 0;
+
+    /// The rules with `strip-chars:` sanitizers and the characters each requires removed.
+    public IReadOnlyList<(string Rule, string Chars)> StripCharSanitizers => _stripCharSanitizers;
 
     /// The guards of every rule (models/README.md, `guards:`), by the member that checks.
     public MemberTable<(string Rule, GuardModel Guard)> Guards { get; } = new();

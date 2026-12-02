@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 123 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 124 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -150,6 +150,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:csharp/insecure-random`](csharp/insecure-random.md) | Non-cryptographic random number generator System.Random (C#) | Hotspot | Low | [CWE-330](https://cwe.mitre.org/data/definitions/330.html), [CWE-338](https://cwe.mitre.org/data/definitions/338.html) |
 | [`qualor:csharp/jwt-unverified`](csharp/jwt-unverified.md) | JWT signature verification disabled or skipped (C#) | Issue | High | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) |
 | [`qualor:csharp/ldap-injection`](csharp/ldap-injection.md) | LDAP search filter built from HTTP request data (C#) | Issue | High | [CWE-90](https://cwe.mitre.org/data/definitions/90.html) |
+| [`qualor:csharp/log-injection`](csharp/log-injection.md) | Log message built from HTTP request data (C#) | Hotspot | Low | [CWE-117](https://cwe.mitre.org/data/definitions/117.html) |
 | [`qualor:csharp/open-redirect`](csharp/open-redirect.md) | Redirect to a URL from HTTP request data (C#) | Issue | Medium | [CWE-601](https://cwe.mitre.org/data/definitions/601.html) |
 | [`qualor:csharp/path-traversal`](csharp/path-traversal.md) | File path built from HTTP request data (C#) | Issue | High | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) |
 | [`qualor:csharp/razor-raw-html`](csharp/razor-raw-html.md) | Raw HTML output bypassing Razor encoding (C#) | Hotspot | Medium | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |

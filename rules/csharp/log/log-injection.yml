@@ -1,0 +1,636 @@
+rules:
+  - id: csharp.log-injection
+    mode: taint
+    languages: [csharp]
+    severity: INFO
+    message: >-
+      Data from the HTTP request reaches an ILogger message or template argument without
+      neutralizing CR/LF characters. SimpleConsoleFormatter and SystemdConsoleFormatter write
+      line breaks verbatim even when message templates are used, allowing attackers to forge
+      log entries. Review whether a structured JSON formatter (such as JsonConsoleFormatter)
+      escapes values at output time; otherwise strip both \r and \n (for example with
+      ReplaceLineEndings("") or chained Replace("\r", "").Replace("\n", "")) or encode the value
+      (Uri.EscapeDataString or JsonSerializer.Serialize).
+    metadata:
+      title: Log message built from HTTP request data (C#)
+      quality: security
+      cwe: ['CWE-117']
+      owasp: ['A09:2025', 'A09:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages, classic-aspnet, ilogger]
+      sources:
+        - https://cwe.mitre.org/data/definitions/117.html
+        - https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/
+        - https://top10.owasp.org/2021/A09_2021-Security_Logging_and_Monitoring_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/dotnet/core/extensions/logging
+        - https://learn.microsoft.com/en-us/dotnet/core/extensions/console-log-formatter
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.ilogger
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.ilogger.log
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.loggerextensions
+        - https://learn.microsoft.com/en-us/dotnet/api/system.string.replace
+        - https://learn.microsoft.com/en-us/dotnet/api/system.string.replacelineendings
+        - https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex.replace
+        - https://learn.microsoft.com/en-us/dotnet/standard/base-types/substitutions-in-regular-expressions
+        - https://learn.microsoft.com/en-us/dotnet/api/system.uri.escapedatastring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.webutility.urlencode
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httputility.urlencode
+        - https://learn.microsoft.com/en-us/dotnet/api/system.text.encodings.web.urlencoder
+        - https://learn.microsoft.com/en-us/dotnet/api/system.text.encodings.web.javascriptencoder
+        - https://learn.microsoft.com/en-us/dotnet/api/system.convert.tobase64string
+        - https://learn.microsoft.com/en-us/dotnet/api/system.convert.tohexstring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonserializer.serialize
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.pathstring.tostring
+        - https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/actions
+        - https://learn.microsoft.com/en-us/aspnet/core/mvc/models/model-binding
+        - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding
+        - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers
+        - https://learn.microsoft.com/en-us/aspnet/core/razor-pages/
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller
+      since: 2026.12.1
+    # Hotspot: HTTP request data reaching Microsoft.Extensions.Logging.ILogger (LogInformation,
+    # LogWarning, LogError, LogDebug, LogTrace, LogCritical, Log) without neutralizing CR/LF
+    # characters. SimpleConsoleFormatter and SystemdConsoleFormatter write CR/LF verbatim even
+    # when message templates with placeholders are used, whereas JsonConsoleFormatter escapes
+    # them. Test code is excluded (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test files, unless it says otherwise):
+    # - Only Microsoft.Extensions.Logging.ILogger / LoggerExtensions sinks are covered; third-party
+    #   loggers (Serilog, NLog, log4net) and Console.Write* are out of scope (no test line).
+    # - Inherited `_logger` / `logger` / `Logger` receivers declared in another file are matched
+    #   only when `using Microsoft.Extensions.Logging;` appears in the file; files relying solely
+    #   on implicit global usings without an in-file ILogger type declaration are missed
+    #   (`todoruleid:` in log-injection.no-import.cs).
+    # - Two-statement sequential `.Replace("\r", "")` then `.Replace("\n", "")` across separate
+    #   assignments is not tracked as combined CR+LF stripping (`todook:`), and chained
+    #   `.Replace("\r", "\n").Replace("\n", " ")` where the first replacement feeds the second
+    #   target is also reported (`todook:`).
+    # - Taint is followed through the methods of one file (OpenGrep's --taint-intrafile), not into
+    #   other files; no taint leaves an expression-bodied method or any property getter
+    #   (`todoruleid:`).
+    # - Minimal APIs: a complex-type parameter bound from the JSON body without [FromBody] and a
+    #   method-group handler declared in another class are missed (`todoruleid:`).
+    # - Controllers whose base class is named without a Controller/ControllerBase suffix are missed
+    #   (`todoruleid:`).
+    # - An enum declared after its use, an equality guard (`if (x != "a" && x != "b") return;`),
+    #   and static `Enumerable.Contains(...)` checks are still reported (`todook:`); a variable
+    #   reassigned after a `Contains` allow-list guard stays clean (`todoruleid:`).
+    # - Test code (test/, tests/, *.Tests/, *.UnitTests/, *.IntegrationTests/, *.Test/, *.Specs/,
+    #   *Tests.cs, *Test.cs) is excluded (no test line).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (raw string literals with two or more
+    #   dollar signs, body-less types such as `class X : Y;`, some multi-line collection
+    #   expressions with a trailing comma). No test line: the test files must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    pattern-sources:
+      # MVC and Web API controllers: the parameters of public methods (actions) of a class whose
+      # base class's name ends in Controller (ControllerBase too; generic bases as well), of a class without a base list
+      # whose own name ends in Controller, and of a class marked [ApiController] or [Controller]
+      # ([NonController] excepted). Numbers, booleans, GUIDs, dates and times (also nullable,
+      # arrays and lists of them), enums declared earlier in the file, CancellationToken and
+      # interfaces (DI services; the IForm* types and collection interfaces excepted) cannot carry
+      # SQL text or are not bound from the request.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $CTRL : $CTRLBASE { ... }
+              - patterns:
+                  - pattern-inside: |
+                      class $CTRLBASE { ... }
+                  - pattern-not-inside: |
+                      class $CTRLBASE : $OTHERBASE { ... }
+              - pattern-inside: |
+                  [$CTRLBASE]
+                  class $CTRL { ... }
+          - metavariable-regex:
+              metavariable: $CTRLBASE
+              regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+          - pattern-not-inside: |
+              [NonController]
+              class $NOTCTRL { ... }
+          - pattern-inside: |
+              public $RET $ACTION(..., $T $P, ...) { ... }
+          - pattern-not-inside: |
+              $RET $ACTION(..., [FromServices(...)] $T $P, ...) { ... }
+          - pattern-not-inside: |
+              $RET $ACTION(..., [FromKeyedServices(...)] $T $P, ...) { ... }
+          - pattern-not:
+              patterns:
+                - pattern-inside: |
+                    [$NONACTION(...)]
+                    $RET $ACTION(...) { ... }
+                - metavariable-regex:
+                    metavariable: $NONACTION
+                    regex: ^(\w+\.)*(NonAction|ChildActionOnly)(Attribute)?$
+                - pattern: $P
+          - pattern-not-inside: |
+              enum $T { ... }
+              ...
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern: $P
+      # Razor Pages: the parameters of handler methods (On<Verb>...) of a class whose base class's
+      # name ends in PageModel (the same types excepted).
+      - patterns:
+          - pattern-inside: |
+              class $PAGE : $PAGEBASE { ... }
+          - metavariable-regex:
+              metavariable: $PAGEBASE
+              regex: ^(\w+\.)*\w*PageModel$
+          - pattern-inside: |
+              public $RET $HANDLER(..., $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $HANDLER
+              regex: ^On(Get|Post|Put|Delete|Patch|Head|Options)\w*$
+          - pattern-not-inside: |
+              $RET $HANDLER(..., [FromServices(...)] $T $P, ...) { ... }
+          - pattern-not-inside: |
+              enum $T { ... }
+              ...
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern: $P
+      # Razor Pages (and controllers): [BindProperty] properties, and every public property of a
+      # [BindProperties] class.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  class $BOUND {
+                    ...
+                    [BindProperty(...)] public $T $P { get; set; }
+                    ...
+                  }
+              - pattern-inside: |
+                  class $BOUND {
+                    ...
+                    [BindProperty(...)] public $T $P { get; set; } = $INIT;
+                    ...
+                  }
+              - pattern-inside: |
+                  [BindProperties]
+                  class $BOUND {
+                    ...
+                    public $T $P { get; set; }
+                    ...
+                  }
+              - pattern-inside: |
+                  [BindProperties]
+                  class $BOUND {
+                    ...
+                    public $T $P { get; set; } = $INIT;
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern-either:
+              - pattern: $P
+              - pattern: this.$P
+      # Minimal APIs: the string-like parameters (route values, query strings, headers, forms,
+      # uploaded files, the body stream) of a handler given to MapGet/MapPost/... as a lambda, or as
+      # a method group declared in this file (top level, or in the class that maps it).
+      - patterns:
+          - pattern-either:
+              # A lambda with an expression body or a block body (async too).
+              - pattern-inside: $APP.$MAPVERB($ROUTE, ..., (..., $T $P, ...) => $BODY)
+              - pattern-inside: $APP.$MAPVERB($ROUTE, ..., (..., $T $P, ...) => { ... })
+              - patterns:
+                  - pattern-inside: |
+                      $RET $HANDLER(..., $T $P, ...) { ... }
+                  - pattern-either:
+                      - pattern-inside: |
+                          <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>;
+                          ...
+                      # ... or mapped in an extension method of its class (MapXxxApi(this
+                      # IEndpointRouteBuilder app)).
+                      - pattern-inside: |
+                          class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+          - metavariable-regex:
+              metavariable: $MAPVERB
+              regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(string\??|string\[\]\??|StringValues\??|IFormFile\??|IFormFileCollection\??|IFormCollection\??|Stream\??|PipeReader\??)$
+          - pattern: $P
+      # Parameters bound from the request by an attribute, in any method or lambda (Minimal API
+      # handlers, method-group handlers, Razor Pages handlers); the same types excepted.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $RET $BOUNDM(..., [$FROM(...)] $T $P, ...) { ... }
+              - pattern-inside: (..., [$FROM(...)] $T $P, ...) => $BODY
+              - pattern-inside: (..., [$FROM(...)] $T $P, ...) => { ... }
+          - metavariable-regex:
+              metavariable: $FROM
+              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
+          - pattern-not-inside: |
+              enum $T { ... }
+              ...
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern: $P
+      # The request: Request (a controller's, API controller's or page's property),
+      # HttpContext.Request, HttpContext.Current.Request and context.Request, a parameter or
+      # variable of type HttpRequest or HttpRequestBase, or a variable assigned one of them with
+      # var. Covers ASP.NET Core (Query, Form, Headers, Cookies, RouteValues, Path, PathBase,
+      # QueryString, Body, BodyReader, ReadFormAsync, ReadFromJsonAsync), classic ASP.NET
+      # System.Web (Params, RawUrl, Url, PathInfo, FilePath, UserAgent, UserHostAddress,
+      # UserHostName, UrlReferrer, InputStream, Files, Unvalidated) and Web API 2
+      # ApiController.Request (RequestUri, Content).
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$REQPART
+              - pattern: $CTX.Request.$REQPART
+              - pattern: (HttpRequest $REQ).$REQPART
+              - pattern: (HttpRequestBase $REQ).$REQPART
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $REQ = $CTX.Request;
+                          ...
+                      - pattern-inside: |
+                          var $REQ = Request;
+                          ...
+                  - pattern: $REQ.$REQPART
+          - metavariable-regex:
+              metavariable: $REQPART
+              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+      # Classic ASP.NET request indexer (Request["key"], HttpContext.Current.Request["key"],
+      # context.Request["key"], HttpRequest/HttpRequestBase, or a var copy of Request) and
+      # uploaded files (HttpPostedFile and HttpPostedFileBase in any method).
+      - pattern-either:
+          - pattern: Request[$REQKEY]
+          - pattern: $CTX.Request[$REQKEY]
+          - pattern: (HttpRequest $REQ)[$REQKEY]
+          - pattern: (HttpRequestBase $REQ)[$REQKEY]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      var $REQ = $CTX.Request;
+                      ...
+                  - pattern-inside: |
+                      var $REQ = Request;
+                      ...
+              - pattern: $REQ[$REQKEY]
+          - pattern: (HttpPostedFile $UPLOAD).FileName
+          - pattern: (HttpPostedFile $UPLOAD).InputStream
+          - pattern: (HttpPostedFile $UPLOAD).ContentType
+          - pattern: (HttpPostedFileBase $UPLOAD).FileName
+          - pattern: (HttpPostedFileBase $UPLOAD).InputStream
+          - pattern: (HttpPostedFileBase $UPLOAD).ContentType
+      # (End of the shared C# source block; the items below are this rule's own.)
+    pattern-propagators:
+      # Shared C# propagators (up to the end comment): text added to a StringBuilder (also later
+      # in an Append chain), and
+      # the value TryGetValue hands out of a request collection. (OpenGrep's --taint-intrafile
+      # mode already carries StringBuilder.Insert(index, text) into the builder.)
+      - pattern: $SB.Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.Append(...). ... .Append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendLine($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.AppendFormat(..., $X, ...)
+        from: $X
+        to: $SB
+      - pattern: $COLL.TryGetValue($KEY, out $V)
+        from: $COLL
+        to: $V
+      # (End of the shared C# propagators; the items below are this rule's own.)
+    pattern-sanitizers:
+      # Shared C# sanitizers: conversions to numbers, GUIDs, dates and enums, and allow-lists.
+      # (TryParse's out value, a ternary or a switch expression of constants needs no sanitizer.)
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: DateTime.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Enum.Parse<$ENUM>(...)
+          - pattern: Enum.Parse(...)
+      # An allow-list: a static readonly Dictionary, HashSet, list or array of literals that no
+      # method after it in its class changes (indexer write, Add, TryAdd, AddRange, Insert,
+      # InsertRange, UnionWith, SymmetricExceptWith). Its lookups (an indexer, or
+      # GetValueOrDefault with a literal default) are clean, and so is the checked value in
+      # `T.Contains(x) ? x : <literal>` and after a guard that always leaves the method when the
+      # value is not in the table (`if (!T.Contains(x)) return/throw ...;`, ContainsKey too).
+      - patterns:
+          - pattern-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... }
+          - metavariable-regex:
+              metavariable: $TABLEINIT
+              regex: ^(new\s*((\w+\.)*(Dictionary|SortedDictionary)\s*<[^>]*>)?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*\{\s*(\[\s*("([^"\\]|\\.)*"|-?\d+)\s*\]\s*=\s*("([^"\\]|\\.)*"|-?\d+)|\{\s*("([^"\\]|\\.)*"|-?\d+)\s*,\s*("([^"\\]|\\.)*"|-?\d+)\s*\})(\s*,\s*(\[\s*("([^"\\]|\\.)*"|-?\d+)\s*\]\s*=\s*("([^"\\]|\\.)*"|-?\d+)|\{\s*("([^"\\]|\\.)*"|-?\d+)\s*,\s*("([^"\\]|\\.)*"|-?\d+)\s*\}))*\s*,?\s*\}|(new\s*((\w+\.)*(HashSet|SortedSet)\s*<[^>]*>|(\w+\.)*\w*\s*\[\s*\])?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*)?\{\s*("([^"\\]|\\.)*"|-?\d+)(\s*,\s*("([^"\\]|\\.)*"|-?\d+))*\s*,?\s*\})$
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE[$A] = $B; ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.Add(...); ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.TryAdd(...); ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.AddRange(...); ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.Insert(...); ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.InsertRange(...); ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.UnionWith(...); ... } ... }
+          - pattern-not-inside: |
+              class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... $R $M(...) { ... $TABLE.SymmetricExceptWith(...); ... } ... }
+          - pattern-either:
+              - pattern: $TABLE[$K]
+              - patterns:
+                  - pattern: $TABLE.GetValueOrDefault($K, $DEFAULT)
+                  - metavariable-regex:
+                      metavariable: $DEFAULT
+                      regex: ^("([^"\\]|\\.)*"|-?\d+|null)$
+              - patterns:
+                  - pattern: '$TABLE.$CONTAINS($X) ? $X : $FALLBACK'
+                  - metavariable-regex:
+                      metavariable: $CONTAINS
+                      regex: ^Contains(Key)?$
+                  - metavariable-regex:
+                      metavariable: $FALLBACK
+                      regex: ^("([^"\\]|\\.)*"|-?\d+|null)$
+              - patterns:
+                  - pattern-either:
+                      # The body leaves the method: its last top-level statement (after at most
+                      # two others) is a return or a throw (a single one also in braces).
+                      - pattern-inside: |
+                          if (!$TABLE.$CONTAINS($X)) return ...;
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.$CONTAINS($X)) throw $EX;
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.$CONTAINS($X)) { $S1; return ...; }
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.$CONTAINS($X)) { $S1; throw $EX; }
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.$CONTAINS($X)) { $S1; $S2; return ...; }
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.$CONTAINS($X)) { $S1; $S2; throw $EX; }
+                          ...
+                  - metavariable-regex:
+                      metavariable: $CONTAINS
+                      regex: ^Contains(Key)?$
+                  # Not inside the guard itself, where the value failed the check (its block,
+                  # or its single return or throw statement).
+                  - pattern-not-inside: |
+                      if (!$TABLE.$CONTAINS($X)) { ... }
+                  - pattern: $X
+      # (End of the shared C# sanitizers; the items below are this rule's own.)
+      # Encoding, serialization, and binary-to-text helpers that neutralize CR/LF.
+      # Every call/method sanitizer uses exact: true so a sink nested inside an argument still fires.
+      - exact: true
+        pattern-either:
+          - pattern: Uri.EscapeDataString(...)
+          - pattern: WebUtility.UrlEncode(...)
+          - pattern: HttpUtility.UrlEncode(...)
+          - pattern: UrlEncoder.Default.Encode(...)
+          - pattern: JavaScriptEncoder.Default.Encode(...)
+          - pattern: Convert.ToBase64String(...)
+          - pattern: Convert.ToHexString(...)
+          - pattern: JsonSerializer.Serialize(...)
+      # ASP.NET Core Request.Path and Request.PathBase are PathString values whose ToString() and
+      # ToUriComponent() percent-encode CR (%0D) and LF (%0A). Their unescaped .Value property
+      # stays request data, as does classic System.Web Request.Path (a plain string).
+      - patterns:
+          - pattern: $PATHREQ.PathBase
+          - metavariable-regex:
+              metavariable: $PATHREQ
+              regex: ^((\w+\.)*Request|request|req)$
+          - pattern-not-inside: $PATHREQ.PathBase.Value
+      - patterns:
+          - pattern: $PATHREQ.Path
+          - metavariable-regex:
+              metavariable: $PATHREQ
+              regex: ^((\w+\.)*Request|request|req)$
+          - pattern-not-inside: $PATHREQ.Path.Value
+          - pattern-not:
+              patterns:
+                - pattern-inside: |
+                    using System.Web;
+                    ...
+                - pattern-not-inside: |
+                    using Microsoft.AspNetCore.$NS;
+                    ...
+                - pattern: $PATHREQ.Path
+      # Numeric binary arithmetic (-, *, /, %) produces numbers/TimeSpan, never strings with CR/LF.
+      - exact: true
+        pattern-either:
+          - pattern: $A - $B
+          - pattern: $A * $B
+          - pattern: $A / $B
+          - pattern: $A % $B
+      # .NET 6+ String.ReplaceLineEndings(replacementText): 1-arg overload with a CR/LF-free
+      # replacement literal or string.Empty (0-arg replaces with Environment.NewLine, still unsafe).
+      - exact: true
+        patterns:
+          - pattern: $S.ReplaceLineEndings($REPL)
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: &safe-csharp-str-repl |-
+                ^(?:string\.Empty|String\.Empty|"(?:\\\\|\\["'0abftv]|[^"\\\r\n])*"|@"(?:""|[^"\r\n])*")$
+      # Chained CR+LF stripping with string.Replace (both orders, string/char overloads, safe
+      # replacement literals without CR or LF). Single-character Replace alone stays tainted.
+      - exact: true
+        patterns:
+          - pattern: $S.Replace($OLD1, $NEW1).Replace($OLD2, $NEW2)
+          - metavariable-regex:
+              metavariable: $OLD1
+              regex: ^(?:"\\r"|'\\r')$
+          - metavariable-regex:
+              metavariable: $OLD2
+              regex: ^(?:"\\n"|'\\n')$
+          - metavariable-regex:
+              metavariable: $NEW1
+              regex: &safe-csharp-repl |-
+                ^(?:string\.Empty|String\.Empty|null|"(?:\\\\|\\["'0abftv]|[^"\\\r\n])*"|@"(?:""|[^"\r\n])*"|'(?:\\\\|\\['"0abftv]|[^'\\\r\n])')$
+          - metavariable-regex:
+              metavariable: $NEW2
+              regex: *safe-csharp-repl
+      - exact: true
+        patterns:
+          - pattern: $S.Replace($OLD1, $NEW1).Replace($OLD2, $NEW2)
+          - metavariable-regex:
+              metavariable: $OLD1
+              regex: ^(?:"\\n"|'\\n')$
+          - metavariable-regex:
+              metavariable: $OLD2
+              regex: ^(?:"\\r"|'\\r')$
+          - metavariable-regex:
+              metavariable: $NEW1
+              regex: *safe-csharp-repl
+          - metavariable-regex:
+              metavariable: $NEW2
+              regex: *safe-csharp-repl
+      - exact: true
+        patterns:
+          - pattern: $S.Replace($OLD1, $NEW1, $CMP1).Replace($OLD2, $NEW2, $CMP2)
+          - metavariable-regex:
+              metavariable: $OLD1
+              regex: ^"\\r"$
+          - metavariable-regex:
+              metavariable: $OLD2
+              regex: ^"\\n"$
+          - metavariable-regex:
+              metavariable: $CMP1
+              regex: &ordinal-cmp ^(System\.)?StringComparison\.Ordinal(IgnoreCase)?$
+          - metavariable-regex:
+              metavariable: $CMP2
+              regex: *ordinal-cmp
+          - metavariable-regex:
+              metavariable: $NEW1
+              regex: *safe-csharp-repl
+          - metavariable-regex:
+              metavariable: $NEW2
+              regex: *safe-csharp-repl
+      - exact: true
+        patterns:
+          - pattern: $S.Replace($OLD1, $NEW1, $CMP1).Replace($OLD2, $NEW2, $CMP2)
+          - metavariable-regex:
+              metavariable: $OLD1
+              regex: ^"\\n"$
+          - metavariable-regex:
+              metavariable: $OLD2
+              regex: ^"\\r"$
+          - metavariable-regex:
+              metavariable: $CMP1
+              regex: *ordinal-cmp
+          - metavariable-regex:
+              metavariable: $CMP2
+              regex: *ordinal-cmp
+          - metavariable-regex:
+              metavariable: $NEW1
+              regex: *safe-csharp-repl
+          - metavariable-regex:
+              metavariable: $NEW2
+              regex: *safe-csharp-repl
+      # Regex.Replace (static, inline new Regex, compiled Regex field/local, [GeneratedRegex]):
+      # pattern must remove both \r and \n unconditionally, and replacement must contain no CR/LF
+      # and no '$' substitution backreferences ($0, $&, $1, etc.).
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: Regex.Replace($VAL, $REPAT, $REPL)
+              - pattern: Regex.Replace($VAL, $REPAT, $REPL, $OPTS)
+              - pattern: Regex.Replace($VAL, $REPAT, $REPL, $OPTS, $TIMEOUT)
+              - pattern: new Regex($REPAT, ...).Replace($VAL, $REPL)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          static readonly Regex $RX = new($REPAT, ...);
+                          ...
+                      - patterns:
+                          - pattern-inside: |
+                              var $RX = new Regex($REPAT, ...);
+                              ...
+                          - pattern-not-inside: |
+                              var $RX = new Regex($REPAT, ...);
+                              ...
+                              $RX = $OTHER;
+                              ...
+                  - pattern: $RX.Replace($VAL, $REPL)
+              - patterns:
+                  - pattern-inside: |
+                      [GeneratedRegex($REPAT, ...)]
+                      partial Regex $RX();
+                      ...
+                  - pattern: $RX().Replace($VAL, $REPL)
+          - pattern-not: Regex.Replace($VAL, $REPAT, $REPL, <... RegexOptions.IgnorePatternWhitespace ...>, ...)
+          - metavariable-regex:
+              metavariable: $REPAT
+              regex: |-
+                ^(?:@"(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\[^rn\r\n]|[^\]"\\\r\n])*(?:\\r(?:\\[^rn\r\n]|[^\]"\\\r\n])*\\n|\\n(?:\\[^rn\r\n]|[^\]"\\\r\n])*\\r)(?:\\[^rn\r\n]|[^\]"\\\r\n])*\]|\[(?!\^)(?:\\[^\]\r\n]|[^\]"\\\r\n])*(?:\\x00-\\x1[fF]|\\u0000-\\u001[fF])(?:\\[^\]\r\n]|[^\]"\\\r\n])*\]|\\s|\\p\{Cc\}|\\r\|\\n|\\n\|\\r|\\r\\n\|\\r\|\\n|\\r\\n\|\\n\|\\r|\[\^(?:\\(?:[wd\-./+\[\]\\ _])|[\x20\x21\x23-\x5a\x5e-\x7e])+\])(?:\))?[+*]?"|"(?:\((?:\?:)?)?(?:\[(?!\^)(?:\\\\[^rn\\\r\n]|\\["'t0abfv]|[^\]"\\\r\n])*(?:\\{1,2}r(?:\\\\[^rn\\\r\n]|\\["'t0abfv]|[^\]"\\\r\n])*\\{1,2}n|\\{1,2}n(?:\\\\[^rn\\\r\n]|\\["'t0abfv]|[^\]"\\\r\n])*\\{1,2}r)(?:\\\\[^rn\\\r\n]|\\["'t0abfv]|[^\]"\\\r\n])*\]|\[(?!\^)(?:\\\\[^\]\\\r\n]|[^\]"\\\r\n])*(?:\\\\x00-\\\\x1[fF]|\\\\u0000-\\\\u001[fF])(?:\\\\[^\]\\\r\n]|[^\]"\\\r\n])*\]|\\\\s|\\\\p\{Cc\}|\\{1,2}r\|\\{1,2}n|\\{1,2}n\|\\{1,2}r|\\{1,2}r\\{1,2}n\|\\{1,2}r\|\\{1,2}n|\\{1,2}r\\{1,2}n\|\\{1,2}n\|\\{1,2}r|\[\^(?:\\\\(?:[wd\-./+\[\] _])|\\\\\\\\|[\x20\x21\x23-\x5a\x5e-\x7e])+\])(?:\))?[+*]?")$
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: |-
+                ^(?:string\.Empty|String\.Empty|"(?:\\\\|\\["'0abftv]|[^"\\$\r\n])*"|@"(?:""|[^"$\r\n])*")$
+    pattern-sinks:
+      # Microsoft.Extensions.Logging.ILogger level extension methods (LogInformation, LogWarning,
+      # LogError, LogDebug, LogTrace, LogCritical): bind receiver by type (ILogger / ILogger<T>),
+      # factory/app logger expressions, or logger-named receiver when Microsoft.Extensions.Logging
+      # is imported.
+      - patterns:
+          - pattern-either:
+              - pattern: (ILogger $L).$LM(..., $X, ...)
+              - pattern: (ILogger<$LT> $L).$LM(..., $X, ...)
+              - pattern: $F.CreateLogger(...).$LM(..., $X, ...)
+              - pattern: $F.CreateLogger<$LT>().$LM(..., $X, ...)
+              - pattern: $APP.Logger.$LM(..., $X, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $L = $F.CreateLogger(...);
+                          ...
+                      - pattern-inside: |
+                          var $L = $F.CreateLogger<$LT>();
+                          ...
+                  - pattern: $L.$LM(..., $X, ...)
+              - patterns:
+                  - pattern-inside: |
+                      using Microsoft.Extensions.Logging;
+                      ...
+                  - pattern: $L.$LM(..., $X, ...)
+                  - metavariable-regex:
+                      metavariable: $L
+                      regex: ^(?:this\.)?(?:_?logger|Logger)$
+          - metavariable-regex:
+              metavariable: $LM
+              regex: ^Log(?:Information|Warning|Error|Debug|Trace|Critical)$
+          - focus-metavariable: $X
+      # ILogger.Log / LoggerExtensions.Log: anchor on LogLevel enum + ILogger receiver so Math.Log
+      # and non-logger .Log methods are skipped by the prefilter and never match.
+      - patterns:
+          - pattern-either:
+              - pattern: (ILogger $L).Log($LVL, ..., $X, ...)
+              - pattern: (ILogger<$LT> $L).Log($LVL, ..., $X, ...)
+              - pattern: $F.CreateLogger(...).Log($LVL, ..., $X, ...)
+              - pattern: $F.CreateLogger<$LT>().Log($LVL, ..., $X, ...)
+              - pattern: $APP.Logger.Log($LVL, ..., $X, ...)
+              - patterns:
+                  - pattern-inside: |
+                      using Microsoft.Extensions.Logging;
+                      ...
+                  - pattern: $L.Log($LVL, ..., $X, ...)
+                  - metavariable-regex:
+                      metavariable: $L
+                      regex: ^(?:this\.)?(?:_?logger|Logger)$
+          - metavariable-regex:
+              metavariable: $LVL
+              regex: ^(?:Microsoft\.Extensions\.Logging\.)?LogLevel\.\w+$
+          - focus-metavariable: $X
+      # Static LoggerExtensions.Log* calls (first argument is the ILogger instance).
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: LoggerExtensions.$LM($L, ..., $X, ...)
+                  - metavariable-regex:
+                      metavariable: $LM
+                      regex: ^Log(?:Information|Warning|Error|Debug|Trace|Critical)$
+              - pattern: LoggerExtensions.Log($L, $LVL, ..., $X, ...)
+          - focus-metavariable: $X

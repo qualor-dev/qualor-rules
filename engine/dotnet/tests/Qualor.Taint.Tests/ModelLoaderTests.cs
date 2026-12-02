@@ -343,8 +343,8 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Equal("SuppressModelStateInvalidFilter", v.SuppressOption);
         Assert.Equal("System.ComponentModel.DataAnnotations.RegularExpressionAttribute", v.RegularExpression);
         var taint = models.Rules.Where(r => r.Kind == RuleKind.Taint).ToList();
-        Assert.Equal(10, taint.Count);
-        // Ruling R-E34: command-injection is never cleaned by validation; the other eight name their metacharacters.
+        Assert.Equal(11, taint.Count);
+        // Ruling R-E34: command-injection is never cleaned by validation; the other ten name their metacharacters.
         var command = taint.Single(r => r.RuleId == "csharp.command-injection");
         Assert.True(command.ValidationNever);
         Assert.Null(command.ValidationMetacharacters);
@@ -577,6 +577,44 @@ public sealed class ModelLoaderTests : TempDirs
     public void An_invalid_extended_misuse_model_throws_with_its_line(string misuse, int line, string fragment)
     {
         var dir = WriteModels(("xxe.yml", "rule: csharp.xxe\nkind: misuse\n" + misuse));
+
+        var e = Assert.Throws<ModelException>(() => ModelLoader.Load(dir));
+
+        Assert.Equal(line, e.Line);
+        Assert.Contains(fragment, e.Message);
+    }
+
+    [Fact]
+    public void Taint_test_code_and_strip_chars_models_are_read()
+    {
+        var dir = WriteModels(
+            ("log-injection.yml", """
+                rule: csharp.log-injection
+                kind: taint
+                test-code:
+                  - 'tests/'
+                  - '*Tests.cs'
+                sinks:
+                  - method: A.Log
+                    args: [0]
+                sanitizers:
+                  - strip-chars: "\r\n"
+                """));
+
+        var models = ModelLoader.Load(dir);
+        var log = models.Rules.Single(r => r.RuleId == "csharp.log-injection");
+        Assert.Equal(new[] { "tests/", "*Tests.cs" }, log.TestCode);
+        Assert.Equal(new[] { "\r\n" }, log.StripCharSanitizers);
+    }
+
+    [Theory]
+    [InlineData("rule: csharp.log-injection\nkind: taint\nsinks:\n  - method: A.Log\n    args: [0]\nsanitizers:\n  - strip-chars: \"\"\n", 7, "non-empty")]
+    [InlineData("rule: csharp.log-injection\nkind: taint\nsinks:\n  - method: A.Log\n    args: [0]\nsanitizers:\n  - strip-chars: \"\\r\\n\"\n    type: System.String\n", 8, "strip-chars")]
+    [InlineData("rule: csharp.xxe\nkind: misuse\ntest-code: ['tests/']\nmisuse:\n  test-code: []\n", 3, "taint")]
+    public void Invalid_taint_test_code_or_strip_chars_throws_with_its_line(string text, int line, string fragment)
+    {
+        var name = text.StartsWith("rule: csharp.xxe", StringComparison.Ordinal) ? "xxe.yml" : "log-injection.yml";
+        var dir = WriteModels((name, text));
 
         var e = Assert.Throws<ModelException>(() => ModelLoader.Load(dir));
 
