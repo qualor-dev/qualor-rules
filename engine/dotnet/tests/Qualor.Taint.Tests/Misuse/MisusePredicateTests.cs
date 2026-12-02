@@ -655,4 +655,138 @@ public sealed class MisusePredicateTests : TempDirs
         var result = AnalyzeWith("hash-check.yml", yaml, code);
         Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.hash-check"));
     }
+
+    [Fact]
+    public void Value_returns_only_and_call_without_call_detect_unverified_jwt_delegates_and_reads()
+    {
+        const string yaml = """
+            rule: csharp.jwt-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
+                  without-call:
+                    - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ValidateToken
+                    - Microsoft.IdentityModel.Tokens.TokenHandler.ValidateTokenAsync
+                  message: "reads JWT without validating signature"
+              values:
+                - property-set: Microsoft.IdentityModel.Tokens.TokenValidationParameters.SignatureValidator
+                  returns-only:
+                    - System.IdentityModel.Tokens.Jwt.JwtSecurityToken..ctor
+                    - Microsoft.IdentityModel.JsonWebTokens.JsonWebToken..ctor
+                    - System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.ReadJwtToken
+                  message: "replaces signature validation with a parse-only delegate"
+            """;
+
+        const string code = """
+            using System.IdentityModel.Tokens.Jwt;
+            using Microsoft.IdentityModel.JsonWebTokens;
+            using Microsoft.IdentityModel.Tokens;
+
+            public class JwtUsage
+            {
+                private static SecurityToken ParseGroup(string token, TokenValidationParameters _) => new JwtSecurityToken(token);
+                private static void VerifyOrThrow(string token, TokenValidationParameters p) { }
+
+                public void BadCases(TokenValidationParameters tvp, JwtSecurityTokenHandler handler, string raw)
+                {
+                    tvp.SignatureValidator = (t, _) => new JwtSecurityToken(t); /*sink*/
+                    tvp.SignatureValidator = (t, _) => new JsonWebToken(t); /*sink*/
+                    tvp.SignatureValidator = (t, _) => /*sink*/
+                    {
+                        return handler.ReadJwtToken(t);
+                    };
+                    tvp.SignatureValidator = (t, _) => new JwtSecurityTokenHandler().ReadJwtToken(t); /*sink*/
+                    tvp.SignatureValidator = delegate (string t, TokenValidationParameters p) { var jwt = new JwtSecurityToken(t); return jwt; }; /*sink*/
+                    tvp.SignatureValidator = ParseGroup; /*sink*/
+                    _ = handler.ReadJwtToken(raw); /*sink*/
+                }
+
+                public void SafeCases(TokenValidationParameters tvp, JwtSecurityTokenHandler handler, string raw)
+                {
+                    tvp.SignatureValidator = (t, p) =>
+                    {
+                        VerifyOrThrow(t, p);
+                        return new JwtSecurityToken(t);
+                    };
+                    tvp.SignatureValidator = (t, p) =>
+                    {
+                        if (string.IsNullOrEmpty(t)) throw new SecurityTokenException();
+                        return new JwtSecurityToken(t);
+                    };
+                    var preview = handler.ReadJwtToken(raw);
+                    handler.ValidateToken(raw, tvp, out _);
+                    _ = preview;
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("jwt-check.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.jwt-check"));
+    }
+
+    [Fact]
+    public void Missing_properties_unless_deleted_cookie_and_unless_passed_to_check_cookie_options()
+    {
+        const string yaml = """
+            rule: csharp.cookie-check
+            kind: misuse
+            misuse:
+              test-code: ['tests/']
+              calls:
+                - method: Microsoft.AspNetCore.Http.CookieOptions..ctor
+                  param-count: 0
+                  missing-properties: [Secure, HttpOnly]
+                  unless-deleted-cookie: true
+                  unless-passed-to:
+                    - Microsoft.AspNetCore.Http.IResponseCookies.Delete
+                  message: "creates CookieOptions without Secure and HttpOnly"
+              values:
+                - property-set: Microsoft.AspNetCore.Http.CookieOptions.Secure
+                  constant: false
+                  at: object
+                  unless-deleted-cookie: true
+                  unless-passed-to:
+                    - Microsoft.AspNetCore.Http.IResponseCookies.Delete
+            """;
+
+        const string code = """
+            using System;
+            using Microsoft.AspNetCore.Http;
+
+            public class CookieUsage
+            {
+                public void Cases(IResponseCookies cookies, CookieOptions existing, bool isHttps)
+                {
+                    var bare = new CookieOptions(); /*sink*/
+                    var onlySecure = new CookieOptions { Secure = true }; /*sink*/
+                    var explicitFalse = new CookieOptions /*sink*/
+                    {
+                        Secure = false,
+                        HttpOnly = true,
+                    };
+
+                    var assignedLater = new CookieOptions();
+                    assignedLater.Secure = true;
+                    assignedLater.HttpOnly = true;
+
+                    var dynamicFlag = new CookieOptions { Secure = isHttps, HttpOnly = true };
+                    var copied = new CookieOptions(existing);
+                    var epochDelete = new CookieOptions { Expires = DateTimeOffset.UnixEpoch };
+                    var pastDelete = new CookieOptions { Expires = DateTimeOffset.UtcNow.AddDays(-1) };
+                    var zeroMaxAge = new CookieOptions { MaxAge = TimeSpan.Zero };
+
+                    var deleteOpts = new CookieOptions { Path = "/" };
+                    cookies.Delete("sid", deleteOpts);
+                    cookies.Delete("sid", new CookieOptions { Path = "/", Secure = false });
+
+                    _ = (bare, onlySecure, explicitFalse, assignedLater, dynamicFlag, copied, epochDelete, pastDelete, zeroMaxAge);
+                }
+            }
+            """;
+
+        var result = AnalyzeWith("cookie-check.yml", yaml, code);
+        Assert.Equal(Snippet.Marked(code), LinesFor(result, "csharp.cookie-check"));
+    }
 }

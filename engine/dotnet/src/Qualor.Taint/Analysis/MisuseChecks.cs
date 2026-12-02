@@ -154,6 +154,7 @@ internal sealed class MisuseChecks
         private readonly AnalysisContext _ctx;
         private readonly CancellationToken _ct;
         private readonly Dictionary<SyntaxNode, BodyFacts> _facts = new();
+        private readonly HashSet<(string RuleId, SyntaxNode Callback)> _reportedCallbacks = new();
         private SemanticModel? _model;
 
         public TreeCheck(MisuseChecks owner, IReadOnlyList<RuleModel> rules, Compilation compilation, SyntaxTree tree, HashSet<string> aliases, AnalysisContext ctx, CancellationToken ct)
@@ -250,13 +251,16 @@ internal sealed class MisuseChecks
             foreach (var rule in _rules)
             {
                 var m = rule.Misuse!;
-                foreach (var c in m.Calls)
+                if (!IsInsideReportedCallback(rule.RuleId, syntax))
                 {
-                    if (c.Member.Kind != MemberKind.Method || !SymbolMatch.Matches(c.Member, call.TargetMethod)) continue;
-                    if (c.ParamCount is { } count && (call.TargetMethod.ReducedFrom ?? call.TargetMethod).Parameters.Length != count) continue;
-                    if (!CallPredicatesHold(c, call, syntax, receiver)) continue;
-                    var desc = $"calls {_ctx.Name(call.TargetMethod)}";
-                    Report(rule, at, c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                    foreach (var c in m.Calls)
+                    {
+                        if (c.Member.Kind != MemberKind.Method || !SymbolMatch.Matches(c.Member, call.TargetMethod)) continue;
+                        if (c.ParamCount is { } count && (call.TargetMethod.ReducedFrom ?? call.TargetMethod).Parameters.Length != count) continue;
+                        if (!CallPredicatesHold(c, call, syntax, receiver)) continue;
+                        var desc = $"calls {_ctx.Name(call.TargetMethod)}";
+                        Report(rule, at, c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
+                    }
                 }
                 foreach (var v in m.Values)
                     if (v.Member.Kind == MemberKind.Method && SymbolMatch.Matches(v.Member, call.TargetMethod))
@@ -281,6 +285,7 @@ internal sealed class MisuseChecks
                     if (c.NonConstantArgs.Count > 0 && AllDynamicArgsConstant(call, c.NonConstantArgs)) continue;
                     if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, call, c.OutsideIf)) continue;
                     if (c.WithCall.Count > 0 && !HasWithCall(call, receiver, c.WithCall)) continue;
+                    if (c.WithoutCall.Count > 0 && HasAnyCall(call, c.WithoutCall)) continue;
                     var desc = $"calls {_ctx.Name(match)}";
                     Report(rule, at, c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
                 }
@@ -367,12 +372,27 @@ internal sealed class MisuseChecks
         {
             var facts = Facts(value);
             string? what = null;
+            SyntaxNode? matchedCallback = null;
             foreach (var candidate in Candidates(value, facts, 0))
             {
                 if (check.AcceptsAll && candidate is IAnonymousFunctionOperation fn && AcceptsAll(fn.Body))
                 {
                     what = check.Message ?? "a certificate callback that accepts every certificate";
                     break;
+                }
+                if (check.ReturnsOnly.Count > 0)
+                {
+                    if (candidate is IAnonymousFunctionOperation af && ReturnsOnly(af.Body, check.ReturnsOnly))
+                    {
+                        what = check.Message ?? "a parse-only callback";
+                        matchedCallback = af.Syntax;
+                        break;
+                    }
+                    if (candidate is IMethodReferenceOperation mr && MethodBodyOf(mr.Method) is { } mbody && ReturnsOnly(mbody, check.ReturnsOnly))
+                    {
+                        what = check.Message ?? "a parse-only callback";
+                        break;
+                    }
                 }
                 if (check.Created.Count > 0 && candidate is IObjectCreationOperation { Type: { } type } && check.Created.Contains(SymbolMatch.MetadataName(type)))
                 {
@@ -404,6 +424,9 @@ internal sealed class MisuseChecks
             }
             if (check.OutsideIf.Count > 0 && IsGuardedByIf(site.Syntax, site, check.OutsideIf)) return;
             if (check.WithCall.Count > 0 && !HasWithCall(site, receiver, check.WithCall)) return;
+            if (check.UnlessDeletedCookie && IsDeletedCookie(site, receiver)) return;
+            if (check.UnlessPassedTo.Count > 0 && IsPassedTo(site, receiver, check.UnlessPassedTo)) return;
+            if (matchedCallback != null) _reportedCallbacks.Add((rule.RuleId, matchedCallback));
             Report(rule, at, $"{what} {where}" + (check.With != null ? $" with {check.With.Property} {string.Join(" or ", check.With.Values)}" : ""), check.Message);
         }
 
@@ -414,14 +437,183 @@ internal sealed class MisuseChecks
             _ => Convert.ToString(constant, System.Globalization.CultureInfo.InvariantCulture) ?? "",
         };
 
-        // ---- Call predicates (`non-constant-args`, `outside-if`, `with-call`) ----
+        // ---- Call predicates (`non-constant-args`, `outside-if`, `with-call`, `without-call`, `missing-properties`, `unless-deleted-cookie`, `unless-passed-to`) ----
+
+        private bool IsInsideReportedCallback(string ruleId, SyntaxNode syntax)
+        {
+            if (_reportedCallbacks.Count == 0) return false;
+            for (var n = syntax.Parent; n != null; n = n.Parent)
+                if (_reportedCallbacks.Contains((ruleId, n))) return true;
+            return false;
+        }
 
         private bool CallPredicatesHold(CallCheck check, IOperation op, SyntaxNode syntax, IOperation? receiver)
         {
             if (check.NonConstantArgs.Count > 0 && AllArgsConstant(op, check.NonConstantArgs)) return false;
             if (check.OutsideIf.Count > 0 && IsGuardedByIf(syntax, op, check.OutsideIf)) return false;
             if (check.WithCall.Count > 0 && !HasWithCall(op, receiver, check.WithCall)) return false;
+            if (check.WithoutCall.Count > 0 && HasAnyCall(op, check.WithoutCall)) return false;
+            if (check.MissingProperties.Count > 0 && !MissingAnyProperty(op, receiver, check.MissingProperties)) return false;
+            if (check.UnlessDeletedCookie && IsDeletedCookie(op, receiver)) return false;
+            if (check.UnlessPassedTo.Count > 0 && IsPassedTo(op, receiver, check.UnlessPassedTo)) return false;
             return true;
+        }
+
+        /// Whether the enclosing body invokes any of `methods` (on any receiver).
+        private bool HasAnyCall(IOperation site, IReadOnlyList<MemberPattern> methods) =>
+            Facts(site).Invocations.Any(inv => !ReferenceEquals(inv, site) && methods.Any(p => SymbolMatch.Matches(p, inv.TargetMethod)));
+
+        /// Whether at least one property in `required` is never assigned on `receiver` in the enclosing body.
+        private bool MissingAnyProperty(IOperation site, IOperation? receiver, IReadOnlyList<string> required)
+        {
+            if (receiver == null) return true;
+            var facts = Facts(site);
+            var key = facts.Key(receiver);
+            if (key == null) return true;
+            return required.Any(prop => !facts.PropertyValues(key, prop).Any());
+        }
+
+        /// Whether `receiver` is passed as an argument to any call matching `methods` in the enclosing body.
+        private bool IsPassedTo(IOperation site, IOperation? receiver, IReadOnlyList<MemberPattern> methods)
+        {
+            if (receiver == null) return false;
+            var facts = Facts(site);
+            var key = facts.Key(receiver);
+            if (key == null) return false;
+            var canonical = facts.CanonicalKey(key);
+            foreach (var inv in facts.Invocations)
+            {
+                if (!methods.Any(p => SymbolMatch.Matches(p, inv.TargetMethod))) continue;
+                foreach (var arg in inv.Arguments)
+                {
+                    if (facts.Key(arg.Value) is { } argKey && facts.CanonicalKey(argKey) == canonical) return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether `receiver` configures an already-expired cookie (past `Expires` or non-positive `MaxAge`).
+        private bool IsDeletedCookie(IOperation site, IOperation? receiver)
+        {
+            if (receiver == null) return false;
+            var facts = Facts(site);
+            var key = facts.Key(receiver);
+            if (key == null) return false;
+            if (facts.PropertyValues(key, "Expires").SelectMany(v => Candidates(v, facts, 0)).Any(IsPastDate)) return true;
+            if (facts.PropertyValues(key, "MaxAge").SelectMany(v => Candidates(v, facts, 0)).Any(IsNonPositiveTimeSpan)) return true;
+            return false;
+        }
+
+        private static bool IsPastDate(IOperation op)
+        {
+            op = SinkConditions.Unwrap(op)!;
+            switch (op)
+            {
+                case IFieldReferenceOperation f when IsDateType(f.Field.ContainingType) && f.Field.Name is "MinValue" or "UnixEpoch":
+                case IPropertyReferenceOperation p when IsDateType(p.Property.ContainingType) && p.Property.Name is "MinValue" or "UnixEpoch":
+                    return true;
+                case IInvocationOperation inv when IsDateType(inv.TargetMethod.ContainingType):
+                    if (inv.TargetMethod.Name is "AddDays" or "AddYears" or "AddMonths" or "AddHours" or "AddMinutes" or "AddSeconds" or "AddMilliseconds" or "AddMicroseconds" or "AddTicks")
+                        return inv.Arguments.Length == 1 && TryNumber(inv.Arguments[0].Value, out var delta) && delta < 0;
+                    if (inv.TargetMethod.Name is "FromUnixTimeSeconds" or "FromUnixTimeMilliseconds")
+                        return inv.Arguments.Length == 1 && TryNumber(inv.Arguments[0].Value, out var unix) && unix <= 0;
+                    if (inv.TargetMethod.Name == "Add" && inv.Arguments.Length == 1)
+                        return IsStrictlyNegativeTimeSpan(inv.Arguments[0].Value);
+                    if (inv.TargetMethod.Name == "Subtract" && inv.Arguments.Length == 1 && IsCurrentDateRead(inv.Instance))
+                        return IsPositiveTimeSpan(inv.Arguments[0].Value);
+                    return false;
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.Subtract } sub when IsDateType(sub.Type) && IsCurrentDateRead(sub.LeftOperand):
+                    return IsPositiveTimeSpan(sub.RightOperand);
+                case IObjectCreationOperation ctor when IsDateType(ctor.Type):
+                    if (ctor.Arguments.Length == 0) return true;
+                    if (ctor.Arguments.Length >= 3 && TryNumber(ctor.Arguments[0].Value, out var year) && year <= 1970) return true;
+                    if (ctor.Arguments.Length is 1 or 2 && TryNumber(ctor.Arguments[0].Value, out var ticks) && ticks <= 0) return true;
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsDateType(ITypeSymbol? type) =>
+            type != null && SymbolMatch.MetadataName(type) is "System.DateTime" or "System.DateTimeOffset";
+
+        private static bool IsTimeSpanType(ITypeSymbol? type) =>
+            type != null && SymbolMatch.MetadataName(type) == "System.TimeSpan";
+
+        private static bool IsCurrentDateRead(IOperation? op) =>
+            SinkConditions.Unwrap(op) is IPropertyReferenceOperation p && IsDateType(p.Property.ContainingType) && p.Property.Name is "Now" or "UtcNow" or "Today";
+
+        private static bool IsNonPositiveTimeSpan(IOperation op) =>
+            TryTimeSpanSign(op, out var sign) && sign <= 0;
+
+        private static bool IsStrictlyNegativeTimeSpan(IOperation op) =>
+            TryTimeSpanSign(op, out var sign) && sign < 0;
+
+        private static bool IsPositiveTimeSpan(IOperation op) =>
+            TryTimeSpanSign(op, out var sign) && sign > 0;
+
+        private static bool TryTimeSpanSign(IOperation op, out int sign)
+        {
+            op = SinkConditions.Unwrap(op)!;
+            sign = 0;
+            switch (op)
+            {
+                case IDefaultValueOperation d when IsTimeSpanType(d.Type):
+                    sign = 0;
+                    return true;
+                case IFieldReferenceOperation f when IsTimeSpanType(f.Field.ContainingType):
+                    if (f.Field.Name == "Zero") { sign = 0; return true; }
+                    if (f.Field.Name == "MinValue") { sign = -1; return true; }
+                    if (f.Field.Name == "MaxValue") { sign = 1; return true; }
+                    return false;
+                case IUnaryOperation { OperatorKind: UnaryOperatorKind.Minus } neg when IsTimeSpanType(neg.Type):
+                    if (TryTimeSpanSign(neg.Operand, out var inner)) { sign = -inner; return true; }
+                    return false;
+                case IInvocationOperation inv when IsTimeSpanType(inv.TargetMethod.ContainingType):
+                    if (inv.TargetMethod.Name is "FromDays" or "FromHours" or "FromMinutes" or "FromSeconds" or "FromMilliseconds" or "FromMicroseconds" or "FromTicks"
+                        && inv.Arguments.Length == 1 && TryNumber(inv.Arguments[0].Value, out var v))
+                    {
+                        sign = Math.Sign(v);
+                        return true;
+                    }
+                    if (inv.TargetMethod.Name == "Negate" && inv.Instance != null && TryTimeSpanSign(inv.Instance, out var negSign))
+                    {
+                        sign = -negSign;
+                        return true;
+                    }
+                    return false;
+                case IObjectCreationOperation ctor when IsTimeSpanType(ctor.Type):
+                    if (ctor.Arguments.Length == 0) { sign = 0; return true; }
+                    var sawNonZero = 0;
+                    foreach (var a in ctor.Arguments)
+                    {
+                        if (!TryNumber(a.Value, out var n)) return false;
+                        if (sawNonZero == 0 && n != 0) sawNonZero = Math.Sign(n);
+                    }
+                    sign = sawNonZero;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool TryNumber(IOperation? op, out double value)
+        {
+            switch (Constant(op))
+            {
+                case sbyte v: value = v; return true;
+                case byte v: value = v; return true;
+                case short v: value = v; return true;
+                case ushort v: value = v; return true;
+                case int v: value = v; return true;
+                case uint v: value = v; return true;
+                case long v: value = v; return true;
+                case ulong v: value = v; return true;
+                case float v: value = v; return true;
+                case double v: value = v; return true;
+                case decimal v: value = (double)v; return true;
+                default: value = 0; return false;
+            }
         }
 
         private bool AllArgsConstant(IOperation call, IReadOnlyList<int> ordinals)
@@ -832,6 +1024,7 @@ internal sealed class MisuseChecks
                     if (c.Member.Kind != MemberKind.PropertyGet || !SymbolMatch.Matches(c.Member, read.Property)) continue;
                     if (c.OutsideIf.Count > 0 && IsGuardedByIf(syntax, read, c.OutsideIf)) continue;
                     if (c.WithCall.Count > 0 && !HasWithCall(read, read.Instance, c.WithCall)) continue;
+                    if (c.WithoutCall.Count > 0 && HasAnyCall(read, c.WithoutCall)) continue;
                     var desc = $"reads {_ctx.Name(read.Property)}";
                     Report(rule, name.GetLocation(), c.Message != null ? $"{desc}: {c.Message}" : desc, c.Message);
                 }
@@ -911,6 +1104,72 @@ internal sealed class MisuseChecks
             }
             return returns > 0;
         }
+
+        private IBlockOperation? MethodBodyOf(IMethodSymbol method)
+        {
+            foreach (var sr in method.DeclaringSyntaxReferences)
+            {
+                if (!_compilation.ContainsSyntaxTree(sr.SyntaxTree)) continue;
+                var sm = _compilation.GetSemanticModel(sr.SyntaxTree);
+                var op = sm.GetOperation(sr.GetSyntax(_ct), _ct);
+                var body = op switch
+                {
+                    IMethodBodyOperation { BlockBody: { } block, ExpressionBody: null } => block,
+                    IMethodBodyOperation { BlockBody: null, ExpressionBody: { } expression } => expression,
+                    ILocalFunctionOperation { Body: { } block, IgnoredBody: null } => block,
+                    _ => null,
+                };
+                if (body != null) return body;
+            }
+            return null;
+        }
+
+        /// Whether a callback body performs no throw, no branching, and no calls other than `allowed` (or constructors
+        /// of their declaring types), and every return yields a creation or invocation matching `allowed`.
+        private static bool ReturnsOnly(IBlockOperation body, IReadOnlyList<MemberPattern> allowed)
+        {
+            var facts = new BodyFacts(body);
+            var allowedHandlerTypes = allowed.Where(p => p.Kind == MemberKind.Method).Select(p => p.TypeName).ToHashSet(StringComparer.Ordinal);
+            var returns = 0;
+            var stack = new Stack<IOperation>();
+            stack.Push(body);
+            while (stack.Count > 0)
+            {
+                var op = stack.Pop();
+                switch (op)
+                {
+                    case IThrowOperation or IConditionalOperation or ISwitchOperation or ISwitchExpressionOperation or IBranchOperation or ILoopOperation:
+                        return false;
+                    case IInvocationOperation inv:
+                        if (!allowed.Any(p => p.Kind == MemberKind.Method && SymbolMatch.Matches(p, inv.TargetMethod))) return false;
+                        break;
+                    case IObjectCreationOperation { Constructor: { } ctor }:
+                        if (!allowed.Any(p => p.Kind == MemberKind.Constructor && SymbolMatch.Matches(p, ctor))
+                            && !allowedHandlerTypes.Contains(SymbolMatch.MetadataName(ctor.ContainingType)))
+                            return false;
+                        break;
+                    case IReturnOperation r:
+                    {
+                        if (r.ReturnedValue == null) return false;
+                        var candidates = Candidates(r.ReturnedValue, facts, 0).ToList();
+                        if (candidates.Count == 0 || !candidates.All(c => MatchesAllowed(c, allowed))) return false;
+                        returns++;
+                        break;
+                    }
+                    case IAnonymousFunctionOperation or ILocalFunctionOperation:
+                        continue;
+                }
+                foreach (var child in op.ChildOperations) stack.Push(child);
+            }
+            return returns > 0;
+        }
+
+        private static bool MatchesAllowed(IOperation op, IReadOnlyList<MemberPattern> allowed) => op switch
+        {
+            IInvocationOperation inv => allowed.Any(p => p.Kind == MemberKind.Method && SymbolMatch.Matches(p, inv.TargetMethod)),
+            IObjectCreationOperation { Constructor: { } ctor } => allowed.Any(p => p.Kind == MemberKind.Constructor && SymbolMatch.Matches(p, ctor)),
+            _ => false,
+        };
 
         private static bool AlwaysTrue(IOperation op, int depth)
         {

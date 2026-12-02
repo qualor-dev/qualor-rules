@@ -687,9 +687,19 @@ misuse:
   - `outside-if: [Type.Method, ...]`: skip reporting when the call is inside a branch guarded by one of these methods
     (the true branch of `if (M())`, the `else` branch of `if (!M())`, a single-assignment bool local holding `M()`, or
     after an early-return/throw guard `if (!M()) return;` in the same block or top-level statements).
-  - `with-call: [Type.Method, ...]`: report only when the same enclosing body invokes one of these methods on the same
-    receiver object or fluent call chain (e.g. `policy.AllowAnyOrigin().AllowCredentials()` or separate statements on
-    the same variable/parameter; separate objects do not match).
+  - `with-call: [Type.Method, ...]`: report only when one of these methods is also invoked on the same receiver
+    object or fluent call chain (e.g. `policy.AllowAnyOrigin().AllowCredentials()` or separate statements on the
+    same variable/parameter; separate objects do not match).
+  - `without-call: [Type.Method, ...]`: skip reporting when one of these methods is invoked anywhere in the same
+    enclosing body (e.g. `ReadJwtToken` when `ValidateToken` or `ValidateTokenAsync` is also called).
+  - `missing-properties: [Prop, ...]` (`..ctor` only): report only when at least one named property is never
+    assigned on the constructed object (in its initializer or via assignments to the variable holding it) in the
+    enclosing body.
+  - `unless-deleted-cookie: true` (`..ctor` or `property-set` value check): skip reporting when the object sets
+    `Expires` to a past date/epoch (`UnixEpoch`, `MinValue`, negative `AddDays`/`Add*`, `FromUnixTimeSeconds(0)`,
+    past year `<= 1970`, or `Now - positive TimeSpan`) or `MaxAge` to a zero or negative `TimeSpan`.
+  - `unless-passed-to: [Type.Method, ...]` (`..ctor` or `property-set` value check): skip reporting when the object
+    is passed as an argument to one of these methods in the enclosing body (e.g. `IResponseCookies.Delete`).
   - `message: "..."`: optional custom finding message (used as the SARIF result message and appended to the path step).
 - `enum-values`: a constant of the enum type (its value: a member, a `const`, a cast number) that is none of the
   `safe` members, written to a field or property of that type (or Nullable of it): an assignment, an object
@@ -703,6 +713,12 @@ misuse:
     or without an object initializer and parentheses);
   - `accepts-all: true`: the value may be a lambda or anonymous method that accepts all (below). A method group is
     not (its declaration is, under `accepts-all-methods`);
+  - `returns-only: [Type.Member, ...]`: the value may be a lambda, anonymous method, or in-compilation method group
+    whose body has no `throw`, no control-flow branch, and no invocations other than the listed methods/constructors
+    (or constructors of their declaring types), and whose every `return` yields one of those calls or creations
+    (directly or through a local), e.g. a parse-only `SignatureValidator` returning `new JwtSecurityToken(token)`
+    without verifying the signature. Calls inside a matched anonymous callback are not re-reported by the same
+    rule's `calls:` checks;
   - `constant: <value>`: the value may be a compile-time constant equal to `<value>` (boolean `true`/`false`, string,
     or integer; `params` array and collection-expression elements are inspected too);
   - `matches: '<regex>'`: the value may be a compile-time string constant matching the .NET regular expression;
@@ -720,7 +736,8 @@ misuse:
   initializer's object is the created one). `at: object`: an assignment in an object initializer is reported at the
   object's `new`; otherwise a value is reported at the assignment (or the argument).
   On any `values:` entry (method or property-set): `outside-if: [Type.Method, ...]` and `with-call: [Type.Method, ...]`
-  work as on `calls:`; `message: "..."` replaces the default description and sets the SARIF result message.
+  work as on `calls:`; on `property-set:` entries, `unless-deleted-cookie: true` and `unless-passed-to: [Type.Method, ...]`
+  also work as on `calls:`; `message: "..."` replaces the default description and sets the SARIF result message.
 - `attributes`: matches any attribute whose semantic `AttributeClass` is `type` or derives from it (on classes,
   methods, properties, parameters, fields, or assemblies). Optional `args:` lists positional constructor constraints
   (`{ arg: N, constant: <val> }` or `{ arg: N, matches: '<regex>' }`; named constructor parameters and `params`

@@ -139,9 +139,12 @@ public sealed record MisuseModel(IReadOnlyList<string> TestCode)
 
 /// `calls:` a call of Member (method or constructor) or a read of Member (property-get) is a finding, optionally
 /// gated by ParamCount (match only overloads with this exact parameter count), NonConstantArgs (skip when every listed
-/// parameter ordinal is a compile-time constant), OutsideIf (skip when guarded by a call to one of these methods), and
+/// parameter ordinal is a compile-time constant), OutsideIf (skip when guarded by a call to one of these methods),
 /// WithCall (report only when one of these methods is invoked on the same receiver object or fluent chain in the
-/// enclosing body).
+/// enclosing body), WithoutCall (skip when one of these methods is invoked anywhere in the enclosing body),
+/// MissingProperties (for a constructor: report only when at least one named property is never assigned on the
+/// constructed object in the body), UnlessDeletedCookie (skip when the object sets a past Expires or non-positive
+/// MaxAge), and UnlessPassedTo (skip when the object is passed as an argument to one of these methods in the body).
 public sealed record CallCheck(MemberPattern Member)
 {
     public int? ParamCount { get; init; }
@@ -151,6 +154,14 @@ public sealed record CallCheck(MemberPattern Member)
     public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
 
     public IReadOnlyList<MemberPattern> WithCall { get; init; } = Array.Empty<MemberPattern>();
+
+    public IReadOnlyList<MemberPattern> WithoutCall { get; init; } = Array.Empty<MemberPattern>();
+
+    public IReadOnlyList<string> MissingProperties { get; init; } = Array.Empty<string>();
+
+    public bool UnlessDeletedCookie { get; init; }
+
+    public IReadOnlyList<MemberPattern> UnlessPassedTo { get; init; } = Array.Empty<MemberPattern>();
 
     public string? Message { get; init; }
 }
@@ -175,17 +186,22 @@ public sealed record EnumValueCheck(string Type, IReadOnlyList<string> Safe);
 
 /// `values:` the value given to Member (a property set: the assigned value; a method or constructor: the arguments at
 /// Args) is a finding when it is a creation of one of Created, (AcceptsAll) a callback whose every return is `true`,
-/// (Constant) a compile-time constant equal to Constant (bool, string or int), (Matches) a compile-time string
-/// constant matching Matches, or (Is) a read of the field or property Is;
+/// (ReturnsOnly) a callback or method group whose body has no throw, branch, or unrelated calls and only returns calls
+/// or creations matching one of ReturnsOnly, (Constant) a compile-time constant equal to Constant (bool, string or
+/// int), (Matches) a compile-time string constant matching Matches, or (Is) a read of the field or property Is;
 /// With / Without: the object written to has (never has) the property set to one of the values in the same body;
 /// OutsideIf: skip when guarded by a call to one of these methods;
 /// WithCall: one of these methods is invoked on the same receiver object or fluent chain in the enclosing body;
+/// UnlessDeletedCookie: skip when the object written to sets a past Expires or non-positive MaxAge;
+/// UnlessPassedTo: skip when the object written to is passed as an argument to one of these methods in the body;
 /// AtObject: an assignment in an object initializer is reported at the object's creation.
 public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
 {
     public IReadOnlyList<string> Created { get; init; } = Array.Empty<string>();
 
     public bool AcceptsAll { get; init; }
+
+    public IReadOnlyList<MemberPattern> ReturnsOnly { get; init; } = Array.Empty<MemberPattern>();
 
     public object? Constant { get; init; }
 
@@ -200,6 +216,10 @@ public sealed record ValueCheck(MemberPattern Member, IReadOnlyList<int> Args)
     public IReadOnlyList<MemberPattern> OutsideIf { get; init; } = Array.Empty<MemberPattern>();
 
     public IReadOnlyList<MemberPattern> WithCall { get; init; } = Array.Empty<MemberPattern>();
+
+    public bool UnlessDeletedCookie { get; init; }
+
+    public IReadOnlyList<MemberPattern> UnlessPassedTo { get; init; } = Array.Empty<MemberPattern>();
 
     public bool AtObject { get; init; }
 

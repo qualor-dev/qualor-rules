@@ -217,12 +217,16 @@ public class ModelNameResolutionTests
                     yield return (c.Member, rule.RuleId + " calls");
                     foreach (var o in c.OutsideIf) yield return (o, rule.RuleId + " calls outside-if");
                     foreach (var w in c.WithCall) yield return (w, rule.RuleId + " calls with-call");
+                    foreach (var wo in c.WithoutCall) yield return (wo, rule.RuleId + " calls without-call");
+                    foreach (var up in c.UnlessPassedTo) yield return (up, rule.RuleId + " calls unless-passed-to");
                 }
                 foreach (var v in misuse.Values)
                 {
                     yield return (v.Member, rule.RuleId + " values");
+                    foreach (var r in v.ReturnsOnly) yield return (r, rule.RuleId + " values returns-only");
                     foreach (var o in v.OutsideIf) yield return (o, rule.RuleId + " values outside-if");
                     foreach (var w in v.WithCall) yield return (w, rule.RuleId + " values with-call");
+                    foreach (var up in v.UnlessPassedTo) yield return (up, rule.RuleId + " values unless-passed-to");
                 }
             }
         }

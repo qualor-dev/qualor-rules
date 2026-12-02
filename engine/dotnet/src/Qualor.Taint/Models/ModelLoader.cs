@@ -437,7 +437,7 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(cn))
             {
-                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "non-constant-args", "outside-if", "with-call", "message");
+                var (pattern, c) = doc.Member(item, new[] { "method", "property-get" }, "param-count", "non-constant-args", "outside-if", "with-call", "without-call", "missing-properties", "unless-deleted-cookie", "unless-passed-to", "message");
                 int? paramCount = null;
                 if (c.Optional("param-count") is { } pcNode)
                 {
@@ -457,6 +457,30 @@ public static class ModelLoader
                 }
                 var outsideIf = c.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
                 var withCall = c.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
+                var withoutCall = c.Optional("without-call") is { } wocNode ? ReadMethodPatterns(doc, wocNode, "without-call") : Array.Empty<MemberPattern>();
+                IReadOnlyList<string> missingProperties = Array.Empty<string>();
+                if (c.Optional("missing-properties") is { } mpNode)
+                {
+                    if (pattern.Kind != MemberKind.Constructor)
+                        throw doc.Error(mpNode, "missing-properties belongs to a constructor call check");
+                    var names = doc.Names(mpNode);
+                    if (names.Count == 0) throw doc.Error(mpNode, "missing-properties must not be empty");
+                    missingProperties = names;
+                }
+                var unlessDeletedCookie = false;
+                if (c.Optional("unless-deleted-cookie") is { } udcNode)
+                {
+                    if (pattern.Kind != MemberKind.Constructor)
+                        throw doc.Error(udcNode, "unless-deleted-cookie belongs to a constructor call check");
+                    unlessDeletedCookie = doc.Bool(udcNode) ? true : throw doc.Error(udcNode, "unless-deleted-cookie: true, or leave it out");
+                }
+                IReadOnlyList<MemberPattern> unlessPassedTo = Array.Empty<MemberPattern>();
+                if (c.Optional("unless-passed-to") is { } uptNode)
+                {
+                    if (pattern.Kind != MemberKind.Constructor)
+                        throw doc.Error(uptNode, "unless-passed-to belongs to a constructor call check");
+                    unlessPassedTo = ReadMethodPatterns(doc, uptNode, "unless-passed-to");
+                }
                 var message = c.Optional("message") is { } msgNode ? doc.String(msgNode) : null;
                 calls.Add(new CallCheck(pattern)
                 {
@@ -464,6 +488,10 @@ public static class ModelLoader
                     NonConstantArgs = nonConstantArgs,
                     OutsideIf = outsideIf,
                     WithCall = withCall,
+                    WithoutCall = withoutCall,
+                    MissingProperties = missingProperties,
+                    UnlessDeletedCookie = unlessDeletedCookie,
+                    UnlessPassedTo = unlessPassedTo,
                     Message = message,
                 });
             }
@@ -484,9 +512,9 @@ public static class ModelLoader
         {
             foreach (var item in doc.Sequence(vn))
             {
-                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "constant", "matches", "is", "with", "without", "outside-if", "with-call", "at", "message");
-                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0) + (v.Optional("matches") != null ? 1 : 0) + (v.Optional("is") != null ? 1 : 0);
-                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or constant or matches or is (one of them)");
+                var (pattern, v) = doc.Member(item, new[] { "method", "property-set" }, "args", "created", "accepts-all", "returns-only", "constant", "matches", "is", "with", "without", "outside-if", "with-call", "unless-deleted-cookie", "unless-passed-to", "at", "message");
+                var kindCount = (v.Optional("created") != null ? 1 : 0) + (v.Optional("accepts-all") != null ? 1 : 0) + (v.Optional("returns-only") != null ? 1 : 0) + (v.Optional("constant") != null ? 1 : 0) + (v.Optional("matches") != null ? 1 : 0) + (v.Optional("is") != null ? 1 : 0);
+                if (kindCount != 1) throw doc.Error(item, "a value check names created or accepts-all or returns-only or constant or matches or is (one of them)");
                 IReadOnlyList<int> args = Array.Empty<int>();
                 if (pattern.Kind == MemberKind.PropertySet)
                 {
@@ -498,15 +526,18 @@ public static class ModelLoader
                     var ordinals = doc.Sequence(argsNode).Select(n => doc.Ordinal(n, "args")).ToList();
                     if (ordinals.Count == 0 || ordinals.Distinct().Count() != ordinals.Count) throw doc.Error(argsNode, "args must be distinct parameter ordinals, at least one");
                     args = ordinals;
-                    foreach (var key in new[] { "with", "without", "at" })
+                    foreach (var key in new[] { "with", "without", "unless-deleted-cookie", "unless-passed-to", "at" })
                         if (v.Optional(key) is { } extra) throw doc.Error(extra, $"{key} belongs to a property-set value check (the object written to)");
                 }
                 var acceptsAll = v.Optional("accepts-all") is { } aa && (doc.Bool(aa) ? true : throw doc.Error(aa, "accepts-all: true, or leave it out"));
+                var returnsOnly = v.Optional("returns-only") is { } roNode ? ReadCallablePatterns(doc, roNode, "returns-only") : Array.Empty<MemberPattern>();
                 var constant = v.Optional("constant") is { } constNode ? doc.Constant(constNode) : null;
                 var matches = v.Optional("matches") is { } matchNode ? doc.Regex(matchNode) : null;
                 var isMember = v.Optional("is") is { } isNode ? ValuePattern(doc, isNode) : null;
                 var outsideIf = v.Optional("outside-if") is { } oiNode ? ReadMethodPatterns(doc, oiNode, "outside-if") : Array.Empty<MemberPattern>();
                 var withCall = v.Optional("with-call") is { } wcNode ? ReadMethodPatterns(doc, wcNode, "with-call") : Array.Empty<MemberPattern>();
+                var unlessDeletedCookie = v.Optional("unless-deleted-cookie") is { } udcNode && (doc.Bool(udcNode) ? true : throw doc.Error(udcNode, "unless-deleted-cookie: true, or leave it out"));
+                var unlessPassedTo = v.Optional("unless-passed-to") is { } uptNode ? ReadMethodPatterns(doc, uptNode, "unless-passed-to") : Array.Empty<MemberPattern>();
                 var atObject = false;
                 if (v.Optional("at") is { } at)
                 {
@@ -518,6 +549,7 @@ public static class ModelLoader
                 {
                     Created = v.Optional("created") is { } c ? doc.Types(c) : Array.Empty<string>(),
                     AcceptsAll = acceptsAll,
+                    ReturnsOnly = returnsOnly,
                     Constant = constant,
                     Matches = matches,
                     Is = isMember,
@@ -525,6 +557,8 @@ public static class ModelLoader
                     Without = v.Optional("without") is { } wo ? ReadPropertyValues(doc, wo) : null,
                     OutsideIf = outsideIf,
                     WithCall = withCall,
+                    UnlessDeletedCookie = unlessDeletedCookie,
+                    UnlessPassedTo = unlessPassedTo,
                     AtObject = atObject,
                     Message = message,
                 });
@@ -580,7 +614,7 @@ public static class ModelLoader
         };
     }
 
-    /// A non-empty list of method patterns (`outside-if:`, `with-call:`).
+    /// A non-empty list of method patterns (`outside-if:`, `with-call:`, `without-call:`, `unless-passed-to:`).
     private static IReadOnlyList<MemberPattern> ReadMethodPatterns(Doc doc, YamlNode node, string key)
     {
         var list = new List<MemberPattern>();
@@ -588,6 +622,20 @@ public static class ModelLoader
         {
             var pattern = doc.Pattern(item, MemberKind.Method);
             if (pattern.Kind != MemberKind.Method) throw doc.Error(item, $"{key} names methods");
+            list.Add(pattern);
+        }
+        if (list.Count == 0) throw doc.Error(node, $"{key} must not be empty");
+        return list;
+    }
+
+    /// A non-empty list of method or constructor patterns (`returns-only:`).
+    private static IReadOnlyList<MemberPattern> ReadCallablePatterns(Doc doc, YamlNode node, string key)
+    {
+        var list = new List<MemberPattern>();
+        foreach (var item in doc.Sequence(node))
+        {
+            var pattern = doc.Pattern(item, MemberKind.Method);
+            if (pattern.Kind is not (MemberKind.Method or MemberKind.Constructor)) throw doc.Error(item, $"{key} names methods or constructors");
             list.Add(pattern);
         }
         if (list.Count == 0) throw doc.Error(node, $"{key} must not be empty");
