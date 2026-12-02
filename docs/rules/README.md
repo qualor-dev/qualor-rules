@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 85 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 86 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -62,6 +62,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:python/unsafe-deserialization`](python/unsafe-deserialization.md) | Unsafe deserialization of HTTP request data (Python) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
 | [`qualor:python/unsafe-yaml-load`](python/unsafe-yaml-load.md) | Unsafe PyYAML loader executes arbitrary YAML tags (Python) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
 | [`qualor:python/weak-cipher`](python/weak-cipher.md) | Broken symmetric cipher or ECB mode (Python) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
+| [`qualor:python/weak-hash`](python/weak-hash.md) | Weak hash algorithm MD2, MD4, MD5 or SHA-1 (Python) | Hotspot | Low | [CWE-328](https://cwe.mitre.org/data/definitions/328.html) |
 | [`qualor:python/xpath-injection`](python/xpath-injection.md) | XPath expression built from HTTP request data (Python) | Issue | High | [CWE-643](https://cwe.mitre.org/data/definitions/643.html) |
 | [`qualor:python/xss`](python/xss.md) | HTML response built from HTTP request data (Python) | Issue | High | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:python/xxe`](python/xxe.md) | XML parser configured to resolve external entities (Python) | Issue | High | [CWE-611](https://cwe.mitre.org/data/definitions/611.html), [CWE-776](https://cwe.mitre.org/data/definitions/776.html) |

@@ -1,0 +1,117 @@
+rules:
+  - id: python.weak-hash
+    languages: [python]
+    severity: INFO
+    message: >-
+      MD2, MD4, MD5, and SHA-1 are cryptographically broken hash functions: practical collision
+      attacks exist. Review this use: a non-security checksum, ETag, or cache key is fine (pass
+      `usedforsecurity=False` to `hashlib` calls to document intent); signatures, tokens, and
+      integrity checks against tampering need SHA-256 or better (`hashlib.sha256`,
+      `hashes.SHA256()`, `SHA256.new()`), and passwords need a dedicated password hashing function.
+    metadata:
+      title: Weak hash algorithm MD2, MD4, MD5 or SHA-1 (Python)
+      quality: security
+      cwe: ['CWE-328']
+      owasp: ['A04:2025', 'A02:2021']
+      kind: hotspot
+      severity: low
+      confidence: high
+      frameworks: [hashlib, cryptography, pycryptodome]
+      sources:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/
+        - https://top10.owasp.org/2021/A02_2021-Cryptographic_Failures/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+        - https://docs.python.org/3/library/hashlib.html
+        - https://docs.python.org/3/library/hmac.html
+        - https://cryptography.io/en/latest/hazmat/primitives/cryptographic-hashes/
+        - https://cryptography.io/en/latest/hazmat/primitives/mac/hmac/
+        - https://cryptography.io/en/latest/hazmat/primitives/twofactor/
+        - https://pycryptodome.readthedocs.io/en/latest/src/hash/hash.html
+        - https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery
+        - https://docs.pytest.org/en/stable/reference/fixtures.html#conftest-py-sharing-fixtures-across-multiple-files
+      since: 2026.12.1
+    # Hotspot: weak cryptographic hash functions (MD2, MD4, MD5, SHA-1) in hashlib, cryptography,
+    # and PyCryptodome (Crypto.Hash and Cryptodome.Hash). Checksums, ETags, and cache keys are fine
+    # after review; hashlib's `usedforsecurity=False` marker explicitly opts out. HMAC uses
+    # (`hmac.new`/`HMAC`/`digest`, `cryptography` `HMAC`/`HOTP`/`TOTP`, and PyCryptodome `HMAC`)
+    # are excluded because HMAC-SHA1/MD5 is widely used for TOTP, webhooks, and OAuth signatures.
+    # Test code is out of scope (COVERAGE.md "Test code"): pytest discovery globs, conftest.py,
+    # Django's tests.py, and tests/ or test/ directories.
+    # Known limits (each has a `todo` line in the test file):
+    # - A dynamic algorithm name passed to `hashlib.new(alg_name, ...)` from a parameter or config
+    #   is not resolved (`todoruleid:`).
+    # - A hash constructor looked up dynamically (`getattr(hashlib, "md5")`) is not followed
+    #   (`todoruleid:`).
+    paths:
+      exclude: ['test_*.py', '*_test.py', 'conftest.py', 'tests.py', 'tests/', 'test/']
+    # Performance: top-level word gate matches files referencing hashlib, cryptography, Crypto, or
+    # Cryptodome and skips all other Python files before parsing.
+    patterns:
+      - pattern-regex: (?s)\A(?=.*?\b(?:hashlib|cryptography|Crypto|Cryptodome)\b).*\z
+      - pattern-either:
+          # hashlib: md5(), sha1(), and new("md2"|"md4"|"md5"|"sha"|"sha1"|"sha-1") without
+          # usedforsecurity=False (guarded by import hashlib and excluding local/parameter shadowing).
+          - patterns:
+              - pattern-inside: |
+                  import hashlib
+                  ...
+              - pattern-not-inside: |
+                  hashlib = $LOCAL
+                  ...
+              - pattern-not-inside: |
+                  def $FN(..., hashlib, ...):
+                      ...
+              - pattern-either:
+                  - patterns:
+                      - pattern: hashlib.md5(...)
+                      - pattern-not: hashlib.md5(..., usedforsecurity=False, ...)
+                  - patterns:
+                      - pattern: hashlib.sha1(...)
+                      - pattern-not: hashlib.sha1(..., usedforsecurity=False, ...)
+                  - patterns:
+                      - pattern-either:
+                          - pattern: hashlib.new("=~/^(?:md[245]|sha-?1?)$/i", ...)
+                          - pattern: hashlib.new(..., name="=~/^(?:md[245]|sha-?1?)$/i", ...)
+                      - pattern-not: hashlib.new(..., usedforsecurity=False, ...)
+          # cryptography: hashes.MD5() and hashes.SHA1(), excluding HMAC / HOTP / TOTP usage.
+          - patterns:
+              - pattern-either:
+                  - pattern: cryptography.hazmat.primitives.hashes.MD5(...)
+                  - pattern: cryptography.hazmat.primitives.hashes.SHA1(...)
+              - pattern-not-inside: cryptography.hazmat.primitives.hmac.HMAC(...)
+              - pattern-not-inside: cryptography.hazmat.primitives.twofactor.hotp.HOTP(...)
+              - pattern-not-inside: cryptography.hazmat.primitives.twofactor.totp.TOTP(...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.MD5(...)
+                  ...
+                  cryptography.hazmat.primitives.hmac.HMAC(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.hmac.HMAC(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.twofactor.hotp.HOTP(..., $ALG, ...)
+              - pattern-not-inside: |
+                  $ALG = cryptography.hazmat.primitives.hashes.SHA1(...)
+                  ...
+                  cryptography.hazmat.primitives.twofactor.totp.TOTP(..., $ALG, ...)
+          # PyCryptodome (Crypto.Hash and Cryptodome.Hash): MD2, MD4, MD5, SHA, SHA1, excluding HMAC.
+          - patterns:
+              - pattern-either:
+                  - pattern: Crypto.Hash.MD2.new(...)
+                  - pattern: Crypto.Hash.MD4.new(...)
+                  - pattern: Crypto.Hash.MD5.new(...)
+                  - pattern: Crypto.Hash.SHA.new(...)
+                  - pattern: Crypto.Hash.SHA1.new(...)
+              - pattern-not-inside: Crypto.Hash.HMAC.new(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: Cryptodome.Hash.MD2.new(...)
+                  - pattern: Cryptodome.Hash.MD4.new(...)
+                  - pattern: Cryptodome.Hash.MD5.new(...)
+                  - pattern: Cryptodome.Hash.SHA.new(...)
+                  - pattern: Cryptodome.Hash.SHA1.new(...)
+              - pattern-not-inside: Cryptodome.Hash.HMAC.new(...)
