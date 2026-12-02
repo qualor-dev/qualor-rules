@@ -23,6 +23,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v2"
+	fiberv3 "github.com/gofiber/fiber/v3"
 	"github.com/gorilla/mux"
 	"github.com/labstack/echo/v4"
 )
@@ -546,4 +548,166 @@ func LookAlikes(w http.ResponseWriter, r *http.Request) {
 func readConfig(name string) ([]byte, error) {
 	// ok: go.path-traversal
 	return os.ReadFile(filepath.Join("/etc/app", name))
+}
+
+// Fiber v2: direct accessors, *Parser binders, and SendFile/Download/SaveFile sinks.
+func FiberV2Files(c *fiber.Ctx) error {
+	// ruleid: go.path-traversal
+	c.SendFile(filepath.Join(baseDir, c.Params("name")))
+	// ruleid: go.path-traversal
+	c.SendFile(baseDir+"/"+c.Query("file"), true)
+	// ruleid: go.path-traversal
+	c.Download(filepath.Join(baseDir, c.FormValue("file")))
+	// ruleid: go.path-traversal
+	c.Download(filepath.Join(baseDir, c.Get("X-File")), "report.pdf")
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, c.Cookies("draft")))
+	// ruleid: go.path-traversal
+	os.ReadFile(filepath.Join(baseDir, string(c.Body())))
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, string(c.Request().Body())))
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, string(c.Request().Header.Peek("X-File"))))
+	upload, err := c.FormFile("file")
+	if err != nil {
+		return err
+	}
+	// ruleid: go.path-traversal
+	c.SaveFile(upload, filepath.Join(baseDir, c.FormValue("folder"), upload.Filename))
+	// FormFile passes the uploaded name through mime/multipart's filepath.Base.
+	// ok: go.path-traversal
+	c.SaveFile(upload, filepath.Join(baseDir, upload.Filename))
+	// The second argument of Download only sets the attachment filename header, not a disk path.
+	// ok: go.path-traversal
+	c.Download("static/report.pdf", c.Query("name"))
+	// ok: go.path-traversal
+	c.SendFile(filepath.Join(baseDir, filepath.Base(c.Params("name"))))
+	// ok: go.path-traversal
+	c.SendFile(fmt.Sprintf("%s/report-%d.pdf", baseDir, c.QueryInt("id")))
+	paramID, _ := c.ParamsInt("id")
+	// ok: go.path-traversal
+	c.Download(fmt.Sprintf("%s/doc-%d.pdf", baseDir, paramID))
+	var b1 Export
+	if err := c.BodyParser(&b1); err != nil {
+		return err
+	}
+	// ruleid: go.path-traversal
+	os.ReadFile(b1.Path)
+	// ok: go.path-traversal
+	os.Open(fmt.Sprintf("%s/export-%d.csv", baseDir, b1.Index))
+	var b2 Export
+	if c.QueryParser(&b2) == nil {
+		// ruleid: go.path-traversal
+		c.SendFile(b2.Path)
+	}
+	var b3 Export
+	c.ParamsParser(&b3)
+	// ruleid: go.path-traversal
+	os.Open(b3.Path)
+	var b4 Export
+	c.ReqHeaderParser(&b4)
+	// ruleid: go.path-traversal
+	os.Open(b4.Path)
+	var b5 Export
+	c.CookieParser(&b5)
+	// ruleid: go.path-traversal
+	os.Open(b5.Path)
+	p1 := new(Export)
+	c.BodyParser(p1)
+	// ruleid: go.path-traversal
+	os.Open(p1.Path)
+	p2 := &Export{}
+	c.QueryParser(p2)
+	// ruleid: go.path-traversal
+	os.Open(p2.Path)
+	p3 := new(Export)
+	c.ParamsParser(p3)
+	// ruleid: go.path-traversal
+	os.Open(p3.Path)
+	p4 := &Export{}
+	c.ReqHeaderParser(p4)
+	// ruleid: go.path-traversal
+	os.Open(p4.Path)
+	p5 := new(Export)
+	c.CookieParser(p5)
+	// ruleid: go.path-traversal
+	os.Open(p5.Path)
+	return nil
+}
+
+// Fiber v3: fiber.Ctx interface (non-pointer), unified c.Bind() API, and SendFile/Download/SaveFile.
+func FiberV3Files(c fiberv3.Ctx) error {
+	// ruleid: go.path-traversal
+	c.SendFile(filepath.Join(baseDir, c.Params("name")))
+	// ruleid: go.path-traversal
+	c.Download(filepath.Join(baseDir, c.Query("file")), "report.pdf")
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, string(c.Request().Body())))
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, string(c.Request().Header.Peek("X-File"))))
+	upload, err := c.FormFile("file")
+	if err != nil {
+		return err
+	}
+	// ruleid: go.path-traversal
+	c.SaveFile(upload, filepath.Join(baseDir, c.FormValue("folder"), upload.Filename))
+	// ok: go.path-traversal
+	c.SaveFile(upload, filepath.Join(baseDir, upload.Filename))
+	// ok: go.path-traversal
+	c.Download("static/report.pdf", c.Query("name"))
+	// Fiber v3 SendFile with an fs.FS (embed.FS / os.DirFS) rejects ".." paths.
+	// ok: go.path-traversal
+	c.SendFile(c.Params("name"), fiberv3.SendFile{FS: static})
+	// Nil FS still reads from the host filesystem.
+	// ruleid: go.path-traversal
+	c.SendFile(c.Params("name"), fiberv3.SendFile{FS: nil})
+	// ok: go.path-traversal
+	c.SendFile(fmt.Sprintf("%s/report-%d.pdf", baseDir, c.QueryInt("id")))
+	var in Export
+	if err := c.Bind().Body(&in); err != nil {
+		return err
+	}
+	// ruleid: go.path-traversal
+	os.Remove(in.Path)
+	// ok: go.path-traversal
+	os.Open(fmt.Sprintf("%s/export-%d.csv", baseDir, in.Index))
+	var auto Export
+	if c.Bind().WithAutoHandling().Query(&auto) == nil {
+		// ruleid: go.path-traversal
+		c.SendFile(auto.Path)
+	}
+	p1 := new(Export)
+	c.Bind().JSON(p1)
+	// ruleid: go.path-traversal
+	os.Open(p1.Path)
+	p2 := &Export{}
+	c.Bind().WithAutoHandling().All(p2)
+	// ruleid: go.path-traversal
+	os.Open(p2.Path)
+	// RespHeader reads response headers, not request input.
+	var r1 Export
+	c.Bind().RespHeader(&r1)
+	// ok: go.path-traversal
+	os.Open(r1.Path)
+	var r2 Export
+	c.Bind().WithAutoHandling().RespHeader(&r2)
+	// ok: go.path-traversal
+	os.Open(r2.Path)
+	pr1 := new(Export)
+	c.Bind().RespHeader(pr1)
+	// ok: go.path-traversal
+	os.Open(pr1.Path)
+	pr2 := &Export{}
+	c.Bind().WithAutoHandling().RespHeader(pr2)
+	// ok: go.path-traversal
+	os.Open(pr2.Path)
+	return nil
+}
+
+func TestFiberFiles(t *testing.T) {
+	app := fiber.New()
+	app.Get("/files/:name", func(c *fiber.Ctx) error {
+		// ok: go.path-traversal
+		return c.SendFile(filepath.Join("testdata", c.Params("name")))
+	})
 }

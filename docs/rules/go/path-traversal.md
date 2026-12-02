@@ -10,8 +10,9 @@
 <!-- begin: what-it-finds -->
 Data from the HTTP request that reaches the path of a file the server opens, creates, writes,
 removes or serves: `os.Open`, `os.OpenFile`, `os.Create`, `os.ReadFile`, `os.WriteFile`,
-`os.Remove`, `http.ServeFile`, and the file helpers of Gin and Echo, among others. Request data is
-followed through `net/http`, Gin, Echo, chi and gorilla/mux, including JSON bodies.
+`os.Remove`, `http.ServeFile`, and the file helpers of Gin, Echo and Fiber (`SendFile`, `Download`,
+`SaveFile`), among others. Request data is followed through `net/http`, Gin, Echo, Fiber, chi and
+gorilla/mux, including JSON bodies.
 
 Code inside a test (a function or method that takes a `*testing.T`, `*testing.B`, `*testing.F`,
 `*testing.M` or `testing.TB`, such as the handler of an `httptest` server a test helper starts) is
@@ -88,6 +89,7 @@ func Download(w http.ResponseWriter, r *http.Request) {
 - `os`
 - Gin
 - Echo
+- Fiber (Go)
 - chi
 - gorilla/mux
 
@@ -138,6 +140,12 @@ func Download(w http.ResponseWriter, r *http.Request) {
 - <https://echo.labstack.com/guide/request/>
 - <https://echo.labstack.com/guide/binding/>
 - <https://echo.labstack.com/guide/response/>
+- <https://docs.gofiber.io/api/ctx/>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.SendFile>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.Download>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx.SaveFile>
+- <https://pkg.go.dev/github.com/gofiber/fiber/v3>
 - <https://pkg.go.dev/github.com/go-chi/chi/v5>
 - <https://pkg.go.dev/github.com/gorilla/mux>
 - <https://pkg.go.dev/testing>
