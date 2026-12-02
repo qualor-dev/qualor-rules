@@ -248,12 +248,15 @@ rules:
       # (End of the shared Go source block; the items below are this rule's own.)
       # Keep RFC 4515 filter escaping (ldap.EscapeFilter) and RFC 4514 DN escaping (ldap.EscapeDN)
       # strictly distinct via taint labels: each clears only its matching sink family and remains
-      # reported if passed to the opposite sink family.
+      # reported if passed to the opposite sink family. Exact so a nested sink inside an argument
+      # is still reported.
       - label: ESC_FILTER
         requires: __SOURCE__
+        exact: true
         pattern: ldap.EscapeFilter(...)
       - label: ESC_DN
         requires: __SOURCE__
+        exact: true
         pattern: ldap.EscapeDN(...)
     pattern-propagators:
       # encoding/json: decoding a tainted body taints the value it fills.
@@ -315,6 +318,10 @@ rules:
               - pattern: 'ldap.SearchRequest{..., Filter: $FILTER, ...}'
               - pattern: '($REQ : *ldap.SearchRequest).Filter = $FILTER'
               - pattern: '($REQ : ldap.SearchRequest).Filter = $FILTER'
+          - pattern-not: ldap.NewSearchRequest($BASE, $SCOPE, $DEREF, $SIZE, $TIME, $TYPES, ldap.EscapeFilter(...), ...)
+          - pattern-not: 'ldap.SearchRequest{..., Filter: ldap.EscapeFilter(...), ...}'
+          - pattern-not: '($REQ : *ldap.SearchRequest).Filter = ldap.EscapeFilter(...)'
+          - pattern-not: '($REQ : ldap.SearchRequest).Filter = ldap.EscapeFilter(...)'
           - focus-metavariable: $FILTER
       - requires: (__SOURCE__ and not ESC_FILTER) or ESC_DN
         patterns:
@@ -322,29 +329,64 @@ rules:
               $REQ := ldap.NewSearchRequest(...)
               ...
           - pattern: $REQ.Filter = $FILTER
+          - pattern-not: $REQ.Filter = ldap.EscapeFilter(...)
           - focus-metavariable: $FILTER
       # LDAP distinguished name (DN) sinks: BaseDN, Add, Del, Modify, ModifyDN, Compare.
       # Escaped ONLY by ldap.EscapeDN (not ldap.EscapeFilter).
       - requires: (__SOURCE__ and not ESC_DN) or ESC_FILTER
         patterns:
           - pattern-either:
-              - pattern: ldap.NewSearchRequest($DN, $SCOPE, $DEREF, $SIZE, $TIME, $TYPES, $FILTER, ...)
-              - pattern: 'ldap.SearchRequest{..., BaseDN: $DN, ...}'
-              - pattern: '($REQ : *ldap.SearchRequest).BaseDN = $DN'
-              - pattern: '($REQ : ldap.SearchRequest).BaseDN = $DN'
-              - pattern: ldap.NewAddRequest($DN, ...)
-              - pattern: 'ldap.AddRequest{..., DN: $DN, ...}'
-              - pattern: ldap.NewDelRequest($DN, ...)
-              - pattern: 'ldap.DelRequest{..., DN: $DN, ...}'
-              - pattern: ldap.NewModifyRequest($DN, ...)
-              - pattern: 'ldap.ModifyRequest{..., DN: $DN, ...}'
-              - pattern: ldap.NewModifyDNRequest($DN, $RDN, $DELOLD, $SUP)
-              - pattern: ldap.NewModifyDNRequest($OLD, $DN, $DELOLD, $SUP)
-              - pattern: ldap.NewModifyDNRequest($OLD, $RDN, $DELOLD, $DN)
-              - pattern: 'ldap.ModifyDNRequest{..., DN: $DN, ...}'
-              - pattern: 'ldap.ModifyDNRequest{..., NewRDN: $DN, ...}'
-              - pattern: 'ldap.ModifyDNRequest{..., NewSuperior: $DN, ...}'
-              - pattern: '($C : *ldap.Conn).Compare($DN, ...)'
+              - patterns:
+                  - pattern: ldap.NewSearchRequest($DN, $SCOPE, $DEREF, $SIZE, $TIME, $TYPES, $FILTER, ...)
+                  - pattern-not: ldap.NewSearchRequest(ldap.EscapeDN(...), ...)
+              - patterns:
+                  - pattern: 'ldap.SearchRequest{..., BaseDN: $DN, ...}'
+                  - pattern-not: 'ldap.SearchRequest{..., BaseDN: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: '($REQ : *ldap.SearchRequest).BaseDN = $DN'
+                  - pattern-not: '($REQ : *ldap.SearchRequest).BaseDN = ldap.EscapeDN(...)'
+              - patterns:
+                  - pattern: '($REQ : ldap.SearchRequest).BaseDN = $DN'
+                  - pattern-not: '($REQ : ldap.SearchRequest).BaseDN = ldap.EscapeDN(...)'
+              - patterns:
+                  - pattern: ldap.NewAddRequest($DN, ...)
+                  - pattern-not: ldap.NewAddRequest(ldap.EscapeDN(...), ...)
+              - patterns:
+                  - pattern: 'ldap.AddRequest{..., DN: $DN, ...}'
+                  - pattern-not: 'ldap.AddRequest{..., DN: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: ldap.NewDelRequest($DN, ...)
+                  - pattern-not: ldap.NewDelRequest(ldap.EscapeDN(...), ...)
+              - patterns:
+                  - pattern: 'ldap.DelRequest{..., DN: $DN, ...}'
+                  - pattern-not: 'ldap.DelRequest{..., DN: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: ldap.NewModifyRequest($DN, ...)
+                  - pattern-not: ldap.NewModifyRequest(ldap.EscapeDN(...), ...)
+              - patterns:
+                  - pattern: 'ldap.ModifyRequest{..., DN: $DN, ...}'
+                  - pattern-not: 'ldap.ModifyRequest{..., DN: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: ldap.NewModifyDNRequest($DN, $RDN, $DELOLD, $SUP)
+                  - pattern-not: ldap.NewModifyDNRequest(ldap.EscapeDN(...), $RDN, $DELOLD, $SUP)
+              - patterns:
+                  - pattern: ldap.NewModifyDNRequest($OLD, $DN, $DELOLD, $SUP)
+                  - pattern-not: ldap.NewModifyDNRequest($OLD, ldap.EscapeDN(...), $DELOLD, $SUP)
+              - patterns:
+                  - pattern: ldap.NewModifyDNRequest($OLD, $RDN, $DELOLD, $DN)
+                  - pattern-not: ldap.NewModifyDNRequest($OLD, $RDN, $DELOLD, ldap.EscapeDN(...))
+              - patterns:
+                  - pattern: 'ldap.ModifyDNRequest{..., DN: $DN, ...}'
+                  - pattern-not: 'ldap.ModifyDNRequest{..., DN: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: 'ldap.ModifyDNRequest{..., NewRDN: $DN, ...}'
+                  - pattern-not: 'ldap.ModifyDNRequest{..., NewRDN: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: 'ldap.ModifyDNRequest{..., NewSuperior: $DN, ...}'
+                  - pattern-not: 'ldap.ModifyDNRequest{..., NewSuperior: ldap.EscapeDN(...), ...}'
+              - patterns:
+                  - pattern: '($C : *ldap.Conn).Compare($DN, ...)'
+                  - pattern-not: '($C : *ldap.Conn).Compare(ldap.EscapeDN(...), ...)'
           - focus-metavariable: $DN
       - requires: (__SOURCE__ and not ESC_DN) or ESC_FILTER
         patterns:
@@ -352,4 +394,20 @@ rules:
               $REQ := ldap.NewSearchRequest(...)
               ...
           - pattern: $REQ.BaseDN = $DN
+          - pattern-not: $REQ.BaseDN = ldap.EscapeDN(...)
+          - focus-metavariable: $DN
+      - requires: (__SOURCE__ and not ESC_DN) or ESC_FILTER
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $C, $ERR := ldap.DialURL(...)
+                  ...
+              - pattern-inside: |
+                  $C, $ERR := ldap.Dial(...)
+                  ...
+              - pattern-inside: |
+                  $C, $ERR := ldap.DialTLS(...)
+                  ...
+          - pattern: $C.Compare($DN, ...)
+          - pattern-not: $C.Compare(ldap.EscapeDN(...), ...)
           - focus-metavariable: $DN

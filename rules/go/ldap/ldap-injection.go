@@ -74,6 +74,21 @@ func (h *DirectoryHandler) NetHTTPHandlers(w http.ResponseWriter, r *http.Reques
 	badEsc4 := ldap.NewSearchRequest(fmt.Sprintf("uid=%s,ou=%s,dc=example,dc=com", ldap.EscapeDN(uid), ldap.EscapeFilter(ou)), ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(objectClass=person)", []string{"dn"}, nil)
 	_, _, _, _ = badEsc1, badEsc2, badEsc3, badEsc4
 
+	// Exact ESC_FILTER and ESC_DN: direct escaped calls stay clean, wrong escapers fire,
+	// and nested sinks inside escaper arguments still fire.
+	// ok: go.ldap-injection
+	_ = ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, ldap.EscapeFilter(uid), []string{"dn"}, nil)
+	// ok: go.ldap-injection
+	_ = ldap.NewSearchRequest(ldap.EscapeDN(ou), ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(objectClass=person)", []string{"dn"}, nil)
+	// ruleid: go.ldap-injection
+	_ = ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, ldap.EscapeDN(uid), []string{"dn"}, nil)
+	// ruleid: go.ldap-injection
+	_ = ldap.NewSearchRequest(ldap.EscapeFilter(ou), ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(objectClass=person)", []string{"dn"}, nil)
+	// ruleid: go.ldap-injection
+	_ = ldap.EscapeFilter(func() string { _ = ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+uid+")", nil, nil); return uid }())
+	// ruleid: go.ldap-injection
+	_ = ldap.EscapeDN(func() string { _ = ldap.NewAddRequest("uid="+uid+",dc=example,dc=com", nil); return uid }())
+
 	// Struct literal ldap.SearchRequest (value and pointer) and field assignments.
 	// ruleid: go.ldap-injection
 	lit1 := &ldap.SearchRequest{BaseDN: "dc=example,dc=com", Filter: "(uid=" + r.PostFormValue("uid") + ")"}
@@ -159,6 +174,25 @@ func (h *DirectoryHandler) NetHTTPHandlers(w http.ResponseWriter, r *http.Reques
 	_, _ = h.conn.Compare(dn, "member", "alice")
 	// ok: go.ldap-injection
 	_, _ = h.conn.Compare(safeDN, "member", uid)
+
+	// Local connections from ldap.DialURL, ldap.Dial, and ldap.DialTLS calling Compare.
+	cURL, _ := ldap.DialURL("ldaps://ldap.example.com:636")
+	// ruleid: go.ldap-injection
+	_, _ = cURL.Compare(dn, "member", "alice")
+	// ruleid: go.ldap-injection
+	_, _ = cURL.Compare(wrongDN, "member", "alice")
+	// ok: go.ldap-injection
+	_, _ = cURL.Compare(safeDN, "member", "alice")
+	// ok: go.ldap-injection
+	_, _ = cURL.Compare(ldap.EscapeDN(uid), "member", "alice")
+
+	cDial, _ := ldap.Dial("tcp", "ldap.example.com:389")
+	// ruleid: go.ldap-injection
+	_, _ = cDial.Compare(dn, "member", "alice")
+
+	cTLS, _ := ldap.DialTLS("tcp", "ldap.example.com:636", nil)
+	// ruleid: go.ldap-injection
+	_, _ = cTLS.Compare(dn, "member", "alice")
 
 	// JSON decoded struct: string fields taint, numeric fields are clean.
 	var body UserLookup
