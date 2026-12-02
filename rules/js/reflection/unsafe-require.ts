@@ -369,7 +369,7 @@ app.get('/safe', async (req: ExpressRequest, res: Response) => {
     // ok: js.unsafe-require
     require(`./plugins/${name}`);
   }
-  if (ALLOWED_NAMES.includes(name as any)) {
+  if (ALLOWED_NAMES.includes(name)) {
     // ok: js.unsafe-require
     await import(`./plugins/${name}`);
   }
@@ -455,7 +455,7 @@ app.get('/safe/guard-hasown-throw-block', (req: ExpressRequest, res: Response) =
 
 app.get('/safe/guard-includes', (req: ExpressRequest, res: Response) => {
   const name = String(req.query.name);
-  if (!ALLOWED_NAMES.includes(name as any)) return res.status(400).end();
+  if (!ALLOWED_NAMES.includes(name)) return res.status(400).end();
   // ok: js.unsafe-require
   require(`./plugins/${name}`);
   res.end();
@@ -463,7 +463,7 @@ app.get('/safe/guard-includes', (req: ExpressRequest, res: Response) => {
 
 app.get('/safe/guard-includes-block', (req: ExpressRequest, res: Response) => {
   const name = String(req.query.name);
-  if (!ALLOWED_NAMES.includes(name as any)) {
+  if (!ALLOWED_NAMES.includes(name)) {
     return res.status(400).end();
   }
   // ok: js.unsafe-require
@@ -503,6 +503,32 @@ app.get('/unsafe/allowlist-bypasses', (req: ExpressRequest, res: Response) => {
   // ruleid: js.unsafe-require
   const nested = PLUGIN_MAP[require(name) as keyof typeof PLUGIN_MAP];
   void nested;
+
+  // Sinks nested inside numeric sanitizers (verifies exact: true on all 5 numeric sanitizers)
+  // ruleid: js.unsafe-require
+  void Number.parseInt(require(name), 10);
+  // ruleid: js.unsafe-require
+  void Number.parseFloat(require(name));
+  // ruleid: js.unsafe-require
+  void parseInt(require(name), 10);
+  // ruleid: js.unsafe-require
+  void parseFloat(require(name));
+  // ruleid: js.unsafe-require
+  void Number(require(name));
+
+  // Sinks nested inside guard conditions (verifies identifier-only $KEY and exact: true)
+  // ruleid: js.unsafe-require
+  if (Object.hasOwn(PLUGIN_MAP, require(name))) {
+    res.write('ok');
+  }
+  // ruleid: js.unsafe-require
+  if (ALLOWED_NAMES.includes(require(name))) {
+    res.write('ok');
+  }
+  // ruleid: js.unsafe-require
+  if (ALLOWED_SET.has(require(name))) {
+    res.write('ok');
+  }
 
   // Mutated allow-lists must NOT sanitize
   MUT_OBJ_INDEX['x'] = name;
@@ -599,7 +625,7 @@ app.get('/unsafe/allowlist-bypasses', (req: ExpressRequest, res: Response) => {
     require(name);
   }
 
-  if (ALLOWED_NAMES.includes(name as any)) {
+  if (ALLOWED_NAMES.includes(name)) {
     // ok: js.unsafe-require
     require(`./plugins/${name}`);
   } else {
@@ -630,7 +656,7 @@ app.get('/unsafe/allowlist-bypasses', (req: ExpressRequest, res: Response) => {
     // ruleid: js.unsafe-require
     require(name);
   }
-  if (ALLOWED_NAMES.includes(name as any)) {
+  if (ALLOWED_NAMES.includes(name)) {
     name = String(req.query.other);
     // ruleid: js.unsafe-require
     require(name);
@@ -642,13 +668,31 @@ app.get('/unsafe/allowlist-bypasses', (req: ExpressRequest, res: Response) => {
     require(name);
   }
 
+  // Non-literal const tables/arrays and non-membership methods (e.g. indexOf returns -1, truthy)
+  const dynTable = { a: name };
+  // ruleid: js.unsafe-require
+  require(dynTable['a']);
+  if (Object.hasOwn(dynTable, name)) {
+    // ruleid: js.unsafe-require
+    require(name);
+  }
+  const dynList = [name];
+  if (dynList.includes(name)) {
+    // ruleid: js.unsafe-require
+    require(name);
+  }
+  if (ALLOWED_NAMES.indexOf(name)) {
+    // ruleid: js.unsafe-require
+    require(name);
+  }
+
   res.end();
 });
 
 // Reassignment after each early-return / early-throw guard
 app.get('/unsafe/reassign-after-guard', (req: ExpressRequest, res: Response) => {
   let name = String(req.query.name);
-  if (!ALLOWED_NAMES.includes(name as any)) return res.status(400).end();
+  if (!ALLOWED_NAMES.includes(name)) return res.status(400).end();
   name = String(req.query.other);
   // ruleid: js.unsafe-require
   require(name);
@@ -749,5 +793,17 @@ app.get('/limit/eq-guard', (req: ExpressRequest, res: Response) => {
     // todook: js.unsafe-require
     require(`./plugins/${name}`);
   }
+  res.end();
+});
+
+// Limit: multi-statement early-return guard blocks are not recognised as sanitizers.
+app.get('/limit/multi-stmt-guard', (req: ExpressRequest, res: Response) => {
+  const name = String(req.query.name);
+  if (!Object.hasOwn(PLUGIN_MAP, name)) {
+    res.status(400);
+    return res.end();
+  }
+  // todook: js.unsafe-require
+  require(`./plugins/${name}`);
   res.end();
 });

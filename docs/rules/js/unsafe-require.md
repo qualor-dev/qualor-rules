@@ -92,11 +92,12 @@ app.get('/export', (req, res) => {
 
 <!-- begin: known-limits -->
 - Flows are followed within one file (helpers in other modules are not traced).
-- Allow-list tables imported from another module and direct equality checks
-  (`if (name === 'csv' || name === 'pdf')`) are not recognised as sanitizers.
-- Handlers whose second parameter is not a recognised response name (`(request, out)`),
-  destructured parameters with default values (`({ query = {} }, res)`), destructured NestJS
-  parameter decorators (`@Body() { mod }`), and `next/headers` are not traced as sources.
+- Allow-list tables imported from another module, direct equality checks
+  (`if (name === 'csv' || name === 'pdf')`), and multi-statement early-return guard blocks
+  (`if (!Object.hasOwn(table, key)) { res.status(400); return res.end(); }`) are not recognised
+  as sanitizers.
+- Handlers whose second parameter is not a recognised response name (`(request, out)`) and
+  destructured parameters with default values (`({ query = {} }, res)`) are not traced as sources.
 <!-- end: known-limits -->
 
 ## References
