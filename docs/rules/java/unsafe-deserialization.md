@@ -11,7 +11,8 @@
 HTTP request data read with Java serialization: `readObject()` (and similar reads) on an
 `ObjectInputStream` or `XMLDecoder` created over request data in the same method, and the
 `SerializationUtils` wrappers of Apache Commons Lang and Spring. The request data may be the body
-of a servlet request, an uploaded file, or the raw body of a Spring MVC or Jakarta REST handler.
+of a servlet request, an uploaded file, or the raw body of a Spring MVC, Spring WebFlux or Jakarta
+REST handler.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -95,6 +96,7 @@ public class CartServlet extends HttpServlet {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 - Java serialization (ObjectInputStream)
 - java.beans.XMLDecoder
@@ -105,6 +107,8 @@ public class CartServlet extends HttpServlet {
 - A handler parameter without an annotation is not a source, except the raw body (an `InputStream`
   or `Reader` parameter, a Spring `HttpEntity` or `RequestEntity`); a Spring `MultipartFile`
   without an annotation (`@RequestParam` or `@RequestPart`) is missed.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Only a stream created as `ObjectInputStream` or `XMLDecoder` in the same method is followed; one
   opened by a helper is missed. A named subclass of `ObjectInputStream` is never reported, and an
   anonymous subclass counts as safe when its `resolveClass` throws, even if it rejects only a few
@@ -139,6 +143,13 @@ public class CartServlet extends HttpServlet {
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuilder.html>
 - <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/StringBuffer.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
