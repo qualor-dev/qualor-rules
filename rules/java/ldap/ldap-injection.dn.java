@@ -3,7 +3,12 @@ package com.acme.directory.dn;
 import static org.springframework.ldap.query.LdapQueryBuilder.query;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Hashtable;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import javax.naming.Context;
@@ -141,13 +146,73 @@ class DnServlet extends HttpServlet {
             // ok: java.ldap-injection
             dirCtx.lookup(LdapEncoder.nameEncode(uid));
             // ok: java.ldap-injection
+            dirCtx.unbind(LdapEncoder.nameEncode(uid));
+            // ok: java.ldap-injection
+            dirCtx.list(LdapEncoder.nameEncode(ou));
+            // ok: java.ldap-injection
+            dirCtx.bind(LdapEncoder.nameEncode(uid), null, new BasicAttributes());
+            // ok: java.ldap-injection
             dirCtx.lookup(safeDnRdn);
+            // ok: java.ldap-injection
+            dirCtx.lookup(Rdn.escapeValue(uid));
             // ok: java.ldap-injection
             dirCtx.lookup(Rdn.escapeValue(uid).toString());
             // ok: java.ldap-injection
             dirCtx.lookup(safeDnEsapi);
             // ok: java.ldap-injection
+            dirCtx.lookup(ESAPI.encoder().encodeForDN(uid));
+            // ok: java.ldap-injection
             dirCtx.lookup(safeDnEncVar);
+            // ok: java.ldap-injection
+            dirCtx.lookup(encoder.encodeForDN(uid));
+            // Direct LdapNameBuilder...build() and builder.build() passed to JNDI DN sinks:
+            // ok: java.ldap-injection
+            dirCtx.lookup(LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", uid).build());
+            // ok: java.ldap-injection
+            dirCtx.unbind(LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", uid).build());
+            // ok: java.ldap-injection
+            dirCtx.list(LdapNameBuilder.newInstance("dc=example,dc=com").add("ou", ou).build());
+            // ok: java.ldap-injection
+            dirCtx.bind(LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", uid).build(), null, new BasicAttributes());
+            // ok: java.ldap-injection
+            dirCtx.search(LdapNameBuilder.newInstance("dc=example,dc=com").add("ou", ou).build(), "(objectClass=person)", controls);
+            LdapNameBuilder typedDnNb = LdapNameBuilder.newInstance("dc=example,dc=com");
+            typedDnNb.add("uid", uid);
+            // ok: java.ldap-injection
+            dirCtx.lookup(typedDnNb.build());
+            var varDnNb = LdapNameBuilder.newInstance("dc=example,dc=com");
+            varDnNb.add("uid", uid);
+            // ok: java.ldap-injection
+            dirCtx.unbind(varDnNb.build());
+            // Direct DN escapers and builders in rename (both arg 0 and arg 1):
+            // ok: java.ldap-injection
+            dirCtx.rename(LdapEncoder.nameEncode(uid), "uid=fixed," + BASE);
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, LdapEncoder.nameEncode(newUid));
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, Rdn.escapeValue(newUid));
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, ESAPI.encoder().encodeForDN(newUid));
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, encoder.encodeForDN(newUid));
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", newUid).build());
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, typedDnNb.build());
+            // ok: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, varDnNb.build());
+            // rename with one escaped arg and one raw arg MUST STILL FIRE on the raw arg:
+            // ruleid: java.ldap-injection
+            dirCtx.rename(LdapEncoder.nameEncode(uid), newDn);
+            // ruleid: java.ldap-injection
+            dirCtx.rename(dn, LdapEncoder.nameEncode(newUid));
+            // Direct filter escapers passed to JNDI search:
+            // ok: java.ldap-injection
+            dirCtx.search(BASE, LdapEncoder.filterEncode(uid), controls);
+            // ok: java.ldap-injection
+            dirCtx.search(BASE, ESAPI.encoder().encodeForLDAP(uid), controls);
+            // ok: java.ldap-injection
+            dirCtx.search(BASE, encoder.encodeForLDAP(uid), controls);
             // ok: java.ldap-injection
             dirCtx.search("ou=" + LdapEncoder.nameEncode(ou) + ",dc=example,dc=com", "(uid=" + LdapEncoder.filterEncode(uid) + ")", controls);
             // ok: java.ldap-injection
@@ -156,18 +221,57 @@ class DnServlet extends HttpServlet {
             dirCtx.lookup("uid=" + Integer.parseInt(request.getParameter("id")) + "," + BASE);
             // ok: java.ldap-injection
             dirCtx.lookup("uid=alice," + BASE);
+            // Direct DN escapers passed to new LdapName(String):
+            // ok: java.ldap-injection
+            new LdapName(LdapEncoder.nameEncode(uid));
+            // ok: java.ldap-injection
+            new LdapName(Rdn.escapeValue(uid));
+            // ok: java.ldap-injection
+            new LdapName(ESAPI.encoder().encodeForDN(uid));
+            // ok: java.ldap-injection
+            new LdapName(encoder.encodeForDN(uid));
             // ok: java.ldap-injection
             LdapName safeFromRdns = new LdapName(List.of(new Rdn("uid", uid)));
             // ok: java.ldap-injection
             dirCtx.lookup(safeFromRdns);
-            // List<Rdn> overload takes parsed Rdn objects, not raw DN text.
+            // List<Rdn> and List/Collection subtypes & factories take parsed Rdn objects, not raw DN text.
             List<Rdn> parsedRdns = com.acme.other.RdnHelper.fromUid(uid);
             // ok: java.ldap-injection
             new LdapName(parsedRdns);
-            // Unrelated .build() MUST NOT be treated as LdapNameBuilder.build()!
+            ArrayList<Rdn> arrayRdns = com.acme.other.RdnHelper.arrayFromUid(uid);
+            // ok: java.ldap-injection
+            new LdapName(arrayRdns);
+            LinkedList<Rdn> linkedRdns = com.acme.other.RdnHelper.linkedFromUid(uid);
+            // ok: java.ldap-injection
+            new LdapName(linkedRdns);
+            Collection<Rdn> collRdns = com.acme.other.RdnHelper.collFromUid(uid);
+            // ok: java.ldap-injection
+            new LdapName(collRdns);
+            // ok: java.ldap-injection
+            new LdapName(new ArrayList<>(collRdns));
+            // ok: java.ldap-injection
+            new LdapName(new LinkedList<>(collRdns));
+            Rdn externalRdn = com.acme.other.RdnHelper.oneFromUid(uid);
+            // ok: java.ldap-injection
+            new LdapName(List.of(externalRdn));
+            // ok: java.ldap-injection
+            new LdapName(Arrays.asList(externalRdn));
+            // ok: java.ldap-injection
+            new LdapName(Collections.singletonList(externalRdn));
+            // Unrelated .build() MUST NOT be treated as LdapNameBuilder.build() (both stored and direct)!
             String unrelatedBuilt = com.acme.other.CustomDnBuilder.of(uid).build();
             // ruleid: java.ldap-injection
             dirCtx.lookup(unrelatedBuilt);
+            com.acme.other.CustomDnBuilder customBuilder = com.acme.other.CustomDnBuilder.of(uid);
+            // ruleid: java.ldap-injection
+            dirCtx.lookup(customBuilder.build());
+            // ruleid: java.ldap-injection
+            dirCtx.rename("uid=fixed," + BASE, customBuilder.build());
+            // Tainted base or raw add() inside direct LdapNameBuilder...build() passed to lookup MUST STILL FIRE!
+            // ruleid: java.ldap-injection
+            dirCtx.lookup(LdapNameBuilder.newInstance("ou=" + ou + "," + BASE).add("uid", uid).build());
+            // ruleid: java.ldap-injection
+            dirCtx.lookup(LdapNameBuilder.newInstance(BASE).add("ou=" + ou).build());
             // Constant DN with tainted attribute value in bind/modifyAttributes is safe.
             // ok: java.ldap-injection
             dirCtx.bind("uid=fixed," + BASE, uid, new BasicAttributes("cn", uid));
@@ -209,7 +313,8 @@ class DnServlet extends HttpServlet {
             // ruleid: java.ldap-injection
             dirCtx.lookup("uid=" + LdapEncoder.nameEncode(uid) + ",ou=" + LdapEncoder.filterEncode(ou) + ",dc=example,dc=com");
 
-            // Exact sanitizers: nested sinks inside sanitizer arguments MUST NOT be suppressed!
+            // Exact sanitizers: nested sinks inside sanitizer arguments MUST NOT be suppressed
+            // (both standalone and when the escaper result is passed directly to an outer sink)!
             LdapEncoder.filterEncode(((java.util.function.Supplier<String>) () -> {
                 try {
                     // ruleid: java.ldap-injection
@@ -217,13 +322,13 @@ class DnServlet extends HttpServlet {
                 } catch (NamingException ignored) { }
                 return uid;
             }).get());
-            LdapEncoder.nameEncode(((java.util.function.Supplier<String>) () -> {
+            dirCtx.lookup(LdapEncoder.nameEncode(((java.util.function.Supplier<String>) () -> {
                 try {
                     // ruleid: java.ldap-injection
                     dirCtx.lookup("uid=" + uid + "," + BASE);
                 } catch (NamingException ignored) { }
                 return uid;
-            }).get());
+            }).get()));
 
             // Known limit: mixing an escaped value and a raw value with the SAME escaper merges labels.
             // todoruleid: java.ldap-injection
@@ -307,19 +412,50 @@ class SpringLdapDnController {
         multiBad.add("ou=" + ou);
         // ruleid: java.ldap-injection
         multiBad.add(attr, "bob");
+        // ruleid: java.ldap-injection
+        injectedNameBuilder.add("ou=" + ou);
+        // ruleid: java.ldap-injection
+        injectedNameBuilder.add(attr, "bob");
+        var varBadNb = LdapNameBuilder.newInstance("dc=example,dc=com");
+        // ruleid: java.ldap-injection
+        varBadNb.add("ou=" + ou);
+        // ruleid: java.ldap-injection
+        varBadNb.add(attr, "fixed");
+        // Unrelated .add(...) on a List MUST NOT fire as LdapNameBuilder.add(...)!
+        List<String> plainList = new ArrayList<>();
+        // ok: java.ldap-injection
+        plainList.add(uid);
 
-        // Safe: LdapNameBuilder.newInstance("const").add("const", x).build() (chained and multi-statement).
+        // Safe: LdapNameBuilder.newInstance("const").add("const", x).build() (chained, multi-statement, and direct).
         Name safeBuilt = LdapNameBuilder.newInstance("dc=example,dc=com").add("ou", "people").add("uid", uid).build();
         // ok: java.ldap-injection
         ldapTemplate.lookup(safeBuilt);
         // ok: java.ldap-injection
+        ldapTemplate.lookup(LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", uid).build());
+        // ok: java.ldap-injection
+        ldapTemplate.unbind(LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", uid).build());
+        // ok: java.ldap-injection
         ldapTemplate.findByDn(safeBuilt, Object.class);
         // ok: java.ldap-injection
+        ldapTemplate.findByDn(LdapNameBuilder.newInstance("dc=example,dc=com").add("uid", uid).build(), Object.class);
+        // ok: java.ldap-injection
+        ldapTemplate.search(LdapNameBuilder.newInstance("dc=example,dc=com").add("ou", ou).build(), "(objectClass=person)", CN);
+        // ok: java.ldap-injection
         ldapTemplate.search(query().base(safeBuilt).where("uid").is(uid), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().base(LdapNameBuilder.newInstance("dc=example,dc=com").add("ou", ou).build()).where("uid").is(uid), CN);
+        // ok: java.ldap-injection
+        ldapClient.search().query(q -> q.base(LdapNameBuilder.newInstance("dc=example,dc=com").add("ou", ou).build()).where("uid").is(uid)).toList(CN);
+        // ok: java.ldap-injection
+        ldapClient.search().query(q -> q.base(LdapEncoder.nameEncode(ou)).where("uid").is(uid)).toList(CN);
         injectedNameBuilder.add("uid", uid);
         Name safeTypedName = injectedNameBuilder.build();
         // ok: java.ldap-injection
         ldapTemplate.lookup(safeTypedName);
+        // ok: java.ldap-injection
+        ldapTemplate.findByDn(injectedNameBuilder.build(), Object.class);
+        // ok: java.ldap-injection
+        ldapTemplate.rename("uid=fixed,ou=people", injectedNameBuilder.build());
         var safeVarBuilder = LdapNameBuilder.newInstance("dc=example,dc=com");
         safeVarBuilder.add("uid", uid);
         Name safeVarName = safeVarBuilder.build();
@@ -327,6 +463,54 @@ class SpringLdapDnController {
         ldapTemplate.lookup(safeVarName);
         // ok: java.ldap-injection
         ldapTemplate.unbind(safeVarBuilder.build());
+        // ok: java.ldap-injection
+        ldapTemplate.findByDn(safeVarBuilder.build(), Object.class);
+        // ok: java.ldap-injection
+        ldapTemplate.lookup(LdapEncoder.nameEncode(uid));
+        // ok: java.ldap-injection
+        ldapTemplate.lookup(Rdn.escapeValue(uid));
+        // ok: java.ldap-injection
+        ldapTemplate.lookup(ESAPI.encoder().encodeForDN(uid));
+        Encoder springEnc = ESAPI.encoder();
+        // ok: java.ldap-injection
+        ldapTemplate.lookup(springEnc.encodeForDN(uid));
+        // Direct filter escapers on LdapTemplate, LdapQueryBuilder.filter, and HardcodedFilter:
+        // ok: java.ldap-injection
+        ldapTemplate.search("ou=people", LdapEncoder.filterEncode(uid), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search("ou=people", ESAPI.encoder().encodeForLDAP(uid), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search("ou=people", springEnc.encodeForLDAP(uid), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(LdapEncoder.filterEncode(uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(ESAPI.encoder().encodeForLDAP(uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(springEnc.encodeForLDAP(uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(new EqualsFilter("uid", uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(new GreaterThanOrEqualsFilter("age", uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(new LessThanOrEqualsFilter("age", uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(new LikeFilter("cn", uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(new WhitespaceWildcardsFilter("cn", uid)), CN);
+        // ok: java.ldap-injection
+        ldapTemplate.search(query().filter(new ProximityFilter("cn", uid)), CN);
+        // ok: java.ldap-injection
+        new org.springframework.ldap.filter.HardcodedFilter(LdapEncoder.filterEncode(uid));
+        // ok: java.ldap-injection
+        new org.springframework.ldap.filter.HardcodedFilter(ESAPI.encoder().encodeForLDAP(uid));
+        // ok: java.ldap-injection
+        new org.springframework.ldap.filter.HardcodedFilter(springEnc.encodeForLDAP(uid));
+        // Unsafe call after safeVarBuilder MUST still fire (var builder exclusion stays scoped).
+        com.acme.other.CustomDnBuilder springCustomNb = com.acme.other.CustomDnBuilder.of(uid);
+        // ruleid: java.ldap-injection
+        ldapTemplate.lookup(springCustomNb.build());
+        // ruleid: java.ldap-injection
+        ldapTemplate.rename("uid=fixed,ou=people", newDn);
 
         // Safe: LdapNameBuilder result passed to a FILTER sink MUST STILL FIRE (RFC 4514 != RFC 4515)!
         // ruleid: java.ldap-injection

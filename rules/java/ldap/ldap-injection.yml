@@ -431,19 +431,24 @@ rules:
       # four-argument form are escaped by JNDI and are not a sink.
       - requires: (__SOURCE__ and not ESC_FILTER) or ESC_DN
         patterns:
-          - pattern-either:
-              - pattern: (javax.naming.directory.DirContext $C).search($N, $F, $X, ...)
-              - pattern: (javax.naming.directory.InitialDirContext $C).search($N, $F, $X, ...)
-              - pattern: (javax.naming.ldap.LdapContext $C).search($N, $F, $X, ...)
-              - pattern: (javax.naming.ldap.InitialLdapContext $C).search($N, $F, $X, ...)
-              - pattern: (javax.naming.event.EventDirContext $C).search($N, $F, $X, ...)
-              # A context created in place or declared with `var` from a constructor has the
-              # constructor's type; one declared with `var` from a Spring ContextSource has none.
-              - patterns:
-                  - pattern-inside: |
-                      $C = (org.springframework.ldap.core.ContextSource $CS).$GETCTX(...);
-                      ...
-                  - pattern: $C.search($N, $F, $X, ...)
+          - pattern: $C.search($N, $F, $X, ...)
+          - pattern-not:
+              patterns:
+                - pattern: $C.search($N, $F, $X, ...)
+                - pattern-not:
+                    patterns:
+                      - pattern: $C.search($N, $F, $X, ...)
+                      - metavariable-type:
+                          metavariable: $C
+                          types:
+                            - javax.naming.directory.DirContext
+                            - javax.naming.directory.InitialDirContext
+                            - javax.naming.ldap.LdapContext
+                            - javax.naming.ldap.InitialLdapContext
+                            - javax.naming.event.EventDirContext
+                - pattern-not-inside: |
+                    $C = (org.springframework.ldap.core.ContextSource $CS).$GETCTX(...);
+                    ...
           # search(name, matchingAttributes, attributesToReturn) matches attribute values: the
           # Attributes argument is no filter. It is the only three-argument search whose third
           # argument is a String[] (the filter forms take SearchControls), so either a declared
@@ -456,6 +461,12 @@ rules:
           - pattern-not: $C.search($N, $F, (java.lang.String[] $X))
           - pattern-not: $C.search($N, $F, (String[]) $CAST)
           - pattern-not: $C.search($N, $F, $L.toArray(...))
+          # Direct matching filter escapers (exact: true labels attach after direct sink check).
+          - pattern-not:
+              pattern-either: &filter-arg1-esc
+                - pattern: $C.$M($N, org.springframework.ldap.support.LdapEncoder.filterEncode(...), ...)
+                - pattern: $C.$M($N, org.owasp.esapi.ESAPI.encoder().encodeForLDAP(...), ...)
+                - pattern: $C.$M($N, (org.owasp.esapi.Encoder $ENC).encodeForLDAP(...), ...)
           - focus-metavariable: $F
       # Spring LDAP: the String filter of LdapTemplate (base, filter, ...). The LdapQuery forms
       # take a query built by LdapQueryBuilder (below), and the password of authenticate is a
@@ -472,6 +483,8 @@ rules:
               metavariable: $B
               regex: ^(?!(org\.springframework\.ldap\.query\.)?(LdapQueryBuilder\.)?query\(\))
           - pattern-not: $T.authenticate((org.springframework.ldap.query.LdapQuery $Q), ...)
+          - pattern-not:
+              pattern-either: *filter-arg1-esc
           - focus-metavariable: $F
       # Spring LDAP: a hard-coded filter string (LdapQueryBuilder.filter, also the format of
       # filter(format, params), whose params are encoded) and HardcodedFilter.
@@ -482,9 +495,18 @@ rules:
               - pattern: (org.springframework.ldap.query.LdapQueryBuilder $QB).filter($F, ...)
               - pattern: (org.springframework.ldap.core.LdapClient $LC). ... .query(($Q) -> $Q.filter($F, ...))
               - pattern: new org.springframework.ldap.filter.HardcodedFilter($F)
+          - pattern-not:
+              pattern-either:
+                - pattern: $C.$M(org.springframework.ldap.support.LdapEncoder.filterEncode(...), ...)
+                - pattern: $C.$M(org.owasp.esapi.ESAPI.encoder().encodeForLDAP(...), ...)
+                - pattern: $C.$M((org.owasp.esapi.Encoder $ENC).encodeForLDAP(...), ...)
+                - pattern: new org.springframework.ldap.filter.HardcodedFilter(org.springframework.ldap.support.LdapEncoder.filterEncode(...))
+                - pattern: new org.springframework.ldap.filter.HardcodedFilter(org.owasp.esapi.ESAPI.encoder().encodeForLDAP(...))
+                - pattern: new org.springframework.ldap.filter.HardcodedFilter((org.owasp.esapi.Encoder $ENC).encodeForLDAP(...))
           - focus-metavariable: $F
       # --- Distinguished Name (DN) sinks: cleared ONLY by ESC_DN (RFC 4514), never ESC_FILTER. ---
-      # JNDI Context / DirContext / LdapContext / EventDirContext / ContextSource DN arguments.
+      # JNDI Context / DirContext / LdapContext / EventDirContext / ContextSource arg-0 DN calls
+      # (rename's 2nd argument is in its own sink block below so direct escapers stay per-argument).
       # Literal method names + metavariable-type keep both the prefilter compact and large-file
       # matching fast (no wildcard method-name scans).
       - requires: (__SOURCE__ and not ESC_DN) or ESC_FILTER
@@ -497,7 +519,6 @@ rules:
               - pattern: $C.rebind($DN, ...)
               - pattern: $C.unbind($DN)
               - pattern: $C.rename($DN, $NEW)
-              - pattern: $C.rename($OLD, $DN)
               - pattern: $C.getAttributes($DN, ...)
               - pattern: $C.modifyAttributes($DN, ...)
               - pattern: $C.list($DN)
@@ -523,35 +544,43 @@ rules:
                 - pattern-not-inside: |
                     $C = (org.springframework.ldap.core.ContextSource $CS).$GETCTX(...);
                     ...
-          - pattern-not: $C.lookup(org.springframework.ldap.support.LdapEncoder.nameEncode(...))
+          # Direct matching DN escapers / LdapNameBuilder.build() at arg 0 (exact: true labels attach
+          # after direct sink check; nested sinks and tainted newInstance/add inside build() stay
+          # reported as their own sinks).
+          - pattern-not:
+              pattern-either: &dn-arg0-esc
+                - pattern: $C.$M(org.springframework.ldap.support.LdapEncoder.nameEncode(...), ...)
+                - pattern: $C.$M(javax.naming.ldap.Rdn.escapeValue(...), ...)
+                - pattern: $C.$M(org.owasp.esapi.ESAPI.encoder().encodeForDN(...), ...)
+                - pattern: $C.$M((org.owasp.esapi.Encoder $ENC).encodeForDN(...), ...)
+                - pattern: $C.$M(org.springframework.ldap.support.LdapNameBuilder.newInstance(...). ... .build(), ...)
+                - pattern: $C.$M((org.springframework.ldap.support.LdapNameBuilder $NB).build(), ...)
+                - patterns:
+                    - pattern-inside: |
+                        $NB = org.springframework.ldap.support.LdapNameBuilder.newInstance(...);
+                        ...
+                    - pattern: $C.$M($NB.build(), ...)
           - focus-metavariable: $DN
-      # Spring LDAP LdapTemplate / LdapOperations DN & base arguments (excluding LdapQuery and
-      # 1-arg DirContextOperations overloads), javax.naming.ldap.LdapName(String),
+      # Spring LDAP LdapTemplate / LdapOperations arg-0 DN & base arguments (excluding LdapQuery
+      # and 1-arg DirContextOperations overloads), javax.naming.ldap.LdapName(String),
       # LdapQueryBuilder.base, LdapClient base, and LdapNameBuilder raw DN / key arguments.
       - requires: (__SOURCE__ and not ESC_DN) or ESC_FILTER
         patterns:
           - pattern-either:
-              - patterns:
-                  - pattern-either:
-                      - pattern: $T.search($DN, $F, ...)
-                      - pattern: $T.searchForObject($DN, $F, ...)
-                      - pattern: $T.authenticate($DN, $F, $P, ...)
-                      - pattern: $T.lookup($DN, ...)
-                      - pattern: $T.lookupContext($DN)
-                      - pattern: $T.findByDn($DN, ...)
-                      - pattern: $T.bind($DN, $OBJ, $ATTRS)
-                      - pattern: $T.rebind($DN, $OBJ, $ATTRS)
-                      - pattern: $T.unbind($DN, ...)
-                      - pattern: $T.rename($DN, $NEW)
-                      - pattern: $T.rename($OLD, $DN)
-                      - pattern: $T.modifyAttributes($DN, $MODS)
-                      - pattern: $T.list($DN, ...)
-                      - pattern: $T.listBindings($DN, ...)
-                  - metavariable-type:
-                      metavariable: $T
-                      types:
-                        - org.springframework.ldap.core.LdapTemplate
-                        - org.springframework.ldap.core.LdapOperations
+              - pattern-either: &spring-ldap-dn-calls
+                  - pattern: $T.search($DN, $F, ...)
+                  - pattern: $T.searchForObject($DN, $F, ...)
+                  - pattern: $T.authenticate($DN, $F, $P, ...)
+                  - pattern: $T.lookup($DN, ...)
+                  - pattern: $T.lookupContext($DN)
+                  - pattern: $T.findByDn($DN, ...)
+                  - pattern: $T.bind($DN, $OBJ, $ATTRS)
+                  - pattern: $T.rebind($DN, $OBJ, $ATTRS)
+                  - pattern: $T.unbind($DN, ...)
+                  - pattern: $T.rename($DN, $NEW)
+                  - pattern: $T.modifyAttributes($DN, $MODS)
+                  - pattern: $T.list($DN, ...)
+                  - pattern: $T.listBindings($DN, ...)
               - pattern: new javax.naming.ldap.LdapName($DN)
               - pattern: org.springframework.ldap.query.LdapQueryBuilder.query(). ... .base($DN)
               - pattern: (org.springframework.ldap.query.LdapQueryBuilder $QB).base($DN)
@@ -561,7 +590,45 @@ rules:
               - pattern: (org.springframework.ldap.support.LdapNameBuilder $NB).add($DN)
               - pattern: org.springframework.ldap.support.LdapNameBuilder.newInstance(...). ... .add($DN, $VAL)
               - pattern: (org.springframework.ldap.support.LdapNameBuilder $NB).add($DN, $VAL)
-          - pattern-not: new javax.naming.ldap.LdapName((java.util.List<$LT> $DN))
+              - patterns:
+                  - pattern-inside: |
+                      $NB = org.springframework.ldap.support.LdapNameBuilder.newInstance(...);
+                      ...
+                  - pattern-either:
+                      - pattern: $NB.add($DN)
+                      - pattern: $NB.add($DN, $VAL)
+          - pattern-not:
+              patterns:
+                - pattern-either: *spring-ldap-dn-calls
+                - pattern-not:
+                    patterns:
+                      - pattern-either: *spring-ldap-dn-calls
+                      - metavariable-type:
+                          metavariable: $T
+                          types:
+                            - org.springframework.ldap.core.LdapTemplate
+                            - org.springframework.ldap.core.LdapOperations
+          - pattern-not: (org.springframework.ldap.core.LdapClient $LC). ... .query(($Q) -> $Q.base(org.springframework.ldap.support.LdapNameBuilder.newInstance(...). ... .build()). ...)
+          - pattern-not: (org.springframework.ldap.core.LdapClient $LC). ... .query(($Q) -> $Q.base(org.springframework.ldap.support.LdapEncoder.nameEncode(...)). ...)
+          - pattern-not:
+              patterns:
+                - pattern: new javax.naming.ldap.LdapName($DN)
+                - metavariable-type:
+                    metavariable: $DN
+                    types:
+                      - java.util.List<$LT>
+                      - java.util.ArrayList<$LT>
+                      - java.util.LinkedList<$LT>
+                      - java.util.Collection<$LT>
+          - pattern-not: new javax.naming.ldap.LdapName(new java.util.ArrayList<>(...))
+          - pattern-not: new javax.naming.ldap.LdapName(new java.util.LinkedList<>(...))
+          - pattern-not: new javax.naming.ldap.LdapName(java.util.List.of(...))
+          - pattern-not: new javax.naming.ldap.LdapName(java.util.Arrays.asList(...))
+          - pattern-not: new javax.naming.ldap.LdapName(java.util.Collections.singletonList(...))
+          - pattern-not: new javax.naming.ldap.LdapName(org.springframework.ldap.support.LdapEncoder.nameEncode(...))
+          - pattern-not: new javax.naming.ldap.LdapName(javax.naming.ldap.Rdn.escapeValue(...))
+          - pattern-not: new javax.naming.ldap.LdapName(org.owasp.esapi.ESAPI.encoder().encodeForDN(...))
+          - pattern-not: new javax.naming.ldap.LdapName((org.owasp.esapi.Encoder $ENC).encodeForDN(...))
           - pattern-not: $T.search((org.springframework.ldap.query.LdapQuery $DN), ...)
           - pattern-not: $T.searchForObject((org.springframework.ldap.query.LdapQuery $DN), ...)
           - pattern-not: $T.authenticate((org.springframework.ldap.query.LdapQuery $DN), ...)
@@ -578,9 +645,45 @@ rules:
               $DN = org.springframework.ldap.query.LdapQueryBuilder.query(). ...;
               ...
           - pattern-not:
+              pattern-either: *dn-arg0-esc
+          - focus-metavariable: $DN
+      # Arg-1 DN sink: rename(oldDn, newDn) for JNDI Context/DirContext/LdapContext/ContextSource
+      # and Spring LDAP LdapTemplate/LdapOperations.
+      - requires: (__SOURCE__ and not ESC_DN) or ESC_FILTER
+        patterns:
+          - pattern: $C.rename($OLD, $DN)
+          - pattern-not:
               patterns:
-                - pattern-inside: |
-                    $NB = org.springframework.ldap.support.LdapNameBuilder.newInstance(...);
+                - pattern: $C.rename($OLD, $DN)
+                - pattern-not:
+                    patterns:
+                      - pattern: $C.rename($OLD, $DN)
+                      - metavariable-type:
+                          metavariable: $C
+                          types:
+                            - javax.naming.Context
+                            - javax.naming.InitialContext
+                            - javax.naming.directory.DirContext
+                            - javax.naming.directory.InitialDirContext
+                            - javax.naming.ldap.LdapContext
+                            - javax.naming.ldap.InitialLdapContext
+                            - javax.naming.event.EventDirContext
+                            - org.springframework.ldap.core.LdapTemplate
+                            - org.springframework.ldap.core.LdapOperations
+                - pattern-not-inside: |
+                    $C = (org.springframework.ldap.core.ContextSource $CS).$GETCTX(...);
                     ...
-                - pattern: $T.unbind($NB.build(), ...)
+          - pattern-not:
+              pattern-either:
+                - pattern: $C.rename($OLD, org.springframework.ldap.support.LdapEncoder.nameEncode(...))
+                - pattern: $C.rename($OLD, javax.naming.ldap.Rdn.escapeValue(...))
+                - pattern: $C.rename($OLD, org.owasp.esapi.ESAPI.encoder().encodeForDN(...))
+                - pattern: $C.rename($OLD, (org.owasp.esapi.Encoder $ENC).encodeForDN(...))
+                - pattern: $C.rename($OLD, org.springframework.ldap.support.LdapNameBuilder.newInstance(...). ... .build())
+                - pattern: $C.rename($OLD, (org.springframework.ldap.support.LdapNameBuilder $NB).build())
+                - patterns:
+                    - pattern-inside: |
+                        $NB = org.springframework.ldap.support.LdapNameBuilder.newInstance(...);
+                        ...
+                    - pattern: $C.rename($OLD, $NB.build())
           - focus-metavariable: $DN
