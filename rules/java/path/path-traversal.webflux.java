@@ -5,6 +5,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.codec.multipart.FilePart;
+import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +35,15 @@ class ReactiveFileController {
             Path safe = BASE.resolve(Path.of(file.filename()).getFileName());
             return file.transferTo(safe);
         });
+    }
+
+    // Direct FilePart parameter without @RequestPart annotation (rule-specific FilePart.filename() source).
+    public Mono<Void> saveFilePart(FilePart fp) {
+        // ruleid: java.path-traversal
+        Path unsafe = BASE.resolve(fp.filename());
+        // ok: java.path-traversal
+        Path safe = BASE.resolve(Path.of(fp.filename()).getFileName());
+        return fp.transferTo(safe);
     }
 
     @PostMapping("/reactive/files")
@@ -108,12 +118,32 @@ class ReactiveFileController {
         BASE.resolve(String.valueOf(attr));
         // ok: java.path-traversal
         BASE.resolve(exchange.getRequest().getPath().contextPath().value());
+        RequestPath typedPath = request.getPath();
+        // ok: java.path-traversal
+        BASE.resolve(typedPath.contextPath().value());
+        var varPath = request.getPath();
+        // ok: java.path-traversal
+        BASE.resolve(varPath.contextPath().value());
         return Mono.empty();
     }
 }
 
 class ReactiveFileHandler {
     private static final Path BASE = Path.of("/srv/uploads");
+    private String defaultFile = "index.txt";
+    private String getDefaultFile() { return "index.txt"; }
+
+    static class FakeReq {
+        String pathVariable(String k) { return ""; }
+        FakeEx exchange() { return new FakeEx(); }
+    }
+    static class FakeEx {
+        FakeHttpReq getRequest() { return new FakeHttpReq(); }
+        Mono<String> getFormData() { return Mono.just(""); }
+    }
+    static class FakeHttpReq {
+        String getQueryParams() { return ""; }
+    }
 
     private Mono<Void> openHelper(String name) {
         // Method reference passed to flatMap is not followed into the target method.
@@ -129,6 +159,47 @@ class ReactiveFileHandler {
         BASE.resolve(request.queryParam("file").orElse("index.txt"));
         // ruleid: java.path-traversal
         BASE.resolve(request.queryParam("file").orElseGet(() -> "index.txt"));
+        // ruleid: java.path-traversal
+        BASE.resolve(request.queryParam("file").orElseGet(() -> defaultFile));
+        // ruleid: java.path-traversal
+        BASE.resolve(request.queryParam("file").orElseGet(this::getDefaultFile));
+        String orElseDecl = request.queryParam("file").orElseGet(() -> {
+            // ok: java.path-traversal
+            BASE.resolve("default.txt");
+            return "index.txt";
+        });
+        // ruleid: java.path-traversal
+        BASE.resolve(orElseDecl);
+        String orElseAssign;
+        orElseAssign = request.queryParam("file").orElseGet(() -> {
+            // ok: java.path-traversal
+            BASE.resolve("default.txt");
+            return "index.txt";
+        });
+        // ruleid: java.path-traversal
+        BASE.resolve(orElseAssign);
+        FakeReq fakeReq = new FakeReq();
+        // ok: java.path-traversal
+        BASE.resolve(fakeReq.pathVariable("file"));
+        // ok: java.path-traversal
+        BASE.resolve(fakeReq.exchange().getRequest().getQueryParams());
+        var fakeHttpReq = fakeReq.exchange().getRequest();
+        // ok: java.path-traversal
+        BASE.resolve(fakeHttpReq.getQueryParams());
+        fakeReq.exchange().getFormData().flatMap(f -> {
+            // ok: java.path-traversal
+            BASE.resolve(f);
+            return Mono.empty();
+        });
+        request.bodyToMono(String.class).flatMapMany(n -> {
+            // ok: java.path-traversal
+            BASE.resolve("default.txt");
+            return Flux.just(n);
+        }).flatMap(n -> {
+            // ruleid: java.path-traversal
+            BASE.resolve(n);
+            return Mono.empty();
+        });
         // ruleid: java.path-traversal
         BASE.resolve(request.exchange().getRequest().getHeaders().getFirst("X-File"));
         var exReq = request.exchange().getRequest();
@@ -166,6 +237,28 @@ class ReactiveFileHandler {
                 BASE.resolve(req.pathVariable("name"));
                 return ServerResponse.ok().build();
             })
+            .path("/fn/api", b -> b
+                .GET("/nested/{name}", req -> {
+                    // ruleid: java.path-traversal
+                    BASE.resolve(req.pathVariable("name"));
+                    // ruleid: java.path-traversal
+                    BASE.resolve(req.exchange().getRequest().getQueryParams().getFirst("file"));
+                    var nestedExReq = req.exchange().getRequest();
+                    // ruleid: java.path-traversal
+                    BASE.resolve(nestedExReq.getHeaders().getFirst("X-File"));
+                    req.exchange().getFormData().flatMap(form -> {
+                        // ruleid: java.path-traversal
+                        BASE.resolve(form.getFirst("file"));
+                        return Mono.empty();
+                    });
+                    return ServerResponse.ok().build();
+                }))
+            .nest(RequestPredicates.path("/fn/v2"), b -> b
+                .POST("/nested/{name}", req -> {
+                    // ruleid: java.path-traversal
+                    BASE.resolve(req.pathVariable("name"));
+                    return ServerResponse.ok().build();
+                }))
             .build();
     }
 }

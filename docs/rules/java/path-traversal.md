@@ -98,8 +98,8 @@ public class ReportController {
 - A check after the path is built (`normalize()` and `startsWith(base)`) is not seen: the path is
   reported where it is built from request data. `Paths.get` and `Path.of` are checked themselves,
   so a path built only to take its file name in a later statement is reported.
-- A `MultipartFile`'s original file name counts as request data wherever the `MultipartFile` comes
-  from.
+- A `MultipartFile`'s original file name or a WebFlux `FilePart`'s file name counts as request data
+  wherever it comes from.
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
@@ -149,6 +149,7 @@ public class ReportController {
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/codec/multipart/FilePart.html>
 - <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
 - <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
