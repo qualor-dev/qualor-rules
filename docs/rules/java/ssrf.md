@@ -9,9 +9,11 @@
 
 <!-- begin: what-it-finds -->
 Outgoing HTTP requests whose URL is decided by HTTP request data (Jakarta Servlet, Spring MVC,
-Jakarta REST): a `java.net.URL` that is opened, the URI of a `java.net.http.HttpRequest`, the URL
-of Spring's `RestTemplate`, and the URI or base URL of a `RestClient` or `WebClient`. Request data
-after a fixed scheme, host and `/`, or in URI template variables, is not reported.
+Spring WebFlux, Jakarta REST): a `java.net.URL` that is opened, the URI of a
+`java.net.http.HttpRequest`, the URL of Spring's `RestTemplate`, and the URI, `uriBuilder` origin
+(`host`, `scheme`, `port`, `userInfo`, `uri`) or base URL of a `RestClient` or `WebClient`. Request
+data after a fixed scheme, host and `/`, in URI template variables, or in `uriBuilder` path and
+query calls on a fixed base URL is not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -86,7 +88,8 @@ public class PreviewController {
 
 <!-- begin: how-to-fix -->
 - Keep the scheme and host fixed: a constant base URL followed by `/`, a `RestClient` or
-  `WebClient` built with a fixed `baseUrl`, and URI template variables for the request data
+  `WebClient` built with a fixed `baseUrl` (setting only `path`, `pathSegment` or `queryParam` in
+  `uri(uriBuilder -> ...)`), and URI template variables for the request data
   (`restTemplate.getForObject("https://api.example.com/users/{id}", User.class, id)`).
 - If the client must choose the server, check the host against an allow-list before the request
   is sent.
@@ -97,6 +100,7 @@ public class PreviewController {
 
 - Jakarta Servlet
 - Spring MVC
+- Spring WebFlux
 - Jakarta REST (JAX-RS)
 - java.net (URL, URLConnection)
 - java.net.http (HttpClient)
@@ -123,6 +127,8 @@ public class PreviewController {
 - A handler parameter without an annotation is not a source (the Jakarta REST entity parameter, a
   Spring MVC simple-type parameter), except a Spring `HttpEntity` or `RequestEntity` (the
   request body and headers); enum, `List` or `Optional` parameters still count as request data.
+- Reactor pipelines (`Mono`/`Flux`) follow taint into inline lambda parameters, not through method
+  references (`mono.flatMap(this::helper)` is missed).
 - Allow-list lookups are recognised as `Map.of(...)` of constants and as `valueOf` of an enum
   declared in the same file; an enum nested in a nested class and named from outside that class
   (`Inner.Kind.valueOf`) may still pass the request data on, and a lookup in any other map yields
@@ -156,6 +162,16 @@ public class PreviewController {
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html>
 - <https://url.spec.whatwg.org/>
 - <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/util/UriComponentsBuilder.ParserType.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux.html>
+- <https://docs.spring.io/spring-framework/reference/web/webflux-client.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/reactive/ServerHttpRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/server/RequestPath.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/ServerWebExchange.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/server/ServerRequest.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/client/WebClient.UriSpec.html>
+- <https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/util/UriBuilder.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html>
+- <https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Flux.html>
 
 ## Tests
 
