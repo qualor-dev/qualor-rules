@@ -48,6 +48,14 @@ func (c *CustomAudit) Infow(msg string, args ...any)  {}
 func (c *CustomAudit) Println(args ...any)            {}
 
 var pkgReplacer = strings.NewReplacer("\r", "", "\n", "")
+var pkgRep1 = strings.NewReplacer("\r\n", " ")
+var pkgRep2 = strings.NewReplacer("\t", " ", "\n", "")
+var pkgRep3 = strings.NewReplacer("\t", " ", "\f", " ", "\n", "")
+var pkgBadRep = strings.NewReplacer("\r", "\n", "\n", "")
+
+var pkgStdLog = log.New(os.Stdout, "", 0)
+var pkgSlog = slog.New(slog.NewTextHandler(os.Stdout, nil))
+var pkgLogrus = logrus.New()
 
 // Stdlib log: package functions and *log.Logger methods.
 func (h *LogHandler) StdlibLogHandlers(w http.ResponseWriter, r *http.Request) {
@@ -107,18 +115,32 @@ func (h *LogHandler) StdlibLogHandlers(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go.log-injection
 	lDef.Println("hdr:", r.Header.Get("X-User"))
 
-	// strings.Builder and bytes.Buffer assembly.
+	// Package-level logger var from log.New.
+	// ruleid: go.log-injection
+	pkgStdLog.Println("pkg std:", u)
+
+	// strings.Builder and bytes.Buffer assembly (value and pointer).
 	var sb strings.Builder
 	sb.WriteString("req=")
 	sb.WriteString(u)
 	// ruleid: go.log-injection
 	log.Println(sb.String())
 
+	sbPtr := &strings.Builder{}
+	sbPtr.WriteString("req=" + u)
+	// ruleid: go.log-injection
+	log.Println(sbPtr.String())
+
 	var buf bytes.Buffer
 	buf.WriteString("req=")
 	buf.WriteString(u)
 	// ruleid: go.log-injection
 	log.Println(buf.String())
+
+	bufPtr := &bytes.Buffer{}
+	bufPtr.WriteString("req=" + u)
+	// ruleid: go.log-injection
+	log.Println(bufPtr.String())
 
 	// Sanitizers: strings.ReplaceAll, strings.Replace(..., -1), strings.NewReplacer, strconv.Quote*,
 	// %q-only Printf, numeric conversions, allow-lists, and constants.
@@ -143,15 +165,52 @@ func (h *LogHandler) StdlibLogHandlers(w http.ResponseWriter, r *http.Request) {
 
 	// ok: go.log-injection
 	log.Println("user:", strings.NewReplacer("\r", "", "\n", "").Replace(u))
+	// ok: go.log-injection
+	log.Println("user:", strings.NewReplacer("\r\n", " ").Replace(u))
+	// ok: go.log-injection
+	log.Println("user:", strings.NewReplacer("\t", " ", "\n", "").Replace(u))
+	// ok: go.log-injection
+	log.Println("user:", strings.NewReplacer("\t", " ", "\f", " ", "\n", "").Replace(u))
 	locRep := strings.NewReplacer("\n", " ", "\r", " ")
 	// ok: go.log-injection
 	log.Println("user:", locRep.Replace(u))
+	locRep1 := strings.NewReplacer("\r\n", " ")
+	// ok: go.log-injection
+	log.Println("user:", locRep1.Replace(u))
+	locRep2 := strings.NewReplacer("\t", " ", "\n", "")
+	// ok: go.log-injection
+	log.Println("user:", locRep2.Replace(u))
+	locRep3 := strings.NewReplacer("\t", " ", "\f", " ", "\n", "")
+	// ok: go.log-injection
+	log.Println("user:", locRep3.Replace(u))
 	// ok: go.log-injection
 	log.Println("user:", pkgReplacer.Replace(u))
-	// A replacer that does not strip CR or LF does not sanitize!
+	// ok: go.log-injection
+	log.Println("user:", pkgRep1.Replace(u))
+	// ok: go.log-injection
+	log.Println("user:", pkgRep2.Replace(u))
+	// ok: go.log-injection
+	log.Println("user:", pkgRep3.Replace(u))
+	// A replacer that does not strip CR or LF, misaligns pairs, or introduces CR/LF does not sanitize!
 	badRep := strings.NewReplacer("a", "b")
 	// ruleid: go.log-injection
 	log.Println("user:", badRep.Replace(u))
+	// ruleid: go.log-injection
+	log.Println("user:", strings.NewReplacer("foo", "\n", "bar", "baz").Replace(u))
+	// ruleid: go.log-injection
+	log.Println("user:", strings.NewReplacer("\r", "\n", "\n", "").Replace(u))
+	// ruleid: go.log-injection
+	log.Println("user:", strings.NewReplacer("\n", "", "\r", "\n").Replace(u))
+	// ruleid: go.log-injection
+	log.Println("user:", strings.NewReplacer("\n", "", "a", "b", "c", "\r").Replace(u))
+	badRepMis := strings.NewReplacer("foo", "\n", "bar", "baz")
+	// ruleid: go.log-injection
+	log.Println("user:", badRepMis.Replace(u))
+	badRepSlot := strings.NewReplacer("\r", "\n", "\n", "")
+	// ruleid: go.log-injection
+	log.Println("user:", badRepSlot.Replace(u))
+	// ruleid: go.log-injection
+	log.Println("user:", pkgBadRep.Replace(u))
 
 	// ok: go.log-injection
 	log.Println("user:", strconv.Quote(u))
@@ -160,13 +219,35 @@ func (h *LogHandler) StdlibLogHandlers(w http.ResponseWriter, r *http.Request) {
 	// ok: go.log-injection
 	log.Println("user:", strconv.QuoteToGraphic(u))
 
-	// %q-only format strings escape CR/LF safely; mixed %q + %s stays reported.
+	// %q-only Printf and fmt.Sprintf escape CR/LF safely; mixed %q + %s stays reported.
 	// ok: go.log-injection
 	log.Printf("login failed for %q", u)
 	// ok: go.log-injection
 	h.stdLogger.Printf("login failed for %+q", u)
+	// ok: go.log-injection
+	log.Println(fmt.Sprintf("user %+q %%", u))
+	// ok: go.log-injection
+	slog.Info(fmt.Sprintf("user %q", u))
+	// ruleid: go.log-injection
+	slog.Info(fmt.Sprintf("user %q %s", u, u))
 	// ruleid: go.log-injection
 	log.Printf("user %q action %s", u, r.FormValue("action"))
+
+	// Exact call sanitizers: a nested log sink inside a sanitizer argument still fires.
+	// ruleid: go.log-injection
+	_ = strconv.Quote(func() string { log.Println(u); return u }())
+	// ruleid: go.log-injection
+	_ = strconv.QuoteToASCII(func() string { log.Println(u); return u }())
+	// ruleid: go.log-injection
+	_ = strconv.QuoteToGraphic(func() string { log.Println(u); return u }())
+	// ruleid: go.log-injection
+	_ = fmt.Sprintf("%q", func() string { log.Println(u); return u }())
+	// ruleid: go.log-injection
+	_ = strings.ReplaceAll(func() string { log.Println(u); return u }(), "\n", "")
+	// ruleid: go.log-injection
+	_ = strings.NewReplacer("\r", "", "\n", "").Replace(func() string { log.Println(u); return u }())
+	// ruleid: go.log-injection
+	_ = locRep.Replace(func() string { log.Println(u); return u }())
 
 	// Numeric conversions, typed numeric struct fields, allow-list, and constants.
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
@@ -267,6 +348,36 @@ func (h *LogHandler) SlogHandlers(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go.log-injection
 	sl5.Info("group: " + u)
 
+	// Package-level var slog.New and chained slog.With / (*slog.Logger).With / WithGroup.
+	// ruleid: go.log-injection
+	pkgSlog.Info("pkg slog: " + u)
+	// ok: go.log-injection
+	pkgSlog.Info("login failed", "user", u)
+	// ruleid: go.log-injection
+	slog.With("svc", "api").Info("with: " + u)
+	// ruleid: go.log-injection
+	slog.With("svc", "api").WarnContext(ctx, "with ctx: "+u)
+	// ruleid: go.log-injection
+	slog.With("svc", "api").Log(ctx, slog.LevelInfo, "with log: "+u)
+	// ruleid: go.log-injection
+	h.slogger.With("req", "1").Error("child: " + u)
+	// ruleid: go.log-injection
+	h.slogger.With("req", "1").InfoContext(ctx, "child ctx: "+u)
+	// ruleid: go.log-injection
+	h.slogger.With("req", "1").LogAttrs(ctx, slog.LevelWarn, "child attrs: "+u)
+	// ruleid: go.log-injection
+	h.slogger.WithGroup("http").Debug("group: " + u)
+	// ruleid: go.log-injection
+	h.slogger.WithGroup("http").ErrorContext(ctx, "group ctx: "+u)
+	// ruleid: go.log-injection
+	h.slogger.WithGroup("http").Log(ctx, slog.LevelError, "group log: "+u)
+	// ok: go.log-injection
+	slog.With("user", u).Info("login failed")
+	// ok: go.log-injection
+	h.slogger.With("user", u).Info("login failed", "extra", u)
+	// ok: go.log-injection
+	h.slogger.WithGroup("http").Info("login failed", "user", u)
+
 	// Structured slog key-value attributes with a constant message are SAFE (ok)!
 	// ok: go.log-injection
 	slog.Info("login failed", "user", u)
@@ -311,6 +422,18 @@ func (h *LogHandler) ZapHandlers(w http.ResponseWriter, r *http.Request) {
 	zap.L().Info("global: " + u)
 	// ruleid: go.log-injection
 	zap.L().Log(zapcore.ErrorLevel, "global log: "+u)
+	// ruleid: go.log-injection
+	h.zapLog.With(zap.String("svc", "auth")).Info("chained with: " + u)
+	// ruleid: go.log-injection
+	h.zapLog.With(zap.String("svc", "auth")).Log(zapcore.WarnLevel, "chained with log: "+u)
+	// ruleid: go.log-injection
+	zap.L().With(zap.String("svc", "auth")).Warn("global with: " + u)
+	// ruleid: go.log-injection
+	zap.L().With(zap.String("svc", "auth")).Log(zapcore.ErrorLevel, "global with log: "+u)
+	// ok: go.log-injection
+	h.zapLog.With(zap.String("user", u)).Info("login failed", zap.String("extra", u))
+	// ok: go.log-injection
+	zap.L().With(zap.String("user", u)).Info("login failed")
 
 	// Local *zap.Logger from constructors and child builders.
 	zl1, _ := zap.NewProduction()
@@ -410,7 +533,63 @@ func (h *LogHandler) ZapHandlers(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go.log-injection
 	zap.S().Infof("sugar global: %s", u)
 	// ruleid: go.log-injection
+	zap.S().Infow("sugar global w: " + u)
+	// ruleid: go.log-injection
+	zap.S().Logw(zapcore.WarnLevel, "sugar global logw: "+u)
+	// ruleid: go.log-injection
 	h.zapLog.Sugar().Warnf("chained sugar: %s", u)
+	// ruleid: go.log-injection
+	h.zapLog.Sugar().Warnw("chained sugar w: " + u)
+	// ruleid: go.log-injection
+	h.zapLog.Sugar().Logw(zapcore.ErrorLevel, "chained sugar logw: "+u)
+	// ok: go.log-injection
+	zap.S().Infow("login failed", "user", u)
+	// ok: go.log-injection
+	h.zapLog.Sugar().Logw(zapcore.InfoLevel, "login failed", "user", u)
+
+	// Chained and assigned Sugar() from local zap.NewProduction / NewDevelopment / NewExample.
+	// ruleid: go.log-injection
+	zl1.Sugar().Infow("prod chain w: " + u)
+	// ruleid: go.log-injection
+	zl1.Sugar().Logw(zapcore.InfoLevel, "prod chain logw: "+u)
+	// ruleid: go.log-injection
+	zl2.Sugar().Errorf("dev chain f: %s", u)
+	// ruleid: go.log-injection
+	zl3.Sugar().Warn("ex chain: ", u)
+	// ok: go.log-injection
+	zl1.Sugar().Infow("login failed", "user", u)
+	// ok: go.log-injection
+	zl2.Sugar().Infof("login failed for %q", u)
+
+	sgProd := zl1.Sugar()
+	// ruleid: go.log-injection
+	sgProd.Infow("prod sg w: " + u)
+	// ruleid: go.log-injection
+	sgProd.Logw(zapcore.InfoLevel, "prod sg logw: "+u)
+	// ruleid: go.log-injection
+	sgProd.Infof("prod sg f: %s", u)
+	// ruleid: go.log-injection
+	sgProd.Log(zapcore.InfoLevel, "prod sg log: ", u)
+	// ruleid: go.log-injection
+	sgProd.Logf(zapcore.WarnLevel, "prod sg logf: %s", u)
+	// ruleid: go.log-injection
+	sgProd.Logln(zapcore.ErrorLevel, "prod sg logln:", u)
+	// ok: go.log-injection
+	sgProd.Logw(zapcore.InfoLevel, "login failed", "user", u)
+	// ok: go.log-injection
+	sgProd.Logf(zapcore.InfoLevel, "login failed for %q", u)
+
+	sgDev := zl2.Sugar()
+	// ruleid: go.log-injection
+	sgDev.Warnw("dev sg w: " + u)
+	// ruleid: go.log-injection
+	sgDev.Warn("dev sg: ", u)
+
+	sgEx := zl3.Sugar()
+	// ruleid: go.log-injection
+	sgEx.Errorw("ex sg w: " + u)
+	// ruleid: go.log-injection
+	sgEx.Error("ex sg: ", u)
 
 	sg1 := h.zapLog.Sugar()
 	// ruleid: go.log-injection
@@ -495,8 +674,16 @@ func (h *LogHandler) LogrusHandlers(w http.ResponseWriter, r *http.Request) {
 	logrus.Fatalln("fatal:", u)
 	// ruleid: go.log-injection
 	logrus.Panicln("panic:", u)
+	// ruleid: go.log-injection
+	logrus.Log(logrus.InfoLevel, "pkg log: ", u)
+	// ruleid: go.log-injection
+	logrus.Logf(logrus.WarnLevel, "pkg logf: %s", u)
+	// ruleid: go.log-injection
+	logrus.Logln(logrus.ErrorLevel, "pkg logln:", u)
+	// ok: go.log-injection
+	logrus.Logf(logrus.InfoLevel, "pkg logf %q", u)
 
-	// Typed *logrus.Logger, *logrus.Entry, chained WithField*, and local logrus.New().
+	// Typed *logrus.Logger, *logrus.Entry, chained WithField*, and local/package logrus.New().
 	// ruleid: go.log-injection
 	h.lr.Infof("lr: %s", u)
 	// ruleid: go.log-injection
@@ -508,20 +695,59 @@ func (h *LogHandler) LogrusHandlers(w http.ResponseWriter, r *http.Request) {
 	// ruleid: go.log-injection
 	h.lrEntry.Error("entry: ", u)
 	// ruleid: go.log-injection
+	h.lrEntry.Log(logrus.InfoLevel, "entry log: ", u)
+	// ruleid: go.log-injection
 	h.lrEntry.Logf(logrus.InfoLevel, "entry logf: %s", u)
+	// ruleid: go.log-injection
+	h.lrEntry.Logln(logrus.ErrorLevel, "entry logln:", u)
 	// ruleid: go.log-injection
 	logrus.WithField("ip", "1.2.3.4").Infof("user: %s", u)
 	// ruleid: go.log-injection
 	logrus.WithFields(logrus.Fields{"ip": "1.2.3.4"}).Error("user: ", u)
 	// ruleid: go.log-injection
 	h.lr.WithField("ip", "1.2.3.4").Warn("user: ", u)
+	// ruleid: go.log-injection
+	h.lr.WithFields(logrus.Fields{"ip": "1.2.3.4"}).Error("lr withfields: ", u)
+	// ruleid: go.log-injection
+	h.lrEntry.WithField("ip", "1.2.3.4").Warn("entry withfield: ", u)
+	// ruleid: go.log-injection
+	h.lrEntry.WithFields(logrus.Fields{"ip": "1.2.3.4"}).Info("entry withfields: ", u)
+
+	// Package-level var logrus.New.
+	// ruleid: go.log-injection
+	pkgLogrus.Info("pkg logrus: ", u)
 
 	lrNew := logrus.New()
 	// ruleid: go.log-injection
 	lrNew.Infof("new lr: %s", u)
+	// ruleid: go.log-injection
+	lrNew.Log(logrus.InfoLevel, "new log: ", u)
+	// ruleid: go.log-injection
+	lrNew.Logf(logrus.WarnLevel, "new logf: %s", u)
+	// ruleid: go.log-injection
+	lrNew.Logln(logrus.ErrorLevel, "new logln:", u)
+	// ruleid: go.log-injection
+	lrNew.WithField("ip", "1.2.3.4").Error("new withfield: ", u)
+	// ruleid: go.log-injection
+	lrNew.WithFields(logrus.Fields{"ip": "1.2.3.4"}).Warn("new withfields: ", u)
+	// ok: go.log-injection
+	lrNew.Infof("new lr %q", u)
+	// ok: go.log-injection
+	lrNew.Logf(logrus.InfoLevel, "new logf %q", u)
+	// ok: go.log-injection
+	lrNew.WithField("user", u).Info("login failed")
+	// ok: go.log-injection
+	lrNew.WithField("ip", "1.2.3.4").Infof("user %q", u)
+
 	lrEnt := logrus.WithField("svc", "api")
 	// ruleid: go.log-injection
 	lrEnt.Error("local entry: ", u)
+	// ok: go.log-injection
+	lrEnt.Infof("local entry %q", u)
+
+	lrEnts := logrus.WithFields(logrus.Fields{"svc": "api"})
+	// ruleid: go.log-injection
+	lrEnts.Warn("local entries: ", u)
 
 	// Safe Logrus: structured WithField/WithFields with constant message, %q-only format, or stripped CR/LF.
 	// ok: go.log-injection
@@ -530,6 +756,10 @@ func (h *LogHandler) LogrusHandlers(w http.ResponseWriter, r *http.Request) {
 	logrus.WithFields(logrus.Fields{"user": u}).Warn("login failed")
 	// ok: go.log-injection
 	h.lr.WithField("user", u).Error("login failed")
+	// ok: go.log-injection
+	h.lr.WithFields(logrus.Fields{"user": u}).Info("login failed")
+	// ok: go.log-injection
+	h.lrEntry.WithField("user", u).Info("login failed")
 	// ok: go.log-injection
 	logrus.Infof("login failed for %q", u)
 	// ok: go.log-injection

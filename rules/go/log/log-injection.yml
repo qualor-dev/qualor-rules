@@ -259,11 +259,17 @@ rules:
       - pattern: json.Unmarshal($R, &$X)
         from: $R
         to: $X
-      # A log message assembled in a strings.Builder or bytes.Buffer.
+      # A log message assembled in a strings.Builder or bytes.Buffer (value or pointer).
       - pattern: '($SB : strings.Builder).$W($X)'
         from: $X
         to: $SB
+      - pattern: '($SB : *strings.Builder).$W($X)'
+        from: $X
+        to: $SB
       - pattern: '($SB : bytes.Buffer).$W($X)'
+        from: $X
+        to: $SB
+      - pattern: '($SB : *bytes.Buffer).$W($X)'
         from: $X
         to: $SB
     pattern-sanitizers:
@@ -295,13 +301,24 @@ rules:
               metavariable: $TY
               regex: ^(\*testing\.(T|B|F|M)|testing\.TB)$
           - pattern: $X
-      # Go string quoting escapes CR, LF and control characters.
-      - pattern: strconv.Quote(...)
-      - pattern: strconv.QuoteToASCII(...)
-      - pattern: strconv.QuoteToGraphic(...)
+      # Go string quoting and %q-only fmt.Sprintf escape CR, LF and control characters.
+      # Exact so a sink nested inside an argument is still reported.
+      - exact: true
+        pattern: strconv.Quote(...)
+      - exact: true
+        pattern: strconv.QuoteToASCII(...)
+      - exact: true
+        pattern: strconv.QuoteToGraphic(...)
+      - exact: true
+        patterns:
+          - pattern: fmt.Sprintf($FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
       # CR/LF stripping with strings.ReplaceAll or strings.Replace(..., -1) (excluding replacements
-      # that themselves contain CR or LF).
-      - patterns:
+      # that themselves contain CR or LF). Exact so a nested sink in an argument still fires.
+      - exact: true
+        patterns:
           - pattern-either:
               - pattern: strings.ReplaceAll($S, $OLD, $NEW)
               - pattern: strings.Replace($S, $OLD, $NEW, -1)
@@ -311,22 +328,50 @@ rules:
           - metavariable-regex:
               metavariable: $NEW
               regex: ^"(?!.*\\[rn])[^"]*"$
-      # CR/LF stripping with strings.NewReplacer (inline, local variable, or package variable).
-      - patterns:
-          - pattern: strings.NewReplacer(..., $OLD, $NEW, ...).Replace($S)
+      # CR/LF stripping with strings.NewReplacer (inline, local variable, or package variable):
+      # require a pair-aligned CR/LF target in pair 1, 2 or 3, and reject any replacer whose
+      # replacement slots (odd argument indices 1, 3 or 5) introduce CR or LF.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: strings.NewReplacer($OLD, $NEW, ...).Replace($S)
+              - pattern: strings.NewReplacer($A, $B, $OLD, $NEW, ...).Replace($S)
+              - pattern: strings.NewReplacer($A, $B, $C, $D, $OLD, $NEW, ...).Replace($S)
           - metavariable-regex:
               metavariable: $OLD
               regex: ^"(\\r|\\n|\\r\\n)"$
           - metavariable-regex:
               metavariable: $NEW
               regex: ^"(?!.*\\[rn])[^"]*"$
-      - patterns:
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: strings.NewReplacer($K1, $R, ...).Replace($S)
+                    - pattern: strings.NewReplacer($K1, $V1, $K2, $R, ...).Replace($S)
+                    - pattern: strings.NewReplacer($K1, $V1, $K2, $V2, $K3, $R, ...).Replace($S)
+                - metavariable-regex:
+                    metavariable: $R
+                    regex: '^".*\\[rn]'
+      - exact: true
+        patterns:
           - pattern-either:
               - pattern-inside: |
-                  $REP := strings.NewReplacer(..., $OLD, $NEW, ...)
+                  $REP := strings.NewReplacer($OLD, $NEW, ...)
                   ...
               - pattern-inside: |
-                  var $REP = strings.NewReplacer(..., $OLD, $NEW, ...)
+                  $REP := strings.NewReplacer($A, $B, $OLD, $NEW, ...)
+                  ...
+              - pattern-inside: |
+                  $REP := strings.NewReplacer($A, $B, $C, $D, $OLD, $NEW, ...)
+                  ...
+              - pattern-inside: |
+                  var $REP = strings.NewReplacer($OLD, $NEW, ...)
+                  ...
+              - pattern-inside: |
+                  var $REP = strings.NewReplacer($A, $B, $OLD, $NEW, ...)
+                  ...
+              - pattern-inside: |
+                  var $REP = strings.NewReplacer($A, $B, $C, $D, $OLD, $NEW, ...)
                   ...
           - metavariable-regex:
               metavariable: $OLD
@@ -334,6 +379,31 @@ rules:
           - metavariable-regex:
               metavariable: $NEW
               regex: ^"(?!.*\\[rn])[^"]*"$
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        $REP := strings.NewReplacer($K1, $R, ...)
+                        ...
+                    - pattern-inside: |
+                        $REP := strings.NewReplacer($K1, $V1, $K2, $R, ...)
+                        ...
+                    - pattern-inside: |
+                        $REP := strings.NewReplacer($K1, $V1, $K2, $V2, $K3, $R, ...)
+                        ...
+                    - pattern-inside: |
+                        var $REP = strings.NewReplacer($K1, $R, ...)
+                        ...
+                    - pattern-inside: |
+                        var $REP = strings.NewReplacer($K1, $V1, $K2, $R, ...)
+                        ...
+                    - pattern-inside: |
+                        var $REP = strings.NewReplacer($K1, $V1, $K2, $V2, $K3, $R, ...)
+                        ...
+                - metavariable-regex:
+                    metavariable: $R
+                    regex: '^".*\\[rn]'
+                - pattern: $REP.Replace($S)
           - pattern: $REP.Replace($S)
     pattern-sinks:
       # Stdlib log: package-level functions (guarded by `import "log"` so custom `log` packages
@@ -390,6 +460,9 @@ rules:
                   $L := log.New(...)
                   ...
               - pattern-inside: |
+                  var $L = log.New(...)
+                  ...
+              - pattern-inside: |
                   $L := log.Default()
                   ...
           - pattern: $L.$LM(..., $X, ...)
@@ -435,8 +508,56 @@ rules:
           - focus-metavariable: $MSG
       - patterns:
           - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: slog.With(...).$SM($MSG, ...)
+                      - pattern: '($L : *slog.Logger).With(...).$SM($MSG, ...)'
+                      - pattern: '($L : *slog.Logger).WithGroup(...).$SM($MSG, ...)'
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: slog.With(...).$SM($MSG, ...)
+                            - pattern: '($L : *slog.Logger).With(...).$SM($MSG, ...)'
+                            - pattern: '($L : *slog.Logger).WithGroup(...).$SM($MSG, ...)'
+                        - metavariable-regex:
+                            metavariable: $SM
+                            regex: ^(?!Debug$|Info$|Warn$|Error$)
+              - patterns:
+                  - pattern-either:
+                      - pattern: slog.With(...).$SMC($CTX, $MSG, ...)
+                      - pattern: '($L : *slog.Logger).With(...).$SMC($CTX, $MSG, ...)'
+                      - pattern: '($L : *slog.Logger).WithGroup(...).$SMC($CTX, $MSG, ...)'
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: slog.With(...).$SMC($CTX, $MSG, ...)
+                            - pattern: '($L : *slog.Logger).With(...).$SMC($CTX, $MSG, ...)'
+                            - pattern: '($L : *slog.Logger).WithGroup(...).$SMC($CTX, $MSG, ...)'
+                        - metavariable-regex:
+                            metavariable: $SMC
+                            regex: ^(?!DebugContext$|InfoContext$|WarnContext$|ErrorContext$)
+              - patterns:
+                  - pattern-either:
+                      - pattern: slog.With(...).$SML($CTX, $LVL, $MSG, ...)
+                      - pattern: '($L : *slog.Logger).With(...).$SML($CTX, $LVL, $MSG, ...)'
+                      - pattern: '($L : *slog.Logger).WithGroup(...).$SML($CTX, $LVL, $MSG, ...)'
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: slog.With(...).$SML($CTX, $LVL, $MSG, ...)
+                            - pattern: '($L : *slog.Logger).With(...).$SML($CTX, $LVL, $MSG, ...)'
+                            - pattern: '($L : *slog.Logger).WithGroup(...).$SML($CTX, $LVL, $MSG, ...)'
+                        - metavariable-regex:
+                            metavariable: $SML
+                            regex: ^(?!Log$|LogAttrs$)
+          - focus-metavariable: $MSG
+      - patterns:
+          - pattern-either:
               - pattern-inside: |
                   $L := slog.New(...)
+                  ...
+              - pattern-inside: |
+                  var $L = slog.New(...)
                   ...
               - pattern-inside: |
                   $L := slog.Default()
@@ -484,11 +605,18 @@ rules:
               - pattern: '($L : *zap.Logger).Panic($MSG, ...)'
               - pattern: '($L : *zap.Logger).Fatal($MSG, ...)'
               - pattern: '($L : *zap.Logger).Log($LVL, $MSG, ...)'
+              - pattern: '($L : *zap.Logger).With(...).$ZM($MSG, ...)'
+              - pattern: '($L : *zap.Logger).With(...).Log($LVL, $MSG, ...)'
               - pattern: zap.L().$ZM($MSG, ...)
               - pattern: zap.L().Log($LVL, $MSG, ...)
+              - pattern: zap.L().With(...).$ZM($MSG, ...)
+              - pattern: zap.L().With(...).Log($LVL, $MSG, ...)
           - pattern-not:
               patterns:
-                - pattern: zap.L().$ZM($MSG, ...)
+                - pattern-either:
+                    - pattern: zap.L().$ZM($MSG, ...)
+                    - pattern: zap.L().With(...).$ZM($MSG, ...)
+                    - pattern: '($L : *zap.Logger).With(...).$ZM($MSG, ...)'
                 - metavariable-regex:
                     metavariable: $ZM
                     regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$)
@@ -534,6 +662,18 @@ rules:
               - pattern: '($S : *zap.SugaredLogger).Panicw($MSG, ...)'
               - pattern: '($S : *zap.SugaredLogger).Fatalw($MSG, ...)'
               - pattern: '($S : *zap.SugaredLogger).Logw($LVL, $MSG, ...)'
+              - pattern: zap.S().$ZSW($MSG, ...)
+              - pattern: zap.S().Logw($LVL, $MSG, ...)
+              - pattern: '($L : *zap.Logger).Sugar().$ZSW($MSG, ...)'
+              - pattern: '($L : *zap.Logger).Sugar().Logw($LVL, $MSG, ...)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: zap.S().$ZSW($MSG, ...)
+                    - pattern: '($L : *zap.Logger).Sugar().$ZSW($MSG, ...)'
+                - metavariable-regex:
+                    metavariable: $ZSW
+                    regex: ^(?!Debugw$|Infow$|Warnw$|Errorw$|DPanicw$|Panicw$|Fatalw$)
           - focus-metavariable: $MSG
       # Uber Zap *zap.SugaredLogger: unstructured print/printf/println/log message args.
       - patterns:
@@ -588,50 +728,134 @@ rules:
                     metavariable: $FMT
                     regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
           - focus-metavariable: $X
-      # Local *zap.SugaredLogger from zap.S() or logger.Sugar(): -w (msg only) vs print/printf/println.
+      # Local *zap.SugaredLogger from zap.S(), logger.Sugar(), or zap.New*().Sugar() (assigned
+      # or chained): -w / Logw (msg only) vs unstructured print/printf/println/Log*.
       - patterns:
           - pattern-either:
-              - pattern-inside: |
-                  $S := ($L : *zap.Logger).Sugar()
-                  ...
-              - pattern-inside: |
-                  $S := zap.S()
-                  ...
-          - pattern: $S.$ZSW($MSG, ...)
-          - pattern-not:
-              patterns:
-                - pattern: $S.$ZSW($MSG, ...)
-                - metavariable-regex:
-                    metavariable: $ZSW
-                    regex: ^(?!Debugw$|Infow$|Warnw$|Errorw$|DPanicw$|Panicw$|Fatalw$)
-          - focus-metavariable: $MSG
-      - patterns:
-          - pattern-either:
-              - pattern-inside: |
-                  $S := ($L : *zap.Logger).Sugar()
-                  ...
-              - pattern-inside: |
-                  $S := zap.S()
-                  ...
-          - pattern: $S.$ZSM(..., $MSG, ...)
-          - pattern-not:
-              patterns:
-                - pattern: $S.$ZSM(..., $MSG, ...)
-                - metavariable-regex:
-                    metavariable: $ZSM
-                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$|Debugf$|Infof$|Warnf$|Errorf$|DPanicf$|Panicf$|Fatalf$|Debugln$|Infoln$|Warnln$|Errorln$|DPanicln$|Panicln$|Fatalln$)
-          - pattern-not:
-              patterns:
-                - pattern: $S.$ZFMT($FMT, ...)
-                - metavariable-regex:
-                    metavariable: $ZFMT
-                    regex: ^(Debugf|Infof|Warnf|Errorf|DPanicf|Panicf|Fatalf)$
-                - metavariable-regex:
-                    metavariable: $FMT
-                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $S := ($L : *zap.Logger).Sugar()
+                          ...
+                      - pattern-inside: |
+                          $S := zap.S()
+                          ...
+                      - pattern-inside: |
+                          $L, $ERR := zap.NewProduction(...)
+                          ...
+                          $S := $L.Sugar()
+                          ...
+                      - pattern-inside: |
+                          $L, $ERR := zap.NewDevelopment(...)
+                          ...
+                          $S := $L.Sugar()
+                          ...
+                      - pattern-inside: |
+                          $L := zap.NewExample(...)
+                          ...
+                          $S := $L.Sugar()
+                          ...
+                  - pattern-either:
+                      - pattern: $S.$ZSW($MSG, ...)
+                      - pattern: $S.Logw($LVL, $MSG, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $S.$ZSW($MSG, ...)
+                        - metavariable-regex:
+                            metavariable: $ZSW
+                            regex: ^(?!Debugw$|Infow$|Warnw$|Errorw$|DPanicw$|Panicw$|Fatalw$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $L, $ERR := zap.NewProduction(...)
+                          ...
+                      - pattern-inside: |
+                          $L, $ERR := zap.NewDevelopment(...)
+                          ...
+                      - pattern-inside: |
+                          $L := zap.NewExample(...)
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $L.Sugar().$ZSW($MSG, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $L.Sugar().$ZSW($MSG, ...)
+                                - metavariable-regex:
+                                    metavariable: $ZSW
+                                    regex: ^(?!Debugw$|Infow$|Warnw$|Errorw$|DPanicw$|Panicw$|Fatalw$)
+                      - pattern: $L.Sugar().Logw($LVL, $MSG, ...)
+                      - patterns:
+                          - pattern: $L.Sugar().$ZSM(..., $MSG, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $L.Sugar().$ZSM(..., $MSG, ...)
+                                - metavariable-regex:
+                                    metavariable: $ZSM
+                                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$|Debugf$|Infof$|Warnf$|Errorf$|DPanicf$|Panicf$|Fatalf$|Debugln$|Infoln$|Warnln$|Errorln$|DPanicln$|Panicln$|Fatalln$)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $L.Sugar().$ZFMT($FMT, ...)
+                                - metavariable-regex:
+                                    metavariable: $ZFMT
+                                    regex: ^(Debugf|Infof|Warnf|Errorf|DPanicf|Panicf|Fatalf)$
+                                - metavariable-regex:
+                                    metavariable: $FMT
+                                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $S := ($L : *zap.Logger).Sugar()
+                          ...
+                      - pattern-inside: |
+                          $S := zap.S()
+                          ...
+                      - pattern-inside: |
+                          $L, $ERR := zap.NewProduction(...)
+                          ...
+                          $S := $L.Sugar()
+                          ...
+                      - pattern-inside: |
+                          $L, $ERR := zap.NewDevelopment(...)
+                          ...
+                          $S := $L.Sugar()
+                          ...
+                      - pattern-inside: |
+                          $L := zap.NewExample(...)
+                          ...
+                          $S := $L.Sugar()
+                          ...
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $S.$ZSM(..., $MSG, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $S.$ZSM(..., $MSG, ...)
+                                - metavariable-regex:
+                                    metavariable: $ZSM
+                                    regex: ^(?!Debug$|Info$|Warn$|Error$|DPanic$|Panic$|Fatal$|Debugf$|Infof$|Warnf$|Errorf$|DPanicf$|Panicf$|Fatalf$|Debugln$|Infoln$|Warnln$|Errorln$|DPanicln$|Panicln$|Fatalln$)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $S.$ZFMT($FMT, ...)
+                                - metavariable-regex:
+                                    metavariable: $ZFMT
+                                    regex: ^(Debugf|Infof|Warnf|Errorf|DPanicf|Panicf|Fatalf)$
+                                - metavariable-regex:
+                                    metavariable: $FMT
+                                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+                      - pattern: $S.Log($LVL, ..., $MSG, ...)
+                      - patterns:
+                          - pattern: $S.Logf($LVL, ..., $MSG, ...)
+                          - pattern-not:
+                              patterns:
+                                - pattern: $S.Logf($LVL, $FMT, ...)
+                                - metavariable-regex:
+                                    metavariable: $FMT
+                                    regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+                      - pattern: $S.Logln($LVL, ..., $MSG, ...)
           - focus-metavariable: $MSG
       # Logrus: package functions, *logrus.Logger, *logrus.Entry, WithField/WithFields chains,
-      # and local logrus.New()/WithField() handles. Structured WithField values stay ok.
+      # and local/package logrus.New()/WithField()/WithFields() handles.
       - patterns:
           - pattern-regex: '(?s)\A.*\blogrus\b.*\z'
           - pattern-either:
@@ -640,7 +864,10 @@ rules:
               - pattern: logrus.WithFields(...).$LRM(..., $X, ...)
               - pattern: '($L : *logrus.Logger).$LRM(..., $X, ...)'
               - pattern: '($L : *logrus.Logger).WithField(...).$LRM(..., $X, ...)'
+              - pattern: '($L : *logrus.Logger).WithFields(...).$LRM(..., $X, ...)'
               - pattern: '($E : *logrus.Entry).$LRM(..., $X, ...)'
+              - pattern: '($E : *logrus.Entry).WithField(...).$LRM(..., $X, ...)'
+              - pattern: '($E : *logrus.Entry).WithFields(...).$LRM(..., $X, ...)'
           - pattern-not:
               patterns:
                 - pattern: $LR.$LRM(..., $X, ...)
@@ -660,10 +887,18 @@ rules:
       - patterns:
           - pattern-regex: '(?s)\A.*\blogrus\b.*\z'
           - pattern-either:
-              - pattern: '($L : *logrus.Logger).Log($LVL, ..., $X, ...)'
-              - pattern: '($L : *logrus.Logger).Logf($LVL, ..., $X, ...)'
-              - pattern: '($L : *logrus.Logger).Logln($LVL, ..., $X, ...)'
-              - pattern: '($E : *logrus.Entry).Logf($LVL, ..., $X, ...)'
+              - pattern: logrus.$LRLOG($LVL, ..., $X, ...)
+              - pattern: '($L : *logrus.Logger).$LRLOG($LVL, ..., $X, ...)'
+              - pattern: '($E : *logrus.Entry).$LRLOG($LVL, ..., $X, ...)'
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: logrus.$LRLOG($LVL, ..., $X, ...)
+                    - pattern: '($L : *logrus.Logger).$LRLOG($LVL, ..., $X, ...)'
+                    - pattern: '($E : *logrus.Entry).$LRLOG($LVL, ..., $X, ...)'
+                - metavariable-regex:
+                    metavariable: $LRLOG
+                    regex: ^(?!Log$|Logf$|Logln$)
           - pattern-not:
               patterns:
                 - pattern: $LR.Logf($LVL, $FMT, ...)
@@ -677,13 +912,49 @@ rules:
                   $L := logrus.New()
                   ...
               - pattern-inside: |
+                  var $L = logrus.New()
+                  ...
+              - pattern-inside: |
                   $L := logrus.WithField(...)
                   ...
-          - pattern: $L.$LRM(..., $X, ...)
-          - pattern-not:
-              patterns:
-                - pattern: $L.$LRM(..., $X, ...)
-                - metavariable-regex:
-                    metavariable: $LRM
-                    regex: ^(?!Trace$|Debug$|Info$|Print$|Warn$|Warning$|Error$|Fatal$|Panic$|Tracef$|Debugf$|Infof$|Printf$|Warnf$|Warningf$|Errorf$|Fatalf$|Panicf$|Traceln$|Debugln$|Infoln$|Println$|Warnln$|Warningln$|Errorln$|Fatalln$|Panicln$)
+              - pattern-inside: |
+                  $L := logrus.WithFields(...)
+                  ...
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $L.$LRM(..., $X, ...)
+                      - pattern: $L.WithField(...).$LRM(..., $X, ...)
+                      - pattern: $L.WithFields(...).$LRM(..., $X, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: $L.$LRM(..., $X, ...)
+                            - pattern: $L.WithField(...).$LRM(..., $X, ...)
+                            - pattern: $L.WithFields(...).$LRM(..., $X, ...)
+                        - metavariable-regex:
+                            metavariable: $LRM
+                            regex: ^(?!Trace$|Debug$|Info$|Print$|Warn$|Warning$|Error$|Fatal$|Panic$|Tracef$|Debugf$|Infof$|Printf$|Warnf$|Warningf$|Errorf$|Fatalf$|Panicf$|Traceln$|Debugln$|Infoln$|Println$|Warnln$|Warningln$|Errorln$|Fatalln$|Panicln$)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either:
+                            - pattern: $L.$LRFMT($FMT, ...)
+                            - pattern: $L.WithField(...).$LRFMT($FMT, ...)
+                            - pattern: $L.WithFields(...).$LRFMT($FMT, ...)
+                        - metavariable-regex:
+                            metavariable: $LRFMT
+                            regex: ^(Tracef|Debugf|Infof|Printf|Warnf|Warningf|Errorf|Fatalf|Panicf)$
+                        - metavariable-regex:
+                            metavariable: $FMT
+                            regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+              - pattern: $L.Log($LVL, ..., $X, ...)
+              - patterns:
+                  - pattern: $L.Logf($LVL, ..., $X, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern: $L.Logf($LVL, $FMT, ...)
+                        - metavariable-regex:
+                            metavariable: $FMT
+                            regex: ^"([^"%]|%%|%[+# -]*[0-9.*]*q)*"$
+              - pattern: $L.Logln($LVL, ..., $X, ...)
           - focus-metavariable: $X
