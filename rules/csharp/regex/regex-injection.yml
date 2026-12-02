@@ -18,7 +18,7 @@ rules:
       kind: issue
       severity: medium
       confidence: high
-      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages, system-text-regularexpressions]
+      frameworks: [aspnetcore-mvc, minimal-apis, razor-pages, classic-aspnet, system-text-regularexpressions]
       sources:
         - https://cwe.mitre.org/data/definitions/1333.html
         - https://cwe.mitre.org/data/definitions/400.html
@@ -29,6 +29,10 @@ rules:
         - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers
         - https://learn.microsoft.com/en-us/aspnet/core/razor-pages/
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller
         - https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex
         - https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex.escape
         - https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.generatedregexattribute
@@ -97,6 +101,9 @@ rules:
               $RET $ACTION(..., [FromKeyedServices(...)] $T $P, ...) { ... }
           - pattern-not-inside: |
               [NonAction]
+              $RET $ACTION(...) { ... }
+          - pattern-not-inside: |
+              [ChildActionOnly]
               $RET $ACTION(...) { ... }
           - pattern-not-inside: |
               enum $T { ... }
@@ -199,7 +206,7 @@ rules:
               - pattern-inside: (..., [$FROM(...)] $T $P, ...) => { ... }
           - metavariable-regex:
               metavariable: $FROM
-              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|AsParameters)(Attribute)?$
+              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
           - pattern-not-inside: |
               enum $T { ... }
               ...
@@ -207,28 +214,55 @@ rules:
               metavariable: $T
               regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
           - pattern: $P
-      # The request: Request (a controller's or page's property), HttpContext.Request and
-      # context.Request, a parameter or variable of type HttpRequest, or a variable assigned one
-      # of them with var. Its query, form, headers, cookies, route values, path, raw query string
-      # and body, and what ReadFormAsync and ReadFromJsonAsync read from it.
+      # The request: Request (a controller's, API controller's or page's property),
+      # HttpContext.Request, HttpContext.Current.Request and context.Request, a parameter or
+      # variable of type HttpRequest or HttpRequestBase, or a variable assigned one of them with
+      # var. Covers ASP.NET Core (Query, Form, Headers, Cookies, RouteValues, Path, PathBase,
+      # QueryString, Body, BodyReader, ReadFormAsync, ReadFromJsonAsync), classic ASP.NET
+      # System.Web (Params, RawUrl, Url, PathInfo, FilePath, UserAgent, UserHostAddress,
+      # UserHostName, UrlReferrer, InputStream, Files, Unvalidated) and Web API 2
+      # ApiController.Request (RequestUri, Content).
       - patterns:
           - pattern-either:
               - pattern: Request.$REQPART
               - pattern: $CTX.Request.$REQPART
               - pattern: (HttpRequest $REQ).$REQPART
+              - pattern: (HttpRequestBase $REQ).$REQPART
               - patterns:
-                  - pattern-inside: |
-                      var $REQ = $CTX.Request;
-                      ...
-                  - pattern: $REQ.$REQPART
-              - patterns:
-                  - pattern-inside: |
-                      var $REQ = Request;
-                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          var $REQ = $CTX.Request;
+                          ...
+                      - pattern-inside: |
+                          var $REQ = Request;
+                          ...
                   - pattern: $REQ.$REQPART
           - metavariable-regex:
               metavariable: $REQPART
-              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?)$
+              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+      # Classic ASP.NET request indexer (Request["key"], HttpContext.Current.Request["key"],
+      # context.Request["key"], HttpRequest/HttpRequestBase, or a var copy of Request) and
+      # uploaded files (HttpPostedFile and HttpPostedFileBase in any method).
+      - pattern-either:
+          - pattern: Request[$REQKEY]
+          - pattern: $CTX.Request[$REQKEY]
+          - pattern: (HttpRequest $REQ)[$REQKEY]
+          - pattern: (HttpRequestBase $REQ)[$REQKEY]
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      var $REQ = $CTX.Request;
+                      ...
+                  - pattern-inside: |
+                      var $REQ = Request;
+                      ...
+              - pattern: $REQ[$REQKEY]
+          - pattern: (HttpPostedFile $UPLOAD).FileName
+          - pattern: (HttpPostedFile $UPLOAD).InputStream
+          - pattern: (HttpPostedFile $UPLOAD).ContentType
+          - pattern: (HttpPostedFileBase $UPLOAD).FileName
+          - pattern: (HttpPostedFileBase $UPLOAD).InputStream
+          - pattern: (HttpPostedFileBase $UPLOAD).ContentType
       # (End of the shared C# source block; the items below are this rule's own.)
     pattern-propagators:
       # Shared C# propagators (up to the end comment): text added to a StringBuilder (also later
