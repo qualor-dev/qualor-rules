@@ -557,9 +557,15 @@ func FiberV2Files(c *fiber.Ctx) error {
 	// ruleid: go.path-traversal
 	c.SendFile(baseDir+"/"+c.Query("file"), true)
 	// ruleid: go.path-traversal
+	c.Status(fiber.StatusOK).SendFile(filepath.Join(baseDir, c.Params("name")))
+	// ruleid: go.path-traversal
 	c.Download(filepath.Join(baseDir, c.FormValue("file")))
 	// ruleid: go.path-traversal
 	c.Download(filepath.Join(baseDir, c.Get("X-File")), "report.pdf")
+	// ruleid: go.path-traversal
+	c.Status(fiber.StatusOK).Download(filepath.Join(baseDir, c.Query("file")), "report.pdf")
+	// ok: go.path-traversal
+	c.Status(fiber.StatusOK).Download("static/report.pdf", c.Query("name"))
 	// ruleid: go.path-traversal
 	os.Open(filepath.Join(baseDir, c.Cookies("draft")))
 	// ruleid: go.path-traversal
@@ -640,7 +646,17 @@ func FiberV3Files(c fiberv3.Ctx) error {
 	// ruleid: go.path-traversal
 	c.SendFile(filepath.Join(baseDir, c.Params("name")))
 	// ruleid: go.path-traversal
+	c.Status(fiberv3.StatusOK).SendFile(filepath.Join(baseDir, c.Params("name")))
+	// ruleid: go.path-traversal
 	c.Download(filepath.Join(baseDir, c.Query("file")), "report.pdf")
+	// ruleid: go.path-traversal
+	c.Status(fiberv3.StatusOK).Download(filepath.Join(baseDir, c.Query("file")), "report.pdf")
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, fiberv3.Query[string](c, "file")))
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, fiberv3.Params[string](c, "name")))
+	// ruleid: go.path-traversal
+	os.Open(filepath.Join(baseDir, fiberv3.GetReqHeader[string](c, "X-File")))
 	// ruleid: go.path-traversal
 	os.Open(filepath.Join(baseDir, string(c.Request().Body())))
 	// ruleid: go.path-traversal
@@ -655,14 +671,35 @@ func FiberV3Files(c fiberv3.Ctx) error {
 	c.SaveFile(upload, filepath.Join(baseDir, upload.Filename))
 	// ok: go.path-traversal
 	c.Download("static/report.pdf", c.Query("name"))
+	// ok: go.path-traversal
+	c.Status(fiberv3.StatusOK).Download("static/report.pdf", c.Query("name"))
 	// Fiber v3 SendFile with an fs.FS (embed.FS / os.DirFS) rejects ".." paths.
 	// ok: go.path-traversal
 	c.SendFile(c.Params("name"), fiberv3.SendFile{FS: static})
+	// ok: go.path-traversal
+	c.Status(fiberv3.StatusOK).SendFile(c.Params("name"), fiberv3.SendFile{FS: static})
 	// Nil FS still reads from the host filesystem.
 	// ruleid: go.path-traversal
 	c.SendFile(c.Params("name"), fiberv3.SendFile{FS: nil})
+	// ruleid: go.path-traversal
+	c.Status(fiberv3.StatusOK).SendFile(c.Params("name"), fiberv3.SendFile{FS: nil})
+	// Local fiber.SendFile config variable with non-nil FS vs nil FS.
+	cfgSafe := fiberv3.SendFile{FS: static}
 	// ok: go.path-traversal
-	c.SendFile(fmt.Sprintf("%s/report-%d.pdf", baseDir, c.QueryInt("id")))
+	c.SendFile(c.Params("name"), cfgSafe)
+	// ok: go.path-traversal
+	c.Status(fiberv3.StatusOK).SendFile(c.Params("name"), cfgSafe)
+	cfgNil := fiberv3.SendFile{FS: nil}
+	// ruleid: go.path-traversal
+	c.SendFile(c.Params("name"), cfgNil)
+	// ruleid: go.path-traversal
+	c.Status(fiberv3.StatusOK).SendFile(c.Params("name"), cfgNil)
+	cfgReset := fiberv3.SendFile{FS: static}
+	cfgReset.FS = nil
+	// ruleid: go.path-traversal
+	c.SendFile(c.Params("name"), cfgReset)
+	// ok: go.path-traversal
+	c.SendFile(fmt.Sprintf("%s/report-%d.pdf", baseDir, fiberv3.Query[int](c, "id")))
 	var in Export
 	if err := c.Bind().Body(&in); err != nil {
 		return err

@@ -126,6 +126,20 @@ rules:
           - metavariable-regex:
               metavariable: $M
               regex: ^(Query|Queries|Params|AllParams|Get|GetReqHeaders|GetHeaders|Cookies|Body|BodyRaw|FormValue|MultipartForm|OriginalURL|Path|BaseURL|IP|IPs|Hostname|Subdomains)$
+      # Fiber v3 generic package-level accessors: only the string instantiation carries untrusted
+      # text; numeric and boolean instantiations (fiber.Query[int], etc.) stay clean. Keep the
+      # type-argument filter in a pattern-not so it does not multiply the prefilter CNF.
+      - patterns:
+          - pattern-either:
+              - pattern: 'fiber.Query(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.Params(($C : fiber.Ctx), ...)'
+              - pattern: 'fiber.GetReqHeader(($C : fiber.Ctx), ...)'
+          - pattern-not:
+              patterns:
+                - pattern: $CALL
+                - metavariable-regex:
+                    metavariable: $CALL
+                    regex: '^(?![^(\[]+\[\s*string\s*\]\()'
       # Gin, Echo and Fiber binding: the struct the request is bound into.
       - by-side-effect: true
         patterns:
@@ -335,18 +349,39 @@ rules:
               regex: ^(Attachment|Inline)$
           - focus-metavariable: $PATH
       # Fiber (v2 and v3): the file sent, downloaded (the second argument only names the
-      # attachment), or where an upload is saved. Fiber v3 SendFile with a non-nil fs.FS rejects
-      # traversal paths.
+      # attachment), or where an upload is saved, including Status(...) chains. Fiber v3 SendFile
+      # with a non-nil fs.FS (inline or in a local config variable) rejects traversal paths.
       - patterns:
           - pattern-either:
               - pattern: '($C : *fiber.Ctx).SendFile($PATH, ...)'
               - pattern: '($C : fiber.Ctx).SendFile($PATH, ...)'
+              - pattern: '($C : *fiber.Ctx).Status(...).SendFile($PATH, ...)'
+              - pattern: '($C : fiber.Ctx).Status(...).SendFile($PATH, ...)'
               - pattern: '($C : *fiber.Ctx).Download($PATH, ...)'
               - pattern: '($C : fiber.Ctx).Download($PATH, ...)'
+              - pattern: '($C : *fiber.Ctx).Status(...).Download($PATH, ...)'
+              - pattern: '($C : fiber.Ctx).Status(...).Download($PATH, ...)'
               - pattern: '($C : *fiber.Ctx).SaveFile($FILE, $PATH)'
               - pattern: '($C : fiber.Ctx).SaveFile($FILE, $PATH)'
           - pattern-not:
               patterns:
-                - pattern: '($C : fiber.Ctx).SendFile($PATH, fiber.SendFile{..., FS: $FS, ...})'
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).SendFile($PATH, fiber.SendFile{..., FS: $FS, ...})'
+                    - pattern: '($C : fiber.Ctx).Status(...).SendFile($PATH, fiber.SendFile{..., FS: $FS, ...})'
                 - pattern-not: '($C : fiber.Ctx).SendFile($PATH, fiber.SendFile{..., FS: nil, ...})'
+                - pattern-not: '($C : fiber.Ctx).Status(...).SendFile($PATH, fiber.SendFile{..., FS: nil, ...})'
+          - pattern-not:
+              patterns:
+                - pattern-inside: |
+                    $CFG = fiber.SendFile{..., FS: $FS, ...}
+                    ...
+                - pattern-not-inside: |
+                    $CFG = fiber.SendFile{..., FS: nil, ...}
+                    ...
+                - pattern-not-inside: |
+                    $CFG.FS = nil
+                    ...
+                - pattern-either:
+                    - pattern: '($C : fiber.Ctx).SendFile($PATH, $CFG)'
+                    - pattern: '($C : fiber.Ctx).Status(...).SendFile($PATH, $CFG)'
           - focus-metavariable: $PATH
