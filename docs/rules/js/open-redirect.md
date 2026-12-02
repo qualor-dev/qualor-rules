@@ -8,8 +8,10 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-Redirects whose target is decided by HTTP request data: Express's `res.redirect()` and
-`res.location()`, Fastify's `reply.redirect()`, Next.js `redirect()`, `permanentRedirect()` and
+Redirects whose target is decided by HTTP request data (Express, Fastify, Next.js, NestJS, Koa,
+Node's `http`): Express's `res.redirect()` and `res.location()`, Fastify's `reply.redirect()`,
+NestJS `@Redirect()` return objects (`{ url }`) and `@Res()`/`@Response()` redirects, Koa's
+`ctx.redirect()` and `ctx.response.redirect()`, Next.js `redirect()`, `permanentRedirect()` and
 `NextResponse.redirect()`, `Response.redirect()`, and a `Location` header set by hand. The rule
 reports request data that forms the whole target, its scheme or its host, also after an origin
 without a trailing `/` (where `@evil.example` names another host) or after a single `/` (where
@@ -71,6 +73,8 @@ to another host.
 - Express
 - Next.js
 - Fastify
+- NestJS
+- Koa
 - Node.js http
 
 ## Known limits
@@ -91,8 +95,11 @@ to another host.
   ...)`, `await db.transaction(async (t) => { ... })`), only the value of the call is taken for
   stored data; a redirect written inside the callback is checked as usual.
 - Next.js Server Actions and page props are not request sources.
-- Request handlers are recognised by the name of their second parameter (`res`, `reply`, `ctx`,
-  `next`, ...): a handler written as `(request, out)` is not checked.
+- Request sources cover Express, Fastify, Next.js, NestJS controller parameter decorators
+  (excluding scalar `Parse*Pipe` parameters) and Koa (`(ctx, next)`, `@koa/router`/`koa-router`
+  routes, `app.use` and typed `Context` handlers in files importing Koa). Handlers are recognised
+  by the name of their second parameter (`res`, `reply`, `ctx`, ...): a handler written as
+  `(request, out)` and destructured NestJS parameter decorators (`@Body() { x }`) are not checked.
 - Handlers that destructure the request are followed (`({ query }, res) => ...`,
   `const { body: { name } } = req;`), except a field with a default value in the parameter list
   (`({ query = {} }, res)`), which is not checked.
@@ -113,6 +120,15 @@ to another host.
 - <https://fastify.dev/docs/latest/Reference/Reply/>
 - <https://fastify.dev/docs/latest/Reference/Routes/>
 - <https://fastify.dev/docs/latest/Reference/Request/>
+- <https://docs.nestjs.com/controllers>
+- <https://docs.nestjs.com/pipes>
+- <https://docs.nestjs.com/techniques/file-upload>
+- <https://docs.nestjs.com/techniques/cookies>
+- <https://koajs.com/#context>
+- <https://koajs.com/#request>
+- <https://koajs.com/#response>
+- <https://github.com/koajs/router>
+- <https://github.com/koajs/bodyparser>
 - <https://nextjs.org/docs/app/api-reference/functions/next-response>
 - <https://nextjs.org/docs/app/api-reference/functions/redirect>
 - <https://nextjs.org/docs/app/api-reference/functions/permanentRedirect>
