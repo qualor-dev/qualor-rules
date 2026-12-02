@@ -239,6 +239,95 @@ public class CookieExamples {
         return builder.build();
     }
 
+    ResponseCookie responseCookieBuilderChainedUnsafe(String token) {
+        // ruleid: java.insecure-cookie
+        var b1 = ResponseCookie.from("s1", token).path("/").secure(true);
+        b1.build();
+        // ruleid: java.insecure-cookie
+        var b2 = ResponseCookie.from("s2", token).path("/").httpOnly(true);
+        b2.build();
+        // ruleid: java.insecure-cookie
+        var b3 = ResponseCookie.from("s3", token).secure(false).httpOnly(true);
+        b3.build();
+        // ruleid: java.insecure-cookie
+        var b4 = ResponseCookie.from("s4", token).secure(true).httpOnly(false);
+        b4.build();
+        // ruleid: java.insecure-cookie
+        var b5 = ResponseCookie.from("s5", token);
+        b5.secure(false).httpOnly(true);
+        b5.build();
+        // ruleid: java.insecure-cookie
+        var b6 = ResponseCookie.from("s6", token);
+        b6.httpOnly(false).secure(true);
+        b6.build();
+        // ruleid: java.insecure-cookie
+        var b7 = ResponseCookie.from("s7", token).httpOnly(true);
+        ResponseCookie c7 = b7.secure(false).build();
+        // ruleid: java.insecure-cookie
+        var b8 = ResponseCookie.from("s8", token).secure(true);
+        ResponseCookie c8 = b8.httpOnly(false).build();
+        return c8 != null ? c8 : c7;
+    }
+
+    ResponseCookie responseCookieBuilderReturnFalseSecure(String token) {
+        // ruleid: java.insecure-cookie
+        var b = ResponseCookie.from("s", token).httpOnly(true);
+        return b.secure(false).build();
+    }
+
+    ResponseCookie responseCookieBuilderReturnFalseHttpOnly(String token) {
+        // ruleid: java.insecure-cookie
+        var b = ResponseCookie.from("s", token).secure(true);
+        return b.httpOnly(false).build();
+    }
+
+    ResponseCookie responseCookieBuilderTwoInOneMethod(String token) {
+        // ok: java.insecure-cookie
+        var safeB = ResponseCookie.from("ok", token).path("/");
+        safeB.secure(true).httpOnly(true);
+        safeB.build();
+        // ruleid: java.insecure-cookie
+        var badB = ResponseCookie.from("bad", token).path("/");
+        return badB.build();
+    }
+
+    ResponseCookie responseCookieBuilderChainedSafe(String token) {
+        // ok: java.insecure-cookie
+        var b1 = ResponseCookie.from("s1", token).path("/").secure(true).httpOnly(true);
+        b1.build();
+        // ok: java.insecure-cookie
+        var b2 = ResponseCookie.from("s2", token).path("/");
+        b2.secure(true).httpOnly(true);
+        b2.build();
+        // ok: java.insecure-cookie
+        var b3 = ResponseCookie.from("s3", token).path("/");
+        b3.httpOnly(true).secure(true);
+        b3.build();
+        // ok: java.insecure-cookie
+        var b4 = ResponseCookie.from("s4", token).path("/");
+        ResponseCookie c4 = b4.secure(true).httpOnly(true).build();
+        // ok: java.insecure-cookie
+        var b5 = ResponseCookie.from("s5", token).path("/");
+        return b5.secure(true).httpOnly(true).build();
+    }
+
+    ResponseCookie responseCookieBuilderChainedSafeDelete() {
+        // ok: java.insecure-cookie
+        var b1 = ResponseCookie.from("s1", "").maxAge(0);
+        b1.path("/");
+        b1.build();
+        // ok: java.insecure-cookie
+        var b2 = ResponseCookie.from("s2", "");
+        b2.maxAge(Duration.ZERO).path("/");
+        b2.build();
+        // ok: java.insecure-cookie
+        var b3 = ResponseCookie.from("s3", "");
+        ResponseCookie c3 = b3.maxAge(0).build();
+        // ok: java.insecure-cookie
+        var b4 = ResponseCookie.from("s4", "");
+        return b4.maxAge(0).build();
+    }
+
     ResponseCookie responseCookieSafeDeleteZero(String token) {
         // ok: java.insecure-cookie
         return ResponseCookie.from("session", "")
@@ -287,10 +376,22 @@ public class CookieExamples {
         return new NewCookie("session", token, "/", null, "comment", 3600, true);
     }
 
-    NewCookie newCookieEightArgVersionMissingHttpOnly(String token) {
+    NewCookie newCookieEightArgVersionMissingHttpOnly(String token, int version) {
         // 8-arg (..., int version, String comment, int maxAge, boolean secure) sets httpOnly=false.
         // ruleid: java.insecure-cookie
-        return new NewCookie("session", token, "/", null, 1, "comment", 3600, true);
+        new NewCookie("session", token, "/", null, 1, "comment", 3600, true);
+        // ruleid: java.insecure-cookie
+        new NewCookie("session", token, "/", null, version, "comment", 3600, true);
+        // ruleid: java.insecure-cookie
+        return new NewCookie("session", token, "/", null, jakarta.ws.rs.core.Cookie.DEFAULT_VERSION, "comment", 3600, true);
+    }
+
+    NewCookie newCookieSevenArgSameSiteUnsafe(jakarta.ws.rs.core.Cookie base) {
+        // Jakarta REST 3.1 7-arg (Cookie, comment, maxAge, expiry, secure, httpOnly, SameSite).
+        // ruleid: java.insecure-cookie
+        new NewCookie(base, "c", 3600, null, false, true, NewCookie.SameSite.LAX);
+        // ruleid: java.insecure-cookie
+        return new NewCookie(base, "c", 3600, null, true, false, NewCookie.SameSite.STRICT);
     }
 
     NewCookie newCookieEightArgSecureFalse(String token) {
@@ -359,9 +460,119 @@ public class CookieExamples {
         return new javax.ws.rs.core.NewCookie("session", token, "/", null, "comment", 3600, true, false);
     }
 
-    NewCookie newCookieSafeEightArgBothTrue(String token) {
+    NewCookie newCookieSafeEightArgBothTrue(String token, String comment) {
         // ok: java.insecure-cookie
-        return new NewCookie("session", token, "/", null, "comment", 3600, true, true);
+        new NewCookie("session", token, "/", null, "comment", 3600, true, true);
+        // ok: java.insecure-cookie
+        return new NewCookie("session", token, "/", null, comment, 3600, true, true);
+    }
+
+    jakarta.ws.rs.core.Cookie makeBaseCookie() {
+        return new jakarta.ws.rs.core.Cookie("session", "v");
+    }
+
+    NewCookie newCookieSafeSevenArgSameSite(jakarta.ws.rs.core.Cookie base, boolean secure, boolean httpOnly) {
+        // ok: java.insecure-cookie
+        new NewCookie(base, "c", 3600, null, true, true, NewCookie.SameSite.LAX);
+        // ok: java.insecure-cookie
+        new NewCookie(base, "c", 3600, null, secure, httpOnly, null);
+        // ok: java.insecure-cookie
+        new NewCookie(makeBaseCookie(), "c", 3600, null, true, true, NewCookie.SameSite.STRICT);
+        // ok: java.insecure-cookie
+        return new NewCookie(base, "c", 0, null, false, false, NewCookie.SameSite.LAX);
+    }
+
+    NewCookie newCookieBuilderVarUnsafe(String token) {
+        // ruleid: java.insecure-cookie
+        NewCookie.Builder b1 = new NewCookie.Builder("s1");
+        b1.value(token);
+        b1.secure(true);
+        b1.build();
+        // ruleid: java.insecure-cookie
+        var b2 = new NewCookie.Builder("s2").value(token).httpOnly(true);
+        b2.build();
+        // ruleid: java.insecure-cookie
+        var b3 = new NewCookie.Builder("s3").secure(false).httpOnly(true);
+        b3.build();
+        // ruleid: java.insecure-cookie
+        var b4 = new NewCookie.Builder("s4").secure(true).httpOnly(false);
+        b4.build();
+        // ruleid: java.insecure-cookie
+        var b5 = new NewCookie.Builder("s5").httpOnly(true);
+        b5.secure(false);
+        b5.build();
+        // ruleid: java.insecure-cookie
+        var b6 = new NewCookie.Builder("s6").secure(true);
+        b6.httpOnly(false);
+        b6.build();
+        // ruleid: java.insecure-cookie
+        var b7 = new NewCookie.Builder("s7");
+        b7.secure(false).httpOnly(true);
+        b7.build();
+        // ruleid: java.insecure-cookie
+        var b8 = new NewCookie.Builder("s8");
+        b8.httpOnly(false).secure(true);
+        b8.build();
+        // ruleid: java.insecure-cookie
+        var b9 = new NewCookie.Builder("s9").httpOnly(true);
+        NewCookie c9 = b9.secure(false).build();
+        // ruleid: java.insecure-cookie
+        var b10 = new NewCookie.Builder("s10").secure(true);
+        NewCookie c10 = b10.httpOnly(false).build();
+        return c10 != null ? c10 : c9;
+    }
+
+    NewCookie newCookieBuilderVarReturnFalseSecure(String token) {
+        // ruleid: java.insecure-cookie
+        var b = new NewCookie.Builder("s").value(token).httpOnly(true);
+        return b.secure(false).build();
+    }
+
+    NewCookie newCookieBuilderVarReturnFalseHttpOnly(String token) {
+        // ruleid: java.insecure-cookie
+        var b = new NewCookie.Builder("s").value(token).secure(true);
+        return b.httpOnly(false).build();
+    }
+
+    NewCookie newCookieBuilderVarSafe(String token) {
+        // ok: java.insecure-cookie
+        var b1 = new NewCookie.Builder("s1").value(token).secure(true).httpOnly(true);
+        b1.build();
+        // ok: java.insecure-cookie
+        var b2 = new NewCookie.Builder("s2").value(token);
+        b2.secure(true).httpOnly(true);
+        b2.build();
+        // ok: java.insecure-cookie
+        var b3 = new NewCookie.Builder("s3").value(token);
+        b3.httpOnly(true).secure(true);
+        b3.build();
+        // ok: java.insecure-cookie
+        var b4 = new NewCookie.Builder("s4").value(token);
+        NewCookie c4 = b4.secure(true).httpOnly(true).build();
+        // ok: java.insecure-cookie
+        var b5 = new NewCookie.Builder("s5").value(token);
+        return b5.secure(true).httpOnly(true).build();
+    }
+
+    NewCookie newCookieBuilderVarSafeDelete() {
+        // ok: java.insecure-cookie
+        var b1 = new NewCookie.Builder("s1").maxAge(0);
+        b1.path("/");
+        b1.build();
+        // ok: java.insecure-cookie
+        var b2 = new NewCookie.Builder("s2");
+        b2.maxAge(0);
+        b2.build();
+        // ok: java.insecure-cookie
+        var b3 = new NewCookie.Builder("s3");
+        b3.maxAge(0).path("/");
+        b3.build();
+        // ok: java.insecure-cookie
+        var b4 = new NewCookie.Builder("s4");
+        NewCookie c4 = b4.maxAge(0).build();
+        // ok: java.insecure-cookie
+        var b5 = new NewCookie.Builder("s5");
+        return b5.maxAge(0).build();
     }
 
     NewCookie newCookieSafeTenArgDynamic(String token, boolean secure) {

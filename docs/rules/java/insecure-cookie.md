@@ -22,9 +22,10 @@ attribute explicitly set to `false`):
   `.secure(...)` and `.httpOnly(...)`, or with explicit `false`.
 - **Jakarta REST / JAX-RS `NewCookie` (`jakarta.ws.rs.core.NewCookie` and
   `javax.ws.rs.core.NewCookie`):** constructors that omit `secure` or `httpOnly` (including the
-  1-arg, 2-arg, 4-arg, 7-arg, and 8-arg version overloads), constructors passing `false` for either
-  flag, and `NewCookie.Builder` chains missing `.secure(...)` or `.httpOnly(...)` or passing
-  `false`.
+  1-arg, 2-arg, 4-arg, legacy 7-arg, and 8-arg version overloads), constructors passing `false` for
+  either flag (including the Jakarta REST 3.1 7-arg `Cookie` + `SameSite` overload), and
+  `NewCookie.Builder` chains or builder variables missing `.secure(...)` or `.httpOnly(...)` or
+  passing `false`.
 
 Cookies that set both flags to `true` or to a dynamic non-literal expression (such as
 `request.isSecure()`), and cookie deletions (`maxAge` set to `0` or `Duration.ZERO`), are not
