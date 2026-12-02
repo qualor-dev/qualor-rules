@@ -1,0 +1,717 @@
+rules:
+  - id: python.ldap-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Data from the HTTP request reaches an LDAP search filter or distinguished name (DN) in
+      `ldap3` or `python-ldap`, allowing attackers to alter the directory query or bind identity.
+      Escape search filter values with `ldap3.utils.conv.escape_filter_chars()`,
+      `ldap.filter.escape_filter_chars()`, or `ldap.filter.filter_format()`, and escape DN values
+      with `ldap3.utils.dn.escape_rdn()` or `ldap.dn.escape_dn_chars()`.
+    metadata:
+      title: LDAP filter or DN built from HTTP request data (Python)
+      quality: security
+      cwe: ['CWE-90']
+      owasp: ['A05:2025', 'A03:2021']
+      kind: issue
+      severity: high
+      confidence: high
+      frameworks: [flask, django, fastapi, starlette, ldap3, python-ldap]
+      sources:
+        - https://cwe.mitre.org/data/definitions/90.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html
+        - https://top10.owasp.org/2025/A05_2025-Injection
+        - https://top10.owasp.org/2021/A03_2021-Injection
+        - https://www.rfc-editor.org/rfc/rfc4515
+        - https://www.rfc-editor.org/rfc/rfc4514
+        - https://ldap3.readthedocs.io/en/latest/searches.html
+        - https://ldap3.readthedocs.io/en/latest/connection.html
+        - https://ldap3.readthedocs.io/en/latest/bind.html
+        - https://ldap3.readthedocs.io/en/latest/extended_operations.html
+        - https://www.python-ldap.org/en/latest/reference/ldap.html
+        - https://www.python-ldap.org/en/latest/reference/ldap-filter.html
+        - https://www.python-ldap.org/en/latest/reference/ldap-dn.html
+        - https://peps.python.org/pep-0008/#constants
+        - https://flask.palletsprojects.com/en/stable/api/#flask.Request
+        - https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules
+        - https://docs.djangoproject.com/en/stable/ref/request-response/
+        - https://docs.djangoproject.com/en/stable/topics/http/urls/
+        - https://docs.djangoproject.com/en/stable/ref/class-based-views/base/
+        - https://fastapi.tiangolo.com/tutorial/body/
+        - https://fastapi.tiangolo.com/advanced/using-request-directly/
+        - https://starlette.dev/middleware/
+        - https://starlette.dev/requests/
+        - https://fastapi.tiangolo.com/tutorial/middleware/
+      since: 2026.12.1
+    # Known limits (each has a `todo` line in the test file, unless it says otherwise):
+    # - Mixing a filter-escaped value and a raw tainted value in the same filter string (or a
+    #   DN-escaped value and a raw value in the same DN string) is missed because the escaper
+    #   label propagates across the combined expression (todoruleid).
+    # - An allow-list is recognised as a lookup in a module-level upper-case dict literal of
+    #   literals that is never mutated; a membership check (`if x not in ALLOWED: return`) is not
+    #   recognised (todook).
+    # - ldap3 and python-ldap sinks require a top-level import of `ldap3` or `ldap`; imports
+    #   nested inside `try:` or `if TYPE_CHECKING:` are missed (no test line: the fixture imports
+    #   both at the top level).
+    # - OpenGrep does not carry taint through a slice; slices follow the shared Python source
+    #   block's rules.
+    # - After a get(), pop() or setdefault() whose key or default is request data, or an item
+    #   assignment of request data, the receiver counts as request data for the rest of the function.
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.args
+          - pattern: flask.request.form
+          - pattern: flask.request.values
+          - pattern: flask.request.headers
+          - pattern: flask.request.cookies
+          - pattern: flask.request.json
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.data
+          - pattern: flask.request.get_data(...)
+          - pattern: flask.request.files
+          - pattern: flask.request.view_args
+          - pattern: flask.request.path
+          - pattern: flask.request.full_path
+          - pattern: flask.request.url
+          - pattern: flask.request.query_string
+      # Flask "Variable Rules": the parameters of a view function registered with a URL rule.
+      # FastAPI path operations match too; their parameters annotated int, float or bool are
+      # converted by FastAPI, and those with a Depends()/Security() default are dependencies,
+      # not request data.
+      # (Each route decorator, and each Django handler method name below, is written out: a
+      # metavariable-regex on the name, like every condition of a source item, multiplies the
+      # formula OpenGrep builds its prefilter from, and past a size it gives up and matches
+      # every file. So the shared block binds each source shape with as few conditions as it
+      # can, and the Django shapes share one `import django` item.)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.route(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.get(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.post(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.put(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.patch(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.delete(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+          # (A parameter pattern without a type or default also matches a typed one, and one
+          # without a default also matches one with a default.)
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Depends(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Security(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: int, ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: float, ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: bool, ...):
+                ...
+          # The same in FastAPI's Annotated form, written in place or through a module-level
+          # alias (`SettingsDep = Annotated[Settings, Depends(get_settings)]`).
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Depends(...)], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Security(...)], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[int, ...], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[float, ...], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[bool, ...], ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Depends(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Security(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - focus-metavariable: $PARAM
+      # Slices: OpenGrep does not carry taint through a slice (`request.args["q"][:50]`), so a
+      # slice of request data is a source itself: of a request access chain (Flask's request;
+      # in a Django view, its request or json.loads(request.body), and in a class, self.request,
+      # self.args, self.kwargs; with their subscripts, attributes and method calls), in place
+      # ($INIT[...]) or through a variable assigned one in the function and not assigned again
+      # (`q = escape(q)`), or of a view parameter (and its attributes). The chain is checked by
+      # its text ($INIT) and, for Flask, by flask.request resolution.
+      - patterns:
+          - pattern-either: &chain-slices
+              - pattern: $INIT[$LOWER:]
+              - pattern: $INIT[:$UPPER]
+              - pattern: $INIT[$LOWER:$UPPER]
+              - pattern: $INIT[::$STEP]
+              - pattern: $INIT[$LOWER::$STEP]
+              - pattern: $INIT[:$UPPER:$STEP]
+              - pattern: $INIT[$LOWER:$UPPER:$STEP]
+              - pattern: $INIT[:]
+              - patterns:
+                  - pattern-inside: |
+                      $VALUE = $INIT
+                      ...
+                  - pattern-not-inside: |
+                      $VALUE = $INIT
+                      ...
+                      $VALUE = $OTHER
+                      ...
+                  - pattern-either:
+                      - pattern: $VALUE[$LOWER:]
+                      - pattern: $VALUE[:$UPPER]
+                      - pattern: $VALUE[$LOWER:$UPPER]
+                      - pattern: $VALUE[::$STEP]
+                      - pattern: $VALUE[$LOWER::$STEP]
+                      - pattern: $VALUE[:$UPPER:$STEP]
+                      - pattern: $VALUE[$LOWER:$UPPER:$STEP]
+                      - pattern: $VALUE[:]
+                      - pattern: $VALUE[$KEY][$LOWER:]
+                      - pattern: $VALUE[$KEY][:$UPPER]
+                      - pattern: $VALUE[$KEY][$LOWER:$UPPER]
+                      - pattern: $VALUE.$METHOD(...)[$LOWER:]
+                      - pattern: $VALUE.$METHOD(...)[:$UPPER]
+                      - pattern: $VALUE.$METHOD(...)[$LOWER:$UPPER]
+                      - pattern: $VALUE[$KEY].$METHOD(...)[$LOWER:]
+                      - pattern: $VALUE[$KEY].$METHOD(...)[:$UPPER]
+                      - pattern: $VALUE[$KEY].$METHOD(...)[$LOWER:$UPPER]
+          - metavariable-regex:
+              metavariable: $INIT
+              regex: ^((flask\.)?request\.(args|form|values|headers|cookies|json|data|files|view_args|path|full_path|url|query_string|get_json\([^()]*\)|get_data\([^()]*\))|json\.loads\((flask\.)?request\.(data|get_data\([^()]*\))\))(\[[^\[\]]*\]|\.\w+(\([^()]*\))?)*$
+          - metavariable-pattern:
+              metavariable: $INIT
+              pattern: flask.request.$ATTR
+          # Not a local named request (an outgoing urllib request in a helper).
+          - pattern-not-inside: |
+              request = $LOCAL
+              ...
+      # A view parameter: of a route-decorated view (Flask, FastAPI; not a dependency).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.route(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.get(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.post(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.put(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.patch(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.delete(...)
+                  def $VIEW(..., $PARAM, ...):
+                    ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Depends(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM = fastapi.Security(...), ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Depends(...)], ...):
+                ...
+          - pattern-not-inside: |
+              def $VIEW(..., $PARAM: typing.Annotated[$TYPE, fastapi.Security(...)], ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Depends(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - pattern-not-inside: |
+              $ALIAS = typing.Annotated[$TYPE, fastapi.Security(...)]
+              ...
+              @$DECORATOR(...)
+              def $VIEW(..., $PARAM: $ALIAS, ...):
+                ...
+          - pattern-either:
+              - pattern: $PARAM[$LOWER:]
+              - pattern: $PARAM[:$UPPER]
+              - pattern: $PARAM[$LOWER:$UPPER]
+              - pattern: $PARAM.$FIELD[$LOWER:]
+              - pattern: $PARAM.$FIELD[:$UPPER]
+              - pattern: $PARAM.$FIELD[$LOWER:$UPPER]
+      # Django, in a module that imports it: the HttpRequest a view receives, the URL arguments
+      # passed to the view after it, and what View.setup() keeps on a class-based view, with
+      # their slices. Only an import at the module's top level counts; one nested in
+      # `if TYPE_CHECKING:` or `try:` does not (no test line: a fixture is one module, and it
+      # imports Django at the top level).
+      - patterns:
+          # A module that imports Django. `import django` also matches `from django.x import y`
+          # and `import django.x as z`, and binds no metavariable: a finding counts
+          # once toward OpenGrep's match limit per file, however many names the
+          # module imports.
+          - pattern-inside: |
+              import django
+              ...
+          - pattern-either:
+              # The request: the first parameter of a function, the one after self of a method.
+              # The upper-case attributes exist only on Django's HttpRequest; the others count
+              # only on a parameter named request (the parameter itself, not a lambda, loop or
+              # comprehension variable of that name). Slices of its chains count in a function
+              # whose first parameter (after self) is named request.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW($REQ, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(self, $REQ, ...):
+                            ...
+                  - pattern-either:
+                      - pattern: $REQ.GET
+                      - pattern: $REQ.POST
+                      - pattern: $REQ.COOKIES
+                      - pattern: $REQ.META
+                      - pattern: $REQ.FILES
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $REQ.headers
+                              - pattern: $REQ.body
+                              - pattern: $REQ.path
+                              - pattern: $REQ.path_info
+                              - pattern: $REQ.get_full_path(...)
+                              - pattern: $REQ.get_full_path_info(...)
+                              - pattern: $REQ.build_absolute_uri(...)
+                              - pattern: $REQ.read(...)
+                              - pattern: $REQ.readline(...)
+                              - pattern: $REQ.readlines(...)
+                          - metavariable-regex:
+                              metavariable: $REQ
+                              regex: ^request$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW(request, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(self, request, ...):
+                            ...
+                  - pattern-either: *chain-slices
+                  - metavariable-regex:
+                      metavariable: $INIT
+                      regex: ^(request\.(GET|POST|COOKIES|META|FILES|headers|body|path|path_info|get_full_path\(\)|get_full_path_info\(\)|build_absolute_uri\([^()]*\))|json\.loads\(request\.body\))(\[[^\[\]]*\]|\.\w+(\([^()]*\))?)*$
+              # Class-based views: View.setup() keeps the request on self.request and the URL
+              # arguments on self.args and self.kwargs.
+              - patterns:
+                  - pattern-inside: |
+                      class $CLS(...):
+                        ...
+                  - pattern-either:
+                      - pattern: self.request.GET
+                      - pattern: self.request.POST
+                      - pattern: self.request.COOKIES
+                      - pattern: self.request.META
+                      - pattern: self.request.FILES
+                      - pattern: self.request.headers
+                      - pattern: self.request.body
+                      - pattern: self.request.path
+                      - pattern: self.request.path_info
+                      - pattern: self.request.get_full_path(...)
+                      - pattern: self.request.get_full_path_info(...)
+                      - pattern: self.request.build_absolute_uri(...)
+                      - pattern: self.args
+                      - pattern: self.kwargs
+                      - patterns:
+                          - pattern-either: *chain-slices
+                          - metavariable-regex:
+                              metavariable: $INIT
+                              regex: ^(self\.request\.(GET|POST|COOKIES|META|FILES|headers|body|path|path_info|get_full_path\(\)|get_full_path_info\(\)|build_absolute_uri\([^()]*\))|self\.(args|kwargs)|json\.loads\(self\.request\.body\))(\[[^\[\]]*\]|\.\w+(\([^()]*\))?)*$
+              # URL arguments: the parameters after the request of a function-based view, and of
+              # a class-based view's handler method (dispatch() calls get(), post(), ...): a
+              # function get(self, request, ...), post(...), ... (inside a class or not: a class
+              # condition, or the method written inside its class, would be one more condition
+              # to multiply, or would miss a method defined under an `if`).
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW(request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def $VIEW(request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., **$PARAM):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., *$PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., **$PARAM):
+                            ...
+                  - focus-metavariable: $PARAM
+              # ... and their slices.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $VIEW(request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def get(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def post(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def put(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def patch(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def delete(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def head(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def options(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def trace(self, request, ..., $PARAM, ...):
+                            ...
+                      - pattern-inside: |
+                          def dispatch(self, request, ..., $PARAM, ...):
+                            ...
+                  - pattern-either:
+                      - pattern: $PARAM[$LOWER:]
+                      - pattern: $PARAM[:$UPPER]
+                      - pattern: $PARAM[$LOWER:$UPPER]
+      # Starlette and FastAPI middleware (a BaseHTTPMiddleware's dispatch(), an
+      # @app.middleware("http") function) runs for every request and is not a view: the URL of
+      # the request it receives (its path, query, host, the whole URL; not its scheme, port or
+      # is_secure), its query parameters, path parameters, headers, cookies and body, and a
+      # slice of the path in place. (Flask's before_request hooks read flask.request, a source
+      # above.) The middleware is written as an exclusion, "not outside one", so that this item
+      # adds a single condition to the formula OpenGrep builds its prefilter from.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.url
+              - pattern: $REQ.query_params
+              - pattern: $REQ.path_params
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.json()
+              - pattern: $REQ.body()
+              - pattern: $REQ.form()
+              - pattern: $REQ.stream()
+              - pattern: $REQ.url.path[$LOWER:]
+              - pattern: $REQ.url.path[:$UPPER]
+              - pattern: $REQ.url.path[$LOWER:$UPPER]
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $REQ.url
+                    - pattern: $REQ.query_params
+                    - pattern: $REQ.path_params
+                    - pattern: $REQ.headers
+                    - pattern: $REQ.cookies
+                    - pattern: $REQ.json()
+                    - pattern: $REQ.body()
+                    - pattern: $REQ.form()
+                    - pattern: $REQ.stream()
+                    - pattern: $REQ.url.path[$LOWER:]
+                    - pattern: $REQ.url.path[:$UPPER]
+                    - pattern: $REQ.url.path[$LOWER:$UPPER]
+                - pattern-not-inside: |
+                    class $MW(..., starlette.middleware.base.BaseHTTPMiddleware, ...):
+                      ...
+                      def dispatch(self, $REQ, $CALL_NEXT):
+                        ...
+                - pattern-not-inside: |
+                    @$APP.middleware("http")
+                    def $MW($REQ, $CALL_NEXT):
+                      ...
+          - pattern-not-inside: $REQ.url.scheme
+          - pattern-not-inside: $REQ.url.port
+          - pattern-not-inside: $REQ.url.is_secure
+      # (End of the shared Python source block; the items below are this rule's own.)
+      # Escaper labels kept distinct between RFC 4515 search filters and RFC 4514 distinguished
+      # names so a filter escaper never clears a DN sink and a DN escaper never clears a filter.
+      - label: FILTER_ESC
+        pattern-either:
+          - pattern: ldap3.utils.conv.escape_filter_chars(...)
+          - pattern: ldap.filter.escape_filter_chars(...)
+          - patterns:
+              - pattern: ldap.filter.filter_format($TPL, ...)
+              - metavariable-regex:
+                  metavariable: $TPL
+                  regex: ^[rRbBuU]{0,2}["']
+      - label: DN_ESC
+        pattern-either:
+          - pattern: ldap3.utils.dn.escape_rdn(...)
+          - pattern: ldap.dn.escape_dn_chars(...)
+    # dict.get(), pop() and setdefault(): the call carries the request data of its key and of its
+    # default; an item assignment (`d[k] = value`) carries the value's. OpenGrep's
+    # --taint-intrafile mode reads these calls as reads of the dict, and a later get() of an
+    # assigned item as a read of the whole dict, and would drop the request data, so the receiver
+    # takes it on (a constant allow-list is still cleaned by the sanitizer below).
+    pattern-propagators:
+      - pattern: $DICT.get($FROM, ...)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.get($KEY, $FROM)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT[$KEY] = $FROM
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.pop($FROM, ...)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.pop($KEY, $FROM)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.setdefault($FROM, ...)
+        from: $FROM
+        to: $DICT
+      - pattern: $DICT.setdefault($KEY, $FROM)
+        from: $FROM
+        to: $DICT
+    pattern-sanitizers:
+      - pattern: int(...)
+      - pattern: float(...)
+      # An allow-list: a lookup in a dict literal whose keys are literals and whose values are
+      # literals or lists/tuples of literals (strings with r/b/u prefixes and backslash escapes,
+      # numbers, True/False/None; comments allowed between the items), assigned to an upper-case
+      # (constant) name that the module never changes (item assignment, update(), setdefault(),
+      # |=) or assigns again. A get() default must be a literal, a list/tuple of literals or a
+      # module constant. (The exclusions start where the name is assigned any `{...}` value, a
+      # dict, set or comprehension, rather than at every assignment, which made large modules
+      # slow; so a set and then the dict literal also count as assigning the name again.)
+      - patterns:
+          - pattern-inside: |
+              $ALLOWED = $LITERAL
+              ...
+          - metavariable-regex:
+              metavariable: $ALLOWED
+              regex: ^[A-Z][A-Z0-9_]*$
+          - metavariable-regex:
+              metavariable: $LITERAL
+              regex: ^\{(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*:(\s|#[^\n]*)*([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None|\[(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\]|\((\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\))(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*:(\s|#[^\n]*)*([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None|\[(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\]|\((\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\))(\s|#[^\n]*)*)?\}$
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED[$KEY] = $VALUE
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED.update(...)
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED.setdefault(...)
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED |= $VALUE
+              ...
+          - pattern-not-inside: |
+              $ALLOWED = {...}
+              ...
+              $ALLOWED = $OTHER
+              ...
+          - pattern-either:
+              - pattern: $ALLOWED.get($LOOKUP)
+              - pattern: $ALLOWED[$LOOKUP]
+              - patterns:
+                  - pattern: $ALLOWED.get($LOOKUP, $DEFAULT)
+                  - metavariable-regex:
+                      metavariable: $DEFAULT
+                      regex: ^([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None|\[(\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\]|\((\s|#[^\n]*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*,(\s|#[^\n]*)*)*(([rRbBuU]{0,2}"(\\.|[^"\\\n])*"|[rRbBuU]{0,2}'(\\.|[^'\\\n])*'|-?\d+(\.\d+)?|True|False|None)(\s|#[^\n]*)*)?\)|[A-Z][A-Z0-9_]*(\[("[^"\\\n]*"|'[^'\\\n]*')\])?)$
+                  # An upper-case name assigned in the function is a local, not a constant.
+                  - pattern-not-inside: |
+                      def $FUNCTION(...):
+                        ...
+                        $DEFAULT = $ANY
+                        ...
+    pattern-sinks:
+      # LDAP search filter sinks (ldap3 and python-ldap): cleared only by FILTER_ESC (RFC 4515),
+      # never by DN_ESC (RFC 4514).
+      - requires: __SOURCE__ and not FILTER_ESC
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      import ldap3
+                      ...
+                  - pattern-either:
+                      - pattern: $C.search($BASE, $FILTER, ...)
+                      - pattern: $C.search(..., search_filter=$FILTER, ...)
+                      - pattern: $C.extend.standard.paged_search($BASE, $FILTER, ...)
+                      - pattern: $C.extend.standard.paged_search(..., search_filter=$FILTER, ...)
+              - patterns:
+                  - pattern-inside: |
+                      import ldap
+                      ...
+                  - pattern-either:
+                      - pattern: $C.search($BASE, $SCOPE, $FILTER, ...)
+                      - pattern: $C.search(..., filterstr=$FILTER, ...)
+                      - pattern: $C.search_s($BASE, $SCOPE, $FILTER, ...)
+                      - pattern: $C.search_s(..., filterstr=$FILTER, ...)
+                      - pattern: $C.search_st($BASE, $SCOPE, $FILTER, ...)
+                      - pattern: $C.search_st(..., filterstr=$FILTER, ...)
+                      - pattern: $C.search_ext($BASE, $SCOPE, $FILTER, ...)
+                      - pattern: $C.search_ext(..., filterstr=$FILTER, ...)
+                      - pattern: $C.search_ext_s($BASE, $SCOPE, $FILTER, ...)
+                      - pattern: $C.search_ext_s(..., filterstr=$FILTER, ...)
+          - pattern-not: re.search(...)
+          - pattern-not: regex.search(...)
+          - focus-metavariable: $FILTER
+      # LDAP distinguished name (DN) sinks: search base DNs and bind user DNs in ldap3 and
+      # python-ldap. Cleared only by DN_ESC (RFC 4514), never by FILTER_ESC (RFC 4515).
+      - requires: __SOURCE__ and not DN_ESC
+        patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import ldap3
+                  ...
+              - pattern-inside: |
+                  import ldap
+                  ...
+          - pattern-either:
+              - pattern: $C.search($DN, $ARG2, ...)
+              - pattern: $C.search(..., search_base=$DN, ...)
+              - pattern: $C.extend.standard.paged_search($DN, $FILTER, ...)
+              - pattern: $C.extend.standard.paged_search(..., search_base=$DN, ...)
+              - pattern: ldap3.Connection($SRV, $DN, ...)
+              - pattern: ldap3.Connection(..., user=$DN, ...)
+              - pattern: $C.rebind($DN, ...)
+              - pattern: $C.rebind(..., user=$DN, ...)
+              - pattern: $C.search(..., base=$DN, ...)
+              - pattern: $C.search_s($DN, $SCOPE, ...)
+              - pattern: $C.search_s(..., base=$DN, ...)
+              - pattern: $C.search_st($DN, $SCOPE, ...)
+              - pattern: $C.search_st(..., base=$DN, ...)
+              - pattern: $C.search_ext($DN, $SCOPE, ...)
+              - pattern: $C.search_ext(..., base=$DN, ...)
+              - pattern: $C.search_ext_s($DN, $SCOPE, ...)
+              - pattern: $C.search_ext_s(..., base=$DN, ...)
+              - pattern: $C.simple_bind_s($DN, ...)
+              - pattern: $C.simple_bind_s(..., who=$DN, ...)
+              - pattern: $C.simple_bind($DN, ...)
+              - pattern: $C.simple_bind(..., who=$DN, ...)
+              - pattern: $C.bind_s($DN, ...)
+              - pattern: $C.bind_s(..., who=$DN, ...)
+              - pattern: $C.bind($DN, ...)
+              - pattern: $C.bind(..., who=$DN, ...)
+          - pattern-not: re.search(...)
+          - pattern-not: regex.search(...)
+          - pattern-not: $C.bind(($HOST, $PORT))
+          - focus-metavariable: $DN
