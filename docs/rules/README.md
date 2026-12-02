@@ -39,6 +39,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:js/ssrf`](js/ssrf.md) | Server-side request to a URL from HTTP request data (Node.js) | Issue | High | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) |
 | [`qualor:js/template-injection`](js/template-injection.md) | Template built from HTTP request data (Node.js) | Issue | High | [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) |
 | [`qualor:js/tls-verification-disabled`](js/tls-verification-disabled.md) | TLS certificate verification disabled (Node.js) | Issue | High | [CWE-295](https://cwe.mitre.org/data/definitions/295.html) |
+| [`qualor:js/unsafe-require`](js/unsafe-require.md) | Dynamic module load controlled by HTTP request data (Node.js) | Issue | High | [CWE-470](https://cwe.mitre.org/data/definitions/470.html) |
 | [`qualor:js/unsafe-yaml-schema`](js/unsafe-yaml-schema.md) | YAML deserialization with executable JavaScript schema (Node.js) | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
 | [`qualor:js/weak-cipher`](js/weak-cipher.md) | Weak symmetric cipher or ECB mode (Node.js) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
 | [`qualor:js/weak-hash`](js/weak-hash.md) | Weak cryptographic hash algorithm (JavaScript / TypeScript) | Hotspot | Low | [CWE-328](https://cwe.mitre.org/data/definitions/328.html) |
