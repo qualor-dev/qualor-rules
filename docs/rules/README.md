@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 121 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 122 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -106,6 +106,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:java/template-injection`](java/template-injection.md) | Template text built from HTTP request data (Java) | Issue | High | [CWE-1336](https://cwe.mitre.org/data/definitions/1336.html), [CWE-94](https://cwe.mitre.org/data/definitions/94.html) |
 | [`qualor:java/tls-verification-disabled`](java/tls-verification-disabled.md) | TLS certificate or host name verification disabled (Java) | Issue | High | [CWE-295](https://cwe.mitre.org/data/definitions/295.html) |
 | [`qualor:java/unsafe-deserialization`](java/unsafe-deserialization.md) | Java deserialization of HTTP request data | Issue | High | [CWE-502](https://cwe.mitre.org/data/definitions/502.html) |
+| [`qualor:java/unsafe-reflection`](java/unsafe-reflection.md) | Dynamic class loading controlled by HTTP request data (Java) | Issue | High | [CWE-470](https://cwe.mitre.org/data/definitions/470.html) |
 | [`qualor:java/weak-cipher`](java/weak-cipher.md) | Broken cipher, ECB mode or unpadded RSA (Java) | Issue | Medium | [CWE-327](https://cwe.mitre.org/data/definitions/327.html) |
 | [`qualor:java/weak-hash`](java/weak-hash.md) | Weak hash MD2, MD5, or SHA-1 (Java) | Hotspot | Low | [CWE-328](https://cwe.mitre.org/data/definitions/328.html) |
 | [`qualor:java/xpath-injection`](java/xpath-injection.md) | XPath expression built from HTTP request data (Java) | Issue | High | [CWE-643](https://cwe.mitre.org/data/definitions/643.html) |
