@@ -1,0 +1,143 @@
+rules:
+  - id: csharp.razor-raw-html
+    languages: [csharp]
+    severity: WARNING
+    message: >-
+      Dynamic or non-constant HTML is rendered without Razor auto-encoding (`Html.Raw(...)`,
+      `IHtmlHelper.Raw(...)`, `new HtmlString(...)`, or `MvcHtmlString`). If any part of the
+      markup comes from users or untrusted storage, embedded script will execute in the victim's
+      browser (XSS). Prefer normal Razor `@expr` encoding, encode dynamic segments with
+      `HtmlEncoder.Default.Encode` / `WebUtility.HtmlEncode`, or verify the HTML has been
+      sanitised with an allow-list HTML sanitiser before rendering it raw.
+    metadata:
+      title: Raw HTML output bypassing Razor encoding (C#)
+      quality: security
+      cwe: ['CWE-79']
+      owasp: ['A05:2025', 'A03:2021']
+      kind: hotspot
+      severity: medium
+      confidence: high
+      frameworks: [aspnetcore-mvc, razor, razor-pages, classic-aspnet]
+      sources:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://top10.owasp.org/2025/A05_2025-Injection/
+        - https://top10.owasp.org/2021/A03_2021-Injection/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://learn.microsoft.com/en-us/aspnet/core/security/cross-site-scripting
+        - https://learn.microsoft.com/en-us/aspnet/core/mvc/views/razor
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.rendering.ihtmlhelper.raw
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.html.htmlstring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.htmlhelper.raw
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.mvchtmlstring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.htmlstring
+        - https://learn.microsoft.com/en-us/dotnet/api/system.text.encodings.web.htmlencoder
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.webutility.htmlencode
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.httputility.htmlencode
+        - https://learn.microsoft.com/en-us/dotnet/api/system.web.security.antixss.antixssencoder.htmlencode
+      since: 2026.12.1
+    # Hotspot: raw HTML output via Html.Raw / IHtmlHelper.Raw / System.Web.Mvc.HtmlHelper.Raw /
+    # new HtmlString / new MvcHtmlString / MvcHtmlString.Create with a non-constant, non-encoded
+    # argument. Test code is skipped (COVERAGE.md "Test code").
+    # Known limits (each has a `todo` line in the test file unless it says otherwise):
+    # - Razor view files (`.cshtml`) are not parsed by OpenGrep (`languages: [csharp]`); Qualor's
+    #   Roslyn engine (`qualor dotnet end`) compiles `.cshtml` views and reports `@Html.Raw(...)`
+    #   directly at the `.cshtml` line (no test line: the test file is C#).
+    # - Target-typed `HtmlString x = new(expr)` and `IHtmlHelper` / `HtmlHelper` returned into an
+    #   untyped `var` local (`var h = GetHtmlHelper(); h.Raw(expr);`) are missed by the OpenGrep
+    #   rule (`todoruleid:`).
+    # - A `const string` declared on another type (`OtherClass.ConstHtml`) passed to a raw HTML
+    #   helper is reported by the OpenGrep rule (`todook:`).
+    # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
+    #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
+    #   collection expressions with a trailing comma): a finding in the skipped part is lost.
+    #   No test line: the test file must parse.
+    paths:
+      exclude:
+        - 'test/'
+        - 'tests/'
+        - '*.Tests/'
+        - '*.UnitTests/'
+        - '*.IntegrationTests/'
+        - '*.Test/'
+        - '*.Specs/'
+        - '*Tests.cs'
+        - '*Test.cs'
+    patterns:
+      - pattern-either:
+          - pattern: Html.Raw($VAL)
+          - pattern: this.Html.Raw($VAL)
+          - pattern: (Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper $H).Raw($VAL)
+          - pattern: (System.Web.Mvc.HtmlHelper $H).Raw($VAL)
+          - pattern: new Microsoft.AspNetCore.Html.HtmlString($VAL)
+          - pattern: new System.Web.HtmlString($VAL)
+          - pattern: new System.Web.Mvc.MvcHtmlString($VAL)
+          - pattern: System.Web.Mvc.MvcHtmlString.Create($VAL)
+      # Skip numeric, boolean, and string.Empty / String.Empty literals.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: $R.$M($VAL)
+                - pattern: new $C($VAL)
+            - metavariable-regex:
+                metavariable: $VAL
+                regex: ^(?:\d+(?:\.\d+)?[fFdDmMuUlL]*|true|false|(?:System\.)?[Ss]tring\.Empty)$
+      # Skip string literals (including constant-propagated consts / locals), null, and nameof(...).
+      - pattern-not: $R.$M("...")
+      - pattern-not: $R.$M(($T)null)
+      - pattern-not: $R.$M(nameof(...))
+      - pattern-not: new $C("...")
+      - pattern-not: new $C(($T)null)
+      - pattern-not: new $C(nameof(...))
+      # Skip direct HTML/URL/JS encoder calls (preserves file `using` imports and field types).
+      - pattern-not: $R.$M(System.Text.Encodings.Web.HtmlEncoder.Default.Encode(...))
+      - pattern-not: $R.$M(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(...))
+      - pattern-not: $R.$M(System.Text.Encodings.Web.UrlEncoder.Default.Encode(...))
+      - pattern-not: $R.$M((System.Text.Encodings.Web.HtmlEncoder $E).Encode(...))
+      - pattern-not: $R.$M(System.Net.WebUtility.HtmlEncode(...))
+      - pattern-not: $R.$M(System.Net.WebUtility.UrlEncode(...))
+      - pattern-not: $R.$M(System.Web.HttpUtility.HtmlEncode(...))
+      - pattern-not: $R.$M(System.Uri.EscapeDataString(...))
+      - pattern-not: $R.$M(System.Web.Security.AntiXss.AntiXssEncoder.HtmlEncode(...))
+      - pattern-not: $R.Raw($R.Encode(...))
+      - pattern-not: new $C(System.Text.Encodings.Web.HtmlEncoder.Default.Encode(...))
+      - pattern-not: new $C((System.Text.Encodings.Web.HtmlEncoder $E).Encode(...))
+      - pattern-not: new $C(System.Net.WebUtility.HtmlEncode(...))
+      - pattern-not: new $C(System.Web.HttpUtility.HtmlEncode(...))
+      # Skip interpolated strings whose every interpolation hole is an encoder call.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: $R.$M($VAL)
+                - pattern: new $C($VAL)
+            - metavariable-regex:
+                metavariable: $VAL
+                regex: '^\$"[^{}"]*(?:\{(?:(?:System\.Text\.Encodings\.Web\.)?(?:HtmlEncoder|JavaScriptEncoder|UrlEncoder)\.Default\.Encode|(?:System\.Net\.)?WebUtility\.(?:Html|Url)Encode|(?:System\.Web\.)?HttpUtility\.(?:Html|Url)Encode|(?:System\.)?Uri\.EscapeDataString|(?:System\.Web\.Security\.AntiXss\.)?AntiXssEncoder\.HtmlEncode)\([^"{}]*\)\}[^{}"]*)+"?$'
+      # Skip constant strings combined with a single encoded call (+, string.Format).
+      - pattern-not: $R.$M("..." + System.Net.WebUtility.HtmlEncode(...) + "...")
+      - pattern-not: $R.$M(string.Format("...", System.Web.HttpUtility.HtmlEncode(...)))
+      # Skip locals assigned an encoder call, unless reassigned later.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: $R.$M($VAL)
+                - pattern: new $C($VAL)
+            - pattern-either:
+                - pattern-inside: |
+                    var $VAL = System.Text.Encodings.Web.HtmlEncoder.Default.Encode(...);
+                    ...
+                - pattern-inside: |
+                    var $VAL = System.Net.WebUtility.HtmlEncode(...);
+                    ...
+                - pattern-inside: |
+                    var $VAL = System.Web.HttpUtility.HtmlEncode(...);
+                    ...
+            - pattern-not-inside: |
+                $VAL = $REASSIGN;
+                ...
+            - pattern-not-inside: |
+                if ($COND) {
+                  ...
+                  $VAL = $REASSIGN;
+                  ...
+                }
+                ...

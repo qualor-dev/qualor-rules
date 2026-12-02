@@ -195,4 +195,71 @@ public sealed class RazorViewTests
         Assert.Equal(Cshtml, finding.Path[^1].Span.Path);
         Assert.Equal(View, finding.Path[0].Span.Path);
     }
+
+    [Fact]
+    public void Razor_raw_html_hotspot_reports_at_cshtml_line_and_skips_constants_encoders_and_tag_helper_buffer()
+    {
+        const string indexView = "/src/App/obj/generated/Views_Home_Index_cshtml.g.cs";
+        const string indexCshtml = "Views/Home/Index.cshtml";
+        const string generated = """
+            using System.Text.Encodings.Web;
+            using Microsoft.AspNetCore.Html;
+            using Microsoft.AspNetCore.Mvc.Rendering;
+
+            public class HomeVm { public string Announcement { get; set; } = ""; }
+
+            internal sealed class Views_Home_Index : global::Microsoft.AspNetCore.Mvc.Razor.RazorPage<HomeVm>
+            {
+                private string __tagHelperStringValueBuffer = "";
+                private string __unboundValue = "";
+                public override global::System.Threading.Tasks.Task ExecuteAsync()
+                {
+            #line (3,2)-(3,24) 6 "Views/Home/Index.cshtml"
+            Write(Html.Raw("<br/>")
+            #line default
+            #line hidden
+                    );
+            #line (6,2)-(6,49) 6 "Views/Home/Index.cshtml"
+            Write(Html.Raw(HtmlEncoder.Default.Encode(Model.Announcement))
+            #line default
+            #line hidden
+                    );
+            #line (9,2)-(9,30) 6 "Views/Home/Index.cshtml"
+            Write(Html.Raw(Model.Announcement)
+            #line default
+            #line hidden
+                    );
+            #line (12,2)-(12,38) 6 "Views/Home/Index.cshtml"
+            Write(new HtmlString(Model.Announcement)
+            #line default
+            #line hidden
+                    );
+                    BeginWriteTagHelperAttribute();
+            #line (15,20)-(15,38) 6 "Views/Home/Index.cshtml"
+            Write(Model.Announcement
+            #line default
+            #line hidden
+                    );
+                    __tagHelperStringValueBuffer = EndWriteTagHelperAttribute();
+                    __unboundValue = Html.Raw(__tagHelperStringValueBuffer).ToString()!;
+                    return global::System.Threading.Tasks.Task.CompletedTask;
+                }
+                [global::Microsoft.AspNetCore.Mvc.Razor.Internal.RazorInjectAttribute]
+                public global::Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper<HomeVm> Html { get; private set; } = default!;
+            }
+            """;
+
+        var findings = Analyze(generated, indexView).Findings
+            .Where(f => f.RuleId == "csharp.razor-raw-html")
+            .OrderBy(f => f.SinkSpan.StartLinePosition.Line)
+            .ToList();
+
+        Assert.Equal(2, findings.Count);
+        Assert.True(findings[0].SinkSpan.HasMappedPath);
+        Assert.Equal(indexCshtml, findings[0].SinkSpan.Path);
+        Assert.Equal(9, findings[0].SinkSpan.StartLinePosition.Line + 1);
+        Assert.True(findings[1].SinkSpan.HasMappedPath);
+        Assert.Equal(indexCshtml, findings[1].SinkSpan.Path);
+        Assert.Equal(12, findings[1].SinkSpan.StartLinePosition.Line + 1);
+    }
 }

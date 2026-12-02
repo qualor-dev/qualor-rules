@@ -99,7 +99,7 @@ public sealed class RuntimeViewTests : TempDirs
         Assert.Equal(0, result.Stats.FailedMethods);
         AssertAnnotations(loaded, result);
         // `@Html.Raw(Model.Bio)` reached from Show(q) through View(model), reported at the .cshtml with the action's path.
-        var show = result.Findings.Single(f => Path.GetFileName(f.SinkSpan.Path) == "Show.cshtml");
+        var show = result.Findings.Single(f => f.RuleId == "csharp.xss" && Path.GetFileName(f.SinkSpan.Path) == "Show.cshtml");
         Assert.True(show.SinkSpan.HasMappedPath);
         Assert.Equal(Path.Combine(dir, "Web", "Views", "Home", "Show.cshtml"), show.SinkSpan.Path.Replace('/', Path.DirectorySeparatorChar));
         Assert.EndsWith("HomeController.cs", show.Path[0].Span.Path, StringComparison.Ordinal);
@@ -121,7 +121,7 @@ public sealed class RuntimeViewTests : TempDirs
         Assert.Contains(annotated, a => a.Kind == "ruleid");
         Assert.Contains(annotated, a => a.Kind == "ok");
         foreach (var a in annotated) Assert.Equal(a.Kind == "ruleid", reported.Contains((a.File, a.Line)));
-        var finding = result.Findings.Single(f => Path.GetFileName(f.SinkSpan.Path) == "Search.cshtml");
+        var finding = result.Findings.Single(f => f.RuleId == "csharp.xss" && Path.GetFileName(f.SinkSpan.Path) == "Search.cshtml");
         Assert.EndsWith("HomeController.cs", finding.Path[0].Span.Path, StringComparison.Ordinal);
         Assert.Contains(finding.Path, s => s.Message.Contains("ViewData", StringComparison.Ordinal));
     }

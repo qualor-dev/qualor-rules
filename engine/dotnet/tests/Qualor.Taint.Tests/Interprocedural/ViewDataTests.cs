@@ -1043,7 +1043,7 @@ public sealed class ViewDataTests
             "/src/App/Views/Tickets/_Body.cshtml:1 Medium",
             "/src/App/Views/Tickets/_Line.cshtml:1 High",
         }, Confidences(result));
-        var body = result.Findings.Single(f => f.SinkSpan.Path.EndsWith("_Body.cshtml", StringComparison.Ordinal));
+        var body = result.Findings.Single(f => f.RuleId == "csharp.xss" && f.SinkSpan.Path.EndsWith("_Body.cshtml", StringComparison.Ordinal));
         Assert.Contains(body.Path, s => s.Kind == StepKind.ViewFallback);
     }
 
@@ -1101,7 +1101,7 @@ public sealed class ViewDataTests
         var result = PanelCall(twoPanels: true);
 
         Assert.Equal(new[] { "/src/App/Views/Shared/_Body.cshtml:1 Medium" }, Confidences(result));
-        Assert.Contains(result.Findings.Single().Path, s => s.Kind == StepKind.DispatchFallback);
+        Assert.Contains(result.Findings.Single(f => f.RuleId == "csharp.xss").Path, s => s.Kind == StepKind.DispatchFallback);
     }
 
     [Fact]
@@ -1192,7 +1192,7 @@ public sealed class ViewDataTests
             "/src/App/Views/Reports/Show.cshtml:1 Medium",
             "/src/App/Views/Reports/Show.cshtml:2 Medium",
         }, Confidences(result));
-        Assert.All(result.Findings, f => Assert.Contains(f.Path, s => s.Kind == StepKind.DispatchFallback));
+        Assert.All(result.Findings.Where(f => f.RuleId == "csharp.xss"), f => Assert.Contains(f.Path, s => s.Kind == StepKind.DispatchFallback));
     }
 
     [Fact]
@@ -1228,7 +1228,7 @@ public sealed class ViewDataTests
                 """));
 
         Assert.Equal(new[] { "/src/App/Views/Reports/Show.cshtml:2 Medium" }, Confidences(result));
-        Assert.Contains(result.Findings.Single().Path, s => s.Kind == StepKind.ViewFallback);
+        Assert.Contains(result.Findings.Single(f => f.RuleId == "csharp.xss").Path, s => s.Kind == StepKind.ViewFallback);
     }
 
     // ---- Narrowing keeps the surviving witnesses' cleanliness (Task 32 fix round 1, I1) ----
@@ -1262,6 +1262,6 @@ public sealed class ViewDataTests
                 """));
 
         Assert.Equal(new[] { "/src/App/Views/Titles/_Title.cshtml:1 Medium" }, Confidences(result));
-        Assert.Contains(result.Findings.Single().Path, s => s.Kind == StepKind.ViewFallback);
+        Assert.Contains(result.Findings.Single(f => f.RuleId == "csharp.xss").Path, s => s.Kind == StepKind.ViewFallback);
     }
 }

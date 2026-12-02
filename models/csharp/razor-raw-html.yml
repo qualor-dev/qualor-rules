@@ -1,0 +1,67 @@
+# The engine's model of csharp.razor-raw-html (format v1, models/README.md): the misuse checks of
+# rules/csharp/xss/razor-raw-html.yml with types in place of names.
+#
+# Razor views (`.cshtml`: MVC views and Razor Pages) are compiled by the Razor source generator
+# into `*_cshtml.g.cs` with `#line` directives mapping back to `.cshtml`, so `@Html.Raw(expr)`
+# calls `IHtmlHelper.Raw` and is reported directly at the `.cshtml` line (Finding.SinkSpan).
+# Razor's own tag-helper attribute buffer (`__tagHelperStringValueBuffer = EndWriteTagHelperAttribute()`)
+# is excluded via `safe-arg-calls`.
+#
+# Sources (learn.microsoft.com): aspnet/core/security/cross-site-scripting,
+# aspnet/core/mvc/views/razor,
+# dotnet/api/microsoft.aspnetcore.mvc.rendering.ihtmlhelper.raw,
+# microsoft.aspnetcore.html.htmlstring,
+# system.web.mvc.htmlhelper.raw,
+# system.web.mvc.mvchtmlstring,
+# system.web.htmlstring,
+# system.text.encodings.web.htmlencoder,
+# system.net.webutility.htmlencode,
+# system.web.httputility.htmlencode,
+# system.web.security.antixss.antixssencoder.htmlencode.
+#
+# Differences from the OpenGrep rule:
+# - Compiles and scans `.cshtml` Razor views and reports `@Html.Raw(expr)` at the `.cshtml` line.
+# - Matches IHtmlHelper, System.Web.Mvc.HtmlHelper, HtmlString, and MvcHtmlString by semantic type,
+#   catching target-typed `new(expr)` and `var` locals returned from helpers.
+# - Evaluates compile-time constants across classes (`OtherClass.ConstHtml`) and recursive string
+#   combinators (`+`, `$""`, `string.Format`, `string.Concat`, `string.Join`) over safe encoders.
+rule: csharp.razor-raw-html
+kind: misuse
+misuse:
+  # The rule's `paths: exclude` (COVERAGE.md "Test code").
+  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  calls:
+    - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Raw
+      non-constant-args: [0]
+      safe-arg-calls: &html-safe-calls
+        - System.Text.Encodings.Web.TextEncoder.Encode
+        - System.Net.WebUtility.HtmlEncode
+        - System.Net.WebUtility.UrlEncode
+        - System.Web.HttpUtility.HtmlEncode
+        - System.Web.HttpUtility.UrlEncode
+        - System.Uri.EscapeDataString
+        - Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Encode
+        - System.Web.Mvc.HtmlHelper.Encode
+        - System.Web.Security.AntiXss.AntiXssEncoder.HtmlEncode
+        - Microsoft.AspNetCore.Mvc.Razor.RazorPageBase.EndWriteTagHelperAttribute
+      message: "renders dynamic HTML without Razor encoding"
+    - method: System.Web.Mvc.HtmlHelper.Raw
+      non-constant-args: [0]
+      safe-arg-calls: *html-safe-calls
+      message: "renders dynamic HTML without Razor encoding"
+    - method: Microsoft.AspNetCore.Html.HtmlString..ctor
+      non-constant-args: [0]
+      safe-arg-calls: *html-safe-calls
+      message: "constructs HtmlString from non-constant HTML"
+    - method: System.Web.HtmlString..ctor
+      non-constant-args: [0]
+      safe-arg-calls: *html-safe-calls
+      message: "constructs System.Web.HtmlString from non-constant HTML"
+    - method: System.Web.Mvc.MvcHtmlString..ctor
+      non-constant-args: [0]
+      safe-arg-calls: *html-safe-calls
+      message: "constructs MvcHtmlString from non-constant HTML"
+    - method: System.Web.Mvc.MvcHtmlString.Create
+      non-constant-args: [0]
+      safe-arg-calls: *html-safe-calls
+      message: "creates MvcHtmlString from non-constant HTML"

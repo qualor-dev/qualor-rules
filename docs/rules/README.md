@@ -2,7 +2,7 @@
 
 # Qualor rules
 
-The rules of Qualor's `qualor` engine: 113 security rules and 278 code quality rules. Each page says what the rule finds, why
+The rules of Qualor's `qualor` engine: 114 security rules and 278 code quality rules. Each page says what the rule finds, why
 it matters, how to fix it, what the rule misses or may wrongly report, and shows a short example.
 Qualor links every finding to its page.
 
@@ -143,6 +143,7 @@ The key `qualor:<lang>/<name>` is how Qualor names a rule. A security rule is
 | [`qualor:csharp/ldap-injection`](csharp/ldap-injection.md) | LDAP search filter built from HTTP request data (C#) | Issue | High | [CWE-90](https://cwe.mitre.org/data/definitions/90.html) |
 | [`qualor:csharp/open-redirect`](csharp/open-redirect.md) | Redirect to a URL from HTTP request data (C#) | Issue | Medium | [CWE-601](https://cwe.mitre.org/data/definitions/601.html) |
 | [`qualor:csharp/path-traversal`](csharp/path-traversal.md) | File path built from HTTP request data (C#) | Issue | High | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) |
+| [`qualor:csharp/razor-raw-html`](csharp/razor-raw-html.md) | Raw HTML output bypassing Razor encoding (C#) | Hotspot | Medium | [CWE-79](https://cwe.mitre.org/data/definitions/79.html) |
 | [`qualor:csharp/regex-injection`](csharp/regex-injection.md) | Regular expression pattern from HTTP request data (C#) | Issue | Medium | [CWE-1333](https://cwe.mitre.org/data/definitions/1333.html), [CWE-400](https://cwe.mitre.org/data/definitions/400.html) |
 | [`qualor:csharp/sql-injection`](csharp/sql-injection.md) | SQL statement built from HTTP request data (C#) | Issue | High | [CWE-89](https://cwe.mitre.org/data/definitions/89.html) |
 | [`qualor:csharp/ssrf`](csharp/ssrf.md) | Server-side request to a URL from HTTP request data (C#) | Issue | High | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) |
