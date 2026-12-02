@@ -44,11 +44,12 @@ Entry format:
   - `py-w1-3` (`python.insecure-random`, `python.template-injection#mako`, `python.template-injection#compile-expression`, `python.regex-injection#regex-module`): APPROVED in round 2; merged `4de31aa4..867b76b7`. Prefilters 87 B – 6.1 kB / 95–142 ms; probes: `python.insecure-random` `pygoat` 1 TP, all noise repos & `qualor-cc` 0; `template-injection` & `regex-injection` 0 across all 6 Python repos & `qualor-cc`. Python Wave 1 complete → starting Python Wave 3 (`py-w3-1`).
   - `js-w1-3` (`js.dom-xss`, 1B Browser DOM XSS): APPROVED in round 2; merged `0d2ddfb1..8f1a5862`. Prefilter 3.7 kB / 122 ms; probes: 0 findings across all 10 JS repos (`excalidraw`, `ghost`, `immich`, `logto`, `juice-shop`, `nodegoat`, etc.) and `qualor-cc`. JS Wave 1 complete → starting JS Wave 2 (1B NestJS + Koa + `js.code-injection#browser`).
   - `java-w1-3` (`java.insecure-random`): APPROVED in round 2; merged `3c614069..46b139c1`. Prefilter 3.6 kB / 86 ms; probes: 30 TP / 0 FP across all 7 Java repos (`quarkus-quickstarts` 12, `jenkins` 6, `keycloak` 11, `kafbat-kafka-ui` 1, others 0), `owasp-benchmark` 218, `qualor-cc` 0. Java Wave 1 complete → starting Java Wave 2 (1B Spring WebFlux across all 12 Java taint rules).
+  - `py-w3-1` (`python.regex-injection#django-lookups`, `python.nosql-injection`, `python.unsafe-import`, `python.ldap-injection`): APPROVED in round 3; merged `dd365520..d9889d55`. Byte-identical shared Python block; prefilters 1.2–8.6 kB / 118–169 ms; 0 FP across all Python reference projects and `qualor-cc` 0. Starting `py-w3-2` (`python.log-injection`, final Python rule).
 - **Done:** (in progress)
 - **Blocked:** none.
 - **Backlog:** +121 rows added from `COVERAGE.md`; header-injection (all 5 languages) and `java.template-injection#spring-view-names` recorded as N/A.
 - **Measurement:** pending Wave 4.
-- **Notes:** isolated on branch `feat/security-wave` in `E:\Personal\qualor\worktrees\qualor-rules-sec-wave`; `main` untouched.
+- **Notes:** isolated on branch `feat/security-wave` in `E:\Personal\qualor\worktrees\qualor-rules-sec-wave`; `main` untouched. Follow-up candidate noticed in `py-w3-1`: `@unittest.mock.patch(...)` / `@mock.patch(...)` collides with `@$APP.patch(...)` in the shared Python source block (`python.unsafe-import` excludes it locally; worth tightening in the shared Python block in a future maintenance batch).
 
 ## 2026-12-02: release 2026.12.0 (`/release-pack`)
 
