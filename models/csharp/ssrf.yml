@@ -73,6 +73,21 @@ sinks:
     args: [0]
   - method: System.Net.WebRequest.CreateHttp
     args: [0]
+  # System.Net.WebClient (classic .NET Framework and .NET): Download*, OpenRead*, OpenWrite*, Upload* address
+  # parameter and BaseAddress property (learn.microsoft.com dotnet/api/system.net.webclient).
+  - method: System.Net.WebClient.Download*
+    args: [0]
+    param-types: [System.String, System.Uri]
+  - method: System.Net.WebClient.OpenRead*
+    args: [0]
+    param-types: [System.String, System.Uri]
+  - method: System.Net.WebClient.OpenWrite*
+    args: [0]
+    param-types: [System.String, System.Uri]
+  - method: System.Net.WebClient.Upload*
+    args: [0]
+    param-types: [System.String, System.Uri]
+  - property-set: System.Net.WebClient.BaseAddress
 # Shared C# sanitizers (as in every taint model; see sql-injection.yml), the shared allow-lists, then the rule's own.
 sanitizers:
   - method: System.Int32.Parse

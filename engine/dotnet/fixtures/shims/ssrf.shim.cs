@@ -1,5 +1,5 @@
 // Shim for the engine harness: ssrf
-global using System.Web;
+global using HttpUtility = System.Web.HttpUtility;
 
 // The fixture calls Retry.Run with a name and a lambda; the class is a project helper it does not declare.
 public static class Retry

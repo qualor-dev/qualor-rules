@@ -185,4 +185,26 @@ public sealed class ClassicAspNetTests
             }
         }
         """, "csharp.path-traversal");
+
+    [Fact]
+    public void External_classic_ssrf_webclient_and_webrequest() => Expect("""
+        using System;
+        using System.Net;
+        using System.Web;
+        using System.Web.Mvc;
+
+        public class ProxyController : Controller
+        {
+            public ActionResult Fetch(string url, string slug)
+            {
+                using var wc = new WebClient();
+                wc.DownloadString(url); /*sink*/
+                wc.UploadString(Request["endpoint"], "data"); /*sink*/
+                wc.BaseAddress = url; /*sink*/
+                WebRequest.Create(Request.QueryString["u"]); /*sink*/
+                wc.DownloadString("https://api.example.com/items/" + slug);
+                return View();
+            }
+        }
+        """, "csharp.ssrf");
 }
