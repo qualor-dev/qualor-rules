@@ -282,6 +282,23 @@ app.post('/unsafe/allowlists', (req: ExpressRequest, res: Response) => {
   const nested = PRESETS[serialize.unserialize(raw) as keyof typeof PRESETS];
   void nested;
 
+  // Sinks nested inside numeric sanitizers (verifies exact: true on all 5 numeric sanitizers)
+  // ruleid: js.unsafe-deserialization
+  void Number.parseInt(serialize.unserialize(raw), 10);
+  // ruleid: js.unsafe-deserialization
+  void Number.parseFloat(serialize.unserialize(raw));
+  // ruleid: js.unsafe-deserialization
+  void parseInt(serialize.unserialize(raw), 10);
+  // ruleid: js.unsafe-deserialization
+  void parseFloat(serialize.unserialize(raw));
+  // ruleid: js.unsafe-deserialization
+  void Number(serialize.unserialize(raw));
+
+  // Non-literal const table is NOT a valid allow-list
+  const dynTable = { a: raw };
+  // ruleid: js.unsafe-deserialization
+  serialize.unserialize(dynTable['a']);
+
   // Mutated tables must NOT sanitize
   MUT_OBJ_INDEX['x'] = raw;
   // ruleid: js.unsafe-deserialization

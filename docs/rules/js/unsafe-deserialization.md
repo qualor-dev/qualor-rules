@@ -10,7 +10,8 @@
 <!-- begin: what-it-finds -->
 HTTP request data passed to JavaScript deserializers that reconstruct executable functions:
 
-- `node-serialize`: `unserialize()` (default, namespace, destructured, or `require('node-serialize')`);
+- `node-serialize`: `unserialize()` (default, namespace, destructured, or
+  `require('node-serialize')`);
 - `cryo`: `Cryo.parse()` (bound strictly to imports/requires of `cryo`).
 
 Request data is followed in Express, Fastify, Next.js (Pages and App Router), NestJS, Koa, and
@@ -84,9 +85,8 @@ app.get('/profile', (req, res) => {
 - Flows are followed within one file (helpers in other modules are not traced).
 - Verifying an HMAC or digital signature on the payload before calling `unserialize()` or
   `Cryo.parse()` is not recognised as a sanitizer.
-- Handlers whose second parameter is not a recognised response name (`(request, out)`),
-  destructured parameters with default values (`({ query = {} }, res)`), and destructured NestJS
-  parameter decorators are not traced as sources.
+- Handlers whose second parameter is not a recognised response name (`(request, out)`) and
+  destructured parameters with default values (`({ query = {} }, res)`) are not traced as sources.
 <!-- end: known-limits -->
 
 ## References

@@ -542,11 +542,16 @@ rules:
                   - focus-metavariable: $KV
       # (End of the shared JS request source block; any rule-specific sources follow below.)
     pattern-sanitizers:
-      - pattern: Number.parseInt(...)
-      - pattern: Number.parseFloat(...)
-      - pattern: parseInt(...)
-      - pattern: parseFloat(...)
-      - pattern: Number(...)
+      - exact: true
+        pattern: Number.parseInt(...)
+      - exact: true
+        pattern: Number.parseFloat(...)
+      - exact: true
+        pattern: parseInt(...)
+      - exact: true
+        pattern: parseFloat(...)
+      - exact: true
+        pattern: Number(...)
       # An allow-list lookup: an index into a const object or array declared in the file with
       # literal keys and values only (comments allowed, optionally wrapped in Object.freeze or
       # `as const`), and never mutated. Exact so sinks nested in the index expression stay
@@ -614,9 +619,16 @@ rules:
                       ...
                   - pattern: unserialize($DATA, ...)
               - patterns:
-                  - pattern-inside: |
-                      import {..., unserialize as $FN, ...} from $M;
-                      ...
+                  # `var {..., unserialize: $FN, ...} = require($M)` matches both CJS aliased
+                  # (`{ unserialize: fn }`) and shorthand (`{ unserialize }`) destructuring across
+                  # const, let, and var declarations.
+                  - pattern-either:
+                      - pattern-inside: |
+                          import {..., unserialize as $FN, ...} from $M;
+                          ...
+                      - pattern-inside: |
+                          var {..., unserialize: $FN, ...} = require($M);
+                          ...
                   - pattern: $FN($DATA, ...)
               - pattern: require($M).unserialize($DATA, ...)
           - metavariable-regex:
@@ -645,9 +657,16 @@ rules:
                       ...
                   - pattern: parse($DATA, ...)
               - patterns:
-                  - pattern-inside: |
-                      import {..., parse as $FN, ...} from $M;
-                      ...
+                  # `var {..., parse: $FN, ...} = require($M)` matches both CJS aliased
+                  # (`{ parse: fn }`) and shorthand (`{ parse }`) destructuring across const, let,
+                  # and var declarations.
+                  - pattern-either:
+                      - pattern-inside: |
+                          import {..., parse as $FN, ...} from $M;
+                          ...
+                      - pattern-inside: |
+                          var {..., parse: $FN, ...} = require($M);
+                          ...
                   - pattern: $FN($DATA, ...)
               - pattern: require($M).parse($DATA, ...)
           - metavariable-regex:
