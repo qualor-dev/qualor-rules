@@ -60,8 +60,10 @@ Exception (6B-C# ruling C6): the C# sink inventory may read a finding's call cha
 
 **qualor-cc** (`E:\Personal\qualor\qualor-cc`, TypeScript, also JS/Python/Java/Go test data) is
 probed on every run too, at its local `main`, without the paths its own `qualor.yml` excludes from
-scans (`fixtures/**` and recorded test data). **Zero findings of security rules are required there.**
-For code-quality rules see "Code-quality rules" below.
+scans (`fixtures/**` and recorded test data) and without its `tests.include` test code (matching
+Qualor's main-code-only security scans since `0.13.0`). **Zero security issue findings are required
+there** (genuine hotspots such as protocol-mandated MD5 are printed for review rather than failing
+the probe). For code-quality rules see "Code-quality rules" below.
 
 Deviation from design spec §8.4 (sets cloned "outside the repositories", results under qualor-cc
 `docs/testing/`): the clones live in this repository's git-ignored `.tmp/ref/`, and the numbers go
@@ -78,11 +80,11 @@ npm run measure -- java                                         # recall scores 
 ```
 
 `tools/scanner.mjs` runs OpenGrep of `package.json`'s version in the `qualor/scanner` image
-(`QUALOR_SCANNER_IMAGE`, default `qualor/scanner:6b1`), the way the `qualor` engine runs it: test
-files included, files up to 1 MiB. It prints every finding as `rule  path:line  code` and each file
-OpenGrep could not parse as a warning, keeps the JSON in `.tmp/probe/<run>/`, and exits 1 when
-qualor-cc has a finding. The first run clones the projects (gitea is the largest); later runs reuse
-the clones.
+(`QUALOR_SCANNER_IMAGE`, default `qualor/scanner:6b1`), the way the `qualor` engine runs it: main
+code only (leaving out `TEST_GLOBS`, or qualor-cc's own `tests.include`), files up to 1 MiB. It
+prints every finding as `rule  path:line  code` and each file OpenGrep could not parse as a warning,
+keeps the JSON in `.tmp/probe/<run>/`, and exits 1 when qualor-cc has a security issue finding. The
+first run clones the projects (gitea is the largest); later runs reuse the clones.
 
 ## How to review the findings
 

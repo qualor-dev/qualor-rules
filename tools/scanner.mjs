@@ -6,8 +6,10 @@
 //     Runs the named rules on the REFERENCE.md projects of their languages (`use` noise; --recall adds
 //     the recall sets) and on qualor-cc's local main, each cloned at its pinned commit into the main
 //     tree's git-ignored .tmp/ (shared by all worktrees), leaving out Qualor's built-in excludes
-//     (PRODUCT_EXCLUDES), and prints every finding. Exits 1 when a rule reports anything on qualor-cc,
-//     or when PRODUCT_EXCLUDES no longer equals qualor-cc's BUILTIN_EXCLUDES.
+//     (PRODUCT_EXCLUDES) and test code (TEST_GLOBS; qualor-cc: its own tests.include, as Qualor's
+//     security rules analyse main code only since 0.13.0), and prints every finding. Exits 1 when a
+//     security issue rule reports anything on qualor-cc (hotspots are printed for review), or when
+//     PRODUCT_EXCLUDES / TEST_GLOBS no longer equal qualor-cc's schema defaults.
 //     Quality rules (files or directories under quality/) run on the host's ast-grep on the clones of
 //     their languages (js: every JavaScript and TypeScript file, parsed with tsx), without the
 //     language's test code (TEST_GLOBS; qualor-cc: its own tests.include), and are reported per rule with
@@ -41,9 +43,9 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const ENGINE = engine(root);
 const pinned = ENGINE.version;
 const image = process.env.QUALOR_SCANNER_IMAGE || 'qualor/scanner:6b1';
-// The engine scans every file Qualor scans (tests too) and files up to 1 MiB (qualor-cc's
-// MAX_ANALYZED_BYTES), in the rules' taint mode; git in the container must accept the mounted
-// repositories.
+// The engine scans main files up to 1 MiB (qualor-cc's MAX_ANALYZED_BYTES, matching Qualor since
+// 0.13.0 where security rules leave out tests.include), in the rules' taint mode; git in the
+// container must accept the mounted repositories.
 const SCAN = [...ENGINE.args, '--json', '--disable-version-check', '--no-rewrite-rule-ids', '--quiet', '--x-ignore-semgrepignore-files', '--max-target-bytes', '1048576'];
 const GIT_SAFE = ['-e', 'GIT_CONFIG_COUNT=1', '-e', 'GIT_CONFIG_KEY_0=safe.directory', '-e', 'GIT_CONFIG_VALUE_0=*'];
 /**
@@ -95,6 +97,20 @@ export const PRODUCT_EXCLUDES = Object.freeze([
 /** A probe target's excludes: Qualor's built-in ones, then the target's own (qualor-cc's sources.exclude). */
 export function targetExcludes(own = []) {
   return [...PRODUCT_EXCLUDES, ...own];
+}
+
+/**
+ * Excludes for an OpenGrep security probe target: its built-in and project excludes plus test files
+ * (`tests` for qualor-cc's own tests.include, else Qualor's default TEST_GLOBS), matching Qualor's
+ * main-code-only security scans since 0.13.0.
+ */
+export function securityExcludes(t) {
+  return [...t.excludes, ...(t.tests ?? TEST_GLOBS)];
+}
+
+/** Security issue findings on qualor-cc (hotspots are reviewed rather than failing the probe). */
+export function qualorCcIssues(results = []) {
+  return results.filter((f) => f.extra?.metadata?.kind !== 'hotspot');
 }
 
 // Test code, for the quality probe: a copy of qualor-cc's default `tests.include`
@@ -630,20 +646,31 @@ function probe(argv) {
   if (args.length > 0) {
     const targets = probeTargets(projects, { recall, only, langs }, clone, ccClone);
     const ccTarget = targets.find((t) => t.name === 'qualor-cc');
-    const excluded = ccTarget ? excludesProblem(ccTarget) : null;
-    if (excluded !== null) {
-      console.log(excluded);
-      failed = true;
+    if (ccTarget) {
+      const excluded = excludesProblem(ccTarget);
+      const { problems, warnings } = ccScopeProblems(ccTarget);
+      for (const l of [...(excluded === null ? [] : [excluded]), ...problems, ...warnings]) console.log(l);
+      if (excluded !== null || problems.length > 0) failed = true;
     }
     const out = outDir();
-    scanTargets(args, targets, cache, out);
+    scanTargets(
+      args,
+      targets.map((t) => ({ ...t, excludes: securityExcludes(t) })),
+      cache,
+      out,
+    );
     for (const t of targets) {
       const res = readResult(path.join(out, `${t.name}.json`));
       for (const l of reportLines(res, t.label ?? t.name)) console.log(l);
       if (res === undefined) failed = true;
       if (t.name === 'qualor-cc' && (res?.results?.length ?? 0) > 0) {
-        console.log('  qualor-cc must have zero findings: rework the rule (.claude/skills/write-rules/rule-procedure.md).');
-        failed = true;
+        const issues = qualorCcIssues(res.results);
+        if (issues.length > 0) {
+          console.log('  qualor-cc must have zero security issue findings: rework the rule (.claude/skills/write-rules/rule-procedure.md).');
+          failed = true;
+        } else {
+          console.log('  qualor-cc security hotspot finding(s): review to confirm they are genuine hotspots (not FPs); hotspots do not fail the quality gate.');
+        }
       }
     }
     console.log(`results: ${out} (OpenGrep ${pinned}, ${modeName(ENGINE.taintIntrafile)})`);
@@ -652,9 +679,9 @@ function probe(argv) {
     // The quality part takes the projects of the quality rules' languages only, not those of the OpenGrep rules.
     const targets = probeTargets(projects, { recall, only, langs: qualityLangs(quality, scratch) }, clone, ccClone);
     const ccTarget = targets.find((t) => t.name === 'qualor-cc');
-    if (ccTarget) {
-      // The OpenGrep part above has said it already.
-      const excluded = args.length === 0 ? excludesProblem(ccTarget) : null;
+    if (ccTarget && args.length === 0) {
+      // The OpenGrep part above has checked both lists already when args.length > 0.
+      const excluded = excludesProblem(ccTarget);
       const { problems, warnings } = ccScopeProblems(ccTarget);
       for (const l of [...(excluded === null ? [] : [excluded]), ...problems, ...warnings]) console.log(l);
       if (excluded !== null || problems.length > 0) failed = true;

@@ -19,12 +19,14 @@ import {
   probeArgs,
   probeTargets,
   PRODUCT_EXCLUDES,
+  qualorCcIssues,
   qualityReport,
   qualorCcScope,
   reportLines,
   root,
   scanQualityTarget,
   scanScript,
+  securityExcludes,
   sq,
   stagePerLanguage,
   targetExcludes,
@@ -396,4 +398,19 @@ test('a js quality rule finds its match in .js, .mjs, .cjs, .jsx, .ts, .mts, .ct
   const own = scanQualityTarget(AST.bin, staged, cc, undefined);
   assert.deepEqual(at(own.matches), eight);
   assert.equal(own.lines, 6 * 3 + 4 + 6 + 4);
+});
+
+test('securityExcludes leaves out TEST_GLOBS on reference targets and tests.include on qualor-cc', () => {
+  const ref = { name: 'shop', excludes: targetExcludes() };
+  assert.deepEqual(securityExcludes(ref), [...PRODUCT_EXCLUDES, ...TEST_GLOBS]);
+  const cc = { name: 'qualor-cc', excludes: targetExcludes(['fixtures/**']), tests: ['**/*.test.*', 'ui/e2e/**'] };
+  assert.deepEqual(securityExcludes(cc), [...PRODUCT_EXCLUDES, 'fixtures/**', '**/*.test.*', 'ui/e2e/**']);
+});
+
+test('qualorCcIssues fails on security issues and unknown kinds, while letting hotspots through for review', () => {
+  const issue = { check_id: 'js.path-traversal', extra: { metadata: { kind: 'issue' } } };
+  const hotspot = { check_id: 'js.weak-hash', extra: { metadata: { kind: 'hotspot' } } };
+  const missing = { check_id: 'js.unknown', extra: {} };
+  assert.deepEqual(qualorCcIssues([hotspot]), []);
+  assert.deepEqual(qualorCcIssues([issue, hotspot, missing]), [issue, missing]);
 });
