@@ -513,4 +513,14 @@ public class NullConditionalXssController : ControllerBase
         var s4 = Content("<p>" + HttpContext?.Request.Method + "</p>", "text/html");
         return Ok(new { q1, q2, q3, q4, q5, q6, q7, q8, s1, s2, s3, s4 });
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.xss
+        var page = Content("<p>" + q + "</p>", "text/html");
+        return Ok(new { checkedValue, page });
+    }
 }

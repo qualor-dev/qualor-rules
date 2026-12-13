@@ -947,4 +947,14 @@ public class NullConditionalRedirectController : ControllerBase
         Response.Redirect("/items?m=" + HttpContext?.Request.Method);
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.open-redirect
+        Response.Redirect(q);
+        return Ok(checkedValue);
+    }
 }

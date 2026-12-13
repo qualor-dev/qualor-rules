@@ -644,4 +644,14 @@ public class NullConditionalReflectionController : ControllerBase
         Type.GetType("MyApp." + HttpContext?.Request.Method + "Handler");
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.unsafe-reflection
+        Type.GetType(q);
+        return Ok(checkedValue);
+    }
 }

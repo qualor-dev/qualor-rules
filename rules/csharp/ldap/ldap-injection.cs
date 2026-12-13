@@ -537,4 +537,14 @@ public class NullConditionalLdapController : ControllerBase
         _searcher.Filter = "(m=" + HttpContext?.Request.Method + ")";
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.ldap-injection
+        _searcher.Filter = "(cn=" + q + ")";
+        return Ok(checkedValue);
+    }
 }

@@ -126,6 +126,10 @@ rules:
     #   variable's Response, and on a parameter or variable declared as HttpResponse or
     #   HttpResponseBase; a response reached otherwise is missed (no test line). The Refresh
     #   header and AuthenticationProperties.RedirectUri are not checked.
+    # - A throw expression outside a ternary arm (`x ?? throw ...`, `x?.Y ?? throw ...`, a throw
+    #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
+    #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
+    #   the non-throwing path).
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax: a raw string literal with two or more
     #   dollar signs ($$"""..."""), a type declared without a body (`class X : Y;`), some multi-line
     #   collection expressions with a trailing comma. That part of the file is skipped. No test

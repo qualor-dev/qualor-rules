@@ -450,4 +450,14 @@ public class NullConditionalSsrfController : ControllerBase
         await _http.GetAsync("https://catalog.example/items/" + Uri.EscapeDataString(HttpContext?.Request.Method ?? "GET"));
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public async Task<IActionResult> NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.ssrf
+        await _http.GetAsync(q);
+        return Ok(checkedValue);
+    }
 }

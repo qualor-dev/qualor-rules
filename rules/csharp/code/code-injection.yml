@@ -60,6 +60,10 @@ rules:
     # - In a file that imports System.Linq.Dynamic.Core, a look-alike method on another type with a
     #   DynamicQueryableExtensions name (Where, OrderBy, Select, ...) taking a string as its first
     #   argument is also reported.
+    # - A throw expression outside a ternary arm (`x ?? throw ...`, `x?.Y ?? throw ...`, a throw
+    #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
+    #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
+    #   the non-throwing path).
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax (raw string literals with $$""", types
     #   declared without a body, some multi-line collection expressions). No test line: the test
     #   file must parse.

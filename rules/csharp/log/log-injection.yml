@@ -87,6 +87,10 @@ rules:
     # - An enum declared after its use, an equality guard (`if (x != "a" && x != "b") return;`),
     #   and static `Enumerable.Contains(...)` checks are still reported (`todook:`); a variable
     #   reassigned after a `Contains` allow-list guard stays clean (`todoruleid:`).
+    # - A throw expression outside a ternary arm (`x ?? throw ...`, `x?.Y ?? throw ...`, a throw
+    #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
+    #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
+    #   the non-throwing path).
     # - Test code (test/, tests/, *.Tests/, *.UnitTests/, *.IntegrationTests/, *.Test/, *.Specs/,
     #   *Tests.cs, *Test.cs) is excluded (no test line).
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax (raw string literals with two or more

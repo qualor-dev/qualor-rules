@@ -638,4 +638,14 @@ public class NullConditionalNoSqlController : ControllerBase
         BsonDocument.Parse("{ \"m\": \"" + HttpContext?.Request.Method + "\" }");
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.nosql-injection
+        BsonDocument.Parse("{ \"q\": \"" + q + "\" }");
+        return Ok(checkedValue);
+    }
 }

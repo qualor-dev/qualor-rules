@@ -368,4 +368,14 @@ public class NullConditionalXPathController : ControllerBase
         _catalog.SelectNodes("//book[m='" + HttpContext?.Request.Method + "']");
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[q='" + q + "']");
+        return Ok(checkedValue);
+    }
 }

@@ -157,6 +157,21 @@ must-find:
   - { rule: csharp.unsafe-reflection, line: 267, why: "other = Request.Query[...] after if (!AllowedTypeNames.ContainsKey(other)) return" }
   - { rule: csharp.unsafe-reflection, line: 303, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
   - { rule: csharp.unsafe-reflection, line: 339, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  # Null-coalescing throw expression (`required ?? throw ...`): OpenGrep 1.30 stops later taint on the same path, while the Roslyn engine continues on the non-throwing path.
+  - { rule: csharp.code-injection, line: 660, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.command-injection, line: 644, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.ldap-injection, line: 547, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.log-injection, line: 873, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.nosql-injection, line: 648, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.path-traversal, line: 540, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.open-redirect, line: 957, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.unsafe-reflection, line: 654, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.regex-injection, line: 396, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.sql-injection, line: 1720, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.ssrf, line: 460, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.template-injection, line: 372, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.xpath-injection, line: 378, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  - { rule: csharp.xss, line: 523, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }

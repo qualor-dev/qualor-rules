@@ -164,6 +164,9 @@ the fallback when the engine cannot finish.
 - An enum declared after its use or in another file, an equality guard
   (`if (x != "a" && x != "b") return;`), and static `Enumerable.Contains(...)` checks are still
   reported; a variable reassigned after a `Contains` allow-list guard stays clean.
+- A `throw` expression outside a ternary branch (`x ?? throw ...`, `x?.Y ?? throw ...`, or a
+  `throw` in a call argument, condition or switch-expression arm) stops later taint on the same
+  path in OpenGrep (the Roslyn engine follows the non-throwing path).
 - OpenGrep 1.30 does not parse some newer C# syntax (raw strings with `$$"""`, body-less types such
   as `class X : Y;`, some multi-line collection expressions); code in those parts of a file may be
   missed.

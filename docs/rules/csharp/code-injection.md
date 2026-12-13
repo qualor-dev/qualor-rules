@@ -149,6 +149,9 @@ cannot finish.
   and the other Dynamic LINQ extension names by method name; an unrelated type declaring a method
   of the same name taking a string argument is reported by OpenGrep (the Roslyn engine binds by
   `DynamicQueryableExtensions`).
+- A `throw` expression outside a ternary branch (`x ?? throw ...`, `x?.Y ?? throw ...`, or a
+  `throw` in a call argument, condition or switch-expression arm) stops later taint on the same
+  path in OpenGrep (the Roslyn engine follows the non-throwing path).
 - OpenGrep 1.30 does not parse some newer C# syntax (raw strings with `$$"""`, types declared
   without a body such as `class X : Y;`, some multi-line collection expressions); code in those
   parts of a file may be missed.

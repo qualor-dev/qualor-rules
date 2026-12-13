@@ -362,4 +362,14 @@ public class NullConditionalTemplateController : ControllerBase
         Template.Parse("Hello " + HttpContext?.Request.Method).Render();
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.template-injection
+        Template.Parse(q);
+        return Ok(checkedValue);
+    }
 }

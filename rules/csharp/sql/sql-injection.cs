@@ -1710,6 +1710,16 @@ public class NullConditionalSqlController : ControllerBase
         _conn.Query<User>(saved?.Query!);
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE q = '" + q + "'");
+        return Ok(checkedValue);
+    }
 }
 
 public class NullConditionalRequestHelpers

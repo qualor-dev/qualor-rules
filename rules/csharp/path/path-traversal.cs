@@ -530,4 +530,14 @@ public class NullConditionalPathController : ControllerBase
         System.IO.File.ReadAllText(Path.Combine("/srv/docs", HttpContext?.Request.Method + ".txt"));
         return Ok();
     }
+
+    // OpenGrep 1.30 stops later taint on the non-throwing path after `?? throw` (Known limit).
+    [HttpGet("null-coalescing-throw")]
+    public IActionResult NullCoalescingThrow(string q, string? required)
+    {
+        var checkedValue = required ?? throw new ArgumentNullException(nameof(required));
+        // todoruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", q));
+        return Ok(checkedValue);
+    }
 }

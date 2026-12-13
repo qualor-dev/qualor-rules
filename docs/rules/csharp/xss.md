@@ -145,6 +145,9 @@ cannot finish.
 - `Response.WriteAsync` is checked only after the response's content type is set to HTML in the
   same method; a response written without a content type, which a browser may still sniff as HTML,
   is not reported.
+- A `throw` expression outside a ternary branch (`x ?? throw ...`, `x?.Y ?? throw ...`, or a
+  `throw` in a call argument, condition or switch-expression arm) stops later taint on the same
+  path in OpenGrep (the Roslyn engine follows the non-throwing path).
 - OpenGrep 1.30 does not parse some newer C# syntax (raw strings with `$$"""`, types declared
   without a body such as `class X : Y;`, some multi-line collection expressions); code in those
   parts of a file may be missed.
