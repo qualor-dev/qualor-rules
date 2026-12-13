@@ -20,4 +20,5 @@ public interface IRepository
     Webhook GetInstance(string id);
     Task<T> FindAsync<T>(string id);
     Task<string> BuildUrlAsync(string id);
+    Task<Webhook> LoadWithCallbackAsync(string id, Func<Task> onLoaded);
 }

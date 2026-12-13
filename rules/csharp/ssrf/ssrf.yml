@@ -39,6 +39,7 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/api/system.uri.escapedatastring
         - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/http-requests
         - https://learn.microsoft.com/en-us/dotnet/api/system.version
+        - https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.configureawait
       since: 2026.10.5
     # Known limits (each has a `todo` line in the test file, unless it says otherwise):
     # - Taint is followed through the methods of one file (OpenGrep's --taint-intrafile), not into
@@ -53,11 +54,11 @@ rules:
     # - An enum declared after its use (or in another file) is still a source; an equality guard,
     #   Enumerable.Contains called as a static method or a table in another file is no allow-list; a
     #   variable assigned again after a Contains guard still counts as checked.
-    # - The value of an awaited GetXxxAsync, FindXxxAsync or LoadXxxAsync call on another object is
-    #   taken for stored data, not request data (a record found by an id): such a method that hands
-    #   request data back, also one of this class called on `this`, is missed. A lookup without
-    #   await (`_store.Find(id)`) is still taken for request data, so a URL stored in the record is
-    #   reported.
+    # - The value of an awaited GetXxxAsync, FindXxxAsync or LoadXxxAsync call on another object
+    #   (also with .ConfigureAwait(...)) is taken for stored data, not request data (a record found
+    #   by an id): such a method that hands request data back, also one of this class called on
+    #   `this`, is missed. A lookup without await (`_store.Find(id)`) is still taken for request
+    #   data, so a URL stored in the record is reported.
     # - A host allow-list check (`if (!Allowed.Contains(uri.Host)) return ...;`) is not recognised:
     #   the URL is still reported after it.
     # - A fixed origin counts as a string literal (or the first literal part of an interpolated
@@ -673,11 +674,13 @@ rules:
           - pattern: Uri.EscapeDataString(...)
           - pattern: WebUtility.UrlEncode(...)
           - pattern: HttpUtility.UrlEncode(...)
-      # The value of an awaited lookup on another object (GetXxxAsync, FindXxxAsync, LoadXxxAsync: a
-      # stored record found by an id, a fetched body) is stored data, not request data. Exact: a
-      # sink or a source written inside the call is still checked.
+      # The value of an awaited lookup on another object (GetXxxAsync, FindXxxAsync, LoadXxxAsync,
+      # also with ConfigureAwait: a stored record found by an id, a fetched body) is stored data,
+      # not request data. Exact: a sink or a source written inside the call is still checked.
       - patterns:
-          - pattern: await $STORE.$LOOKUP(...)
+          - pattern-either:
+              - pattern: await $STORE.$LOOKUP(...)
+              - pattern: await $STORE.$LOOKUP(...).ConfigureAwait($CONTEXT)
           - metavariable-regex:
               metavariable: $LOOKUP
               regex: ^(Get|Find|Load)\w*Async(<.*>)?$

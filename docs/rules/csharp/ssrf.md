@@ -141,9 +141,9 @@ cannot finish.
   allow-lists; an equality check or `Enumerable.Contains(...)` called as a static method does
   not, and a variable assigned again after a check still counts as checked.
 - The value of an awaited `GetXxxAsync`, `FindXxxAsync` or `LoadXxxAsync` call on another object
-  (a record found by an id) is taken for stored data, so a URL saved in it is not reported; such a
-  method that only hands request data back is missed. Without `await`, the looked-up value still
-  counts as request data.
+  (also with `.ConfigureAwait(...)`, a stored record found by an id) is taken for stored data, so a URL
+  saved in it is not reported; such a method that only hands request data back is missed. Without `await`,
+  the looked-up value still counts as request data.
 - A host allow-list check (`if (!AllowedHosts.Contains(uri.Host)) return ...;`) is not
   recognised: the URL is still reported after it.
 - A fixed origin is recognised when it is written in place as the first part of the URL; an origin
@@ -181,6 +181,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.uri.escapedatastring>
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/http-requests>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.version>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.configureawait>
 
 ## Tests
 

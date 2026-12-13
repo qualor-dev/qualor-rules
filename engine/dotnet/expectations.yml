@@ -26,6 +26,7 @@ must-find:
   # OpenGrep takes every awaited Get/Find/Load*Async call on another object for a stored-data lookup (Known limit); the
   # engine's `lookup:` sanitizer applies only to methods without a body and follows a helper that has one.
   - { rule: csharp.ssrf, line: 255, why: "this.GetTargetAsync(id): a helper with a body that hands the request data back" }
+  - { rule: csharp.ssrf, line: 510, why: "this.GetTargetAsync(id).ConfigureAwait(false): a helper with a body that hands the request data back" }
   - { rule: csharp.ssrf, line: 259, why: "UrlTools.LoadNormalizedAsync(id): a helper of another class with a body that hands it back" }
   - { rule: csharp.xss, line: 326, why: "TextOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.xss, line: 328, why: "Referrer: an expression-bodied property that reads the request" }

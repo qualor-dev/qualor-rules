@@ -461,3 +461,59 @@ public class NullConditionalSsrfController : ControllerBase
         return Ok(checkedValue);
     }
 }
+
+[ApiController]
+[Route("api/lookup-configureawait")]
+public class LookupConfigureAwaitController : ControllerBase
+{
+    private readonly HttpClient _http;
+    private readonly IRepository _repository;
+
+    public LookupConfigureAwaitController(HttpClient http, IRepository repository)
+    {
+        _http = http;
+        _repository = repository;
+    }
+
+    [HttpPost("instances/{id}/sync")]
+    public async Task<IActionResult> SyncConfigureAwait(string id)
+    {
+        var instance = await _repository.GetInstanceAsync(id).ConfigureAwait(false);
+        // ok: csharp.ssrf
+        await _http.PostAsync(instance.Url, null);
+        var found = await _repository.FindAsync<Webhook>(id).ConfigureAwait(false);
+        // ok: csharp.ssrf
+        await _http.PostAsync(found.Url, null);
+        var configured = await _repository.GetInstanceAsync(id).ConfigureAwait(ConfigureAwaitOptions.None);
+        // ok: csharp.ssrf
+        await _http.PostAsync(configured.Url, null);
+        // A non-lookup awaited call with ConfigureAwait still carries request data.
+        var built = await _repository.BuildUrlAsync(id).ConfigureAwait(false);
+        // ruleid: csharp.ssrf
+        await _http.PostAsync(built, null);
+        // A helper of this class called without a receiver is followed through ConfigureAwait.
+        var target = await GetTargetAsync(id).ConfigureAwait(false);
+        // ruleid: csharp.ssrf
+        await _http.PostAsync(target, null);
+        // Exact sanitizer: a callback or nested sink inside the lookup call is still checked.
+        var loaded = await _repository.LoadWithCallbackAsync(
+            id,
+            // ruleid: csharp.ssrf
+            () => _http.PostAsync(id, null)).ConfigureAwait(false);
+        // ok: csharp.ssrf
+        await _http.PostAsync(loaded.Url, null);
+        // ruleid: csharp.ssrf
+        await _repository.GetInstanceAsync(await _http.GetStringAsync(id)).ConfigureAwait(false);
+        // Called on this with ConfigureAwait, it still counts as a lookup (Known limit).
+        var other = await this.GetTargetAsync(id).ConfigureAwait(false);
+        // todoruleid: csharp.ssrf
+        await _http.PostAsync(other, null);
+        return Ok();
+    }
+
+    private async Task<string> GetTargetAsync(string value)
+    {
+        await Task.Yield();
+        return value;
+    }
+}
