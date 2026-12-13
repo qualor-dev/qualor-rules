@@ -177,6 +177,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.uri.-ctor>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.uri.escapedatastring>
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/http-requests>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

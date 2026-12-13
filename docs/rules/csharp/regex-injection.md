@@ -151,6 +151,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.generatedregexattribute>
 - <https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex>
 - <https://learn.microsoft.com/en-us/dotnet/standard/base-types/regular-expression-options>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

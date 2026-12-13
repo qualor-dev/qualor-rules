@@ -163,4 +163,24 @@ public sealed class SqlInjectionTests
             }
         }
         """);
+
+    [Fact]
+    public void A_Version_and_nullable_Version_are_not_reported() => Expect("""
+        public class ReleasesController : ControllerBase
+        {
+            private readonly SqlConnection _c = new();
+            [BindProperty]
+            public Version? Target { get; set; }
+            public IActionResult List(Version ver, Version? opt, List<Version?> list, [FromQuery] Version q, string raw)
+            {
+                _c.Execute("SELECT * FROM r WHERE v = '" + ver + "' AND o = '" + opt + "'");
+                _c.Execute("SELECT * FROM r WHERE q = '" + q + "' AND t = '" + Target + "'");
+                _c.Execute("SELECT * FROM r WHERE ls = '" + string.Join(",", list) + "'");
+                _c.Execute("SELECT * FROM r WHERE pv = '" + Version.Parse(raw) + "' AND nv = '" + new Version(raw) + "'");
+                if (Version.TryParse(raw, out var parsed)) _c.Execute("SELECT * FROM r WHERE tv = '" + parsed + "'");
+                _c.Execute("SELECT * FROM r WHERE raw = '" + raw + "'"); /*sink*/
+                return Ok();
+            }
+        }
+        """);
 }

@@ -30,6 +30,7 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Contains(sql.Sinks, s => s.Member == new MemberPattern("Dapper.SqlMapper", "Query", true, MemberKind.Method)
             && s.ParamTypes.SequenceEqual(new[] { "System.String" }));
         Assert.Contains(sql.Sanitizers, m => m == new MemberPattern("System.Int32", "Parse", false, MemberKind.Method));
+        Assert.Contains(sql.Sanitizers, m => m == new MemberPattern("System.Version", "Parse", false, MemberKind.Method));
         Assert.Empty(sql.Guards);
 
         Assert.Contains("Microsoft.AspNetCore.Mvc.FromQueryAttribute", set.Sources.BindingAttributes);
@@ -37,6 +38,7 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Contains("Microsoft.AspNetCore.Mvc.ControllerBase", set.Sources.Controllers.Bases);
         Assert.Contains("OnGet", set.Sources.RazorPages.HandlerPrefixes);
         Assert.Contains("System.Guid", set.Sources.ParameterTypes.Scalars);
+        Assert.Contains("System.Version", set.Sources.ParameterTypes.Scalars);
         Assert.Contains(set.Sources.Members, m => m == new MemberPattern("Microsoft.AspNetCore.Http.HttpRequest", "Query", false, MemberKind.PropertyGet));
         Assert.Contains(set.Sources.MinimalApi.MapMethods, m => m.MemberName == "MapGet");
 

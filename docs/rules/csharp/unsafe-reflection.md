@@ -175,6 +175,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.runtime.loader.assemblyloadcontext>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.activator.createinstance>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.activator.createinstancefrom>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

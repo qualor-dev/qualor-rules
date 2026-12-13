@@ -176,6 +176,7 @@ cannot finish.
 - <https://mongodb.github.io/mongo-csharp-driver/2.28/apidocs/html/T_MongoDB_Bson_BsonJavaScriptWithScope.htm>
 - <https://mongodb.github.io/mongo-csharp-driver/2.28/apidocs/html/T_MongoDB_Bson_ObjectId.htm>
 - <https://mongodb.github.io/mongo-csharp-driver/2.28/apidocs/html/T_MongoDB_Driver_IMongoCollection_1.htm>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

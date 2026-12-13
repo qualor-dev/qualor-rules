@@ -31,7 +31,7 @@ forms, uploaded files and their `FileName`, the body stream, and any parameter b
 `[AsParameters]`), `[BindProperty]` properties, and the request object itself (ASP.NET Core
 `Request.*`, classic ASP.NET `Request` / `HttpContext.Current.Request` / `HttpRequestBase`,
 `Request["key"]`, `Unvalidated.*`, `HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`).
-Numbers, booleans, GUIDs, dates and enums declared earlier in the file are not reported.
+Numbers, booleans, GUIDs, dates, versions and enums declared earlier in the file are not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -187,6 +187,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.file>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.physicalfile>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.fileproviders.physicalfileprovider>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

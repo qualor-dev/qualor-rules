@@ -176,6 +176,7 @@ cannot finish.
 - <https://dynamic-linq.net/basic-simple-query>
 - <https://dynamic-linq.net/advanced-parse-lambda>
 - <https://github.com/zzzprojects/System.Linq.Dynamic.Core>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

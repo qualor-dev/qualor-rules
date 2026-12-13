@@ -195,6 +195,7 @@ parameter-types:
     - System.DateOnly
     - System.TimeOnly
     - System.TimeSpan
+    - System.Version
   scalar-collections:
     - System.Collections.Generic.List`1
     - System.Collections.Generic.IList`1

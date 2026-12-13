@@ -207,6 +207,7 @@ cannot finish.
 - <https://docs.duendesoftware.com/identityserver/reference/v8/services/interaction-service/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.extensions.urihelper.buildabsolute>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.pathstring>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

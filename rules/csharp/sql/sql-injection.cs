@@ -1449,3 +1449,143 @@ public sealed class TopLooseComparer : IEqualityComparer<string>
     public bool Equals(string? x, string? y) => true;
     public int GetHashCode(string obj) => 0;
 }
+
+public record VersionTag(string Label);
+
+// System.Version scalar parameters, collections, [BindProperty], [BindProperties], Minimal APIs, and conversions.
+public static class VersionEndpoints
+{
+    public static IEndpointRouteBuilder MapVersionEndpoints(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/versions", (Version min, Version? max, [FromQuery] Version q, [FromQuery] VersionTag tag, string raw, SqlConnection conn) =>
+        {
+            // ok: csharp.sql-injection
+            conn.Execute("SELECT * FROM releases WHERE min_ver = '" + min + "'");
+            // ok: csharp.sql-injection
+            conn.Execute("SELECT * FROM releases WHERE max_ver = '" + max + "'");
+            // ok: csharp.sql-injection
+            conn.Execute("SELECT * FROM releases WHERE q_ver = '" + q + "'");
+            // ruleid: csharp.sql-injection
+            conn.Execute("SELECT * FROM releases WHERE tag = '" + tag.Label + "'");
+            // ruleid: csharp.sql-injection
+            return Results.Ok(conn.Query<User>("SELECT * FROM releases WHERE note = '" + raw + "'"));
+        });
+        return routes;
+    }
+}
+
+[ApiController]
+[Route("api/versions")]
+public class VersionController : ControllerBase
+{
+    private readonly SqlConnection _conn;
+
+    public VersionController(SqlConnection conn) => _conn = conn;
+
+    [HttpGet("check")]
+    public IActionResult Check(
+        Version ver,
+        Version? opt,
+        System.Version fq,
+        System.Version? fqOpt,
+        Version[] arr,
+        Version?[] optArr,
+        List<Version> list,
+        IEnumerable<Version?> seq,
+        [FromQuery] Version queryVer,
+        [FromRoute] Version? routeVer,
+        [FromQuery] VersionTag tag,
+        string raw)
+    {
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + ver + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + opt + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + fq + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + fqOpt + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + string.Join<Version>(",", arr) + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + string.Join<Version?>(",", optArr) + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + string.Join(",", list) + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + string.Join(",", seq) + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + queryVer + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + routeVer + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + Version.Parse(raw) + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE v = '" + System.Version.Parse(raw) + "'");
+        if (Version.TryParse(raw, out var parsed))
+        {
+            // ok: csharp.sql-injection
+            _conn.Execute("SELECT * FROM releases WHERE v = '" + parsed + "'");
+        }
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE tag = '" + tag.Label + "'");
+        // ruleid: csharp.sql-injection
+        return Ok(_conn.Query<User>("SELECT * FROM releases WHERE raw = '" + raw + "'"));
+    }
+}
+
+public class VersionModel : PageModel
+{
+    private readonly SqlConnection _conn;
+
+    public VersionModel(SqlConnection conn) => _conn = conn;
+
+    [BindProperty]
+    public Version TargetVersion { get; set; } = new(1, 0);
+
+    [BindProperty(SupportsGet = true)]
+    public Version? OptVersion { get; set; }
+
+    [BindProperty]
+    public System.Version? FullVersion { get; set; }
+
+    public void OnGet(Version minVer, Version? maxVer, string rawFilter)
+    {
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE target = '" + TargetVersion + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE opt = '" + this.OptVersion + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE full = '" + FullVersion + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE min_v = '" + minVer + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE max_v = '" + maxVer + "'");
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE filter = '" + rawFilter + "'");
+    }
+}
+
+[BindProperties]
+public class VersionBindPropsController : ControllerBase
+{
+    private readonly SqlConnection _conn;
+
+    public VersionBindPropsController(SqlConnection conn) => _conn = conn;
+
+    public Version? ClientVersion { get; set; }
+
+    public System.Version? ServerVersion { get; set; }
+
+    public string ClientTag { get; set; } = "";
+
+    [HttpGet("bind")]
+    public IActionResult Bind()
+    {
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE client = '" + ClientVersion + "'");
+        // ok: csharp.sql-injection
+        _conn.Execute("SELECT * FROM releases WHERE server = '" + this.ServerVersion + "'");
+        // ruleid: csharp.sql-injection
+        return Ok(_conn.Query<User>("SELECT * FROM releases WHERE tag = '" + ClientTag + "'"));
+    }
+}

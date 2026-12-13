@@ -41,6 +41,7 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller
+        - https://learn.microsoft.com/en-us/dotnet/api/system.version
       since: 2026.10.5
     # Known limits (each has a `todo` line in the test file, unless it says otherwise):
     # - Taint is followed through the methods of one file (OpenGrep's --taint-intrafile), not into
@@ -88,10 +89,10 @@ rules:
       # ends in PageModel, excluding [FromServices] parameters.
       # Attribute-bound parameters ([FromQuery], [FromRoute], [FromForm], [FromHeader], [FromBody],
       # [FromUri], [AsParameters]) in any method or lambda.
-      # Numbers, booleans, GUIDs, dates and times (also nullable, arrays and lists of them), enums
-      # declared earlier in the file, CancellationToken and interfaces (DI services; the IForm*
-      # types and collection interfaces excepted) cannot carry SQL text or are not bound from the
-      # request.
+      # Numbers, booleans, GUIDs, dates, times and versions (also nullable, arrays and lists of
+      # them), enums declared earlier in the file, CancellationToken and interfaces (DI services; the
+      # IForm* types and collection interfaces excepted) cannot carry SQL text or are not bound from
+      # the request.
       - patterns:
           - pattern-either:
               - patterns:
@@ -188,7 +189,7 @@ rules:
               ...
           - metavariable-regex:
               metavariable: $T
-              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
           - pattern: $P
       # Razor Pages (and controllers): [BindProperty] properties, and every public property of a
       # [BindProperties] class.
@@ -222,7 +223,7 @@ rules:
                   }
           - metavariable-regex:
               metavariable: $T
-              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+              regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
           - pattern-either:
               - pattern: $P
               - pattern: this.$P
@@ -324,13 +325,15 @@ rules:
         to: $V
       # (End of the shared C# propagators; the items below are this rule's own.)
     pattern-sanitizers:
-      # Shared C# sanitizers: conversions to numbers, GUIDs, dates and enums, and allow-lists.
+      # Shared C# sanitizers: conversions to numbers, GUIDs, dates, versions and enums, and allow-lists.
       # (TryParse's out value, a ternary or a switch expression of constants needs no sanitizer.)
       - pattern-either:
           - pattern: int.Parse(...)
           - pattern: long.Parse(...)
           - pattern: Guid.Parse(...)
           - pattern: DateTime.Parse(...)
+          - pattern: Version.Parse(...)
+          - pattern: System.Version.Parse(...)
           - pattern: Convert.ToInt32(...)
           - pattern: Convert.ToInt64(...)
           - pattern: Enum.Parse<$ENUM>(...)

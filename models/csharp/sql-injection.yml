@@ -132,7 +132,7 @@ sinks:
     param-names: [filter]
     message: "request data reaches a DataTable or DataView filter expression (the DataColumn expression language, not SQL: it can still change which rows match)"
 # Shared C# sanitizers (the same in every taint model, as the OpenGrep rules' shared region up to "End of the
-# shared C# sanitizers"): conversions to numbers, GUIDs, dates and enums. The result of the call is clean.
+# shared C# sanitizers"): conversions to numbers, GUIDs, dates, versions and enums. The result of the call is clean.
 # (A TryParse out value, a ternary or a switch expression of constants needs none: the engine never carries
 # taint into a number or out of a constant.)
 # Then the shared allow-lists (`allow-list: literal-tables`, models/README.md "Allow-lists"): a static readonly
@@ -148,6 +148,7 @@ sanitizers:
   - method: System.Int64.Parse
   - method: System.Guid.Parse
   - method: System.DateTime.Parse
+  - method: System.Version.Parse
   - method: System.Convert.ToInt32
   - method: System.Convert.ToInt64
   - method: System.Enum.Parse

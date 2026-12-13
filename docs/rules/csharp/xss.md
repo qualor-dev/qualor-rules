@@ -35,8 +35,8 @@ forms, uploaded files, the body stream, and any parameter bound with `[FromQuery
 `[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]`
 properties, and the request object itself (ASP.NET Core `Request.*`, classic ASP.NET `Request` /
 `HttpContext.Current.Request` / `HttpRequestBase`, `Request["key"]`, `Unvalidated.*`,
-`HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`). Numbers, booleans, GUIDs, dates
-and enums declared earlier in the file are not reported.
+`HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`). Numbers, booleans, GUIDs, dates,
+versions and enums declared earlier in the file are not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -184,6 +184,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.webutility.urlencode>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.pathstring.tostring>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.mime.mediatypenames.text.html>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

@@ -29,8 +29,8 @@ properties, and the request object itself: ASP.NET Core `Request.*`, classic ASP
 `Headers`, `Cookies`, `RawUrl`, `Url`, `Path`, `PathInfo`, `FilePath`, `UserAgent`,
 `UserHostAddress`, `UserHostName`, `UrlReferrer`, `InputStream`, `Files`, `Unvalidated.*`),
 `Request["key"]`, `HttpPostedFile`/`HttpPostedFileBase`, and Web API 2 `ApiController.Request`
-(`RequestUri`, `Headers`, `Content`). Numbers, booleans, GUIDs, dates and enums declared earlier in
-the file are not reported.
+(`RequestUri`, `Headers`, `Content`). Numbers, booleans, GUIDs, dates, versions and enums declared
+earlier in the file are not reported.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -172,6 +172,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pwsh>
 - <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe>
 - <https://www.gnu.org/software/bash/manual/bash.html#Invoking-Bash>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

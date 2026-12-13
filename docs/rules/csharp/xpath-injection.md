@@ -171,6 +171,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.xml.xpath.extensions>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.xml.xsl.xsltcontext>
 - <https://learn.microsoft.com/en-us/dotnet/standard/data/xml/select-nodes-using-xpath-navigation>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

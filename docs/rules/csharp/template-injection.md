@@ -168,6 +168,7 @@ cannot finish.
 - <https://github.com/scriban/scriban>
 - <https://github.com/scriban/scriban/blob/master/doc/runtime.md>
 - <https://github.com/sebastienros/fluid>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 

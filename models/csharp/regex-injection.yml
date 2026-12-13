@@ -50,6 +50,7 @@ sanitizers:
   - method: System.Int64.Parse
   - method: System.Guid.Parse
   - method: System.DateTime.Parse
+  - method: System.Version.Parse
   - method: System.Convert.ToInt32
   - method: System.Convert.ToInt64
   - method: System.Enum.Parse

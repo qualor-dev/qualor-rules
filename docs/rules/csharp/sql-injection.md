@@ -37,8 +37,8 @@ classic ASP.NET `Request` / `HttpContext.Current.Request` / `HttpRequestBase` pr
 `FilePath`, `UserAgent`, `UserHostAddress`, `UserHostName`, `UrlReferrer`, `InputStream`, `Files`,
 `Unvalidated.*`), the `Request["key"]` indexer, `HttpPostedFile`/`HttpPostedFileBase` (`FileName`,
 `InputStream`, `ContentType`), and Web API 2 `ApiController.Request` (`RequestUri`, `Headers`,
-`Content`). Numbers, booleans, GUIDs and dates are converted by the framework and are not reported;
-neither are enums declared earlier in the file, nor DI services.
+`Content`). Numbers, booleans, GUIDs, dates and versions are converted by the framework and are not
+reported; neither are enums declared earlier in the file, nor DI services.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -117,8 +117,8 @@ public record Product(int Id, string Name);
   `static readonly` dictionary of literals, a check against a `static readonly` set or array of
   literals (`Allowed.Contains(sort) ? sort : "name"`, or `if (!Allowed.Contains(sort)) return
   BadRequest();` before the query), a `switch` expression or a ternary of constants.
-- Converting the value to a number, GUID, date or enum (`int.Parse`, `Guid.Parse`,
-  `Enum.Parse<T>`) also makes it safe.
+- Converting the value to a number, GUID, date, version or enum (`int.Parse`, `Guid.Parse`,
+  `Version.Parse`, `Enum.Parse<T>`) also makes it safe.
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered
@@ -206,6 +206,7 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.data.entity.database.sqlquery>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.data.entity.database.executesqlcommand>
 - <https://github.com/DapperLib/Dapper/blob/main/Readme.md>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
 
