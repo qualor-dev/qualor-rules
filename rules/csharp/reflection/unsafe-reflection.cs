@@ -318,7 +318,13 @@ public static class OtherPluginHandlers
 {
     public static IResult ResolveByName(string typeName)
     {
-        // todoruleid: csharp.unsafe-reflection
+        // ruleid: csharp.unsafe-reflection
+        return Results.Ok(Type.GetType(typeName)?.FullName);
+    }
+
+    public static IResult Unmapped(string typeName)
+    {
+        // ok: csharp.unsafe-reflection
         return Results.Ok(Type.GetType(typeName)?.FullName);
     }
 }

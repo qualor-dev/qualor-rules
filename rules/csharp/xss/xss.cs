@@ -367,7 +367,7 @@ public class PagesController : ControllerBase
     }
 }
 
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class CommentEndpoints
 {
     public static IEndpointRouteBuilder MapCommentEndpoints(this IEndpointRouteBuilder routes)
@@ -391,7 +391,13 @@ public static class OtherHandlers
 {
     public static IResult Echo(string text)
     {
-        // todoruleid: csharp.xss
+        // ruleid: csharp.xss
+        return Results.Content("<p>" + text + "</p>", "text/html");
+    }
+
+    public static IResult Unmapped(string text)
+    {
+        // ok: csharp.xss
         return Results.Content("<p>" + text + "</p>", "text/html");
     }
 }

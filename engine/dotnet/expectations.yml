@@ -4,10 +4,10 @@
 must-find:
   # OpenGrep carries no taint out of an expression-bodied method or a property getter (Known limit); the engine's
   # summaries do (Task 8).
-  - { rule: csharp.sql-injection, line: 1049, why: "TagOf(Request): an expression-bodied helper that reads the request" }
-  - { rule: csharp.sql-injection, line: 1052, why: "BuildFilter(term): an expression-bodied helper that passes its argument on" }
-  - { rule: csharp.sql-injection, line: 1054, why: "Region: an expression-bodied property that reads the request" }
-  - { rule: csharp.sql-injection, line: 1056, why: "Channel: a property getter that reads the request" }
+  - { rule: csharp.sql-injection, line: 1055, why: "TagOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.sql-injection, line: 1058, why: "BuildFilter(term): an expression-bodied helper that passes its argument on" }
+  - { rule: csharp.sql-injection, line: 1060, why: "Region: an expression-bodied property that reads the request" }
+  - { rule: csharp.sql-injection, line: 1062, why: "Channel: a property getter that reads the request" }
   - { rule: csharp.path-traversal, line: 375, why: "PathOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.path-traversal, line: 377, why: "Section: an expression-bodied property that reads the request" }
   - { rule: csharp.path-traversal, line: 379, why: "Channel: a property getter that reads the request" }
@@ -38,9 +38,9 @@ must-find:
   # Task 11, summaries of the four new rules (as above).
   - { rule: csharp.open-redirect, line: 610, why: "UrlOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.open-redirect, line: 612, why: "Next: an expression-bodied property that reads the request" }
-  - { rule: csharp.ldap-injection, line: 338, why: "NameOf(Request): an expression-bodied helper that reads the request" }
-  - { rule: csharp.ldap-injection, line: 340, why: "Account: an expression-bodied property that reads the request" }
-  - { rule: csharp.ldap-injection, line: 342, why: "Office: a property getter that reads the request" }
+  - { rule: csharp.ldap-injection, line: 346, why: "NameOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.ldap-injection, line: 348, why: "Account: an expression-bodied property that reads the request" }
+  - { rule: csharp.ldap-injection, line: 350, why: "Office: a property getter that reads the request" }
   - { rule: csharp.regex-injection, line: 173, why: "PatternOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.regex-injection, line: 175, why: "Filter: an expression-bodied property that reads the request" }
   - { rule: csharp.regex-injection, line: 177, why: "Exclude: a property getter that reads the request" }
@@ -49,13 +49,13 @@ must-find:
   - { rule: csharp.xpath-injection, line: 190, why: "Author: a property getter that reads the request" }
   # Task 11, guards on the control-flow graph: a value assigned request data again after a Contains guard is request
   # data again (OpenGrep's shared allow-list region still takes it for checked, a Known limit of every rule).
-  - { rule: csharp.sql-injection, line: 935, why: "dir = Request.Query[...] after if (!Directions.Contains(dir)) return" }
+  - { rule: csharp.sql-injection, line: 941, why: "dir = Request.Query[...] after if (!Directions.Contains(dir)) return" }
   - { rule: csharp.path-traversal, line: 405, why: "other = Request.Query[...] after if (!Reports.ContainsKey(other)) return" }
   - { rule: csharp.command-injection, line: 503, why: "other = Request.Query[...] after if (!Commands.Contains(other)) return" }
   - { rule: csharp.ssrf, line: 282, why: "other = Request.Query[...] after if (!Mirrors.ContainsKey(other)) return" }
   - { rule: csharp.xss, line: 334, why: "other = Request.Query[...] after if (!Sections.Contains(other)) return" }
   - { rule: csharp.open-redirect, line: 618, why: "other = Request.Query[...] after if (!Partners.ContainsKey(other)) return" }
-  - { rule: csharp.ldap-injection, line: 363, why: "kind = Request.Query[...] after if (!Classes.Contains(kind)) return" }
+  - { rule: csharp.ldap-injection, line: 371, why: "kind = Request.Query[...] after if (!Classes.Contains(kind)) return" }
   - { rule: csharp.regex-injection, line: 181, why: "other = Request.Query[...] after if (!Patterns.ContainsKey(other)) return" }
   - { rule: csharp.xpath-injection, line: 194, why: "other = Request.Query[...] after if (!Fields.ContainsKey(other)) return" }
   # Uri.MakeRelativeUri passes its argument on (propagators.yml: `from: [0]`), which is the URL itself when its host
@@ -68,35 +68,26 @@ must-find:
   # Task 19 (final review M1), the OpenGrep source limits every taint rule copies as todoruleid lines: the engine finds
   # them through types (a body-bound class parameter, a handler of another class, a controller base named otherwise).
   - { rule: csharp.command-injection, line: 534, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.command-injection, line: 555, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.command-injection, line: 570, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.command-injection, line: 577, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.ldap-injection, line: 157, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.ldap-injection, line: 186, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.ldap-injection, line: 405, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.ldap-injection, line: 413, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.open-redirect, line: 836, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.open-redirect, line: 855, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.open-redirect, line: 868, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.open-redirect, line: 874, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.path-traversal, line: 433, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.path-traversal, line: 453, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.path-traversal, line: 466, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.path-traversal, line: 472, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.regex-injection, line: 282, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.regex-injection, line: 301, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.regex-injection, line: 314, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.regex-injection, line: 320, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.sql-injection, line: 131, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.sql-injection, line: 407, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.sql-injection, line: 1242, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.sql-injection, line: 1248, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.ssrf, line: 328, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.ssrf, line: 349, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.ssrf, line: 365, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.ssrf, line: 372, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.xpath-injection, line: 240, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.xpath-injection, line: 259, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.xpath-injection, line: 274, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.xpath-injection, line: 280, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.xss, line: 377, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.xss, line: 395, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.xss, line: 408, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.xss, line: 414, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   # A one-argument GetValueOrDefault(key) reads a table that request data changes: the engine follows the write into the
   # table (OpenGrep takes the call for a read of the dictionary, a Known limit).
-  - { rule: csharp.sql-injection, line: 972, why: "GetValueOrDefault(key) on a table that request data was written into" }
+  - { rule: csharp.sql-injection, line: 978, why: "GetValueOrDefault(key) on a table that request data was written into" }
   # Weak cipher: enum cast, target-typed new(), and non-Mode field/property (OpenGrep Known limits; engine resolves all).
   - { rule: csharp.weak-cipher, line: 247, why: "alg.Mode = (CipherMode)2: engine checks enum constant values" }
   - { rule: csharp.weak-cipher, line: 251, why: "DESCryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
@@ -136,8 +127,7 @@ must-find:
   - { rule: csharp.log-injection, line: 558, why: "ChannelProp: a property getter that reads the request" }
   - { rule: csharp.log-injection, line: 563, why: "other = Request.Query[...] after if (!EventLabels.ContainsKey(other)) return" }
   - { rule: csharp.log-injection, line: 677, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.log-injection, line: 698, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.log-injection, line: 716, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.log-injection, line: 723, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.log-injection, file: log-injection.no-import.cs, line: 34, why: "Logger.LogInformation(...): engine resolves inherited ILogger property across files without Microsoft.Extensions.Logging using" }
   # NoSQL injection: shared source-block limits the engine resolves through summaries, CFG guards and types.
   - { rule: csharp.nosql-injection, line: 346, why: "FilterOf(Request): an expression-bodied helper that reads the request" }
@@ -145,55 +135,51 @@ must-find:
   - { rule: csharp.nosql-injection, line: 350, why: "RequestedRole: a property getter that reads the request" }
   - { rule: csharp.nosql-injection, line: 354, why: "other = Request.Query[...] after if (!PresetFilters.ContainsKey(other)) return" }
   - { rule: csharp.nosql-injection, line: 390, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.nosql-injection, line: 409, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.nosql-injection, line: 423, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.nosql-injection, line: 429, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   # Code injection: shared source-block limits the engine resolves through summaries, CFG guards and types.
   - { rule: csharp.code-injection, line: 298, why: "ExprOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.code-injection, line: 300, why: "RequestedSort: an expression-bodied property that reads the request" }
   - { rule: csharp.code-injection, line: 302, why: "RequestedSelector: a property getter that reads the request" }
   - { rule: csharp.code-injection, line: 306, why: "other = Request.Query[...] after if (!AllowedSorts.ContainsKey(other)) return" }
   - { rule: csharp.code-injection, line: 342, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.code-injection, line: 361, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.code-injection, line: 372, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.code-injection, line: 378, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   # Template injection: shared source-block limits the engine resolves through summaries, CFG guards and types.
   - { rule: csharp.template-injection, line: 195, why: "BodyOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.template-injection, line: 197, why: "RequestedBody: an expression-bodied property that reads the request" }
   - { rule: csharp.template-injection, line: 199, why: "RequestedHeader: a property getter that reads the request" }
   - { rule: csharp.template-injection, line: 203, why: "other = Request.Query[...] after if (!PresetTemplates.ContainsKey(other)) return" }
   - { rule: csharp.template-injection, line: 239, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.template-injection, line: 258, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.template-injection, line: 269, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.template-injection, line: 275, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   # Unsafe reflection: shared source-block limits the engine resolves through summaries, CFG guards and types.
   - { rule: csharp.unsafe-reflection, line: 259, why: "TypeNameOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.unsafe-reflection, line: 261, why: "RequestedType: an expression-bodied property that reads the request" }
   - { rule: csharp.unsafe-reflection, line: 263, why: "RequestedHeaderType: a property getter that reads the request" }
   - { rule: csharp.unsafe-reflection, line: 267, why: "other = Request.Query[...] after if (!AllowedTypeNames.ContainsKey(other)) return" }
   - { rule: csharp.unsafe-reflection, line: 303, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.unsafe-reflection, line: 322, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.unsafe-reflection, line: 333, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.unsafe-reflection, line: 339, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
   # Task 11, guards on the control-flow graph (models/README.md "Guards"): a value equal to a constant is that constant
   # (OpenGrep does not recognise an equality guard, a Known limit of every rule) ...
-  - { rule: csharp.sql-injection, line: 916, why: "after if (dir != \"ASC\" && dir != \"DESC\") return" }
+  - { rule: csharp.sql-injection, line: 922, why: "after if (dir != \"ASC\" && dir != \"DESC\") return" }
   - { rule: csharp.path-traversal, line: 398, why: "after if (report != \"daily\" && report != \"weekly\") return" }
   - { rule: csharp.command-injection, line: 496, why: "after if (command != \"uptime\" && command != \"df -h\") return" }
   - { rule: csharp.ssrf, line: 296, why: "after if (region != \"eu\" && region != \"us\") return" }
   - { rule: csharp.xss, line: 347, why: "after if (section != \"news\" && section != \"sports\") return" }
   - { rule: csharp.open-redirect, line: 631, why: "after if (region != \"eu\" && region != \"us\") return" }
-  - { rule: csharp.ldap-injection, line: 350, why: "after if (region != \"eu\" && region != \"us\") return" }
+  - { rule: csharp.ldap-injection, line: 358, why: "after if (region != \"eu\" && region != \"us\") return" }
   - { rule: csharp.regex-injection, line: 195, why: "after if (region != \"eu\" && region != \"us\") return" }
   - { rule: csharp.xpath-injection, line: 208, why: "after if (region != \"eu\" && region != \"us\") return" }
   # ... and Enumerable.Contains called as a static method (also on a table's Keys) is a membership check of the table
   # (OpenGrep matches only the extension-method form, a Known limit of every rule).
-  - { rule: csharp.sql-injection, line: 925, why: "Enumerable.Contains(Regions, region) ? region : \"eu\"" }
+  - { rule: csharp.sql-injection, line: 931, why: "Enumerable.Contains(Regions, region) ? region : \"eu\"" }
   - { rule: csharp.path-traversal, line: 401, why: "Enumerable.Contains(Reports.Keys, other) ? other : \"daily\"" }
   - { rule: csharp.command-injection, line: 499, why: "Enumerable.Contains(Commands, other) ? other : \"uptime\"" }
   - { rule: csharp.ssrf, line: 299, why: "Enumerable.Contains(Mirrors.Keys, other) ? other : \"eu\"" }
   - { rule: csharp.xss, line: 350, why: "Enumerable.Contains(Sections, other) ? other : \"news\"" }
   - { rule: csharp.open-redirect, line: 634, why: "Enumerable.Contains(Partners.Keys, other) ? other : \"shop\"" }
-  - { rule: csharp.ldap-injection, line: 353, why: "Enumerable.Contains(Classes, kind) ? kind : \"user\"" }
+  - { rule: csharp.ldap-injection, line: 361, why: "Enumerable.Contains(Classes, kind) ? kind : \"user\"" }
   - { rule: csharp.regex-injection, line: 198, why: "Enumerable.Contains(Patterns.Keys, other) ? other : \"digits\"" }
   - { rule: csharp.xpath-injection, line: 211, why: "Enumerable.Contains(Fields.Keys, other) ? other : \"title\"" }
   # The containment check reads the prefix's text, also from an interpolated string (OpenGrep: a Known limit).
@@ -204,8 +190,8 @@ must-stay-quiet:
   # The engine goes by the overload (`param-types`) and by the type (OpenGrep goes by the argument's form or the
   # imported name, Known limits).
   - { rule: csharp.ldap-injection, line: 120, why: "new DirectorySearcher(filter, AttributesFor(name)): a string[] parameter is no filter" }
-  - { rule: csharp.ldap-injection, line: 315, why: "new DirectorySearcher(RootFor(ou)): a DirectoryEntry parameter is no filter" }
-  - { rule: csharp.ldap-injection, line: 500, why: "new Acme.Catalog.SearchRequest { Filter = term }: another library's type" }
+  - { rule: csharp.ldap-injection, line: 323, why: "new DirectorySearcher(RootFor(ou)): a DirectoryEntry parameter is no filter" }
+  - { rule: csharp.ldap-injection, line: 508, why: "new Acme.Catalog.SearchRequest { Filter = term }: another library's type" }
   # Zip slip: interpolated prefix separator (OpenGrep Known limits; engine reads interpolated prefix text; line 745 separator check omits ':' / IsPathRooted).
   - { rule: csharp.zip-slip, line: 759, why: "full.StartsWith($\"{root}{Path.DirectorySeparatorChar}\"): engine reads interpolated prefix text" }
   # JWT unverified: unrelated type property (OpenGrep matches by name; engine binds to TokenValidationParameters).
@@ -231,7 +217,7 @@ must-stay-quiet:
   # Code injection: equality guard, static Enumerable.Contains, and unrelated Where(string) look-alike.
   - { rule: csharp.code-injection, line: 320, why: "after if (region != \"Name asc\" && region != \"Price desc\") return" }
   - { rule: csharp.code-injection, line: 323, why: "Enumerable.Contains(AllowedSorts.Keys, other) ? other : \"name\"" }
-  - { rule: csharp.code-injection, line: 493, why: "_customApi.Where(val): engine binds by declaring type DynamicQueryableExtensions" }
+  - { rule: csharp.code-injection, line: 499, why: "_customApi.Where(val): engine binds by declaring type DynamicQueryableExtensions" }
   # Template injection: equality guard and static Enumerable.Contains (OpenGrep Known limits; engine handles both on the CFG).
   - { rule: csharp.template-injection, line: 217, why: "after if (region != \"welcome\" && region != \"receipt\") return" }
   - { rule: csharp.template-injection, line: 220, why: "Enumerable.Contains(PresetTemplates.Keys, other) ? other : \"welcome\"" }
@@ -243,7 +229,7 @@ must-stay-quiet:
 reported-todook:
   - { rule: csharp.command-injection, line: 451, why: "an argument vector holding the request data after the script: the vector is taken as a whole" }
   - { rule: csharp.command-injection, line: 454, why: "request data after the script in a POSIX shell's argument string, a positional parameter, not shell code" }
-  - { rule: csharp.ldap-injection, line: 324, why: "a hand-written filter escaper is no sanitizer" }
+  - { rule: csharp.ldap-injection, line: 332, why: "a hand-written filter escaper is no sanitizer" }
   - { rule: csharp.open-redirect, line: 649, why: "a host allow-list checked on a Uri parsed from the URL, not on the URL itself" }
   - { rule: csharp.open-redirect, line: 705, why: "a stored document found by a request key through a lookup that is not awaited" }
   - { rule: csharp.open-redirect, file: open-redirect.classic.cs, line: 151, why: "UriBuilder constructed with a fixed host and Scheme/Port copied from Request.Url: taint tracks the builder as a whole" }
@@ -271,29 +257,29 @@ uncompilable:
   - { rule: csharp.path-traversal, file: path-traversal.cs, line: 316, reason: "_archive is not declared anywhere in the class FilesController and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.path-traversal, file: path-traversal.cs, line: 318, reason: "_logger is not declared anywhere in the class FilesController and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.path-traversal, file: path-traversal.cs, line: 347, reason: "_store is not declared anywhere in the class FilesController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 604, reason: "RelationalQueryableExtensions.FromSql(string) is EF Core 2.x (RawSqlString); in EF Core 8 FromSql takes a FormattableString, so a concatenated string does not bind" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 606, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 608, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 610, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 637, reason: "_graph is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 693, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 722, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 759, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 781, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 794, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 795, reason: "_metrics is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 841, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 856, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 868, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 610, reason: "RelationalQueryableExtensions.FromSql(string) is EF Core 2.x (RawSqlString); in EF Core 8 FromSql takes a FormattableString, so a concatenated string does not bind" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 612, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 614, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 616, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 643, reason: "_graph is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 699, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 728, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 765, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 787, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 800, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 801, reason: "_metrics is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 847, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 862, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 874, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.tls-verification-disabled, file: tls-verification-disabled.cs, line: 206, reason: "Pinned(cert) calls HttpClient Pinned(string thumbprint) with an X509Certificate (CS1503)" }
   - { rule: csharp.tls-verification-disabled, file: tls-verification-disabled.cs, line: 207, reason: "known is an HttpClient (line 206), returned as bool (CS0029)" }
   - { rule: csharp.unsafe-deserialization, file: unsafe-deserialization.cs, line: 112, reason: "JsonSerializer is ambiguous between Newtonsoft.Json and System.Text.Json (both namespaces are imported); the shim aliases Json.NET for line 153, so this System.Text.Json static call cannot bind" }
   - { rule: csharp.xss, file: xss.cs, line: 244, reason: "_logger is not declared anywhere in the class and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.xss, file: xss.cs, line: 246, reason: "_notes is not declared anywhere in the class and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 475, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
-  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 477, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
-  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 479, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
   - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 481, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 483, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 485, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
+  - { rule: csharp.unsafe-reflection, file: unsafe-reflection.cs, line: 487, reason: "Activator.CreateInstance(AppDomain, string, string) is .NET Framework only (removed in .NET Core / .NET 8)" }
   - { rule: csharp.xss, file: xss.cs, line: 248, reason: "_notes is not declared anywhere in the class and the class is not partial: a shim cannot add a field" }
 
 # Lines that compile, but whose annotation rests on an uncompilable line; excluded from the engine comparison too.

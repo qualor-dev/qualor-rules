@@ -317,7 +317,7 @@ public class FetchController : ControllerBase
     }
 }
 
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class HookEndpoints
 {
     public static IEndpointRouteBuilder MapHookEndpoints(this IEndpointRouteBuilder routes)
@@ -345,7 +345,14 @@ public static class OtherHandlers
 {
     public static async Task<IResult> Test(string url, HttpClient http)
     {
-        // todoruleid: csharp.ssrf
+        // ruleid: csharp.ssrf
+        await http.GetAsync(url);
+        return Results.Ok();
+    }
+
+    public static async Task<IResult> Unmapped(string url, HttpClient http)
+    {
+        // ok: csharp.ssrf
         await http.GetAsync(url);
         return Results.Ok();
     }

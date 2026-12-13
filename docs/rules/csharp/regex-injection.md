@@ -118,8 +118,8 @@ cannot finish.
 - Taint is followed through the methods of one file, not into other files. Request data read
   inside an expression-bodied method (`=> ...`) or a property getter is missed.
 - Minimal APIs: a class or record parameter bound from the JSON body without `[FromBody]` is not
-  taken for request data, and a handler that is a method of another class is missed. A controller
-  named `*Controller` whose base class has another name is missed.
+  taken for request data; an instance method group or one in another file or separate namespace
+  block is missed. A controller named `*Controller` whose base class has another name is missed.
 - An enum parameter is reported when the enum is declared after its use or in another file. Only
   `static readonly` tables of literals and top-level local `HashSet`s of literals count as
   allow-lists; an equality check or `Enumerable.Contains(...)` called as a static method does

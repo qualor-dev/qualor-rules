@@ -405,7 +405,13 @@ public static class OtherUserHandlers
 {
     public static IResult ByName(string name, IMongoCollection<UserRecord> users)
     {
-        // todoruleid: csharp.nosql-injection
+        // ruleid: csharp.nosql-injection
+        return Results.Ok(users.Find("{ \"name\": \"" + name + "\" }"));
+    }
+
+    public static IResult Unmapped(string name, IMongoCollection<UserRecord> users)
+    {
+        // ok: csharp.nosql-injection
         return Results.Ok(users.Find("{ \"name\": \"" + name + "\" }"));
     }
 }

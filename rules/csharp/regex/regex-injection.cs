@@ -271,7 +271,7 @@ public class EditableShapesController : ControllerBase
     }
 }
 
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class RuleEndpoints
 {
     public static IEndpointRouteBuilder MapRules(this IEndpointRouteBuilder routes)
@@ -297,7 +297,13 @@ public static class OtherHandlers
 {
     public static IResult Check(string pattern)
     {
-        // todoruleid: csharp.regex-injection
+        // ruleid: csharp.regex-injection
+        return Results.Ok(Regex.IsMatch("text", pattern));
+    }
+
+    public static IResult Unmapped(string pattern)
+    {
+        // ok: csharp.regex-injection
         return Results.Ok(Regex.IsMatch("text", pattern));
     }
 }

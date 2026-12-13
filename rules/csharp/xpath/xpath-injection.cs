@@ -229,7 +229,7 @@ public class CatalogController : ControllerBase
     }
 }
 
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class BookEndpoints
 {
     public static IEndpointRouteBuilder MapBooks(this IEndpointRouteBuilder routes)
@@ -255,7 +255,13 @@ public static class OtherHandlers
 {
     public static IResult ByTitle(string title, XmlDocument catalog)
     {
-        // todoruleid: csharp.xpath-injection
+        // ruleid: csharp.xpath-injection
+        return Results.Ok(catalog.SelectNodes("//book[title='" + title + "']")?.Count);
+    }
+
+    public static IResult Unmapped(string title, XmlDocument catalog)
+    {
+        // ok: csharp.xpath-injection
         return Results.Ok(catalog.SelectNodes("//book[title='" + title + "']")?.Count);
     }
 }

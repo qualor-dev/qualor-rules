@@ -694,7 +694,14 @@ public static class OtherAuditHandlers
 {
     public static IResult Handle(string actor, ILogger<AuditController> logger)
     {
-        // todoruleid: csharp.log-injection
+        // ruleid: csharp.log-injection
+        logger.LogInformation("Other class {Actor}", actor);
+        return Results.Ok();
+    }
+
+    public static IResult Unmapped(string actor, ILogger<AuditController> logger)
+    {
+        // ok: csharp.log-injection
         logger.LogInformation("Other class {Actor}", actor);
         return Results.Ok();
     }

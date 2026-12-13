@@ -422,7 +422,7 @@ public class FilesController : ControllerBase
     }
 }
 
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class ExportEndpoints
 {
     public static IEndpointRouteBuilder MapExportEndpoints(this IEndpointRouteBuilder routes)
@@ -449,7 +449,13 @@ public static class OtherHandlers
 {
     public static IResult Read(string name)
     {
-        // todoruleid: csharp.path-traversal
+        // ruleid: csharp.path-traversal
+        return Results.File(Path.Combine("/srv/exports", name));
+    }
+
+    public static IResult Unmapped(string name)
+    {
+        // ok: csharp.path-traversal
         return Results.File(Path.Combine("/srv/exports", name));
     }
 }

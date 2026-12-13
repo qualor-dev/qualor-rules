@@ -158,9 +158,9 @@ the fallback when the engine cannot finish.
   by OpenGrep (the Roslyn engine binds by `ILogger` type and stays quiet).
 - Taint is followed through the methods of one file, not into other files; request data read inside
   an expression-bodied method (`=> ...`) or a property getter is missed.
-- Minimal APIs: a complex-type parameter bound from the JSON body without `[FromBody]` and a
-  method-group handler declared in another class are missed. A controller whose base class does not
-  end in `Controller` or `ControllerBase` is missed.
+- Minimal APIs: a complex-type parameter bound from the JSON body without `[FromBody]` is missed;
+  an instance method group or one in another file or separate namespace block is also missed. A
+  controller whose base class does not end in `Controller` or `ControllerBase` is missed.
 - An enum declared after its use or in another file, an equality guard
   (`if (x != "a" && x != "b") return;`), and static `Enumerable.Contains(...)` checks are still
   reported; a variable reassigned after a `Contains` allow-list guard stays clean.

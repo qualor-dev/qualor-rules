@@ -49,9 +49,10 @@ rules:
     #   one (`string Region => Request.Headers[...]`), is missed. Block-bodied methods work.
     # - Minimal APIs: a complex-type parameter bound from the JSON body without [FromBody] is not a
     #   source, since without types it cannot be told from a DI service. A handler given as a
-    #   method group counts only when it is a local function of the top-level program or a
-    #   method of the class whose extension method (MapXxx(this IEndpointRouteBuilder ...)) maps
-    #   it; a handler of another class (Handlers.Get) is missed.
+    #   method group counts when it is declared in the same file (a local function of the top-level
+    #   program, a method of the class that maps it, or a static method Class.Method of another
+    #   class); a handler in another file, an instance method group (handlers.Get), or classes in
+    #   separate namespace blocks are missed.
     # - Controllers are recognised by their base class's name (suffix Controller or
     #   ControllerBase), by their own name (suffix Controller) when they have no base list, or by
     #   [ApiController]/[Controller]: a class named *Controller whose base class is named
@@ -229,7 +230,8 @@ rules:
               - pattern: this.$P
       # Minimal APIs: the string-like parameters (route values, query strings, headers, forms,
       # uploaded files, the body stream) of a handler given to MapGet/MapPost/... as a lambda, or as
-      # a method group declared in this file (top level, or in the class that maps it).
+      # a method group declared in this file (top level, in the class that maps it, or as a static
+      # method of another class in the same file).
       - patterns:
           - pattern-either:
               # A lambda with an expression body or a block body (async too).
@@ -246,6 +248,23 @@ rules:
                       # IEndpointRouteBuilder app)).
                       - pattern-inside: |
                           class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+                      # ... or a static method group of another class in the same file (mapped at
+                      # top level or in another class's mapping method).
+                      - patterns:
+                          - pattern-inside: |
+                              class $CLASS { ... }
+                          - pattern-either:
+                              - pattern-inside: |
+                                  <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>;
+                                  ...
+                              - pattern-inside: |
+                                  class $ENDPOINTS { ... $R2 $MAPPER(...) { ... <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>; ... } ... }
+                                  ...
+                                  class $CLASS { ... }
+                              - pattern-inside: |
+                                  class $CLASS { ... }
+                                  ...
+                                  class $ENDPOINTS { ... $R2 $MAPPER(...) { ... <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>; ... } ... }
           - metavariable-regex:
               metavariable: $MAPVERB
               regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$

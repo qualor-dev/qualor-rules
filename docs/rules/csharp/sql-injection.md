@@ -153,9 +153,10 @@ cannot finish.
   (`string Region => Request.Headers["X-Region"]`), is missed. Block-bodied methods work.
 - Minimal APIs: a class or record parameter bound from the JSON body without `[FromBody]` is not
   taken for request data, since it cannot be told from a DI service without types. A handler
-  passed as a method group counts when it is a local function of the top-level program or a method
-  of the class whose extension method maps it; a handler of another class (`Handlers.Get`) is
-  missed.
+  passed as a method group counts when it is declared in the same file (a local function of the
+  top-level program, a method of the mapping class, or a static method `Class.Method` of another
+  class); a handler in another file, an instance method group (`handlers.Get`), or classes in
+  separate namespace blocks are missed.
 - Controllers are recognised by a base class whose name ends in `Controller` or `ControllerBase`,
   by a name ending in `Controller` on a class without a base class, or by `[ApiController]` or
   `[Controller]`; a controller named `*Controller` whose base class has another name (one more step

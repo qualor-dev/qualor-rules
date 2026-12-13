@@ -523,7 +523,7 @@ public class ToolsController : ControllerBase
     }
 }
 
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class JobEndpoints
 {
     public static IEndpointRouteBuilder MapJobEndpoints(this IEndpointRouteBuilder routes)
@@ -551,7 +551,14 @@ public static class OtherHandlers
 {
     public static IResult Run(string command)
     {
-        // todoruleid: csharp.command-injection
+        // ruleid: csharp.command-injection
+        Process.Start("/bin/sh", "-c \"" + command + "\"");
+        return Results.Ok();
+    }
+
+    public static IResult Unmapped(string command)
+    {
+        // ok: csharp.command-injection
         Process.Start("/bin/sh", "-c \"" + command + "\"");
         return Results.Ok();
     }

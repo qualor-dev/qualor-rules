@@ -357,7 +357,13 @@ public static class OtherScriptHandlers
 {
     public static IResult RunQuery(string sort, IQueryable<CatalogItem> items)
     {
-        // todoruleid: csharp.code-injection
+        // ruleid: csharp.code-injection
+        return Results.Ok(items.OrderBy(sort));
+    }
+
+    public static IResult Unmapped(string sort, IQueryable<CatalogItem> items)
+    {
+        // ok: csharp.code-injection
         return Results.Ok(items.OrderBy(sort));
     }
 }

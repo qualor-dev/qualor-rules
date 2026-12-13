@@ -79,8 +79,9 @@ rules:
     # - Taint is followed through the methods of one file (OpenGrep's --taint-intrafile), not into
     #   other files; no taint leaves an expression-bodied method or any property getter
     #   (`todoruleid:`).
-    # - Minimal APIs: a complex-type parameter bound from the JSON body without [FromBody] and a
-    #   method-group handler declared in another class are missed (`todoruleid:`).
+    # - Minimal APIs: a complex-type parameter bound from the JSON body without [FromBody] is not a
+    #   source (`todoruleid:`); an instance method group or one in another file or separate
+    #   namespace block is missed.
     # - Controllers whose base class is named without a Controller/ControllerBase suffix are missed
     #   (`todoruleid:`).
     # - An enum declared after its use, an equality guard (`if (x != "a" && x != "b") return;`),
@@ -254,7 +255,8 @@ rules:
               - pattern: this.$P
       # Minimal APIs: the string-like parameters (route values, query strings, headers, forms,
       # uploaded files, the body stream) of a handler given to MapGet/MapPost/... as a lambda, or as
-      # a method group declared in this file (top level, or in the class that maps it).
+      # a method group declared in this file (top level, in the class that maps it, or as a static
+      # method of another class in the same file).
       - patterns:
           - pattern-either:
               # A lambda with an expression body or a block body (async too).
@@ -271,6 +273,23 @@ rules:
                       # IEndpointRouteBuilder app)).
                       - pattern-inside: |
                           class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+                      # ... or a static method group of another class in the same file (mapped at
+                      # top level or in another class's mapping method).
+                      - patterns:
+                          - pattern-inside: |
+                              class $CLASS { ... }
+                          - pattern-either:
+                              - pattern-inside: |
+                                  <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>;
+                                  ...
+                              - pattern-inside: |
+                                  class $ENDPOINTS { ... $R2 $MAPPER(...) { ... <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>; ... } ... }
+                                  ...
+                                  class $CLASS { ... }
+                              - pattern-inside: |
+                                  class $CLASS { ... }
+                                  ...
+                                  class $ENDPOINTS { ... $R2 $MAPPER(...) { ... <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>; ... } ... }
           - metavariable-regex:
               metavariable: $MAPVERB
               regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$

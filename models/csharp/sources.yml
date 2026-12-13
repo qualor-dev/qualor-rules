@@ -60,9 +60,9 @@ bound-properties:
 
 # (4) Minimal APIs: the parameters of `source-types` (also Nullable of them: StringValues?) of a handler given to
 # one of `map-methods` (a lambda, a local function or a method group).
-# Difference: OpenGrep follows a method-group handler only when it is a local function of the top-level program
-# or a method of the class whose MapXxx extension method maps it (a Known limit); the engine resolves the
-# delegate to its method wherever it is declared.
+# Difference: OpenGrep follows a method-group handler only when it is declared in the same file (a local function of
+# the top-level program, a method of the mapping class, or a static method Class.Method of another class); the engine
+# resolves the delegate to its method wherever it is declared (across files and on instance receivers too).
 # `body` (Task 34, firm core 01.33): in ASP.NET Core 7 and later a complex-type parameter without a binding attribute is
 # bound from the request body (aspnet/core/fundamentals/minimal-apis/parameter-binding, "Binding Precedence"):
 # 1. an explicit attribute (5) decides (a not-source attribute too);

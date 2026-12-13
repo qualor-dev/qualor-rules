@@ -176,13 +176,21 @@ public record UserQuery(string Name, string Department);
 
 public enum Status { Active, Disabled }
 
-// A handler declared in another class is not followed (Known limit).
+// A handler declared in another class.
 public static class DirectoryHandlers
 {
     public static IResult Find(string name)
     {
         using var searcher = new DirectorySearcher();
-        // todoruleid: csharp.ldap-injection
+        // ruleid: csharp.ldap-injection
+        searcher.Filter = "(cn=" + name + ")";
+        return Results.Ok();
+    }
+
+    public static IResult Unmapped(string name)
+    {
+        using var searcher = new DirectorySearcher();
+        // ok: csharp.ldap-injection
         searcher.Filter = "(cn=" + name + ")";
         return Results.Ok();
     }

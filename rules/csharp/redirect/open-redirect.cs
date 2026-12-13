@@ -825,7 +825,7 @@ public class ResumeTicket
     public string ClientName { get; set; } = "";
     public string Hint { get; set; } = "";
 }
-// A Minimal API DTO bound from the body without [FromBody], and a handler of another class.
+// A Minimal API DTO bound from the body without [FromBody].
 public static class SignInEndpoints
 {
     public static IEndpointRouteBuilder MapSignIn(this IEndpointRouteBuilder routes)
@@ -851,7 +851,13 @@ public static class OtherHandlers
 {
     public static IResult Continue(string next)
     {
-        // todoruleid: csharp.open-redirect
+        // ruleid: csharp.open-redirect
+        return Results.Redirect(next);
+    }
+
+    public static IResult Unmapped(string next)
+    {
+        // ok: csharp.open-redirect
         return Results.Redirect(next);
     }
 }

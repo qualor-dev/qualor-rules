@@ -48,8 +48,8 @@ rules:
     #   by an expression-bodied method (`=> expr`) or by any property getter (block body too), such
     #   as `string RequestedSort => Request.Query[...]`, is missed.
     # - Minimal APIs: a complex-type parameter bound from the JSON body without [FromBody] is not a
-    #   source; a handler given as a method group of another class (OtherScriptHandlers.RunQuery)
-    #   is missed. A class named *Controller whose base class is named otherwise (a base two steps
+    #   source; an instance method group or one in another file or separate namespace block is
+    #   missed. A class named *Controller whose base class is named otherwise (a base two steps
     #   away from ControllerBase) is missed.
     # - An enum declared after its use (or in another file) is still a source; an equality guard,
     #   Enumerable.Contains called as a static method or a table in another file is no allow-list; a
@@ -215,7 +215,8 @@ rules:
               - pattern: this.$P
       # Minimal APIs: the string-like parameters (route values, query strings, headers, forms,
       # uploaded files, the body stream) of a handler given to MapGet/MapPost/... as a lambda, or as
-      # a method group declared in this file (top level, or in the class that maps it).
+      # a method group declared in this file (top level, in the class that maps it, or as a static
+      # method of another class in the same file).
       - patterns:
           - pattern-either:
               # A lambda with an expression body or a block body (async too).
@@ -232,6 +233,23 @@ rules:
                       # IEndpointRouteBuilder app)).
                       - pattern-inside: |
                           class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+                      # ... or a static method group of another class in the same file (mapped at
+                      # top level or in another class's mapping method).
+                      - patterns:
+                          - pattern-inside: |
+                              class $CLASS { ... }
+                          - pattern-either:
+                              - pattern-inside: |
+                                  <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>;
+                                  ...
+                              - pattern-inside: |
+                                  class $ENDPOINTS { ... $R2 $MAPPER(...) { ... <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>; ... } ... }
+                                  ...
+                                  class $CLASS { ... }
+                              - pattern-inside: |
+                                  class $CLASS { ... }
+                                  ...
+                                  class $ENDPOINTS { ... $R2 $MAPPER(...) { ... <... $APP.$MAPVERB($ROUTE, ..., $CLASS.$HANDLER) ...>; ... } ... }
           - metavariable-regex:
               metavariable: $MAPVERB
               regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$

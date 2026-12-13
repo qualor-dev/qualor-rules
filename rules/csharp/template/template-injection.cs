@@ -254,7 +254,13 @@ public static class OtherTemplateHandlers
 {
     public static IResult RenderBody(string body)
     {
-        // todoruleid: csharp.template-injection
+        // ruleid: csharp.template-injection
+        return Results.Ok(Template.Parse(body).Render());
+    }
+
+    public static IResult Unmapped(string body)
+    {
+        // ok: csharp.template-injection
         return Results.Ok(Template.Parse(body).Render());
     }
 }

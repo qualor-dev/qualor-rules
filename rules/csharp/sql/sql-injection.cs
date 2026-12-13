@@ -141,7 +141,7 @@ Retry.Run("cleanup", (string table) =>
 // Handlers given as method groups.
 app.MapGet("/tags/{tag}", FindByTag).WithName("FindByTag");
 
-// A handler declared in another class is not followed (Known limit).
+// A handler declared in another class.
 app.MapGet("/audit/recent", AuditHandlers.Recent);
 
 // Top-level local HashSet<string> allow-lists in a Minimal API program (also mutated/reassigned controls).
@@ -403,9 +403,15 @@ public static class AuditHandlers
 {
     public static IResult Recent(string user, SqlConnection conn)
     {
-        // todoruleid: csharp.sql-injection
+        // ruleid: csharp.sql-injection
         var rows = conn.Query("SELECT * FROM audit WHERE login = '" + user + "'");
         return Results.Ok(rows);
+    }
+
+    public static IResult Unmapped(string user, SqlConnection conn)
+    {
+        // ok: csharp.sql-injection
+        return Results.Ok(conn.Query("SELECT * FROM audit WHERE login = '" + user + "'"));
     }
 }
 
@@ -1587,5 +1593,64 @@ public class VersionBindPropsController : ControllerBase
         _conn.Execute("SELECT * FROM releases WHERE server = '" + this.ServerVersion + "'");
         // ruleid: csharp.sql-injection
         return Ok(_conn.Query<User>("SELECT * FROM releases WHERE tag = '" + ClientTag + "'"));
+    }
+}
+
+// Same method name in an unmapped class stays quiet.
+public static class UnrelatedAuditHandlers
+{
+    public static IResult Recent(string user, SqlConnection conn)
+    {
+        // ok: csharp.sql-injection
+        return Results.Ok(conn.Query("SELECT * FROM audit WHERE login = '" + user + "'"));
+    }
+}
+
+// Cross-class method groups declared before and after the mapping class.
+public static class BeforeEndpointHandlers
+{
+    public static IResult Handle(string q, int id, TenantInfo tenant, SqlConnection conn)
+    {
+        // ruleid: csharp.sql-injection
+        conn.Execute("SELECT * FROM users WHERE name = '" + q + "'");
+        // ok: csharp.sql-injection
+        conn.Execute("SELECT * FROM users WHERE id = " + id);
+        // ok: csharp.sql-injection
+        return Results.Ok(conn.Query("SELECT * FROM " + tenant.Schema + ".users"));
+    }
+
+    public static IResult Unmapped(string q, SqlConnection conn)
+    {
+        // ok: csharp.sql-injection
+        return Results.Ok(conn.Query("SELECT * FROM users WHERE name = '" + q + "'"));
+    }
+}
+
+public static class CrossClassEndpoints
+{
+    public static IEndpointRouteBuilder MapCrossClass(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/cross/before", BeforeEndpointHandlers.Handle);
+        routes.MapPost("/cross/after", AfterEndpointHandlers.Handle);
+        routes.MapGet("/cross/expr", AfterEndpointHandlers.HandleExpr);
+        return routes;
+    }
+}
+
+public static class AfterEndpointHandlers
+{
+    public static IResult Handle(string q, SqlConnection conn)
+    {
+        // ruleid: csharp.sql-injection
+        return Results.Ok(conn.Query("SELECT * FROM users WHERE name = '" + q + "'"));
+    }
+
+    // ruleid: csharp.sql-injection
+    public static IResult HandleExpr(string q, SqlConnection conn) => Results.Ok(conn.Query("SELECT * FROM users WHERE name = '" + q + "'"));
+
+    public static IResult Unmapped(string q, SqlConnection conn)
+    {
+        // ok: csharp.sql-injection
+        return Results.Ok(conn.Query("SELECT * FROM users WHERE name = '" + q + "'"));
     }
 }
