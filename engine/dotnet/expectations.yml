@@ -198,9 +198,6 @@ must-stay-quiet:
   - { rule: csharp.xpath-injection, line: 211, why: "Enumerable.Contains(Fields.Keys, other) ? other : \"title\"" }
   # The containment check reads the prefix's text, also from an interpolated string (OpenGrep: a Known limit).
   - { rule: csharp.path-traversal, line: 359, why: "full.StartsWith($\"{_root}{Path.DirectorySeparatorChar}\")" }
-  # A Contains guard whose failing branch runs other statements before it returns counts on the graph whatever the
-  # table's literals are written as (the regex rule's own copy of the allow-list takes a single return or throw only).
-  - { rule: csharp.regex-injection, line: 251, why: "if (!Known.Contains(logged)) { Console.WriteLine(...); return BadRequest(); }" }
   # A helper's object: fields and auto-properties are tracked by symbol (spec §5), and the not-null guard in the helper
   # cleans the URL it stores; its other field holds the request data (OpenGrep taints the object as a whole).
   - { rule: csharp.open-redirect, line: 808, why: "ticket.Destination of PrepareWithHintAsync: checked, ticket.Hint is not read" }

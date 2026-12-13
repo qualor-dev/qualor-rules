@@ -246,8 +246,8 @@ public class ShapesController : ControllerBase
             Console.WriteLine("unknown pattern");
             return BadRequest();
         }
-        // A guard with other statements before its return counts for "..." tables only (Known limit).
-        // todook: csharp.regex-injection
+        // Multi-statement guard over a verbatim allow-list table.
+        // ok: csharp.regex-injection
         var f = Regex.IsMatch(input, logged);
         return Ok(a && b && c && d && e && f);
     }

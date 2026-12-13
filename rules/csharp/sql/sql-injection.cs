@@ -1195,4 +1195,69 @@ public class ReportService
     }
 }
 
+// Allow-list tables initialized with verbatim string literals (@"..."), including doubled quotes ("").
+[ApiController]
+[Route("api/verbatim")]
+public class VerbatimAllowListController : ControllerBase
+{
+    private static readonly Dictionary<string, string> VerbatimColumns = new()
+    {
+        ["raw"] = @"dbo.""orders""",
+        ["safe"] = @"dbo\items",
+    };
+
+    private static readonly HashSet<string> VerbatimTables = new()
+    {
+        @"dbo\orders",
+        @"""items""",
+    };
+
+    private static readonly Dictionary<string, string> MutableVerbatimMap = new()
+    {
+        ["main"] = @"dbo\orders",
+    };
+
+    private static readonly HashSet<string> MutableVerbatimSet = new()
+    {
+        @"dbo\orders",
+    };
+
+    private readonly SqlConnection _conn;
+
+    public VerbatimAllowListController(SqlConnection conn) => _conn = conn;
+
+    [HttpGet("lookup")]
+    public IActionResult Lookup(string col, string table, string guarded, string raw)
+    {
+        // ok: csharp.sql-injection
+        var a = _conn.Query<User>("SELECT * FROM items ORDER BY " + VerbatimColumns[col]);
+        // ok: csharp.sql-injection
+        var b = _conn.Query<User>("SELECT * FROM items ORDER BY " + VerbatimColumns.GetValueOrDefault(col, @"dbo.""default"""));
+        // ok: csharp.sql-injection
+        var c = _conn.Query<User>("SELECT * FROM " + (VerbatimTables.Contains(table) ? table : @"""orders"""));
+        if (!VerbatimTables.Contains(guarded))
+        {
+            HttpContext.Response.Headers["X-Guard"] = @"bad";
+            return BadRequest();
+        }
+        // ok: csharp.sql-injection
+        var d = _conn.Query<User>("SELECT * FROM " + guarded);
+        // ruleid: csharp.sql-injection
+        var badFallback = _conn.Query<User>("SELECT * FROM " + (VerbatimTables.Contains(table) ? table : raw));
+        // ruleid: csharp.sql-injection
+        var badMap = _conn.Query<User>("SELECT * FROM items ORDER BY " + MutableVerbatimMap[col]);
+        // ruleid: csharp.sql-injection
+        var badSet = _conn.Query<User>("SELECT * FROM " + (MutableVerbatimSet.Contains(table) ? table : @"dbo\orders"));
+        return Ok(new { a, b, c, d, badFallback, badMap, badSet });
+    }
+
+    [HttpPost("mutate")]
+    public IActionResult Mutate(string key, string value)
+    {
+        MutableVerbatimMap[key] = value;
+        MutableVerbatimSet.Add(value);
+        return Ok();
+    }
+}
+
 public enum Priority { Low, High }

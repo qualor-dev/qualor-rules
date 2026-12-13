@@ -320,19 +320,19 @@ rules:
           - pattern: Convert.ToInt64(...)
           - pattern: Enum.Parse<$ENUM>(...)
           - pattern: Enum.Parse(...)
-      # An allow-list: a static readonly Dictionary, HashSet, list or array of literals that no
-      # method in its class changes by indexer write and no method after it in its class changes
-      # (Add, TryAdd, AddRange, Insert, InsertRange, UnionWith, SymmetricExceptWith). Its lookups
-      # (an indexer, or GetValueOrDefault with a literal default) are clean, and so is the checked
-      # value in `T.Contains(x) ? x : <literal>` and after a guard that always leaves the method
-      # when the value is not in the table (`if (!T.Contains(x)) return/throw ...;`, ContainsKey
-      # too).
+      # An allow-list: a static readonly Dictionary, HashSet, list or array of literals (ordinary or
+      # verbatim @"..." strings, or integers) that no method in its class changes by indexer write
+      # and no method after it in its class changes (Add, TryAdd, AddRange, Insert, InsertRange,
+      # UnionWith, SymmetricExceptWith). Its lookups (an indexer, or GetValueOrDefault with a
+      # literal default) are clean, and so is the checked value in `T.Contains(x) ? x : <literal>`
+      # and after a guard that always leaves the method when the value is not in the table
+      # (`if (!T.Contains(x)) return/throw ...;`, ContainsKey too).
       - patterns:
           - pattern-inside: |
               class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... }
           - metavariable-regex:
               metavariable: $TABLEINIT
-              regex: ^(new\s*((\w+\.)*(Dictionary|SortedDictionary)\s*<[^>]*>)?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*\{\s*(\[\s*("([^"\\]|\\.)*"|-?\d+)\s*\]\s*=\s*("([^"\\]|\\.)*"|-?\d+)|\{\s*("([^"\\]|\\.)*"|-?\d+)\s*,\s*("([^"\\]|\\.)*"|-?\d+)\s*\})(\s*,\s*(\[\s*("([^"\\]|\\.)*"|-?\d+)\s*\]\s*=\s*("([^"\\]|\\.)*"|-?\d+)|\{\s*("([^"\\]|\\.)*"|-?\d+)\s*,\s*("([^"\\]|\\.)*"|-?\d+)\s*\}))*\s*,?\s*\}|(new\s*((\w+\.)*(HashSet|SortedSet)\s*<[^>]*>|(\w+\.)*\w*\s*\[\s*\])?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*)?\{\s*("([^"\\]|\\.)*"|-?\d+)(\s*,\s*("([^"\\]|\\.)*"|-?\d+))*\s*,?\s*\})$
+              regex: ^(new\s*((\w+\.)*(Dictionary|SortedDictionary)\s*<[^>]*>)?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*\{\s*(\[\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\]\s*=\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)|\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\})(\s*,\s*(\[\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\]\s*=\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)|\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\}))*\s*,?\s*\}|(new\s*((\w+\.)*(HashSet|SortedSet)\s*<[^>]*>|(\w+\.)*\w*\s*\[\s*\])?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*)?\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)(\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+))*\s*,?\s*\})$
           - pattern-not-inside: |
               class $HOLDER { ... $R $M(...) { ... $TABLE[$A] = $B; ... } ... }
           - pattern-not:
@@ -348,7 +348,7 @@ rules:
                         - pattern: $TABLE.GetValueOrDefault($K, $DEFAULT)
                         - metavariable-regex:
                             metavariable: $DEFAULT
-                            regex: ^("([^"\\]|\\.)*"|-?\d+|null)$
+                            regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
                     - patterns:
                         - pattern: '$TABLE.$CONTAINS($X) ? $X : $FALLBACK'
                         - metavariable-regex:
@@ -356,7 +356,7 @@ rules:
                             regex: ^Contains(Key)?$
                         - metavariable-regex:
                             metavariable: $FALLBACK
-                            regex: ^("([^"\\]|\\.)*"|-?\d+|null)$
+                            regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
                     - patterns:
                         - pattern-either:
                             - pattern-inside: |
@@ -389,7 +389,7 @@ rules:
                   - pattern: $TABLE.GetValueOrDefault($K, $DEFAULT)
                   - metavariable-regex:
                       metavariable: $DEFAULT
-                      regex: ^("([^"\\]|\\.)*"|-?\d+|null)$
+                      regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
               - patterns:
                   - pattern: '$TABLE.$CONTAINS($X) ? $X : $FALLBACK'
                   - metavariable-regex:
@@ -397,7 +397,7 @@ rules:
                       regex: ^Contains(Key)?$
                   - metavariable-regex:
                       metavariable: $FALLBACK
-                      regex: ^("([^"\\]|\\.)*"|-?\d+|null)$
+                      regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
               - patterns:
                   - pattern-either:
                       # The body leaves the method: its last top-level statement (after at most
