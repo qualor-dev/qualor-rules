@@ -134,9 +134,9 @@ cannot finish.
   taken for request data, and a handler that is a method of another class is missed. A controller
   named `*Controller` whose base class has another name is missed.
 - An enum parameter is reported when the enum is declared after its use or in another file. Only
-  allow-lists written as `static readonly` tables of literals count; an equality check or
-  `Enumerable.Contains(...)` called as a static method does not, and a variable assigned again
-  after a check still counts as checked.
+  `static readonly` tables of literals and top-level local `HashSet`s of literals count as
+  allow-lists; an equality check or `Enumerable.Contains(...)` called as a static method does
+  not, and a variable assigned again after a check still counts as checked.
 - Only files that name System.Xml (`using System.Xml;` or `using System.Xml.XPath;`) are checked:
   a file that gets the namespace from a `global using` elsewhere in the project is missed.
 - `SelectNodes` and `SelectSingleNode` are checked on any object in a file that uses System.Xml, so

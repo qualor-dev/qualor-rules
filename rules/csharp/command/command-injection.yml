@@ -329,7 +329,8 @@ rules:
       # An allow-list: a static readonly Dictionary, HashSet, list or array of literals (ordinary or
       # verbatim @"..." strings, or integers) that no method in its class changes by indexer write
       # and no method after it in its class changes (Add, TryAdd, AddRange, Insert, InsertRange,
-      # UnionWith, SymmetricExceptWith). Its lookups (an indexer, or GetValueOrDefault with a
+      # UnionWith, SymmetricExceptWith), or a top-level local HashSet of literals in a Minimal API
+      # Program.cs that no code changes. Its lookups (an indexer, or GetValueOrDefault with a
       # literal default) are clean, and so is the checked value in `T.Contains(x) ? x : <literal>`
       # and after a guard that always leaves the method when the value is not in the table
       # (`if (!T.Contains(x)) return/throw ...;`, ContainsKey too).
@@ -433,6 +434,162 @@ rules:
                   # or its single return or throw statement).
                   - pattern-not-inside: |
                       if (!$TABLE.$CONTAINS($X)) { ... }
+                  - pattern: $X
+      # Top-level local HashSet allow-lists (Minimal API Program.cs, where locals cannot be static
+      # readonly): var or HashSet<T> variables outside classes, initialised with literals and not
+      # mutated or reassigned.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  var $TABLE = new HashSet<$EL> { ... };
+                  ...
+              - patterns:
+                  - pattern-inside: |
+                      var $TABLE = new HashSet<$EL>($CMP) { ... };
+                      ...
+                  - metavariable-regex:
+                      metavariable: $CMP
+                      regex: ^(\w+\.)*StringComparer\.(Ordinal|OrdinalIgnoreCase|InvariantCulture|InvariantCultureIgnoreCase|CurrentCulture|CurrentCultureIgnoreCase)$
+              - pattern-inside: |
+                  var $TABLE = new System.Collections.Generic.HashSet<$EL> { ... };
+                  ...
+              - patterns:
+                  - pattern-inside: |
+                      var $TABLE = new System.Collections.Generic.HashSet<$EL>($CMP) { ... };
+                      ...
+                  - metavariable-regex:
+                      metavariable: $CMP
+                      regex: ^(\w+\.)*StringComparer\.(Ordinal|OrdinalIgnoreCase|InvariantCulture|InvariantCultureIgnoreCase|CurrentCulture|CurrentCultureIgnoreCase)$
+              - patterns:
+                  - pattern-inside: |
+                      HashSet<$EL> $TABLE = $TABLEINIT;
+                      ...
+                  - metavariable-regex:
+                      metavariable: $TABLEINIT
+                      regex: ^(new\s*((\w+\.)*HashSet\s*<[^>]*>)?\s*(\(\s*((\w+\.)*StringComparer\.(Ordinal|OrdinalIgnoreCase|InvariantCulture|InvariantCultureIgnoreCase|CurrentCulture|CurrentCultureIgnoreCase))?\s*\))?\s*\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)(\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+))*\s*,?\s*\})$
+              - patterns:
+                  - pattern-inside: |
+                      System.Collections.Generic.HashSet<$EL> $TABLE = $TABLEINIT;
+                      ...
+                  - metavariable-regex:
+                      metavariable: $TABLEINIT
+                      regex: ^(new\s*((\w+\.)*HashSet\s*<[^>]*>)?\s*(\(\s*((\w+\.)*StringComparer\.(Ordinal|OrdinalIgnoreCase|InvariantCulture|InvariantCultureIgnoreCase|CurrentCulture|CurrentCultureIgnoreCase))?\s*\))?\s*\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)(\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+))*\s*,?\s*\})$
+          - pattern-not-inside: |
+              class $ANYCLASS { ... }
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        var $TABLE = new HashSet<$EL> { ..., $ELVAL, ... };
+                        ...
+                    - pattern-inside: |
+                        var $TABLE = new HashSet<$EL>($CMP) { ..., $ELVAL, ... };
+                        ...
+                    - pattern-inside: |
+                        var $TABLE = new System.Collections.Generic.HashSet<$EL> { ..., $ELVAL, ... };
+                        ...
+                    - pattern-inside: |
+                        var $TABLE = new System.Collections.Generic.HashSet<$EL>($CMP) { ..., $ELVAL, ... };
+                        ...
+                - metavariable-regex:
+                    metavariable: $ELVAL
+                    regex: ^(?!(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)$).*
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        var $TABLE = new HashSet<$EL> { ... };
+                        ...
+                        <... $TABLE.$MUT(...) ...>;
+                        ...
+                    - pattern-inside: |
+                        var $TABLE = new HashSet<$EL>($CMP) { ... };
+                        ...
+                        <... $TABLE.$MUT(...) ...>;
+                        ...
+                    - pattern-inside: |
+                        var $TABLE = new System.Collections.Generic.HashSet<$EL> { ... };
+                        ...
+                        <... $TABLE.$MUT(...) ...>;
+                        ...
+                    - pattern-inside: |
+                        var $TABLE = new System.Collections.Generic.HashSet<$EL>($CMP) { ... };
+                        ...
+                        <... $TABLE.$MUT(...) ...>;
+                        ...
+                    - pattern-inside: |
+                        HashSet<$EL> $TABLE = $TABLEINIT;
+                        ...
+                        <... $TABLE.$MUT(...) ...>;
+                        ...
+                    - pattern-inside: |
+                        System.Collections.Generic.HashSet<$EL> $TABLE = $TABLEINIT;
+                        ...
+                        <... $TABLE.$MUT(...) ...>;
+                        ...
+                - metavariable-regex:
+                    metavariable: $MUT
+                    regex: ^(Add|TryAdd|AddRange|Insert|InsertRange|UnionWith|SymmetricExceptWith)$
+          - pattern-not-inside:
+              pattern-either:
+                - pattern-inside: |
+                    var $TABLE = new HashSet<$EL> { ... };
+                    ...
+                    <... $TABLE = $RHS ...>;
+                    ...
+                - pattern-inside: |
+                    var $TABLE = new HashSet<$EL>($CMP) { ... };
+                    ...
+                    <... $TABLE = $RHS ...>;
+                    ...
+                - pattern-inside: |
+                    var $TABLE = new System.Collections.Generic.HashSet<$EL> { ... };
+                    ...
+                    <... $TABLE = $RHS ...>;
+                    ...
+                - pattern-inside: |
+                    var $TABLE = new System.Collections.Generic.HashSet<$EL>($CMP) { ... };
+                    ...
+                    <... $TABLE = $RHS ...>;
+                    ...
+                - pattern-inside: |
+                    HashSet<$EL> $TABLE = $TABLEINIT;
+                    ...
+                    <... $TABLE = $RHS ...>;
+                    ...
+                - pattern-inside: |
+                    System.Collections.Generic.HashSet<$EL> $TABLE = $TABLEINIT;
+                    ...
+                    <... $TABLE = $RHS ...>;
+                    ...
+          - pattern-either:
+              - patterns:
+                  - pattern: '$TABLE.Contains($X) ? $X : $FALLBACK'
+                  - metavariable-regex:
+                      metavariable: $FALLBACK
+                      regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (!$TABLE.Contains($X)) return ...;
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.Contains($X)) throw $EX;
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.Contains($X)) { $S1; return ...; }
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.Contains($X)) { $S1; throw $EX; }
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.Contains($X)) { $S1; $S2; return ...; }
+                          ...
+                      - pattern-inside: |
+                          if (!$TABLE.Contains($X)) { $S1; $S2; throw $EX; }
+                          ...
+                  - pattern-not-inside: |
+                      if (!$TABLE.Contains($X)) { ... }
                   - pattern: $X
       # (End of the shared C# sanitizers; the items below are this rule's own.)
     pattern-sinks:

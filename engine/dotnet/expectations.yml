@@ -4,10 +4,10 @@
 must-find:
   # OpenGrep carries no taint out of an expression-bodied method or a property getter (Known limit); the engine's
   # summaries do (Task 8).
-  - { rule: csharp.sql-injection, line: 867, why: "TagOf(Request): an expression-bodied helper that reads the request" }
-  - { rule: csharp.sql-injection, line: 870, why: "BuildFilter(term): an expression-bodied helper that passes its argument on" }
-  - { rule: csharp.sql-injection, line: 872, why: "Region: an expression-bodied property that reads the request" }
-  - { rule: csharp.sql-injection, line: 874, why: "Channel: a property getter that reads the request" }
+  - { rule: csharp.sql-injection, line: 1049, why: "TagOf(Request): an expression-bodied helper that reads the request" }
+  - { rule: csharp.sql-injection, line: 1052, why: "BuildFilter(term): an expression-bodied helper that passes its argument on" }
+  - { rule: csharp.sql-injection, line: 1054, why: "Region: an expression-bodied property that reads the request" }
+  - { rule: csharp.sql-injection, line: 1056, why: "Channel: a property getter that reads the request" }
   - { rule: csharp.path-traversal, line: 375, why: "PathOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.path-traversal, line: 377, why: "Section: an expression-bodied property that reads the request" }
   - { rule: csharp.path-traversal, line: 379, why: "Channel: a property getter that reads the request" }
@@ -49,7 +49,7 @@ must-find:
   - { rule: csharp.xpath-injection, line: 190, why: "Author: a property getter that reads the request" }
   # Task 11, guards on the control-flow graph: a value assigned request data again after a Contains guard is request
   # data again (OpenGrep's shared allow-list region still takes it for checked, a Known limit of every rule).
-  - { rule: csharp.sql-injection, line: 753, why: "dir = Request.Query[...] after if (!Directions.Contains(dir)) return" }
+  - { rule: csharp.sql-injection, line: 935, why: "dir = Request.Query[...] after if (!Directions.Contains(dir)) return" }
   - { rule: csharp.path-traversal, line: 405, why: "other = Request.Query[...] after if (!Reports.ContainsKey(other)) return" }
   - { rule: csharp.command-injection, line: 503, why: "other = Request.Query[...] after if (!Commands.Contains(other)) return" }
   - { rule: csharp.ssrf, line: 282, why: "other = Request.Query[...] after if (!Mirrors.ContainsKey(other)) return" }
@@ -83,8 +83,8 @@ must-find:
   - { rule: csharp.regex-injection, line: 301, why: "a handler declared in another class: the engine follows the mapped method group" }
   - { rule: csharp.regex-injection, line: 314, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.sql-injection, line: 131, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
-  - { rule: csharp.sql-injection, line: 225, why: "a handler declared in another class: the engine follows the mapped method group" }
-  - { rule: csharp.sql-injection, line: 1060, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
+  - { rule: csharp.sql-injection, line: 407, why: "a handler declared in another class: the engine follows the mapped method group" }
+  - { rule: csharp.sql-injection, line: 1242, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   - { rule: csharp.ssrf, line: 328, why: "a Minimal API class parameter bound from the JSON body without [FromBody]: the engine's types tell it from a DI service" }
   - { rule: csharp.ssrf, line: 349, why: "a handler declared in another class: the engine follows the mapped method group" }
   - { rule: csharp.ssrf, line: 365, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
@@ -96,7 +96,7 @@ must-find:
   - { rule: csharp.xss, line: 408, why: "a controller whose base class is named otherwise: the engine knows ControllerBase by type" }
   # A one-argument GetValueOrDefault(key) reads a table that request data changes: the engine follows the write into the
   # table (OpenGrep takes the call for a read of the dictionary, a Known limit).
-  - { rule: csharp.sql-injection, line: 790, why: "GetValueOrDefault(key) on a table that request data was written into" }
+  - { rule: csharp.sql-injection, line: 972, why: "GetValueOrDefault(key) on a table that request data was written into" }
   # Weak cipher: enum cast, target-typed new(), and non-Mode field/property (OpenGrep Known limits; engine resolves all).
   - { rule: csharp.weak-cipher, line: 247, why: "alg.Mode = (CipherMode)2: engine checks enum constant values" }
   - { rule: csharp.weak-cipher, line: 251, why: "DESCryptoServiceProvider targetTyped = new(): engine matches target-typed constructor calls" }
@@ -176,7 +176,7 @@ must-stay-quiet:
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
   # Task 11, guards on the control-flow graph (models/README.md "Guards"): a value equal to a constant is that constant
   # (OpenGrep does not recognise an equality guard, a Known limit of every rule) ...
-  - { rule: csharp.sql-injection, line: 734, why: "after if (dir != \"ASC\" && dir != \"DESC\") return" }
+  - { rule: csharp.sql-injection, line: 916, why: "after if (dir != \"ASC\" && dir != \"DESC\") return" }
   - { rule: csharp.path-traversal, line: 398, why: "after if (report != \"daily\" && report != \"weekly\") return" }
   - { rule: csharp.command-injection, line: 496, why: "after if (command != \"uptime\" && command != \"df -h\") return" }
   - { rule: csharp.ssrf, line: 296, why: "after if (region != \"eu\" && region != \"us\") return" }
@@ -187,7 +187,7 @@ must-stay-quiet:
   - { rule: csharp.xpath-injection, line: 208, why: "after if (region != \"eu\" && region != \"us\") return" }
   # ... and Enumerable.Contains called as a static method (also on a table's Keys) is a membership check of the table
   # (OpenGrep matches only the extension-method form, a Known limit of every rule).
-  - { rule: csharp.sql-injection, line: 743, why: "Enumerable.Contains(Regions, region) ? region : \"eu\"" }
+  - { rule: csharp.sql-injection, line: 925, why: "Enumerable.Contains(Regions, region) ? region : \"eu\"" }
   - { rule: csharp.path-traversal, line: 401, why: "Enumerable.Contains(Reports.Keys, other) ? other : \"daily\"" }
   - { rule: csharp.command-injection, line: 499, why: "Enumerable.Contains(Commands, other) ? other : \"uptime\"" }
   - { rule: csharp.ssrf, line: 299, why: "Enumerable.Contains(Mirrors.Keys, other) ? other : \"eu\"" }
@@ -271,20 +271,20 @@ uncompilable:
   - { rule: csharp.path-traversal, file: path-traversal.cs, line: 316, reason: "_archive is not declared anywhere in the class FilesController and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.path-traversal, file: path-traversal.cs, line: 318, reason: "_logger is not declared anywhere in the class FilesController and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.path-traversal, file: path-traversal.cs, line: 347, reason: "_store is not declared anywhere in the class FilesController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 422, reason: "RelationalQueryableExtensions.FromSql(string) is EF Core 2.x (RawSqlString); in EF Core 8 FromSql takes a FormattableString, so a concatenated string does not bind" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 424, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 426, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 428, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 455, reason: "_graph is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 511, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 540, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 577, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 599, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 612, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 613, reason: "_metrics is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 659, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 674, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
-  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 686, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 604, reason: "RelationalQueryableExtensions.FromSql(string) is EF Core 2.x (RawSqlString); in EF Core 8 FromSql takes a FormattableString, so a concatenated string does not bind" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 606, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 608, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 610, reason: "ExecuteSqlCommand and ExecuteSqlCommandAsync were removed in EF Core 3.0; they exist in no EF Core version that also has the 8.0 APIs this fixture uses" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 637, reason: "_graph is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 693, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 722, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 759, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 781, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 794, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 795, reason: "_metrics is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 841, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 856, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
+  - { rule: csharp.sql-injection, file: sql-injection.cs, line: 868, reason: "_log is not declared anywhere in ProductsController and the class is not partial: a shim cannot add a field" }
   - { rule: csharp.tls-verification-disabled, file: tls-verification-disabled.cs, line: 206, reason: "Pinned(cert) calls HttpClient Pinned(string thumbprint) with an X509Certificate (CS1503)" }
   - { rule: csharp.tls-verification-disabled, file: tls-verification-disabled.cs, line: 207, reason: "known is an HttpClient (line 206), returned as bool (CS0029)" }
   - { rule: csharp.unsafe-deserialization, file: unsafe-deserialization.cs, line: 112, reason: "JsonSerializer is ambiguous between Newtonsoft.Json and System.Text.Json (both namespaces are imported); the shim aliases Json.NET for line 153, so this System.Text.Json static call cannot bind" }

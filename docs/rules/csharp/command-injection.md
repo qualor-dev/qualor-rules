@@ -135,9 +135,10 @@ cannot finish.
   taken for request data, and a handler that is a method of another class (`Handlers.Run`) is
   missed. A controller named `*Controller` whose base class has another name is missed.
 - An enum parameter is reported when the enum is declared after its use or in another file. Only
-  allow-lists written as `static readonly` tables of literals count; an equality check
-  (`if (cmd != "uptime") return ...;`) or `Enumerable.Contains(...)` called as a static method
-  does not, and a variable assigned again after a check still counts as checked.
+  `static readonly` tables of literals and top-level local `HashSet`s of literals count as
+  allow-lists; an equality check (`if (cmd != "uptime") return ...;`) or `Enumerable.Contains(...)`
+  called as a static method does not, and a variable assigned again after a check still counts as
+  checked.
 - Argument injection into a fixed program that is not a shell (CWE-88) is not reported.
 - A shell is recognised by its name written as a string literal, in place, in a constant or in a
   local variable, or as both branches of a ternary in a `ProcessStartInfo` initializer; a shell

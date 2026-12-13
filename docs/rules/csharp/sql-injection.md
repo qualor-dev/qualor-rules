@@ -164,7 +164,8 @@ cannot finish.
 - An enum parameter is reported when the enum is declared after its use or in another file,
   although it cannot carry SQL.
 - Allow-lists are recognised as lookups in, and `Contains`/`ContainsKey` checks against, a
-  `static readonly` dictionary, set, list or array of literals that the class does not change; a
+  `static readonly` dictionary, set, list or array of literals that the class does not change (and a
+  top-level local `HashSet` of literals in a Minimal API `Program.cs` that no code changes); a
   guard counts when its body always leaves the method (its last statement, after at most two
   others, is a `return` or a `throw`). Other
   checks are not: an equality guard (`if (dir != "ASC" && dir != "DESC") return ...;`) or

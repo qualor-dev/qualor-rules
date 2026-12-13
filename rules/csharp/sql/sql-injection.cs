@@ -144,6 +144,181 @@ app.MapGet("/tags/{tag}", FindByTag).WithName("FindByTag");
 // A handler declared in another class is not followed (Known limit).
 app.MapGet("/audit/recent", AuditHandlers.Recent);
 
+// Top-level local HashSet<string> allow-lists in a Minimal API program (also mutated/reassigned controls).
+var topAllowedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ASC", "DESC" };
+HashSet<string> topAllowedCols = new() { "name", "created" };
+var topVerbatimSet = new HashSet<string> { @"dbo\orders", @"""items""" };
+var topFqnSet = new System.Collections.Generic.HashSet<string> { "ASC", "DESC" };
+var topFqnCmpSet = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { "ASC", "DESC" };
+System.Collections.Generic.HashSet<string> topFqnTypedSet = new() { "ASC", "DESC" };
+var topMutableBefore = new HashSet<string> { "ASC", "DESC" };
+var topMutableAfter = new HashSet<string> { "ASC", "DESC" };
+var topMutCmp = new HashSet<string>(StringComparer.Ordinal) { "ASC", "DESC" };
+var topMutFqn = new System.Collections.Generic.HashSet<string> { "ASC", "DESC" };
+var topMutFqnCmp = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { "ASC", "DESC" };
+HashSet<string> topMutTyped = new() { "ASC", "DESC" };
+System.Collections.Generic.HashSet<string> topMutFqnTyped = new() { "ASC", "DESC" };
+var topReassignedDirs = new HashSet<string> { "ASC", "DESC" };
+var topSwapCmp = new HashSet<string>(StringComparer.Ordinal) { "ASC", "DESC" };
+var topSwapFqn = new System.Collections.Generic.HashSet<string> { "ASC", "DESC" };
+var topSwapFqnCmp = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { "ASC", "DESC" };
+HashSet<string> topSwapTyped = new() { "ASC", "DESC" };
+System.Collections.Generic.HashSet<string> topSwapFqnTyped = new() { "ASC", "DESC" };
+var topLooseDirs = new HashSet<string>(new TopLooseComparer()) { "ASC", "DESC" };
+
+app.MapPost("/dirs/mut-before", (string dir) => { topMutableBefore.Add(dir); return Results.Ok(); });
+
+app.MapGet("/dirs/ok-guard", (string dir, SqlConnection conn) =>
+{
+    if (!topAllowedDirs.Contains(dir)) return Results.BadRequest();
+    // ok: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + dir));
+});
+
+app.MapGet("/dirs/ok-ternary", (string dir, SqlConnection conn) =>
+    // ok: csharp.sql-injection
+    Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + (topAllowedDirs.Contains(dir) ? dir : "ASC"))));
+
+app.MapGet("/dirs/ok-verbatim-block", (string tbl, SqlConnection conn) =>
+{
+    if (!topVerbatimSet.Contains(tbl))
+    {
+        Console.WriteLine("bad table");
+        return Results.BadRequest();
+    }
+    // ok: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM " + tbl));
+});
+
+app.MapGet("/dirs/ok-target-typed", (string col, SqlConnection conn) =>
+{
+    if (!topAllowedCols.Contains(col)) return Results.BadRequest();
+    // ok: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY " + col));
+});
+
+app.MapGet("/dirs/ok-localfn", SortUsersTopLevel);
+
+app.MapGet("/dirs/bad-rejected", (string dir, SqlConnection conn) =>
+{
+    // ruleid: csharp.sql-injection
+    if (!topAllowedDirs.Contains(dir)) return Results.BadRequest(conn.Query<User>("SELECT * FROM users WHERE name = '" + dir + "'"));
+    // ok: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + dir));
+});
+
+app.MapGet("/dirs/bad-fallback", (string dir, string fallback, SqlConnection conn) =>
+    // ruleid: csharp.sql-injection
+    Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + (topAllowedDirs.Contains(dir) ? dir : fallback))));
+
+app.MapGet("/dirs/bad-mut-before", (string dir, SqlConnection conn) =>
+{
+    if (!topMutableBefore.Contains(dir)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + dir));
+});
+
+app.MapGet("/dirs/bad-mut-after", (string dir, SqlConnection conn) =>
+{
+    if (!topMutableAfter.Contains(dir)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + dir));
+});
+
+app.MapGet("/dirs/bad-reassigned", (string dir, SqlConnection conn) =>
+{
+    if (!topReassignedDirs.Contains(dir)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + dir));
+});
+
+app.MapGet("/dirs/bad-loose", (string dir, SqlConnection conn) =>
+{
+    if (!topLooseDirs.Contains(dir)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY name " + dir));
+});
+
+app.MapPost("/dirs/mut-after", (string dir) => { topMutableAfter.Add(dir); return Results.Ok(); });
+app.MapPost("/dirs/swap", (string dir) => { topReassignedDirs = new HashSet<string> { dir }; return Results.Ok(); });
+
+app.MapGet("/dirs/ok-fqn", (string a, string b, string c, string d, SqlConnection conn) =>
+{
+    if (!topFqnSet.Contains(a)) throw new ArgumentException("bad");
+    // ok: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + a);
+    if (!topFqnCmpSet.Contains(b)) { Console.WriteLine("bad"); throw new ArgumentException("bad"); }
+    // ok: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + b);
+    if (!topFqnTypedSet.Contains(c)) { Console.WriteLine("1"); Console.WriteLine("2"); return Results.BadRequest(); }
+    // ok: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + c);
+    if (!topAllowedDirs.Contains(d)) { Console.WriteLine("1"); Console.WriteLine("2"); throw new ArgumentException("bad"); }
+    // ok: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY " + d));
+});
+
+app.MapGet("/dirs/bad-nonlit", (string d1, string d2, string d3, string d4, string col, SqlConnection conn) =>
+{
+    var s1 = new HashSet<string> { "ASC", col };
+    var s2 = new HashSet<string>(StringComparer.Ordinal) { "ASC", col };
+    var s3 = new System.Collections.Generic.HashSet<string> { "ASC", col };
+    var s4 = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { "ASC", col };
+    if (!s1.Contains(d1)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + d1);
+    if (!s2.Contains(d2)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + d2);
+    if (!s3.Contains(d3)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + d3);
+    if (!s4.Contains(d4)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY " + d4));
+});
+
+app.MapGet("/dirs/bad-mut-forms", (string m1, string m2, string m3, string m4, string m5, SqlConnection conn) =>
+{
+    if (!topMutCmp.Contains(m1)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + m1);
+    if (!topMutFqn.Contains(m2)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + m2);
+    if (!topMutFqnCmp.Contains(m3)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + m3);
+    if (!topMutTyped.Contains(m4)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + m4);
+    if (!topMutFqnTyped.Contains(m5)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY " + m5));
+});
+
+app.MapGet("/dirs/bad-swap-forms", (string r1, string r2, string r3, string r4, string r5, SqlConnection conn) =>
+{
+    if (!topSwapCmp.Contains(r1)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + r1);
+    if (!topSwapFqn.Contains(r2)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + r2);
+    if (!topSwapFqnCmp.Contains(r3)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + r3);
+    if (!topSwapTyped.Contains(r4)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    _ = conn.Query<User>("SELECT * FROM users ORDER BY " + r4);
+    if (!topSwapFqnTyped.Contains(r5)) return Results.BadRequest();
+    // ruleid: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY " + r5));
+});
+
+app.MapPost("/dirs/mut-forms", (string v) => { topMutCmp.Add(v); topMutFqn.Add(v); topMutFqnCmp.Add(v); topMutTyped.Add(v); topMutFqnTyped.Add(v); return Results.Ok(); });
+app.MapPost("/dirs/swap-forms", (string v) => { topSwapCmp = new(StringComparer.Ordinal) { v }; topSwapFqn = new() { v }; topSwapFqnCmp = new(System.StringComparer.Ordinal) { v }; topSwapTyped = new() { v }; topSwapFqnTyped = new() { v }; return Results.Ok(); });
+
 app.Run();
 
 static IEnumerable<User> FindByTag(string tag, SqlConnection conn)
@@ -157,6 +332,13 @@ static int CountRows(string table, SqlConnection conn)
 {
     // ok: csharp.sql-injection
     return conn.ExecuteScalar<int>("SELECT COUNT(*) FROM " + table);
+}
+
+IResult SortUsersTopLevel(string col, SqlConnection conn)
+{
+    if (!topAllowedCols.Contains(col)) return Results.BadRequest();
+    // ok: csharp.sql-injection
+    return Results.Ok(conn.Query<User>("SELECT * FROM users ORDER BY " + col));
 }
 
 public record User(int Id, string Name);
@@ -1261,3 +1443,9 @@ public class VerbatimAllowListController : ControllerBase
 }
 
 public enum Priority { Low, High }
+
+public sealed class TopLooseComparer : IEqualityComparer<string>
+{
+    public bool Equals(string? x, string? y) => true;
+    public int GetHashCode(string obj) => 0;
+}
