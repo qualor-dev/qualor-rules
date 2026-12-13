@@ -47,7 +47,8 @@ internal sealed class AnalysisContext
     /// Every rule id of the models.
     public string[] RuleIds { get; }
 
-    /// Every taint identity of the models: `RuleIds` plus `DotDotRule`s for directory sinks.
+    /// Every taint identity of the models: `RuleIds` plus `DotDotRule`s for directory sinks and `VolumeRule`s for
+    /// path-segment separator guards without a volume check.
     public string[] AllTaintIds { get; }
 
     /// Taint rules with `own-sources-only: true` (expanded with their directory sub-rules): shared HTTP sources (`sources.yml`) are clean for them.
@@ -997,6 +998,10 @@ internal sealed partial class MethodAnalyzer
         else if (IsDelegateType(symbol is ILocalSymbol l ? l.Type : (symbol as IParameterSymbol)?.Type))
         {
             state.SetDelegates(symbol, DelegateSet.Unknown);
+        }
+        else
+        {
+            state.SetDelegates(symbol, DelegateSet.Empty);
         }
         if (symbol is ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None })
             RecordIdentity(symbol, symbol is ILocalSymbol l2 ? l2.Type : ((IParameterSymbol)symbol).Type, value, state);

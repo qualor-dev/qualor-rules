@@ -204,6 +204,14 @@ public sealed class DotDotSegmentTests
                 if (!IsFileOnly(name)) return;
                 Directory.CreateDirectory(Path.Combine(Root, name)); /*sink*/
             }
+            public void LambdaMutatingSegmentInvalidatesDotDotGuard(string raw)
+            {
+                var seg = Path.GetFileName(raw);
+                Action overwrite = () => seg = "..";
+                if (seg is "." or "..") return;
+                overwrite();
+                Directory.Delete(Path.Combine(Root, seg)); /*sink*/
+            }
         }
         """);
 

@@ -144,6 +144,13 @@ public sealed class UriMembershipGuardTests
                 if (!IsExactAllowed(target)) return;
                 await _http.GetAsync(target);
             }
+            public async Task LambdaMutatingTargetInvalidatesMembershipGuard(Uri target, Uri tainted)
+            {
+                Action overwrite = () => target = tainted;
+                if (!Allowed.Contains(target)) return;
+                overwrite();
+                await _http.GetAsync($"https://{target.Host}/"); /*sink*/
+            }
         }
         """);
 

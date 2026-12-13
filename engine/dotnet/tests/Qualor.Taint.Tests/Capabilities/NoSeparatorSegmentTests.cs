@@ -159,6 +159,13 @@ public sealed class NoSeparatorSegmentTests
                 if (!HasNoPathControls(name)) return;
                 System.IO.File.ReadAllText(Path.Combine(Root, name));
             }
+            public void LambdaMutatingNameInvalidatesSeparatorGuard(string name)
+            {
+                Action overwrite = () => name = "C:evil";
+                if (name.Contains('/') || name.Contains('\\') || name.Contains(':')) return;
+                overwrite();
+                System.IO.File.ReadAllText(Path.Combine(Root, name)); /*sink*/
+            }
         }
         """);
 

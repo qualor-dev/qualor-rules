@@ -440,7 +440,8 @@ internal sealed partial class MethodAnalyzer
             IParameterReferenceOperation { Parameter.RefKind: RefKind.None } p => p.Parameter,
             _ => null,
         };
-        if (symbol != null) return new AccessPath(symbol, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
+        if (symbol != null)
+            return NestedWrites().Contains(symbol) ? null : new AccessPath(symbol, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
         return PathOf(value) is { } path && CanHold(path) ? path : null;
     }
 

@@ -205,6 +205,13 @@ public sealed class LambdaInLocalTests
 
                 Action<string> mg = ExecRow;
                 mg(q);
+
+                object activeBoxed = (Action<string>)(s => _c.Execute("SELECT * FROM boxed_active WHERE n = '" + s + "'")); /*sink*/
+                ((Action<string>)activeBoxed)(q);
+
+                object clearedBoxed = (Action<string>)(s => _c.Execute("SELECT * FROM boxed_cleared WHERE n = '" + s + "'"));
+                clearedBoxed = "not a delegate";
+                ((Action<string>)clearedBoxed)(q);
                 return Ok();
             }
 
