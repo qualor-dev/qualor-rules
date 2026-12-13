@@ -33,9 +33,11 @@ Request data means the parameters of controller actions (ASP.NET Core, classic M
 `Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
 excepted), Razor Pages handlers and Minimal API handlers, `[BindProperty]` properties, and the
 request object itself (`Request.*`, classic `HttpContext.Current.Request`, `Request["key"]`,
-`Unvalidated.*`, `HttpPostedFile(Base)` and Web API 2 `ApiController.Request`). Test code (`test/`,
-`tests/`, `*.Tests/`, `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/`, `*.Specs/`, `*Tests.cs`,
-`*Test.cs`) is skipped.
+`Unvalidated.*`, `HttpPostedFile(Base)` and Web API 2 `ApiController.Request`). Test code
+(`test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
+`IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
+`*.UnitTests/`, `*.IntegrationTests/`, `*.Test/`, `*.Specs/`, `*Tests.cs`, `*Test.cs`) is
+skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters

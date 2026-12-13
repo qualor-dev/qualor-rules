@@ -119,8 +119,10 @@ below describe the OpenGrep rule:
   still reported.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax such as `$$"""` raw strings or
   body-less type declarations) is not checked.
-- Files under `test/`, `tests/`, `*.Tests/`, `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/`, and
-  `*.Specs/` and files named `*Tests.cs` or `*Test.cs` are skipped.
+- Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
+  `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
+  `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/`, and `*.Specs/` and files named `*Tests.cs` or
+  `*Test.cs` are skipped.
 <!-- end: known-limits -->
 
 ## References

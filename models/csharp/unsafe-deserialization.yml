@@ -48,7 +48,7 @@ sanitizers:
   - allow-list: literal-tables
 misuse:
   # The rule's `paths: exclude` (COVERAGE.md "Test code").
-  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  test-code: ['test/', 'tests/', 'Test/', 'Tests/', 'UnitTests/', 'unitTests/', 'unittests/', 'IntegrationTests/', 'integrationTests/', 'integrationtests/', '*.Tests/', '*.tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
   calls:
     # The formatters that read the type to create from the data. Differences: OpenGrep recognises the formatter by
     # the type written for its receiver in the same file (a local, field or parameter declared with it, or `new` in

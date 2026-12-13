@@ -87,7 +87,10 @@ on C# files no compiled project covers, and as the fallback when the engine cann
 - A block-bodied callback counts as accepting everything only when it returns `true` and has no other `return` and no `throw`. Callbacks that accept only some errors (a host name mismatch, say) are not reported.
 - A callback that is only installed under a condition (a development flag) is still reported.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings, `class X : Y;`, some multi-line collection expressions) is not checked.
-- Files under `test/`, `tests/`, `*.Tests/`, `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or `*Test.cs` are skipped.
+- Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
+  `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
+  `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or
+  `*Test.cs` are skipped.
 <!-- end: known-limits -->
 
 ## References

@@ -20,7 +20,7 @@ rule: csharp.insecure-cookie
 kind: misuse
 misuse:
   # The rule's `paths: exclude` (COVERAGE.md "Test code").
-  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  test-code: ['test/', 'tests/', 'Test/', 'Tests/', 'UnitTests/', 'unitTests/', 'unittests/', 'IntegrationTests/', 'integrationTests/', 'integrationtests/', '*.Tests/', '*.tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
   calls:
     - method: Microsoft.AspNetCore.Http.IResponseCookies.Append
       param-count: 2

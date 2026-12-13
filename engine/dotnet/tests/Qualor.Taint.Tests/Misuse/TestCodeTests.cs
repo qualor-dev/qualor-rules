@@ -9,7 +9,14 @@ namespace Qualor.Taint.Tests.Misuse;
 /// holding `.git`).
 public sealed class TestCodeTests : TempDirs
 {
-    private static readonly string[] CSharpGlobs = { "test/", "tests/", "*.Tests/", "*.UnitTests/", "*.IntegrationTests/", "*.Test/", "*.Specs/", "*Tests.cs", "*Test.cs" };
+    private static readonly string[] CSharpGlobs =
+    {
+        "test/", "tests/", "Test/", "Tests/",
+        "UnitTests/", "unitTests/", "unittests/",
+        "IntegrationTests/", "integrationTests/", "integrationtests/",
+        "*.Tests/", "*.tests/", "*.UnitTests/", "*.IntegrationTests/", "*.Test/", "*.Specs/",
+        "*Tests.cs", "*Test.cs"
+    };
 
     /// Every model with `test-code` (misuse rules and hotspot taint rules such as csharp.log-injection) skips the same
     /// globs as its OpenGrep rule's `paths: exclude`, in the same order (one list, two copies).
@@ -38,20 +45,43 @@ public sealed class TestCodeTests : TempDirs
     [Theory]
     [InlineData("tests/Api/Client.cs", true)]
     [InlineData("test/Client.cs", true)]
+    [InlineData("Tests/Client.cs", true)]
+    [InlineData("src/Tests/Client.cs", true)]
+    [InlineData("src/Tests/Deep/Client.cs", true)]
+    [InlineData("UnitTests/Client.cs", true)]
+    [InlineData("src/UnitTests/Client.cs", true)]
+    [InlineData("src/unitTests/Client.cs", true)]
+    [InlineData("src/unittests/Client.cs", true)]
+    [InlineData("IntegrationTests/Client.cs", true)]
+    [InlineData("src/IntegrationTests/Client.cs", true)]
+    [InlineData("src/integrationTests/Client.cs", true)]
+    [InlineData("Test/Client.cs", true)]
+    [InlineData("src/Test/Client.cs", true)]
     [InlineData("src/Api.Tests/Client.cs", true)]
+    [InlineData("src/Foo.Tests/Client.cs", true)]
+    [InlineData("src/foo.tests/Client.cs", true)]
+    [InlineData("src/API.UNITTESTS/Client.cs", true)]
     [InlineData("src/Api.UnitTests/Deep/Client.cs", true)]
     [InlineData("src/Api.IntegrationTests/Client.cs", true)]
     [InlineData("src/Api.Test/Client.cs", true)]
     [InlineData("src/Api.Specs/Client.cs", true)]
     [InlineData("src/Api/ClientTests.cs", true)]
     [InlineData("src/Api/ClientTest.cs", true)]
+    [InlineData("src/Api/Tests.cs", true)]
+    [InlineData(@"src\Tests\Client.cs", true)]
     [InlineData(@"src\Api.Tests\Client.cs", true)]
     [InlineData("src/Api/Client.cs", false)]
     [InlineData("src/Testing/Client.cs", false)]
+    [InlineData("src/TestingUtils/Client.cs", false)]
     [InlineData("src/Api/Contest.cs", false)]
-    [InlineData("src/LatestTests/Client.cs", false)]
     [InlineData("src/Api/tests.cs", false)]
-    [InlineData("src/Tests/Client.cs", false)]
+    [InlineData("src/Contest/Client.cs", false)]
+    [InlineData("src/Latest/Client.cs", false)]
+    [InlineData("src/Attestation/Client.cs", false)]
+    [InlineData("src/LatestTests/Client.cs", false)]
+    [InlineData("src/TestsHelper/Client.cs", false)]
+    [InlineData("src/UnitTests.Shared/Client.cs", false)]
+    [InlineData("src/Api/TestUtils.cs", false)]
     public void Test_code_is_matched_by_the_rule_globs(string path, bool excluded) =>
         Assert.Equal(excluded, TestCode.Matches(path, CSharpGlobs));
 
@@ -74,8 +104,17 @@ public sealed class TestCodeTests : TempDirs
     [Theory]
     [InlineData("src/App/Formatters.cs", 1)]
     [InlineData("tests/App/Formatters.cs", 0)]
+    [InlineData("src/Tests/Formatters.cs", 0)]
+    [InlineData("src/UnitTests/Formatters.cs", 0)]
+    [InlineData("src/unitTests/Formatters.cs", 0)]
+    [InlineData("src/IntegrationTests/Formatters.cs", 0)]
+    [InlineData("src/Test/Formatters.cs", 0)]
     [InlineData("src/App.Tests/Formatters.cs", 0)]
     [InlineData("src/App/FormattersTests.cs", 0)]
+    [InlineData("src/Contest/Formatters.cs", 1)]
+    [InlineData("src/Latest/Formatters.cs", 1)]
+    [InlineData("src/Attestation/Formatters.cs", 1)]
+    [InlineData("src/TestingUtils/Formatters.cs", 1)]
     public void A_misuse_rule_skips_test_code_and_a_taint_rule_does_not(string path, int skipped)
     {
         var findings = Analyze(Code, path).Findings;

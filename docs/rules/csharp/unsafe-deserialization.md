@@ -90,7 +90,10 @@ covers, and as the fallback when the engine cannot finish.
 - `TypeNameHandling` is reported where it is set to `Auto`, `All`, `Objects` or `Arrays` in the code. A value kept in a variable or constant is missed. A `SerializationBinder` that allows only expected types is not looked at: the setting is still reported. Settings used only to write JSON are reported too. The attribute form is matched as text, so it can also fire inside a comment or string.
 - A `SimpleTypeResolver` kept in a variable before it is given to `JavaScriptSerializer`, and custom type resolvers, are missed.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings, `class X : Y;`, some multi-line collection expressions) is not checked.
-- Files under `test/`, `tests/`, `*.Tests/`, `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or `*Test.cs` are skipped.
+- Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
+  `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
+  `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or
+  `*Test.cs` are skipped.
 <!-- end: known-limits -->
 
 ## References

@@ -717,8 +717,10 @@ misuse:
 
 - `test-code`: the rule's OpenGrep `paths: exclude`, copied (a test checks the two lists are equal; COVERAGE.md
   "Test code"). A file is skipped when its path, relative to the scanned directory, matches one: a glob ending in `/`
-  names a directory at any depth, any other glob a file or directory name at any depth; `*` is any characters, case
-  matters. The scanned directory is the engine's source root (`TaintEngineOptions.SourceRoot`); without one, the
+  names a directory at any depth (matched case-insensitively by the engine, so OpenGrep's case-sensitive list also
+  carries common lowercased and capitalized directory forms), any other glob a file or directory name at any depth
+  (matched case-sensitively so `*Test.cs`/`*Tests.cs` keep PascalCase files without skipping domain names like
+  `Contest.cs`); `*` is any characters. The scanned directory is the engine's source root (`TaintEngineOptions.SourceRoot`); without one, the
   nearest directory above the file that holds `.git`.
 - `calls`: `method:` (a constructor too: `T..ctor`) or `property-get:` entries, matched as in "Matching" (by the
   receiver's type, wherever the object comes from). Reported at the member's name (`.Deserialize`), a constructor at

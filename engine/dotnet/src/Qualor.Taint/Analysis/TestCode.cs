@@ -3,8 +3,9 @@ using System.Collections.Concurrent;
 namespace Qualor.Taint;
 
 /// The test-code paths a misuse rule skips (`test-code:`, the OpenGrep rule's `paths: exclude`; COVERAGE.md "Test
-/// code"), matched as OpenGrep matches them from the scanned directory: a glob ending in '/' names a directory at any
-/// depth, any other glob a file or directory name at any depth; '*' stands for any characters, case matters.
+/// code"), matched segment-by-segment from the scanned directory: a glob ending in '/' names a directory at any
+/// depth (case-insensitive), any other glob a file or directory name at any depth (case-sensitive, so PascalCase
+/// `*Test.cs`/`*Tests.cs` do not skip files such as `Contest.cs` or `Latest.cs`). '*' stands for any characters.
 internal static class TestCode
 {
     private static readonly char[] Separators = { '/', '\\' };
@@ -21,7 +22,7 @@ internal static class TestCode
             var pattern = directory ? glob[..^1] : glob;
             var last = directory ? segments.Length - 1 : segments.Length;
             for (var i = 0; i < last; i++)
-                if (Glob(pattern, segments[i])) return true;
+                if (Glob(pattern, segments[i], directory)) return true;
         }
         return false;
     }
@@ -75,8 +76,8 @@ internal static class TestCode
         return null;
     }
 
-    /// A glob with '*' (any characters) over one path segment, case-sensitive.
-    private static bool Glob(string pattern, string text)
+    /// A glob with '*' (any characters) over one path segment; directory globs match case-insensitively.
+    private static bool Glob(string pattern, string text, bool ignoreCase)
     {
         int p = 0, t = 0, star = -1, mark = 0;
         while (t < text.Length)
@@ -86,7 +87,7 @@ internal static class TestCode
                 star = p++;
                 mark = t;
             }
-            else if (p < pattern.Length && pattern[p] == text[t])
+            else if (p < pattern.Length && (ignoreCase ? char.ToUpperInvariant(pattern[p]) == char.ToUpperInvariant(text[t]) : pattern[p] == text[t]))
             {
                 p++;
                 t++;

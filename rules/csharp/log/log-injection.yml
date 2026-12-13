@@ -91,8 +91,9 @@ rules:
     #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
     #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
     #   the non-throwing path).
-    # - Test code (test/, tests/, *.Tests/, *.UnitTests/, *.IntegrationTests/, *.Test/, *.Specs/,
-    #   *Tests.cs, *Test.cs) is excluded (no test line).
+    # - Test code (test/, tests/, Test/, Tests/, UnitTests/, unitTests/, unittests/,
+    #   IntegrationTests/, integrationTests/, integrationtests/, *.Tests/, *.tests/, *.UnitTests/,
+    #   *.IntegrationTests/, *.Test/, *.Specs/, *Tests.cs, *Test.cs) is excluded (no test line).
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax (raw string literals with two or more
     #   dollar signs, body-less types such as `class X : Y;`, some multi-line collection
     #   expressions with a trailing comma). No test line: the test files must parse.
@@ -100,7 +101,16 @@ rules:
       exclude:
         - 'test/'
         - 'tests/'
+        - 'Test/'
+        - 'Tests/'
+        - 'UnitTests/'
+        - 'unitTests/'
+        - 'unittests/'
+        - 'IntegrationTests/'
+        - 'integrationTests/'
+        - 'integrationtests/'
         - '*.Tests/'
+        - '*.tests/'
         - '*.UnitTests/'
         - '*.IntegrationTests/'
         - '*.Test/'

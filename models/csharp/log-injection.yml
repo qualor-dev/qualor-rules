@@ -41,7 +41,7 @@ rule: csharp.log-injection
 kind: taint
 # Hotspot rule: skip C# test code (same globs as rules/csharp/log/log-injection.yml `paths: exclude`,
 # COVERAGE.md "Test code").
-test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+test-code: ['test/', 'tests/', 'Test/', 'Tests/', 'UnitTests/', 'unitTests/', 'unittests/', 'IntegrationTests/', 'integrationTests/', 'integrationtests/', '*.Tests/', '*.tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
 # PathString.ToString() / ToUriComponent() percent-encode CR/LF, so Request.Path and Request.PathBase are sanitized
 # below, while their unescaped .Value read in place stays request data (same convention as xss.yml).
 sources:

@@ -15,7 +15,7 @@ rule: csharp.xxe
 kind: misuse
 misuse:
   # The rule's `paths: exclude` (COVERAGE.md "Test code").
-  test-code: ['test/', 'tests/', '*.Tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
+  test-code: ['test/', 'tests/', 'Test/', 'Tests/', 'UnitTests/', 'unitTests/', 'unittests/', 'IntegrationTests/', 'integrationTests/', 'integrationtests/', '*.Tests/', '*.tests/', '*.UnitTests/', '*.IntegrationTests/', '*.Test/', '*.Specs/', '*Tests.cs', '*Test.cs']
   values:
     # XmlReaderSettings: the resolver together with DtdProcessing.Parse on the same object (an access path, or the
     # object an initializer creates and the variable assigned it), anywhere in the same body (flow-insensitive).
