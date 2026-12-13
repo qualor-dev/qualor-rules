@@ -505,3 +505,29 @@ public class ReportStore
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalPathController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", HttpContext?.Request.Query["q"]!));
+        // ruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", accessor.HttpContext?.Request.Headers["X-File"]!));
+        // ruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", accessor.HttpContext?.Request?.Form["f"]!));
+        // ruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", HttpContext.Request?.Cookies["c"]!));
+        // ruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", Request?.RouteValues["slug"]?.ToString()!));
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", await reader.ReadToEndAsync()));
+        // ok: csharp.path-traversal
+        System.IO.File.ReadAllText(Path.Combine("/srv/docs", HttpContext?.Request.Method + ".txt"));
+        return Ok();
+    }
+}

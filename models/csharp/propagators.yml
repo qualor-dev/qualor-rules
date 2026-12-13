@@ -434,11 +434,14 @@ propagators:
   - method: System.IO.TextReader.ReadLine*
     from: [this]
   # A task's awaiter: ConfigureAwait keeps the task's value (ConfiguredTaskAwaitable is neither string-like nor a
-  # collection).
+  # collection), and Nullable<T>.Value / GetValueOrDefault unwraps a nullable struct (such as ValueTask<T?>? from ?.ReadFromJsonAsync<T>()).
   - method: System.Threading.Tasks.Task`1.ConfigureAwait
     from: [this]
   - method: System.Threading.Tasks.ValueTask`1.ConfigureAwait
     from: [this]
+  - property-get: System.Nullable`1.Value
+  - method: System.Nullable`1.GetValueOrDefault
+    from: [this, args]
   # LINQ: the source sequence (an extension method's `this` is its first argument) and the other arguments
   # (a second sequence, a seed) reach the result.
   - method: System.Linq.Enumerable.*

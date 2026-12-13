@@ -918,3 +918,33 @@ public interface INavigator
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalRedirectController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.open-redirect
+        Response.Redirect(HttpContext?.Request.Query["q"].ToString() ?? "/");
+        // ruleid: csharp.open-redirect
+        Response.Redirect(accessor.HttpContext?.Request.Headers["Referer"].ToString() ?? "/");
+        // ruleid: csharp.open-redirect
+        Response.Redirect(accessor.HttpContext?.Request?.Form["f"].ToString() ?? "/");
+        // ruleid: csharp.open-redirect
+        Response.Redirect(HttpContext.Request?.Cookies["next"] ?? "/");
+        // ruleid: csharp.open-redirect
+        Response.Redirect(Request?.RouteValues["next"]?.ToString() ?? "/");
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.open-redirect
+        Response.Redirect(await reader.ReadToEndAsync());
+        // ok: csharp.open-redirect
+        Response.Redirect(HttpContext?.Request.PathBase ?? "/");
+        // ok: csharp.open-redirect
+        Response.Redirect(accessor.HttpContext?.Request?.PathBase ?? "/");
+        // ok: csharp.open-redirect
+        Response.Redirect("/items?m=" + HttpContext?.Request.Method);
+        return Ok();
+    }
+}

@@ -224,9 +224,9 @@ parameter-types:
     - System.Collections.Generic.IReadOnlySet`1
 
 # (6) The request: these members of an HttpRequest are sources (a read of the property, the value of the call).
-# Difference: OpenGrep matches the member names on a receiver spelled `Request`, `$CTX.Request`, an HttpRequest
-# parameter or a `var` copy of one of them; the engine matches the members of HttpRequest on any receiver of
-# that type (a field, a property, a helper's return value).
+# Difference: OpenGrep matches the member names on a receiver spelled `Request`, `$CTX.Request` (and null-conditional
+# `?.` forms such as `HttpContext?.Request`), an HttpRequest parameter or a `var` copy of one of them; the engine
+# matches the members of HttpRequest on any receiver of that type (a field, a property, a helper's return value).
 members:
   - property-get: Microsoft.AspNetCore.Http.HttpRequest.Query
   - property-get: Microsoft.AspNetCore.Http.HttpRequest.Form

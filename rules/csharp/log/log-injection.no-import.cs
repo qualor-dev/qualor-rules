@@ -59,3 +59,17 @@ public class CustomNamedSink
     public void LogInformation(string msg) { }
     public void LogWarning(string msg) { }
 }
+
+public class NullConditionalClassicLogController : ControllerBase
+{
+    private readonly ILogger<NullConditionalClassicLogController> _logger;
+
+    public NullConditionalClassicLogController(ILogger<NullConditionalClassicLogController> logger) => _logger = logger;
+
+    public IActionResult Track()
+    {
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("ClassicNullPath {P}", System.Web.HttpContext.Current?.Request?.Path);
+        return Ok();
+    }
+}

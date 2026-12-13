@@ -619,3 +619,29 @@ public class ExtendedReflectionController : ControllerBase
         return Ok();
     }
 }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalReflectionController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.unsafe-reflection
+        Type.GetType(HttpContext?.Request.Query["t"]!);
+        // ruleid: csharp.unsafe-reflection
+        Type.GetType(accessor.HttpContext?.Request.Headers["X-Type"]!);
+        // ruleid: csharp.unsafe-reflection
+        Type.GetType(accessor.HttpContext?.Request?.Form["t"]!);
+        // ruleid: csharp.unsafe-reflection
+        Type.GetType(HttpContext.Request?.Cookies["t"]!);
+        // ruleid: csharp.unsafe-reflection
+        Type.GetType(Request?.RouteValues["t"]?.ToString()!);
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.unsafe-reflection
+        Type.GetType(await reader.ReadToEndAsync());
+        // ok: csharp.unsafe-reflection
+        Type.GetType("MyApp." + HttpContext?.Request.Method + "Handler");
+        return Ok();
+    }
+}

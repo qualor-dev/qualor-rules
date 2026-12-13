@@ -613,3 +613,29 @@ public class NosqlBuildersController : ControllerBase
 
     private static BsonDocument WrapName(string name) => new("name", name);
 }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalNoSqlController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.nosql-injection
+        BsonDocument.Parse("{ \"q\": \"" + HttpContext?.Request.Query["q"] + "\" }");
+        // ruleid: csharp.nosql-injection
+        BsonDocument.Parse("{ \"h\": \"" + accessor.HttpContext?.Request.Headers["X-Role"] + "\" }");
+        // ruleid: csharp.nosql-injection
+        BsonDocument.Parse("{ \"f\": \"" + accessor.HttpContext?.Request?.Form["f"] + "\" }");
+        // ruleid: csharp.nosql-injection
+        BsonDocument.Parse("{ \"c\": \"" + HttpContext.Request?.Cookies["c"] + "\" }");
+        // ruleid: csharp.nosql-injection
+        BsonDocument.Parse("{ \"r\": \"" + Request?.RouteValues["slug"] + "\" }");
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.nosql-injection
+        BsonDocument.Parse(await reader.ReadToEndAsync());
+        // ok: csharp.nosql-injection
+        BsonDocument.Parse("{ \"m\": \"" + HttpContext?.Request.Method + "\" }");
+        return Ok();
+    }
+}

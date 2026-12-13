@@ -341,3 +341,31 @@ public interface IRepository
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalXPathController : ControllerBase
+{
+    private readonly XmlDocument _catalog = new();
+
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[q='" + HttpContext?.Request.Query["q"] + "']");
+        // ruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[h='" + accessor.HttpContext?.Request.Headers["X-Title"] + "']");
+        // ruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[f='" + accessor.HttpContext?.Request?.Form["f"] + "']");
+        // ruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[c='" + HttpContext.Request?.Cookies["c"] + "']");
+        // ruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[r='" + Request?.RouteValues["slug"] + "']");
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.xpath-injection
+        _catalog.SelectNodes("//book[b='" + await reader.ReadToEndAsync() + "']");
+        // ok: csharp.xpath-injection
+        _catalog.SelectNodes("//book[m='" + HttpContext?.Request.Method + "']");
+        return Ok();
+    }
+}

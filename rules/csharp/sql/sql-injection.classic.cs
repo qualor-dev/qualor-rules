@@ -409,4 +409,71 @@ namespace ClassicSqlWebForms
             new SqlCommand("SELECT * FROM Files WHERE Body = '" + text + "'", _conn);
         }
     }
+
+    public class NullConditionalClassicPage : Page
+    {
+        private readonly SqlConnection _conn = new SqlConnection();
+
+        protected void Page_Load(object sender, EventArgs e)
+        {
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE F = '" + HttpContext.Current?.Request.Form["note"] + "'", _conn);
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE C1 = '" + HttpContext.Current?.Request["note"] + "'", _conn);
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE C2 = '" + HttpContext.Current.Request?["note"] + "'", _conn);
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE C3 = '" + HttpContext.Current?.Request?["note"] + "'", _conn);
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE R = '" + Request?["id"] + "'", _conn);
+            var cr = HttpContext.Current?.Request;
+            if (cr != null)
+            {
+                // ruleid: csharp.sql-injection
+                new SqlCommand("SELECT * FROM Orders WHERE A = '" + cr["a"] + "'", _conn);
+            }
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Orders WHERE B = '" + cr?["b"] + "'", _conn);
+            var outgoing = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/status");
+            // ok: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Audit WHERE Target = '" + outgoing?.RequestUri?.AbsoluteUri + "'", _conn);
+        }
+    }
+
+    public class NullConditionalClassicHelpers
+    {
+        private readonly SqlConnection _conn = new SqlConnection();
+
+        public void InspectRequest(HttpRequest req, HttpRequest? maybeReq)
+        {
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Logs WHERE K = '" + req?["k"] + "'", _conn);
+            if (maybeReq != null)
+            {
+                // ruleid: csharp.sql-injection
+                new SqlCommand("SELECT * FROM Logs WHERE K1 = '" + maybeReq["k1"] + "'", _conn);
+            }
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Logs WHERE K2 = '" + maybeReq?["k2"] + "'", _conn);
+        }
+
+        public void InspectBaseRequest(HttpRequestBase req, HttpRequestBase? maybeReq)
+        {
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Logs WHERE A = '" + req?.UserAgent + "'", _conn);
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Logs WHERE K = '" + req?["k"] + "'", _conn);
+            if (maybeReq != null)
+            {
+                // ruleid: csharp.sql-injection
+                new SqlCommand("SELECT * FROM Logs WHERE U = '" + maybeReq.RawUrl + "'", _conn);
+                // ruleid: csharp.sql-injection
+                new SqlCommand("SELECT * FROM Logs WHERE K1 = '" + maybeReq["k1"] + "'", _conn);
+            }
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Logs WHERE M = '" + maybeReq?.UserAgent + "'", _conn);
+            // ruleid: csharp.sql-injection
+            new SqlCommand("SELECT * FROM Logs WHERE K2 = '" + maybeReq?["k2"] + "'", _conn);
+        }
+    }
 }

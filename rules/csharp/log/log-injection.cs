@@ -820,3 +820,47 @@ public static class LogRunner
 }
 
 public enum SeverityRank { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalLogController : ControllerBase
+{
+    private readonly ILogger<NullConditionalLogController> _logger;
+
+    public NullConditionalLogController(ILogger<NullConditionalLogController> logger) => _logger = logger;
+
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Query {Q}", HttpContext?.Request.Query["q"]);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Header {H}", accessor.HttpContext?.Request.Headers["X-Actor"]);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Form {F}", accessor.HttpContext?.Request?.Form["f"]);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Cookie {C}", HttpContext.Request?.Cookies["c"]);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Route {R}", Request?.RouteValues["slug"]);
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("Body {B}", await reader.ReadToEndAsync());
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("PathVal {P}", HttpContext?.Request.Path.Value);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("PathNullVal {P}", HttpContext?.Request?.Path.Value);
+        // ruleid: csharp.log-injection
+        _logger.LogInformation("PathBaseVal {B}", HttpContext?.Request.PathBase.Value);
+        // ok: csharp.log-injection
+        _logger.LogInformation("Path {P}", HttpContext?.Request.Path);
+        // ok: csharp.log-injection
+        _logger.LogInformation("PathNull {P}", HttpContext?.Request?.Path);
+        // ok: csharp.log-injection
+        _logger.LogInformation("PathAcc {P}", accessor.HttpContext?.Request.Path);
+        // ok: csharp.log-injection
+        _logger.LogInformation("PathBase {B}", HttpContext?.Request?.PathBase);
+        // ok: csharp.log-injection
+        _logger.LogInformation("Method {M}", HttpContext?.Request.Method);
+        return Ok();
+    }
+}

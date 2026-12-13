@@ -621,3 +621,33 @@ public class ExtendedCodeController : ControllerBase
         return Ok(new { p1, p2, p3, p4, p5, l1, l2, e1, e2, e3, e4, e5, e6, e7 });
     }
 }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalCodeController : ControllerBase
+{
+    private readonly IQueryable<CatalogItem> _items;
+
+    public NullConditionalCodeController(IQueryable<CatalogItem> items) => _items = items;
+
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.code-injection
+        _items.Where(HttpContext?.Request.Query["q"]!);
+        // ruleid: csharp.code-injection
+        await CSharpScript.EvaluateAsync(accessor.HttpContext?.Request.Headers["X-Expr"]);
+        // ruleid: csharp.code-injection
+        await CSharpScript.EvaluateAsync(accessor.HttpContext?.Request?.Form["f"]);
+        // ruleid: csharp.code-injection
+        _items.OrderBy(HttpContext.Request?.Cookies["sort"] ?? "Name");
+        // ruleid: csharp.code-injection
+        _items.Where(Request?.RouteValues["slug"]?.ToString()!);
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.code-injection
+        await CSharpScript.RunAsync(await reader.ReadToEndAsync());
+        // ok: csharp.code-injection
+        _items.Where("Name == @0", HttpContext?.Request.Method);
+        return Ok();
+    }
+}

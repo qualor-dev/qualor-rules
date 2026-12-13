@@ -609,3 +609,29 @@ public class BuildService
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalCommandController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.command-injection
+        Process.Start("sh", "-c \"echo " + HttpContext?.Request.Query["q"] + "\"");
+        // ruleid: csharp.command-injection
+        Process.Start("cmd.exe", "/c " + accessor.HttpContext?.Request.Headers["X-Cmd"]);
+        // ruleid: csharp.command-injection
+        Process.Start("cmd.exe", "/c " + accessor.HttpContext?.Request?.Form["f"]);
+        // ruleid: csharp.command-injection
+        Process.Start("sh", "-c \"echo " + HttpContext.Request?.Cookies["c"] + "\"");
+        // ruleid: csharp.command-injection
+        Process.Start("sh", "-c \"echo " + Request?.RouteValues["slug"] + "\"");
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.command-injection
+        Process.Start(await reader.ReadToEndAsync());
+        // ok: csharp.command-injection
+        Process.Start("sh", "-c \"echo " + HttpContext?.Request.Method + "\"");
+        return Ok();
+    }
+}

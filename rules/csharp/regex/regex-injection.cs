@@ -361,3 +361,29 @@ public interface ITextIndex
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalRegexController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.regex-injection
+        Regex.IsMatch("text", HttpContext?.Request.Query["p"]!);
+        // ruleid: csharp.regex-injection
+        Regex.IsMatch("text", accessor.HttpContext?.Request.Headers["X-Pat"]!);
+        // ruleid: csharp.regex-injection
+        Regex.IsMatch("text", accessor.HttpContext?.Request?.Form["p"]!);
+        // ruleid: csharp.regex-injection
+        Regex.IsMatch("text", HttpContext.Request?.Cookies["p"]!);
+        // ruleid: csharp.regex-injection
+        Regex.IsMatch("text", Request?.RouteValues["p"]?.ToString()!);
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.regex-injection
+        Regex.IsMatch("text", await reader.ReadToEndAsync());
+        // ok: csharp.regex-injection
+        Regex.IsMatch("text", HttpContext?.Request.Method!);
+        return Ok();
+    }
+}

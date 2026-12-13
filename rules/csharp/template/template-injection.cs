@@ -337,3 +337,29 @@ public class GenericTemplateController : ControllerBase
         return Ok(a + b + c);
     }
 }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalTemplateController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.template-injection
+        Template.Parse(HttpContext?.Request.Query["tpl"]);
+        // ruleid: csharp.template-injection
+        Template.Parse(accessor.HttpContext?.Request.Headers["X-Tpl"]);
+        // ruleid: csharp.template-injection
+        Template.Parse(accessor.HttpContext?.Request?.Form["tpl"]);
+        // ruleid: csharp.template-injection
+        Template.Parse(HttpContext.Request?.Cookies["tpl"]);
+        // ruleid: csharp.template-injection
+        Template.Parse(Request?.RouteValues["tpl"]?.ToString());
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.template-injection
+        Template.Parse(await reader.ReadToEndAsync());
+        // ok: csharp.template-injection
+        Template.Parse("Hello " + HttpContext?.Request.Method).Render();
+        return Ok();
+    }
+}

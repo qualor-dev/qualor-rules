@@ -369,6 +369,8 @@ namespace ClassicXssWebForms
             Response.Write(Request.Unvalidated["q"]);
             // ruleid: csharp.xss
             Response.Write(Request.Path);
+            // ruleid: csharp.xss
+            Response.Write(HttpContext.Current?.Request?.Path);
 
             // ok: csharp.xss
             Response.Write(Server.HtmlEncode(Request["q"]));

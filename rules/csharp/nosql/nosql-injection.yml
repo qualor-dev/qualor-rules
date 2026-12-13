@@ -257,48 +257,78 @@ rules:
               regex: ^(string\??|string\[\]\??|StringValues\??|IFormFile\??|IFormFileCollection\??|IFormCollection\??|Stream\??|PipeReader\??)$
           - pattern: $P
       # The request: Request (a controller's, API controller's or page's property),
-      # HttpContext.Request, HttpContext.Current.Request and context.Request, a parameter or
-      # variable of type HttpRequest or HttpRequestBase, or a variable assigned one of them with
-      # var. Covers ASP.NET Core (Query, Form, Headers, Cookies, RouteValues, Path, PathBase,
-      # QueryString, Body, BodyReader, ReadFormAsync, ReadFromJsonAsync), classic ASP.NET
-      # System.Web (Params, RawUrl, Url, PathInfo, FilePath, UserAgent, UserHostAddress,
-      # UserHostName, UrlReferrer, InputStream, Files, Unvalidated) and Web API 2
-      # ApiController.Request (RequestUri, Content).
+      # HttpContext.Request, HttpContext.Current.Request and context.Request (also null-conditional
+      # ?. forms such as HttpContext?.Request.Query), a parameter or variable of type HttpRequest or
+      # HttpRequestBase (nullable forms included), or a variable assigned one of them with var.
+      # Covers ASP.NET Core (Query, Form, Headers, Cookies, RouteValues, Path, PathBase, QueryString,
+      # Body, BodyReader, ReadFormAsync, ReadFromJsonAsync), classic ASP.NET System.Web (Params,
+      # RawUrl, Url, PathInfo, FilePath, UserAgent, UserHostAddress, UserHostName, UrlReferrer,
+      # InputStream, Files, Unvalidated) and Web API 2 ApiController.Request (RequestUri, Content).
       - patterns:
           - pattern-either:
               - pattern: Request.$REQPART
+              - pattern: Request?.$REQPART
               - pattern: $CTX.Request.$REQPART
+              - pattern: $CTX?.Request.$REQPART
+              - pattern: $CTX.Request?.$REQPART
+              - pattern: $CTX?.Request?.$REQPART
               - pattern: (HttpRequest $REQ).$REQPART
+              - pattern: (HttpRequest $REQ)?.$REQPART
+              - pattern: (HttpRequest? $REQ).$REQPART
+              - pattern: (HttpRequest? $REQ)?.$REQPART
               - pattern: (HttpRequestBase $REQ).$REQPART
+              - pattern: (HttpRequestBase $REQ)?.$REQPART
+              - pattern: (HttpRequestBase? $REQ).$REQPART
+              - pattern: (HttpRequestBase? $REQ)?.$REQPART
               - patterns:
                   - pattern-either:
                       - pattern-inside: |
                           var $REQ = $CTX.Request;
                           ...
                       - pattern-inside: |
+                          var $REQ = $CTX?.Request;
+                          ...
+                      - pattern-inside: |
                           var $REQ = Request;
                           ...
-                  - pattern: $REQ.$REQPART
+                  - pattern-either:
+                      - pattern: $REQ.$REQPART
+                      - pattern: $REQ?.$REQPART
           - metavariable-regex:
               metavariable: $REQPART
               regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
       # Classic ASP.NET request indexer (Request["key"], HttpContext.Current.Request["key"],
-      # context.Request["key"], HttpRequest/HttpRequestBase, or a var copy of Request) and
-      # uploaded files (HttpPostedFile and HttpPostedFileBase in any method).
+      # context.Request["key"], also null-conditional ?. forms, HttpRequest/HttpRequestBase, or a var
+      # copy of Request) and uploaded files (HttpPostedFile and HttpPostedFileBase in any method).
       - pattern-either:
           - pattern: Request[$REQKEY]
+          - pattern: Request?[$REQKEY]
           - pattern: $CTX.Request[$REQKEY]
+          - pattern: $CTX?.Request[$REQKEY]
+          - pattern: $CTX.Request?[$REQKEY]
+          - pattern: $CTX?.Request?[$REQKEY]
           - pattern: (HttpRequest $REQ)[$REQKEY]
+          - pattern: (HttpRequest $REQ)?[$REQKEY]
+          - pattern: (HttpRequest? $REQ)[$REQKEY]
+          - pattern: (HttpRequest? $REQ)?[$REQKEY]
           - pattern: (HttpRequestBase $REQ)[$REQKEY]
+          - pattern: (HttpRequestBase $REQ)?[$REQKEY]
+          - pattern: (HttpRequestBase? $REQ)[$REQKEY]
+          - pattern: (HttpRequestBase? $REQ)?[$REQKEY]
           - patterns:
               - pattern-either:
                   - pattern-inside: |
                       var $REQ = $CTX.Request;
                       ...
                   - pattern-inside: |
+                      var $REQ = $CTX?.Request;
+                      ...
+                  - pattern-inside: |
                       var $REQ = Request;
                       ...
-              - pattern: $REQ[$REQKEY]
+              - pattern-either:
+                  - pattern: $REQ[$REQKEY]
+                  - pattern: $REQ?[$REQKEY]
           - pattern: (HttpPostedFile $UPLOAD).FileName
           - pattern: (HttpPostedFile $UPLOAD).InputStream
           - pattern: (HttpPostedFile $UPLOAD).ContentType

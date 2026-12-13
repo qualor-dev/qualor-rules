@@ -1654,3 +1654,80 @@ public static class AfterEndpointHandlers
         return Results.Ok(conn.Query("SELECT * FROM users WHERE name = '" + q + "'"));
     }
 }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalSqlController : ControllerBase
+{
+    private readonly SqlConnection _conn;
+    private readonly SavedReports _reports = new();
+
+    public NullConditionalSqlController(SqlConnection conn) => _conn = conn;
+
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE q = '" + HttpContext?.Request.Query["q"] + "'");
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE tenant = '" + accessor.HttpContext?.Request.Headers["X-Tenant"] + "'");
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE form = '" + accessor.HttpContext?.Request?.Form["f"] + "'");
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE theme = '" + HttpContext.Request?.Cookies["c"] + "'");
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE slug = '" + Request?.RouteValues["slug"] + "'");
+        using var bodyReader = new StreamReader(HttpContext?.Request.Body!);
+        var body = await bodyReader.ReadToEndAsync();
+        // ruleid: csharp.sql-injection
+        _conn.Execute(body);
+        var form = await HttpContext?.Request.ReadFormAsync()!;
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM notes WHERE note = '" + form["note"] + "'");
+        var filter = await (accessor.HttpContext?.Request?.ReadFromJsonAsync<OrderFilter>() ?? default);
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM orders WHERE status = '" + filter!.Status + "'");
+        var r1 = HttpContext?.Request;
+        if (r1 != null)
+        {
+            // ruleid: csharp.sql-injection
+            _conn.Execute("SELECT * FROM users WHERE j = '" + r1.Query["j"] + "'");
+        }
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE k = '" + r1?.Headers["k"] + "'");
+        var r2 = Request;
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE m = '" + r2?.Query["m"] + "'");
+
+        // ok: csharp.sql-injection
+        _conn.Execute("INSERT INTO hits (m) VALUES ('" + HttpContext?.Request.Method + "')");
+        // ok: csharp.sql-injection
+        _conn.Execute("INSERT INTO hits (s) VALUES ('" + HttpContext?.Request.Scheme + "')");
+        // ok: csharp.sql-injection
+        _conn.Execute("DELETE FROM users WHERE id = " + int.Parse(HttpContext?.Request.Query["id"] ?? "0"));
+        var saved = _reports?.Find("weekly");
+        // ok: csharp.sql-injection
+        _conn.Query<User>(saved?.Query!);
+        return Ok();
+    }
+}
+
+public class NullConditionalRequestHelpers
+{
+    private readonly SqlConnection _conn;
+
+    public NullConditionalRequestHelpers(SqlConnection conn) => _conn = conn;
+
+    public void InspectNullableRequest(HttpRequest directReq, HttpRequest? maybeReq)
+    {
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE q = '" + directReq?.Query["q"] + "'");
+        if (maybeReq != null)
+        {
+            // ruleid: csharp.sql-injection
+            _conn.Execute("SELECT * FROM users WHERE h = '" + maybeReq.Headers["X-H"] + "'");
+        }
+        // ruleid: csharp.sql-injection
+        _conn.Execute("SELECT * FROM users WHERE c = '" + maybeReq?.Cookies["c"] + "'");
+    }
+}

@@ -913,6 +913,8 @@ internal sealed partial class MethodAnalyzer
     /// ToString() is called): the sanitizers of that ToString (`T.ToString` in a model; PathString's is URI-escaped).
     private IReadOnlyCollection<string> ToStringSanitizers(ITypeSymbol? type)
     {
+        if (type == null) return Array.Empty<string>();
+        type = SourceFinder.UnwrapNullable(type);
         if (type is not INamedTypeSymbol || type.SpecialType != SpecialType.None) return Array.Empty<string>();
         for (var t = type; t != null; t = t.BaseType)
         {

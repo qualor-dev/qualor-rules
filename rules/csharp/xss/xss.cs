@@ -478,3 +478,39 @@ public class Mailer
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalXssController : ControllerBase
+{
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.xss
+        var q1 = Content("<p>" + HttpContext?.Request.Query["q"] + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var q2 = Content("<p>" + accessor.HttpContext?.Request.Headers["Referer"] + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var q3 = Content("<p>" + accessor.HttpContext?.Request?.Form["f"] + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var q4 = Content("<p>" + HttpContext.Request?.Cookies["c"] + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var q5 = Content("<p>" + Request?.RouteValues["slug"] + "</p>", "text/html");
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.xss
+        var q6 = Content("<p>" + await reader.ReadToEndAsync() + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var q7 = Content("<p>" + HttpContext?.Request.Path.Value + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var q8 = Content("<p>" + HttpContext?.Request?.Path.Value + "</p>", "text/html");
+        // ok: csharp.xss
+        var s1 = Content($"<a href=\"{HttpContext?.Request.Path}\">x</a>", "text/html");
+        // ok: csharp.xss
+        var s2 = Content($"<a href=\"{HttpContext?.Request?.PathBase}\">x</a>", "text/html");
+        // ok: csharp.xss
+        var s3 = Content($"<a href=\"{HttpContext?.Request?.Path}\">x</a>", "text/html");
+        // ok: csharp.xss
+        var s4 = Content("<p>" + HttpContext?.Request.Method + "</p>", "text/html");
+        return Ok(new { q1, q2, q3, q4, q5, q6, q7, q8, s1, s2, s3, s4 });
+    }
+}

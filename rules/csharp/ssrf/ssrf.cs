@@ -421,3 +421,33 @@ public static class UrlTools
 }
 
 public enum Level { Low, High }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalSsrfController : ControllerBase
+{
+    private readonly HttpClient _http;
+
+    public NullConditionalSsrfController(HttpClient http) => _http = http;
+
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.ssrf
+        await _http.GetAsync(HttpContext?.Request.Query["url"]!);
+        // ruleid: csharp.ssrf
+        await _http.GetAsync(accessor.HttpContext?.Request.Headers["X-Url"]!);
+        // ruleid: csharp.ssrf
+        await _http.GetAsync(accessor.HttpContext?.Request?.Form["url"]!);
+        // ruleid: csharp.ssrf
+        await _http.GetAsync(HttpContext.Request?.Cookies["url"]!);
+        // ruleid: csharp.ssrf
+        await _http.GetAsync(Request?.RouteValues["url"]?.ToString()!);
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.ssrf
+        await _http.GetAsync(await reader.ReadToEndAsync());
+        // ok: csharp.ssrf
+        await _http.GetAsync("https://catalog.example/items/" + Uri.EscapeDataString(HttpContext?.Request.Method ?? "GET"));
+        return Ok();
+    }
+}

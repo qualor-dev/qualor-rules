@@ -510,3 +510,31 @@ namespace Acme.Catalog
         }
     }
 }
+
+[ApiController]
+[Route("api/null-conditional")]
+public class NullConditionalLdapController : ControllerBase
+{
+    private readonly DirectorySearcher _searcher = new DirectorySearcher();
+
+    [HttpGet("read")]
+    public async Task<IActionResult> Read([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.ldap-injection
+        _searcher.Filter = "(cn=" + HttpContext?.Request.Query["q"] + ")";
+        // ruleid: csharp.ldap-injection
+        _searcher.Filter = "(uid=" + accessor.HttpContext?.Request.Headers["X-User"] + ")";
+        // ruleid: csharp.ldap-injection
+        _searcher.Filter = "(mail=" + accessor.HttpContext?.Request?.Form["f"] + ")";
+        // ruleid: csharp.ldap-injection
+        _searcher.Filter = "(tag=" + HttpContext.Request?.Cookies["c"] + ")";
+        // ruleid: csharp.ldap-injection
+        _searcher.Filter = "(ou=" + Request?.RouteValues["slug"] + ")";
+        using var reader = new StreamReader(HttpContext?.Request.Body!);
+        // ruleid: csharp.ldap-injection
+        _searcher.Filter = "(cn=" + await reader.ReadToEndAsync() + ")";
+        // ok: csharp.ldap-injection
+        _searcher.Filter = "(m=" + HttpContext?.Request.Method + ")";
+        return Ok();
+    }
+}

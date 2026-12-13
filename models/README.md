@@ -915,13 +915,14 @@ unmodelled-external: string-or-collection-return
 
 ## Sources and sinks beyond the OpenGrep rules (Task 29, decision R-10, ruling R-E22)
 
-The engine closes five BACKLOG rows the OpenGrep rules keep open (each row says "Closed by the engine (Task 29)"), and
+The engine closed five BACKLOG rows that the OpenGrep rules kept open at Task 29 (four remain OpenGrep-open;
+`HttpContext?.Request` null-conditional request members are now matched by both, `csharp.sql-injection#null-conditional-request`), and
 treats the request's own origin apart. Compared with the OpenGrep shared C# source block (rules/csharp/sql/
 sql-injection.yml up to "End of the shared C# source block") and the rules' own items, the differences are:
 
 | item | engine | OpenGrep |
 |---|---|---|
-| `HttpContext?.Request.Query` (null-conditional) | a source: request members are matched by type (`sources.yml` (6)), whatever the receiver | not a source: the block matches `$CTX.Request.$PART` written without `?.` |
+| `HttpContext?.Request.Query` (null-conditional) | a source: request members are matched by type (`sources.yml` (6)), whatever the receiver | a source too: the shared block also matches `?.` forms on `Request`, `$CTX?.Request`, `(HttpRequest?)` and `var` copies |
 | `Request.Host` | csharp.ssrf's own source (`ssrf.yml` `sources:`); no source of any other rule | no source of any rule |
 | the Host header (`Headers.Host`, `Headers["Host"]` in any case, `Headers[HeaderNames.Host]`, `RequestHeaders.Host`, `Headers.TryGetValue("Host", out v)`) | request data (it is a header), except for csharp.open-redirect and csharp.xss, where keyed sanitizers make it the request's own origin (R-E22) | request data for every rule (`Headers` is a source as a whole) |
 | `Request.PathBase` | a shared source; for csharp.open-redirect a sanitizer (as OpenGrep), for csharp.xss a sanitizer except its unescaped `Value` read on it in place (xss.yml `sources:` with `receiver:`; OpenGrep's xss.cs:193) | a shared source; open-redirect cleans the read; xss cleans the read except `PathBase.Value` in place |
