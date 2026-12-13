@@ -2033,6 +2033,9 @@ internal sealed partial class MethodAnalyzer
             result = result.CleanedFor(_ctx.Sinks.SanitizesOnReceiver(method, receiverOperation?.Type));
             if (result.Any && _ctx.Sinks.HasStripCharSanitizers)
                 result = result.CleanedFor(_ctx.Sinks.ExpandFull(SanitizesByStripping(operation, method, instance)));
+            if (result.Any && state.HasFacts && instance != null && _ctx.Sinks.AllowListRules is { Length: > 0 } uriAllowListRules
+                && IsUriSafeMethodCall(method, instance, inputs, state))
+                result = result.CleanedFor(uriAllowListRules);
         }
         return result.WithTaintOf(ownSource);
     }

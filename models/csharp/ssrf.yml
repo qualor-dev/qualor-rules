@@ -97,6 +97,8 @@ sanitizers:
   - method: System.Convert.ToInt32
   - method: System.Convert.ToInt64
   - method: System.Enum.Parse
+  # Uri membership guards clean only Uri.Equals-compared components (Scheme, Host, Port, AbsolutePath,
+  # Query) unless UserInfo and Fragment are also checked empty (Uri.Equals ignores both).
   - allow-list: literal-tables
   # A fixed origin: a value placed into a URL after a literal scheme and host followed by a separator
   # ("https://api.example.com/" + x, also in an interpolated string or a string.Format format), or after a relative

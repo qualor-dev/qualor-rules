@@ -78,14 +78,19 @@ internal sealed partial class MethodAnalyzer
                 // Only the built-in equality (or string's operator): a user-defined `==` may compare anything (ruling R-E13).
                 var builtIn = equality.OperatorMethod == null || equality.OperatorMethod.ContainingType?.SpecialType == SpecialType.System_String;
                 Equality(equality.LeftOperand, equality.RightOperand, (equality.OperatorKind == BinaryOperatorKind.Equals) == outcome, builtIn, state, ref refined);
-                // Task 35 (c): `x.IndexOfAny(separators) == -1`.
-                if (equality.OperatorMethod == null) IndexComparison(equality, outcome, state, ref refined);
+                // Task 35 (c): `x.IndexOfAny(separators) == -1`; URI `UserInfo.Length == 0` / `Fragment.Length == 0`.
+                if (equality.OperatorMethod == null)
+                {
+                    IndexComparison(equality, outcome, state, ref refined);
+                    UriLengthComparison(equality, outcome, state, ref refined);
+                }
                 break;
             }
-            // Task 35 (c): `x.IndexOf(separator) < 0`, `>= 0` false.
+            // Task 35 (c): `x.IndexOf(separator) < 0`, `>= 0` false; URI length bounds.
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual or BinaryOperatorKind.GreaterThan
                 or BinaryOperatorKind.GreaterThanOrEqual, OperatorMethod: null } relation:
                 IndexComparison(relation, outcome, state, ref refined);
+                UriLengthComparison(relation, outcome, state, ref refined);
                 break;
             case IIsPatternOperation pattern:
                 Pattern(pattern.Value, pattern.Pattern, outcome, state, ref refined);
@@ -132,6 +137,8 @@ internal sealed partial class MethodAnalyzer
             // Task 35 (b): a full path equal to a containment check's root is the root itself.
             RootItself(left, right, state, ref refined);
             RootItself(right, left, state, ref refined);
+            if (IsEmptyString(right)) UriEmptyPartCheck(left, state, ref refined);
+            if (IsEmptyString(left)) UriEmptyPartCheck(right, state, ref refined);
         }
         else if (!equal && cleans)
         {
@@ -154,6 +161,7 @@ internal sealed partial class MethodAnalyzer
                 {
                     CleanAll(value, state, ref refined);
                     CleanDerived(value, null, value, state, ref refined);
+                    if (IsEmptyString(constant.Value)) UriEmptyPartCheck(value, state, ref refined);
                 }
                 else
                 {
@@ -164,6 +172,10 @@ internal sealed partial class MethodAnalyzer
             case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } alternatives when outcome && OnlyConstants(alternatives):
                 CleanAll(value, state, ref refined);
                 CleanDerived(value, null, value, state, ref refined);
+                if (OnlyNullOrEmpty(alternatives)) UriEmptyPartCheck(value, state, ref refined);
+                break;
+            case IRecursivePatternOperation rec:
+                UriLengthPatternCheck(value, rec, outcome, state, ref refined);
                 break;
             case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } alternatives when !outcome:
                 Pattern(value, alternatives.LeftPattern, false, state, ref refined);
@@ -179,6 +191,45 @@ internal sealed partial class MethodAnalyzer
         {
             IConstantPatternOperation => true,
             IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } b => OnlyConstants(b.LeftPattern) && OnlyConstants(b.RightPattern),
+            _ => false,
+        };
+
+        static bool OnlyNullOrEmpty(IPatternOperation p) => p switch
+        {
+            IConstantPatternOperation c => IsNull(c.Value) || IsEmptyString(c.Value),
+            IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } b => OnlyNullOrEmpty(b.LeftPattern) && OnlyNullOrEmpty(b.RightPattern),
+            _ => false,
+        };
+    }
+
+    private void UriLengthPatternCheck(IOperation value, IRecursivePatternOperation pattern, bool outcome, TaintState state, ref TaintState? refined)
+    {
+        if (outcome)
+        {
+            foreach (var sub in pattern.PropertySubpatterns)
+            {
+                if (sub.Member is IPropertyReferenceOperation { Property: { Name: "Length", ContainingType.SpecialType: SpecialType.System_String } }
+                    && PatternMatchesOnlyZero(sub.Pattern))
+                    UriEmptyPartCheck(value, state, ref refined);
+            }
+            return;
+        }
+        if (pattern.PropertySubpatterns is [{ Member: IPropertyReferenceOperation { Property: { Name: "Length", ContainingType.SpecialType: SpecialType.System_String } }, Pattern: var p }]
+            && PatternMatchesPositiveLength(p))
+        {
+            UriEmptyPartCheck(value, state, ref refined);
+        }
+
+        static bool PatternMatchesOnlyZero(IPatternOperation p) => p switch
+        {
+            IConstantPatternOperation c => c.Value.ConstantValue is { HasValue: true, Value: 0 },
+            IRelationalPatternOperation r when r.Value.ConstantValue is { HasValue: true, Value: int b } => OnlyZeroLength(r.OperatorKind, b, true),
+            _ => false,
+        };
+
+        static bool PatternMatchesPositiveLength(IPatternOperation p) => p switch
+        {
+            IRelationalPatternOperation r when r.Value.ConstantValue is { HasValue: true, Value: int b } => OnlyZeroLength(r.OperatorKind, b, false),
             _ => false,
         };
     }
@@ -227,10 +278,20 @@ internal sealed partial class MethodAnalyzer
             // ContainsKey, TryGetValue, Keys).
             if (value != null && comparers && (_ctx.AllowLists.IsTable(table, Model()?.Compilation) || ServerCollection(table, method.Name != "Contains")))
             {
-                Clean(value, _ctx.Sinks.AllowListRules, state, ref refined);
-                CleanDerived(value, _ctx.Sinks.AllowListRules, call, state, ref refined);
+                if (IsSystemUri(value))
+                {
+                    RecordPathChecks(value, PathChecks.UriEqual, state, ref refined);
+                }
+                else
+                {
+                    Clean(value, _ctx.Sinks.AllowListRules, state, ref refined);
+                    CleanDerived(value, _ctx.Sinks.AllowListRules, call, state, ref refined);
+                }
             }
         }
+        if (outcome && method.ContainingType?.SpecialType == SpecialType.System_String && method.IsStatic
+            && method.Name is "IsNullOrEmpty" or "IsNullOrWhiteSpace" && call.Arguments.Length == 1)
+            UriEmptyPartCheck(call.Arguments[0].Value, state, ref refined);
 
         // Task 33: a project method returning bool whose summary says what its arguments hold on this outcome; a search
         // whose predicate matched (`Any`, `Exists`).
@@ -984,7 +1045,12 @@ internal sealed partial class MethodAnalyzer
     /// A member read on a path a guard cleaned on this branch: clean (for every rule, or for the guard's rules).
     private TaintValue Guarded(IOperation member, TaintValue value, TaintState state)
     {
-        if (!value.Any || !state.HasFacts || PathOf(member) is not { } path || state.Fact(path) is not { Cleans: true } fact) return value;
+        if (!value.Any || !state.HasFacts) return value;
+        if (member is IPropertyReferenceOperation { Property: { IsStatic: false } uriProp, Instance: { } uriInst }
+            && IsSystemUri(uriProp.ContainingType) && _ctx.Sinks.AllowListRules is { Length: > 0 } allowListRules
+            && TargetPath(uriInst) is { } uriPath && state.Fact(uriPath) is { Checks: var checks } && IsUriSafeProperty(uriProp.Name, checks))
+            value = value.CleanedFor(allowListRules);
+        if (!value.Any || PathOf(member) is not { } path || state.Fact(path) is not { Cleans: true } fact) return value;
         if (fact.All) return TaintValue.Clean;
         var cleaned = value.CleanedFor(fact.Rules);
         // Model validation cleans the request data only, not what a caller passed (Task 31, review C1).

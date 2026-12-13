@@ -62,7 +62,7 @@ internal sealed partial class MethodAnalyzer
         {
             call = rc;
             bound = lc;
-            kind = Flipped(kind);
+            kind = FlipRelation(kind);
         }
         else
         {
@@ -70,16 +70,27 @@ internal sealed partial class MethodAnalyzer
         }
         if (!NoMatch(kind, bound, outcome) || SeparatorSearch(call, "IndexOf", "IndexOfAny") is not { } search) return;
         SeparatorsAbsent(search.Value, search.Found, state, ref refined);
-
-        static BinaryOperatorKind Flipped(BinaryOperatorKind k) => k switch
-        {
-            BinaryOperatorKind.LessThan => BinaryOperatorKind.GreaterThan,
-            BinaryOperatorKind.LessThanOrEqual => BinaryOperatorKind.GreaterThanOrEqual,
-            BinaryOperatorKind.GreaterThan => BinaryOperatorKind.LessThan,
-            BinaryOperatorKind.GreaterThanOrEqual => BinaryOperatorKind.LessThanOrEqual,
-            _ => k,
-        };
     }
+
+    private static BinaryOperatorKind FlipRelation(BinaryOperatorKind k) => k switch
+    {
+        BinaryOperatorKind.LessThan => BinaryOperatorKind.GreaterThan,
+        BinaryOperatorKind.LessThanOrEqual => BinaryOperatorKind.GreaterThanOrEqual,
+        BinaryOperatorKind.GreaterThan => BinaryOperatorKind.LessThan,
+        BinaryOperatorKind.GreaterThanOrEqual => BinaryOperatorKind.LessThanOrEqual,
+        _ => k,
+    };
+
+    private static bool? EvalRelation(BinaryOperatorKind kind, long value, int bound) => kind switch
+    {
+        BinaryOperatorKind.LessThan => value < bound,
+        BinaryOperatorKind.LessThanOrEqual => value <= bound,
+        BinaryOperatorKind.GreaterThan => value > bound,
+        BinaryOperatorKind.GreaterThanOrEqual => value >= bound,
+        BinaryOperatorKind.Equals => value == bound,
+        BinaryOperatorKind.NotEquals => value != bound,
+        _ => null,
+    };
 
     /// Whether `index kind bound` having `outcome` admits no index of a match (every index >= 0 gives the other outcome):
     /// the search found nothing (-1).
@@ -88,17 +99,18 @@ internal sealed partial class MethodAnalyzer
         // The comparisons are intervals or (in)equalities: these points decide them for every index >= 0.
         foreach (var i in new long[] { 0, Math.Max(bound - 1L, 0), Math.Max(bound, 0), Math.Max(bound + 1L, 0), int.MaxValue })
         {
-            bool? holds = kind switch
-            {
-                BinaryOperatorKind.LessThan => i < bound,
-                BinaryOperatorKind.LessThanOrEqual => i <= bound,
-                BinaryOperatorKind.GreaterThan => i > bound,
-                BinaryOperatorKind.GreaterThanOrEqual => i >= bound,
-                BinaryOperatorKind.Equals => i == bound,
-                BinaryOperatorKind.NotEquals => i != bound,
-                _ => null,
-            };
-            if (holds == null || holds == outcome) return false;
+            if (EvalRelation(kind, i, bound) is not { } holds || holds == outcome) return false;
+        }
+        return true;
+    }
+
+    /// Whether `length kind bound` having `outcome` holds only for `length == 0` (every `length >= 1` gives `!outcome`).
+    private static bool OnlyZeroLength(BinaryOperatorKind kind, int bound, bool outcome)
+    {
+        if (EvalRelation(kind, 0, bound) != outcome) return false;
+        foreach (var i in new long[] { 1, Math.Max(bound - 1L, 1), Math.Max(bound, 1), Math.Max(bound + 1L, 1), int.MaxValue })
+        {
+            if (EvalRelation(kind, i, bound) is not { } holds || holds == outcome) return false;
         }
         return true;
     }
@@ -259,6 +271,9 @@ internal sealed partial class MethodAnalyzer
         if ((combined & (PathChecks.NoDot | PathChecks.NoDotDot)) == (PathChecks.NoDot | PathChecks.NoDotDot)
             && _ctx.Sinks.DotDotRules is { Length: > 0 } dotDot)
             CleanPath(path, dotDot, state, ref refined);
+        if ((combined & PathChecks.UriWholeSafe) == PathChecks.UriWholeSafe
+            && _ctx.Sinks.AllowListRules is { Length: > 0 } allowListRules)
+            CleanPath(path, allowListRules, state, ref refined);
     }
 
     private void CleanPath(AccessPath path, IReadOnlyCollection<string> rules, TaintState state, ref TaintState? refined)
@@ -447,5 +462,118 @@ internal sealed partial class MethodAnalyzer
         var getFileName = Model()?.Compilation.GetTypeByMetadataName("System.IO.Path")?.GetMembers("GetFileName").OfType<IMethodSymbol>()
             .FirstOrDefault(m => m.Parameters.Length == 1 && m.Parameters[0].Type.SpecialType == SpecialType.System_String);
         return _segmentRules = getFileName == null ? Array.Empty<string>() : _ctx.Sinks.BaseSanitizes(getFileName, Access.Call);
+    }
+
+    private static bool IsSystemUri(ITypeSymbol? type) =>
+        type != null && SymbolMatch.MetadataName(type) == "System.Uri";
+
+    private bool IsSystemUri(IOperation? value) =>
+        value != null && (IsSystemUri(Unwrapped(value).Type) || IsSystemUri(UnwrapCapture(value)?.Type));
+
+    private static bool IsEmptyString(IOperation op)
+    {
+        op = Unwrapped(op);
+        if (op.ConstantValue is { HasValue: true, Value: string s }) return s.Length == 0;
+        return op is IFieldReferenceOperation { Field: { IsStatic: true, Name: "Empty", ContainingType.SpecialType: SpecialType.System_String } };
+    }
+
+    /// `Uri.Equals` ignores `UserInfo` and `Fragment` (learn.microsoft.com, `System.Uri.Equals`): on a `Uri` checked
+    /// against an allow-list or server-built set (`UriEqual`), only components compared by `Uri.Equals` are clean;
+    /// `UserInfo` and `Fragment` require empty checks, and `AbsoluteUri` / `OriginalString` require both.
+    private static bool IsUriSafeProperty(string name, PathChecks checks)
+    {
+        if ((checks & PathChecks.UriEqual) == 0) return false;
+        return name switch
+        {
+            "Scheme" or "Host" or "DnsSafeHost" or "IdnHost" or "Authority"
+                or "AbsolutePath" or "LocalPath" or "PathAndQuery" or "Query" or "Segments" => true,
+            "UserInfo" => (checks & PathChecks.NoUriUserInfo) != 0,
+            "Fragment" => (checks & PathChecks.NoUriFragment) != 0,
+            "AbsoluteUri" or "OriginalString" => (checks & PathChecks.UriWholeSafe) == PathChecks.UriWholeSafe,
+            _ => false,
+        };
+    }
+
+    /// Whether a `System.Uri` call (`ToString`, `GetLeftPart`, `GetComponents`) reads only URI components established
+    /// as safe by `UriEqual` (plus `NoUriUserInfo` / `NoUriFragment` where included).
+    private bool IsUriSafeMethodCall(IMethodSymbol method, IOperation instance, Input[] inputs, TaintState state)
+    {
+        if (!IsSystemUri(method.ContainingType) || method.IsStatic || TargetPath(instance) is not { } uriPath
+            || state.Fact(uriPath) is not { Checks: var checks } || (checks & PathChecks.UriEqual) == 0)
+            return false;
+        switch (method.Name)
+        {
+            case "ToString" when inputs.Length == 0:
+                return (checks & PathChecks.UriWholeSafe) == PathChecks.UriWholeSafe;
+            case "GetLeftPart" when inputs.Length == 1 && ConstantInt(inputs[0].Operation) is { } partial:
+                return partial switch
+                {
+                    0 => true, // UriPartial.Scheme (Scheme only; Authority/Path/Query all include UserInfo)
+                    1 or 2 or 3 => (checks & PathChecks.NoUriUserInfo) != 0,
+                    _ => false,
+                };
+            case "GetComponents" when inputs.Length == 2 && ConstantInt(inputs[0].Operation) is { } mask:
+            {
+                const int userInfo = 1 << 1; // UriComponents.UserInfo
+                const int fragment = 1 << 6; // UriComponents.Fragment
+                const int serializationInfoString = int.MinValue; // UriComponents.SerializationInfoString
+                if ((mask & serializationInfoString) != 0)
+                    return (checks & PathChecks.UriWholeSafe) == PathChecks.UriWholeSafe;
+                return ((mask & userInfo) == 0 || (checks & PathChecks.NoUriUserInfo) != 0)
+                    && ((mask & fragment) == 0 || (checks & PathChecks.NoUriFragment) != 0);
+            }
+            default:
+                return false;
+        }
+
+        int? ConstantInt(IOperation op) =>
+            UnwrapCapture(op)?.ConstantValue is { HasValue: true, Value: int v } ? v : null;
+    }
+
+    private PathChecks UriPartFlag(IOperation member, out IOperation? uriInstance)
+    {
+        uriInstance = null;
+        var op = UnwrapCapture(member);
+        if (op is IPropertyReferenceOperation { Property: { IsStatic: false, Name: var name, ContainingType: { } type }, Instance: { } inst }
+            && IsSystemUri(type))
+        {
+            if (name == "UserInfo") { uriInstance = inst; return PathChecks.NoUriUserInfo; }
+            if (name == "Fragment") { uriInstance = inst; return PathChecks.NoUriFragment; }
+        }
+        return PathChecks.None;
+    }
+
+    private void UriEmptyPartCheck(IOperation expr, TaintState state, ref TaintState? refined)
+    {
+        if (UriPartFlag(expr, out var uri) is var flag and not PathChecks.None && uri != null)
+            RecordPathChecks(uri, flag, state, ref refined);
+    }
+
+    private void UriLengthComparison(IBinaryOperation relation, bool outcome, TaintState state, ref TaintState? refined)
+    {
+        var left = Unwrapped(relation.LeftOperand);
+        var right = Unwrapped(relation.RightOperand);
+        var kind = relation.OperatorKind;
+        IOperation? lenOp;
+        int bound;
+        if (left is IPropertyReferenceOperation l && right.ConstantValue is { HasValue: true, Value: int r })
+        {
+            lenOp = l;
+            bound = r;
+        }
+        else if (right is IPropertyReferenceOperation rc && left.ConstantValue is { HasValue: true, Value: int lc })
+        {
+            lenOp = rc;
+            bound = lc;
+            kind = FlipRelation(kind);
+        }
+        else
+        {
+            return;
+        }
+        if (lenOp is not IPropertyReferenceOperation { Property: { Name: "Length", ContainingType.SpecialType: SpecialType.System_String }, Instance: { } str })
+            return;
+        if (!OnlyZeroLength(kind, bound, outcome)) return;
+        UriEmptyPartCheck(str, state, ref refined);
     }
 }

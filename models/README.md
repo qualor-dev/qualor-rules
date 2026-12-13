@@ -595,7 +595,13 @@ though a host can be written as one decimal number (`http://2130706433/` is 127.
 - **membership**: where `T.Contains(x)`, `T.ContainsKey(x)` or `T.TryGetValue(x, out ...)` holds (the extension
   method, also called as a static `Enumerable.Contains(T, x)`, and on the table's `Keys` or `Values`; a comparer given to
   it must be one of .NET's own), x is clean, as a guard (above): the branch of an `if`, the code after `if
-  (!T.Contains(x)) return/throw ...;`, a ternary `T.Contains(x) ? x : "fallback"`.
+  (!T.Contains(x)) return/throw ...;`, a ternary `T.Contains(x) ? x : "fallback"`. For a `System.Uri`, `Uri.Equals`
+  ignores `UserInfo` and `Fragment`, so membership cleans only the compared components (`Scheme`, `Host`,
+  `DnsSafeHost`, `IdnHost`, `Authority`, `Port`, `AbsolutePath`, `LocalPath`, `PathAndQuery`, `Query`, `Segments`,
+  `GetLeftPart(UriPartial.Scheme)`, and `GetComponents` without `UserInfo`/`Fragment`/`SerializationInfoString`);
+  `UserInfo`, `Fragment`, `AbsoluteUri`, `OriginalString`, `ToString()`, `GetLeftPart(Authority|Path|Query)`, and the
+  whole `Uri` stay tainted unless `UserInfo` and `Fragment` are also checked empty (`string.IsNullOrEmpty`,
+  `== ""`/`string.Empty`, `.Length == 0`, or `{ Length: 0 }`).
 - **server-built collections** (Task 33; ruling R-E41): membership also cleans x in a collection the server built that
   no request wrote: a field declared in source of .NET's own collection type (not `static` or `readonly` necessarily) that no other
   assembly can reach, every use of which is a known read (above), a removal (`Remove`, `Clear`, ...), an assignment of the

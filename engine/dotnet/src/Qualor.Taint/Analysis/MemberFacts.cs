@@ -71,7 +71,7 @@ internal sealed class AccessPath : IEquatable<AccessPath>
 
 /// What segment-level guards established for a path on this branch (must-hold).
 [Flags]
-internal enum PathChecks : byte
+internal enum PathChecks : ushort
 {
     None = 0,
     NoBackslash = 1 << 0,
@@ -81,6 +81,10 @@ internal enum PathChecks : byte
     NoDotDot = 1 << 4,
     WindowsOs = 1 << 5,
     PosixOs = 1 << 6,
+    UriEqual = 1 << 7,
+    NoUriUserInfo = 1 << 8,
+    NoUriFragment = 1 << 9,
+    UriWholeSafe = UriEqual | NoUriUserInfo | NoUriFragment,
 }
 
 /// What a guard established for one access path on this branch (must-hold): the path's value is clean for every rule
@@ -268,13 +272,14 @@ internal static class MemberFacts
         }
     }
 
-    /// An object type a call could change: a reference type other than string and delegates (object included), or a
+    /// An object type a call could change: a reference type other than string, Uri and delegates (object included), or a
     /// struct declared in source (not an enum).
     public static bool IsChangeable(ITypeSymbol? type)
     {
         if (type == null) return false;
         if (type.SpecialType == SpecialType.System_Object) return true;
         if (type.SpecialType != SpecialType.None) return false;
+        if (SymbolMatch.MetadataName(type) == "System.Uri") return false;
         return type.TypeKind switch
         {
             TypeKind.Class or TypeKind.Interface or TypeKind.TypeParameter or TypeKind.Dynamic => true,
