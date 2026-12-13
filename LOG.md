@@ -36,6 +36,7 @@ Entry format:
   - `csharp-5` (3 per-rule command-injection + SQL DataTable rows): `csharp.command-injection#shell-name-variable`, `csharp.command-injection#shell-stdin`, `csharp.sql-injection#datatable-select`
   - `csharp-6` (2 per-rule deserialization + TLS rows): `csharp.unsafe-deserialization#request-chosen-type`, `csharp.tls-verification-disabled#look-alike-property`
 - **Progress:**
+  - `csharp-engine-1` (`csharp.path-traversal#dotdot-segment`, `csharp.path-traversal#no-separator-segment`, `csharp.path-traversal#containment-ignore-case`, `csharp.ssrf#uri-membership-guard`, `csharp.sql-injection#lambda-in-local`): APPROVED in round 2; merged `9dec6c59..3e88a5c2` (Roslyn `dotnet test` 1012/1012 Debug & Release, `test:docker` green; `zip-slip.cs:745` moved to `reported-todook` in `expectations.yml`).
 
 ## 2026-12-03: release 2026.12.1 (`/release-pack`)
 
