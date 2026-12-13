@@ -733,19 +733,19 @@ rules:
           - pattern-either:
               # HttpClient's request methods and the System.Net.Http.Json extensions: the URL, on a
               # receiver declared as HttpClient (field, parameter, local or `new HttpClient()`), on
-              # a client from IHttpClientFactory.CreateClient assigned in the method, or chained.
+              # a client from IHttpClientFactory.CreateClient assigned in the method (anchored on
+              # CreateClient so files without it never scan generic `$CLIENT.$HTTPCALL` calls), or
+              # chained.
               - patterns:
                   - pattern-either:
                       - pattern: (HttpClient $CLIENT).$HTTPCALL($URL, ...)
                       - pattern: $FACTORY.CreateClient(...).$HTTPCALL($URL, ...)
                       - patterns:
+                          - pattern-regex: (?s)\A.*\bCreateClient\b.*\z
+                          - pattern-inside: |
+                              var $CLIENT = $FACTORY.CreateClient(...);
+                              ...
                           - pattern: $CLIENT.$HTTPCALL($URL, ...)
-                          - pattern-not:
-                              patterns:
-                                - pattern: $CLIENT.$HTTPCALL($URL, ...)
-                                - pattern-not-inside: |
-                                    var $CLIENT = $FACTORY.CreateClient(...);
-                                    ...
                   - metavariable-regex:
                       metavariable: $HTTPCALL
                       regex: ^(GetAsync|GetStringAsync|GetByteArrayAsync|GetStreamAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync|GetFromJsonAsync|GetFromJsonAsAsyncEnumerable|PostAsJsonAsync|PutAsJsonAsync|PatchAsJsonAsync|DeleteFromJsonAsync)(<.*>)?$
