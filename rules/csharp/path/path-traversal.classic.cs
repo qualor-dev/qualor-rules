@@ -84,6 +84,56 @@ namespace ClassicPathMvc
         }
     }
 
+    public class ClassicPrefixController : Controller
+    {
+        public ActionResult Serve(string chosenRoot, string name)
+        {
+            var f1 = Path.GetFullPath(Path.Combine(chosenRoot, name));
+            if (!f1.StartsWith(chosenRoot + "/", StringComparison.Ordinal)) return HttpNotFound();
+            // ruleid: csharp.path-traversal
+            Response.TransmitFile(f1);
+
+            var f2 = Path.GetFullPath(Path.Combine(Request["root"], name));
+            if (!f2.StartsWith(Request["root"] + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return HttpNotFound();
+            // ruleid: csharp.path-traversal
+            Response.WriteFile(f2);
+
+            var f3 = Path.GetFullPath(Path.Combine(HttpContext.Request["root"], name));
+            if (!f3.StartsWith(HttpContext.Request["root"] + "/", StringComparison.Ordinal)) return HttpNotFound();
+            // ruleid: csharp.path-traversal
+            Response.TransmitFile(f3);
+
+            var reqIdx = Request["root"];
+            var f4 = Path.GetFullPath(Path.Combine(reqIdx, name));
+            if (!f4.StartsWith(reqIdx + "/", StringComparison.Ordinal)) return HttpNotFound();
+            // ruleid: csharp.path-traversal
+            Response.WriteFile(f4);
+
+            var safeFull = Path.GetFullPath(Path.Combine("/srv/uploads", name));
+            if (!safeFull.StartsWith("/srv/uploads/", StringComparison.Ordinal)) return HttpNotFound();
+            // ok: csharp.path-traversal
+            Response.TransmitFile(safeFull);
+            return View();
+        }
+
+        [ChildActionOnly]
+        public ActionResult ChildHelper(string safeRoot)
+        {
+            var name = Request.QueryString["name"];
+            var full = Path.GetFullPath(Path.Combine(safeRoot, name));
+            if (!full.StartsWith(safeRoot + "/", StringComparison.Ordinal)) return HttpNotFound();
+            // ok: csharp.path-traversal
+            Response.TransmitFile(full);
+
+            var safeLocal = Path.GetFullPath(safeRoot);
+            var full2 = Path.GetFullPath(Path.Combine(safeLocal, name));
+            if (!full2.StartsWith(safeLocal + "/", StringComparison.Ordinal)) return HttpNotFound();
+            // ok: csharp.path-traversal
+            Response.WriteFile(full2);
+            return View();
+        }
+    }
+
     public class ClassicAsyncFilesController : AsyncController
     {
         public ActionResult Serve(string file)

@@ -46,6 +46,7 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.file
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.physicalfile
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.fileproviders.physicalfileprovider
+        - https://learn.microsoft.com/en-us/dotnet/api/system.string.startswith
         - https://learn.microsoft.com/en-us/dotnet/api/system.version
       since: 2026.10.5
     # Known limits (each has a `todo` line in the test file, unless it says otherwise):
@@ -70,10 +71,14 @@ rules:
     # - The containment check is recognised as `if (!full.StartsWith(prefix))` leaving the method,
     #   on a variable assigned Path.GetFullPath(...) in the method, with a prefix that ends in a
     #   directory separator (a string ending in / or \, or base + Path.DirectorySeparatorChar,
-    #   AltDirectorySeparatorChar, '/' or '\'); a prefix built otherwise (an interpolated string,
-    #   Path.Join with an empty segment) is not taken for a check, and a check written in the
-    #   condition of an `if` that guards the use (`if (Path.GetFullPath(p).StartsWith(root)) { ...
-    #   }`) is not either: the path stays reported there.
+    #   AltDirectorySeparatorChar, '/' or '\') and carries no HTTP request data (directly or via
+    #   local hops in the same method: one hop from Request.* / Request[...] / BindProperty /
+    #   Minimal API parameters, and up to two hops from controller parameters); a prefix built
+    #   otherwise (an interpolated string, Path.Join with an empty segment) or using a root passed
+    #   through a helper from another method or file is not rejected as request data or recognised
+    #   by OpenGrep (the Roslyn engine tracks across helpers and projects), and a check written in
+    #   the condition of an `if` that guards the use (`if (Path.GetFullPath(p).StartsWith(root))
+    #   { ... }`) is not recognised either: the path stays reported there.
     # - Not sinks: ControllerBase.File(virtualPath) and IFileProvider.GetFileInfo, which resolve
     #   below the web root and refuse paths outside it; File.Exists and Directory.Exists, which only
     #   test for existence (`ok:` lines).
@@ -675,7 +680,8 @@ rules:
       # never inside the guard itself. The prefix must end with a directory separator (a string
       # ending in / or \ (a literal, a constant, or base + "/"), or base +
       # Path.DirectorySeparatorChar, AltDirectorySeparatorChar, '/' or '\'): "/srv/files" alone also
-      # admits the sibling "/srv/files-old".
+      # admits the sibling "/srv/files-old". A prefix carrying current HTTP request data (directly
+      # or via local hops in the method) never counts as a containment guard.
       - patterns:
           - pattern-either:
               - pattern-inside: |
@@ -708,6 +714,326 @@ rules:
                     - pattern: "$BASE + '\\\\'"
           - pattern-not-inside: |
               if (!$FULL.StartsWith(...)) { ... }
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    patterns:
+                      - pattern-either:
+                          - pattern: <... Request.$REQPART ...>
+                          - pattern: <... $CTX.Request.$REQPART ...>
+                      - metavariable-regex:
+                          metavariable: $REQPART
+                          regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    patterns:
+                      - pattern-either:
+                          - pattern: <... Request[$REQKEY] ...>
+                          - pattern: <... $CTX.Request[$REQKEY] ...>
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        var $REQ = $CTX.Request;
+                        ...
+                        if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                        ...
+                    - pattern-inside: |
+                        var $REQ = Request;
+                        ...
+                        if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                        ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    patterns:
+                      - pattern: <... $REQ.$REQPART ...>
+                      - metavariable-regex:
+                          metavariable: $REQPART
+                          regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $L ...>
+                - pattern-either:
+                    - pattern-inside: |
+                        var $L = <... Request.$REQPART ...>;
+                        ...
+                    - pattern-inside: |
+                        var $L = <... $CTX.Request.$REQPART ...>;
+                        ...
+                    - pattern-inside: |
+                        $L = <... Request.$REQPART ...>;
+                        ...
+                    - pattern-inside: |
+                        if (<... Request.$REQPART.TryGetValue($KEY, out var $L) ...>) { ... }
+                - metavariable-regex:
+                    metavariable: $REQPART
+                    regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $L ...>
+                - pattern-inside: |
+                    var $L = <... Request[$REQKEY] ...>;
+                    ...
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $P ...>
+                - pattern-either:
+                    - patterns:
+                        - pattern-either:
+                            - patterns:
+                                - pattern-inside: |
+                                    class $CTRL : $CTRLBASE { ... }
+                                - metavariable-regex:
+                                    metavariable: $CTRLBASE
+                                    regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                            - patterns:
+                                - pattern-inside: |
+                                    class $CTRLBASE { ... }
+                                - metavariable-regex:
+                                    metavariable: $CTRLBASE
+                                    regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                                - pattern-not-inside: |
+                                    class $CTRLBASE : $OTHERBASE { ... }
+                            - patterns:
+                                - pattern-inside: |
+                                    [$CTRLBASE]
+                                    class $CTRL { ... }
+                                - metavariable-regex:
+                                    metavariable: $CTRLBASE
+                                    regex: ^(\w+\.)*(ApiController|Controller)(Attribute)?$
+                        - pattern-not-inside: |
+                            [NonController]
+                            class $NOTCTRL { ... }
+                        - pattern-inside: |
+                            public $RET $ACTION(..., $T $P, ...) { ... }
+                        - pattern-not-inside: |
+                            $RET $ACTION(..., [FromServices(...)] $T $P, ...) { ... }
+                        - pattern-not-inside: |
+                            $RET $ACTION(..., [FromKeyedServices(...)] $T $P, ...) { ... }
+                        - pattern-not-inside: |
+                            [NonAction(...)]
+                            $RET $ACTION(...) { ... }
+                        - pattern-not-inside: |
+                            [ChildActionOnly(...)]
+                            $RET $ACTION(...) { ... }
+                    - patterns:
+                        - pattern-inside: |
+                            class $PAGE : $PAGEBASE { ... }
+                        - metavariable-regex:
+                            metavariable: $PAGEBASE
+                            regex: ^(\w+\.)*\w*PageModel$
+                        - pattern-inside: |
+                            public $RET $HANDLER(..., $T $P, ...) { ... }
+                        - metavariable-regex:
+                            metavariable: $HANDLER
+                            regex: ^On(Get|Post|Put|Delete|Patch|Head|Options)\w*$
+                    - patterns:
+                        - pattern-inside: |
+                            $RET $BOUNDM(..., [$FROM(...)] $T $P, ...) { ... }
+                        - metavariable-regex:
+                            metavariable: $FROM
+                            regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
+                - pattern-not-inside: |
+                    enum $T { ... }
+                    ...
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $L ...>
+                - pattern-either:
+                    - pattern-inside: |
+                        var $L = <... $P ...>;
+                        ...
+                    - pattern-inside: |
+                        $L = <... $P ...>;
+                        ...
+                - pattern-either:
+                    - patterns:
+                        - pattern-inside: |
+                            class $CTRL : $CTRLBASE { ... }
+                        - metavariable-regex:
+                            metavariable: $CTRLBASE
+                            regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                        - pattern-inside: |
+                            public $RET $ACTION(..., $T $P, ...) { ... }
+                        - pattern-not-inside: |
+                            $RET $ACTION(..., [FromServices(...)] $T $P, ...) { ... }
+                        - pattern-not-inside: |
+                            [NonAction(...)]
+                            $RET $ACTION(...) { ... }
+                        - pattern-not-inside: |
+                            [ChildActionOnly(...)]
+                            $RET $ACTION(...) { ... }
+                    - patterns:
+                        - pattern-inside: |
+                            $RET $BOUNDM(..., [$FROM(...)] $T $P, ...) { ... }
+                        - metavariable-regex:
+                            metavariable: $FROM
+                            regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
+                - pattern-not-inside: |
+                    enum $T { ... }
+                    ...
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $L ...>
+                - pattern-inside: |
+                    var $L = <... $L1 ...>;
+                    ...
+                - pattern-inside: |
+                    var $L1 = <... $P ...>;
+                    ...
+                - pattern-inside: |
+                    class $CTRL : $CTRLBASE { ... }
+                - metavariable-regex:
+                    metavariable: $CTRLBASE
+                    regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                - pattern-inside: |
+                    public $RET $ACTION(..., $T $P, ...) { ... }
+                - pattern-not-inside: |
+                    $RET $ACTION(..., [FromServices(...)] $T $P, ...) { ... }
+                - pattern-not-inside: |
+                    [NonAction(...)]
+                    $RET $ACTION(...) { ... }
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $P ...>
+                - pattern-either:
+                    - pattern-inside: |
+                        class $BOUND {
+                          ...
+                          [BindProperty(...)] public $T $P { get; set; } = $INIT;
+                          ...
+                        }
+                    - pattern-inside: |
+                        [BindProperties]
+                        class $BOUND {
+                          ...
+                          public $T $P { get; set; } = $INIT;
+                          ...
+                        }
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $L ...>
+                - pattern-inside: |
+                    var $L = <... $P ...>;
+                    ...
+                - pattern-either:
+                    - pattern-inside: |
+                        class $BOUND {
+                          ...
+                          [BindProperty(...)] public $T $P { get; set; } = $INIT;
+                          ...
+                        }
+                    - pattern-inside: |
+                        [BindProperties]
+                        class $BOUND {
+                          ...
+                          public $T $P { get; set; } = $INIT;
+                          ...
+                        }
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $P ...>
+                - pattern-either:
+                    - pattern-inside: $APP.$MAPVERB($ROUTE, ..., (..., $T $P, ...) => { ... })
+                    - patterns:
+                        - pattern-inside: |
+                            $RET $HANDLER(..., $T $P, ...) { ... }
+                        - pattern-inside: |
+                            class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+                - metavariable-regex:
+                    metavariable: $MAPVERB
+                    regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(string\??|string\[\]\??|StringValues\??|IFormFile\??|IFormFileCollection\??|IFormCollection\??|Stream\??|PipeReader\??)$
+          - pattern-not-inside:
+              patterns:
+                - pattern-inside: |
+                    if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                    ...
+                - metavariable-pattern:
+                    metavariable: $PREFIX
+                    pattern: <... $L ...>
+                - pattern-inside: |
+                    var $L = <... $P ...>;
+                    ...
+                - pattern-either:
+                    - pattern-inside: $APP.$MAPVERB($ROUTE, ..., (..., $T $P, ...) => { ... })
+                    - patterns:
+                        - pattern-inside: |
+                            $RET $HANDLER(..., $T $P, ...) { ... }
+                        - pattern-inside: |
+                            class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+                - metavariable-regex:
+                    metavariable: $MAPVERB
+                    regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+                - metavariable-regex:
+                    metavariable: $T
+                    regex: ^(string\??|string\[\]\??|StringValues\??|IFormFile\??|IFormFileCollection\??|IFormCollection\??|Stream\??|PipeReader\??)$
           - pattern: $FULL
     pattern-sinks:
       # A file that names a System.IO type, PhysicalFile, or classic ASP.NET MapPath/TransmitFile/
