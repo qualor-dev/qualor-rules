@@ -38,6 +38,7 @@ Entry format:
 - **Progress:**
   - `csharp-engine-1` (`csharp.path-traversal#dotdot-segment`, `csharp.path-traversal#no-separator-segment`, `csharp.path-traversal#containment-ignore-case`, `csharp.ssrf#uri-membership-guard`, `csharp.sql-injection#lambda-in-local`): APPROVED in round 2; merged `9dec6c59..3e88a5c2` (Roslyn `dotnet test` 1012/1012 Debug & Release, `test:docker` green; `zip-slip.cs:745` moved to `reported-todook` in `expectations.yml`).
   - `csharp-1` (`csharp.sql-injection#shared-block-cost`, `csharp.sql-injection#verbatim-allow-list`, `csharp.sql-injection#local-hashset-allow-list`, `csharp.sql-injection#version-scalar`): APPROVED in round 1; merged `4e90a08f..56d77dc5` (14/14 carriers byte-identical; `path-traversal` on `EncodingHelper.cs` 2.11s → 1.60s; Roslyn `dotnet test` 1013/1013 Debug & Release, `test:docker` green).
+  - `csharp-2` (`csharp.sql-injection#method-group-other-class`, `csharp.sql-injection#null-conditional-request`, `csharp.sql-injection#null-coalescing-throw`, `csharp.tls-verification-disabled#test-code-globs`): APPROVED in round 1; merged `34a3d792..d5c841a7` (14/14 carriers byte-identical; 13/13 `paths: exclude` & `test-code:` synced to 18 globs + case-insensitive dir globs in `TestCode.cs`; Roslyn `dotnet test` 1045/1045 Debug & Release, `test:docker` green).
 
 ## 2026-12-03: release 2026.12.1 (`/release-pack`)
 
