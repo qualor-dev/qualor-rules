@@ -45,7 +45,13 @@ namespace ClassicSsrfMvc
             WebRequest.Create(Request.Unvalidated["u"]);
             // ruleid: csharp.ssrf
             WebRequest.Create(Request.UrlReferrer.AbsoluteUri);
+            // ruleid: csharp.ssrf
+            WebRequest.Create("https://" + Request.Url.Authority + "/api");
+            // ruleid: csharp.ssrf
+            WebRequest.Create("https://" + Request.Headers["Host"] + "/api");
 
+            // ok: csharp.ssrf
+            wc.DownloadString("https://api.example.com/hosts/" + Request.Url.Host);
             // ok: csharp.ssrf
             wc.DownloadString("https://api.example.com/items/" + slug);
             // ok: csharp.ssrf

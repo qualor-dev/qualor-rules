@@ -517,3 +517,93 @@ public class LookupConfigureAwaitController : ControllerBase
         return value;
     }
 }
+
+[ApiController]
+[Route("api/request-host")]
+public class RequestHostController : ControllerBase
+{
+    private static readonly HashSet<string> AllowedHosts = new(StringComparer.OrdinalIgnoreCase) { "api.partner.example" };
+    private readonly HttpClient _http;
+
+    public RequestHostController(HttpClient http) => _http = http;
+
+    [HttpGet("mirror")]
+    public async Task<IActionResult> Mirror([FromServices] IHttpContextAccessor accessor)
+    {
+        // ruleid: csharp.ssrf
+        _http.BaseAddress = new Uri("https://" + Request.Host + "/");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync($"https://{Request.Host.Value}/api/items");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + Request.Host.Host + "/status");
+        var host = HttpContext.Request.Host;
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("http://" + host.ToUriComponent() + "/feed");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + Request?.Host + "/api");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + HttpContext?.Request.Host + "/api");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + HttpContext.Request?.Host + "/api");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + accessor.HttpContext?.Request?.Host + "/api");
+        var reqCopy = Request;
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + reqCopy.Host + "/api");
+        var ctxReq = HttpContext.Request;
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + ctxReq.Host.Value + "/api");
+        var optCtxReq = accessor.HttpContext?.Request;
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + optCtxReq?.Host + "/api");
+        // The Host header is also a source of SSRF.
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + Request.Headers.Host + "/api");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync($"https://{Request.Headers["Host"]}{Request.PathBase}/status");
+
+        // Fixed origin or allow-listed host stays safe.
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://api.example.com/hosts/" + Request.Host);
+        // ok: csharp.ssrf
+        await _http.GetStringAsync($"https://api.example.com/h/{Request.Host.Value}");
+        var hostOnly = Request.Host.Host;
+        if (!AllowedHosts.Contains(hostOnly)) return BadRequest();
+        // ok: csharp.ssrf
+        await _http.GetStringAsync($"https://{hostOnly}/status");
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://" + (Request.Host.Port ?? 443) + ".api.example/health");
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://" + Request.Host.HasValue + ".api.example/status");
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://" + (reqCopy.Host.Port ?? 443) + ".api.example/health");
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://" + reqCopy.Host.HasValue + ".api.example/status");
+        var fixedUri = new Uri("https://safe.example/api");
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://" + fixedUri.Host + "/ping");
+        Uri? maybeFixedUri = fixedUri;
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://" + maybeFixedUri?.Host + "/ping");
+        await Relay(HttpContext.Request, accessor.HttpContext?.Request);
+        return Ok();
+    }
+
+    [NonAction]
+    public async Task Relay(HttpRequest req, HttpRequest? optReq)
+    {
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + req.Host + "/api");
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + req?.Host + "/api");
+        if (optReq != null)
+        {
+            // ruleid: csharp.ssrf
+            await _http.GetStringAsync("https://" + optReq.Host + "/api");
+        }
+        // ruleid: csharp.ssrf
+        await _http.GetStringAsync("https://" + optReq?.Host + "/api");
+        // ok: csharp.ssrf
+        await _http.GetStringAsync("https://api.example.com/hosts/" + req.Host.Value);
+    }
+}

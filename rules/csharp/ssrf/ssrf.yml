@@ -27,6 +27,8 @@ rules:
         - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers
         - https://learn.microsoft.com/en-us/aspnet/core/razor-pages/
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest.host
+        - https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.hoststring
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase
         - https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient
@@ -352,6 +354,43 @@ rules:
           - pattern: (HttpPostedFileBase $UPLOAD).InputStream
           - pattern: (HttpPostedFileBase $UPLOAD).ContentType
       # (End of the shared C# source block; the items below are this rule's own.)
+      # ASP.NET Core Request.Host (HostString): unlike open-redirect and xss, where Request.Host is
+      # the request's own origin, building an outgoing request's scheme or host from it is
+      # host-header SSRF. Excludes .Port and .HasValue scalars.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.Host
+              - pattern: Request?.Host
+              - pattern: $CTX.Request.Host
+              - pattern: $CTX?.Request.Host
+              - pattern: $CTX.Request?.Host
+              - pattern: $CTX?.Request?.Host
+              - pattern: (HttpRequest $REQ).Host
+              - pattern: (HttpRequest $REQ)?.Host
+              - pattern: (HttpRequest? $REQ).Host
+              - pattern: (HttpRequest? $REQ)?.Host
+          - pattern-not-inside: $H.Port
+          - pattern-not-inside: $H.HasValue
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.Host
+              - pattern: $REQ?.Host
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $REQ.Host
+                    - pattern: $REQ?.Host
+                - pattern-not-inside: |
+                    var $REQ = $CTX.Request;
+                    ...
+                - pattern-not-inside: |
+                    var $REQ = $CTX?.Request;
+                    ...
+                - pattern-not-inside: |
+                    var $REQ = Request;
+                    ...
+          - pattern-not-inside: $H.Port
+          - pattern-not-inside: $H.HasValue
     pattern-propagators:
       # Shared C# propagators (up to the end comment): text added to a StringBuilder (also later
       # in an Append chain), and

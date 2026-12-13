@@ -31,9 +31,9 @@ Request data means the parameters of controller actions (ASP.NET Core, classic M
 excepted), Razor Pages handlers and Minimal API handlers (strings, string arrays, `StringValues`,
 forms, uploaded files, the body stream, and any parameter bound with `[FromQuery]`, `[FromRoute]`,
 `[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]` or `[AsParameters]`), `[BindProperty]`
-properties, and the request object itself (ASP.NET Core `Request.*`, classic ASP.NET `Request` /
-`HttpContext.Current.Request` / `HttpRequestBase`, `Request["key"]`, `Unvalidated.*`,
-`HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`).
+properties, and the request object itself (ASP.NET Core `Request.*` including `Request.Host`,
+classic ASP.NET `Request` / `HttpContext.Current.Request` / `HttpRequestBase`, `Request["key"]`,
+`Unvalidated.*`, `HttpPostedFile(Base)`, and Web API 2 `ApiController.Request`).
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -141,9 +141,9 @@ cannot finish.
   allow-lists; an equality check or `Enumerable.Contains(...)` called as a static method does
   not, and a variable assigned again after a check still counts as checked.
 - The value of an awaited `GetXxxAsync`, `FindXxxAsync` or `LoadXxxAsync` call on another object
-  (also with `.ConfigureAwait(...)`, a stored record found by an id) is taken for stored data, so a URL
-  saved in it is not reported; such a method that only hands request data back is missed. Without `await`,
-  the looked-up value still counts as request data.
+  (also with `.ConfigureAwait(...)`, a stored record found by an id) is taken for stored data, so
+  a URL saved in it is not reported; such a method that only hands request data back is missed.
+  Without `await`, the looked-up value still counts as request data.
 - A host allow-list check (`if (!AllowedHosts.Contains(uri.Host)) return ...;`) is not
   recognised: the URL is still reported after it.
 - A fixed origin is recognised when it is written in place as the first part of the URL; an origin
@@ -169,6 +169,8 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/route-handlers>
 - <https://learn.microsoft.com/en-us/aspnet/core/razor-pages/>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest>
+- <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequest.host>
+- <https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.hoststring>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequest>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.httprequestbase>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient>
