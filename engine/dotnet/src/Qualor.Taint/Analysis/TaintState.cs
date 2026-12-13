@@ -800,6 +800,84 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
 }
 
 
+/// A callable target held in a local delegate variable or flow capture (lambda, local function, or method group).
+internal sealed record DelegateTarget(IMethodSymbol Method, bool IsLambda, bool IsVirtual, ITypeSymbol? ReceiverType, TaintValue Receiver)
+{
+    public bool SameTarget(DelegateTarget other) =>
+        IsLambda == other.IsLambda && IsVirtual == other.IsVirtual
+        && SymbolEqualityComparer.Default.Equals(Method, other.Method)
+        && SymbolEqualityComparer.Default.Equals(ReceiverType, other.ReceiverType);
+
+    public DelegateTarget Join(DelegateTarget other)
+    {
+        var receiver = Receiver.Join(other.Receiver);
+        return ReferenceEquals(receiver, Receiver) ? this : this with { Receiver = receiver };
+    }
+
+    public bool SameFlow(DelegateTarget other) => SameTarget(other) && Receiver.SameFlow(other.Receiver);
+}
+
+/// The may-point-to set of delegate targets on a branch (bounded to MaxTargets; Open marks any unknown source).
+internal sealed class DelegateSet
+{
+    public const int MaxTargets = 8;
+
+    public static readonly DelegateSet Empty = new(ImmutableArray<DelegateTarget>.Empty, false);
+
+    public static readonly DelegateSet Unknown = new(ImmutableArray<DelegateTarget>.Empty, true);
+
+    public DelegateSet(ImmutableArray<DelegateTarget> targets, bool open)
+    {
+        Targets = targets;
+        Open = open;
+    }
+
+    public ImmutableArray<DelegateTarget> Targets { get; }
+
+    public bool Open { get; }
+
+    public bool IsEmpty => Targets.IsEmpty && !Open;
+
+    public static DelegateSet Of(DelegateTarget target) => new(ImmutableArray.Create(target), false);
+
+    public DelegateSet Join(DelegateSet other)
+    {
+        if (ReferenceEquals(this, other) || other.IsEmpty) return this;
+        if (IsEmpty) return other;
+        var open = Open || other.Open;
+        var targets = Targets;
+        foreach (var o in other.Targets)
+        {
+            var index = -1;
+            for (var i = 0; i < targets.Length; i++)
+                if (targets[i].SameTarget(o)) { index = i; break; }
+            if (index >= 0)
+            {
+                var joined = targets[index].Join(o);
+                if (!ReferenceEquals(joined, targets[index])) targets = targets.SetItem(index, joined);
+            }
+            else if (targets.Length < MaxTargets)
+            {
+                targets = targets.Add(o);
+            }
+            else
+            {
+                open = true;
+            }
+        }
+        return open == Open && targets == Targets ? this : new DelegateSet(targets, open);
+    }
+
+    public bool SameFlow(DelegateSet other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (Open != other.Open || Targets.Length != other.Targets.Length) return false;
+        for (var i = 0; i < Targets.Length; i++)
+            if (!Targets[i].SameFlow(other.Targets[i])) return false;
+        return true;
+    }
+}
+
 /// The abstract state at a program point: a map from what holds a value (a local, a parameter, a field by symbol, a
 /// flow capture of the control-flow graph by its CaptureId) to its TaintValue; an absent key is clean.
 ///
@@ -826,13 +904,41 @@ internal sealed class TaintState
 
     private ImmutableDictionary<object, ObjSet> _points = NoPoints;
 
+    private static readonly ImmutableDictionary<object, DelegateSet> NoDelegates = ImmutableDictionary.Create<object, DelegateSet>(SymbolOrCapture.Comparer);
+
+    private ImmutableDictionary<object, DelegateSet> _delegates = NoDelegates;
+
     public TaintState() { }
 
-    private TaintState(object? root, ImmutableArray<MemberFact> facts, ImmutableDictionary<object, ObjSet> points)
+    private TaintState(object? root, ImmutableArray<MemberFact> facts, ImmutableDictionary<object, ObjSet> points, ImmutableDictionary<object, DelegateSet> delegates)
     {
         _root = root;
         _facts = facts;
         _points = points;
+        _delegates = delegates;
+    }
+
+    public IEnumerable<KeyValuePair<object, DelegateSet>> Delegates => _delegates;
+
+    public DelegateSet DelegatesOf(object key) => _delegates.Count == 0 ? DelegateSet.Empty : _delegates.TryGetValue(key, out var d) ? d : DelegateSet.Empty;
+
+    public void SetDelegates(object key, DelegateSet value)
+    {
+        if (value.IsEmpty)
+        {
+            if (_delegates.Count > 0) _delegates = _delegates.Remove(key);
+            return;
+        }
+        if (_delegates.TryGetValue(key, out var old) && old.SameFlow(value)) return;
+        _delegates = _delegates.SetItem(key, value);
+    }
+
+    public void AddDelegates(object key, DelegateSet value)
+    {
+        if (value.IsEmpty) return;
+        var old = DelegatesOf(key);
+        var joined = old.Join(value);
+        if (!joined.SameFlow(old)) _delegates = _delegates.SetItem(key, joined);
     }
 
     /// Whether a fact holds a strong update (Identity skips its scan otherwise).
@@ -923,7 +1029,7 @@ internal sealed class TaintState
         if (!joined.SameTaint(old.Value)) _root = TaintMap.Set(_root, new TaintMap.Entry(key, hash, joined), 0);
     }
 
-    public TaintState Clone() => new(_root, _facts, _points);
+    public TaintState Clone() => new(_root, _facts, _points, _delegates);
 
     /// Joins `other` into this state; true when this state changed (in the lattice: a value rose or a member fact or a
     /// points-to fact was lost or grew).
@@ -951,6 +1057,19 @@ internal sealed class TaintState
                 _points = met;
                 changed = true;
             }
+        }
+        if ((_delegates.Count > 0 || other._delegates.Count > 0) && !ReferenceEquals(_delegates, other._delegates))
+        {
+            var joined = _delegates;
+            foreach (var (key, theirs) in other._delegates)
+            {
+                var mine = joined.TryGetValue(key, out var cur) ? cur : DelegateSet.Empty;
+                var merged = mine.Join(theirs);
+                if (merged.SameFlow(mine)) continue;
+                joined = joined.SetItem(key, merged);
+                changed = true;
+            }
+            _delegates = joined;
         }
         return changed;
     }

@@ -483,6 +483,8 @@ internal sealed partial class MethodAnalyzer
                 RecordCaptured(capture.Value, value);
                 if (state.HasFacts) state.Forget(p => SymbolOrCapture.Comparer.Equals(p.Root, capture.Id));
                 state.Set(capture.Id, value);
+                if (IsDelegateType(capture.Type) || IsDelegateType(Unwrapped(capture.Value).Type))
+                    state.SetDelegates(capture.Id, ResolveDelegates(capture.Value, state, evaluateReceiver: true));
                 RecordIdentity(capture.Id, capture.Value.Type, value, state);
                 if (endsWithSep) MarkEndsWithSeparator(capture.Id, state);
                 return TaintValue.Clean;
@@ -493,7 +495,10 @@ internal sealed partial class MethodAnalyzer
                 var endsWithSep = Containments().Length > 0 && assignment.Type?.SpecialType == SpecialType.System_String
                     && ValueEndsWithSeparator(assignment.Value, state);
                 var value = Value(assignment.Value, state);
-                Assign(assignment.Target, value, state, assignment);
+                var delegates = IsDelegateType(assignment.Type) || IsDelegateType(Unwrapped(assignment.Value).Type)
+                    ? ResolveDelegates(assignment.Value, state, evaluateReceiver: true)
+                    : null;
+                Assign(assignment.Target, value, state, assignment, delegates);
                 if (endsWithSep && VariableSymbol(assignment.Target) is { } sym) MarkEndsWithSeparator(sym, state);
                 return value;
             }
@@ -501,18 +506,31 @@ internal sealed partial class MethodAnalyzer
             {
                 var endsWithSep = Containments().Length > 0 && compound.OperatorKind == BinaryOperatorKind.Add
                     && compound.Type?.SpecialType == SpecialType.System_String && AppendsSeparator(compound.Value);
+                var delegates = compound.OperatorKind == BinaryOperatorKind.Add && IsDelegateType(compound.Type)
+                    ? ResolveDelegates(compound.Target, state, evaluateReceiver: false)
+                        .Join(ResolveDelegates(compound.Value, state, evaluateReceiver: true))
+                    : null;
                 var current = Read(compound.Target, state);
-                var value = current.Join(Value(compound.Value, state));
-                if (compound.Type is { } type && _ctx.Sources.IsScalar(type)) value = TaintValue.Clean;
-                Assign(compound.Target, value, state, compound);
+                var rhs = Value(compound.Value, state);
+                var value = current.Join(rhs);
+                if (compound.Type is { } type && _ctx.Sources.IsScalar(type))
+                {
+                    value = TaintValue.Clean;
+                    rhs = TaintValue.Clean;
+                }
+                Assign(compound.Target, value, state, compound, delegates, rhs);
                 if (endsWithSep && VariableSymbol(compound.Target) is { } sym) MarkEndsWithSeparator(sym, state);
                 return value;
             }
             case ICoalesceAssignmentOperation coalesce:
             {
                 // The CFG lowers `??=` into captures and a simple assignment; this is for an operation tree left whole.
+                var delegates = IsDelegateType(coalesce.Type)
+                    ? ResolveDelegates(coalesce.Target, state, evaluateReceiver: false)
+                        .Join(ResolveDelegates(coalesce.Value, state, evaluateReceiver: true))
+                    : null;
                 var value = Read(coalesce.Target, state).Join(Value(coalesce.Value, state));
-                Assign(coalesce.Target, value, state, coalesce);
+                Assign(coalesce.Target, value, state, coalesce, delegates);
                 return value;
             }
             case IDeconstructionAssignmentOperation deconstruction:
@@ -531,7 +549,11 @@ internal sealed partial class MethodAnalyzer
                 var endsWithSep = Containments().Length > 0 && declarator.Symbol.Type.SpecialType == SpecialType.System_String
                     && declarator.Initializer != null && ValueEndsWithSeparator(declarator.Initializer.Value, state);
                 var value = Value(declarator.Initializer?.Value, state);
-                SetLocal(declarator.Symbol, Named(LocalValue(declarator.Symbol, value), declarator, declarator.Symbol.Name), state);
+                var delegates = declarator.Initializer != null
+                    && (IsDelegateType(declarator.Symbol.Type) || IsDelegateType(Unwrapped(declarator.Initializer.Value).Type))
+                    ? ResolveDelegates(declarator.Initializer.Value, state, evaluateReceiver: true)
+                    : null;
+                SetLocal(declarator.Symbol, Named(LocalValue(declarator.Symbol, value), declarator, declarator.Symbol.Name), state, delegates);
                 if (endsWithSep) MarkEndsWithSeparator(declarator.Symbol, state);
                 return TaintValue.Clean;
             }
@@ -962,13 +984,22 @@ internal sealed partial class MethodAnalyzer
 
     /// A strong update of a local or parameter (a captured one is also a captured write of this body); the objects and
     /// members it now holds are its facts (Task 27).
-    private void SetLocal(ISymbol symbol, TaintValue value, TaintState state)
+    private void SetLocal(ISymbol symbol, TaintValue value, TaintState state, DelegateSet? delegates = null, TaintValue? captured = null)
     {
         ForgetRoot(symbol, state);
         state.Set(symbol, value);
-        _body.Assigned(symbol, value);
+        _body.Assigned(symbol, captured ?? value);
+        if (delegates != null)
+        {
+            state.SetDelegates(symbol, delegates);
+            _body.AssignedDelegates(symbol, delegates);
+        }
+        else if (IsDelegateType(symbol is ILocalSymbol l ? l.Type : (symbol as IParameterSymbol)?.Type))
+        {
+            state.SetDelegates(symbol, DelegateSet.Unknown);
+        }
         if (symbol is ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None })
-            RecordIdentity(symbol, symbol is ILocalSymbol l ? l.Type : ((IParameterSymbol)symbol).Type, value, state);
+            RecordIdentity(symbol, symbol is ILocalSymbol l2 ? l2.Type : ((IParameterSymbol)symbol).Type, value, state);
     }
 
     // ---- Objects and strong updates (Task 27, decision R-8) ----
@@ -1209,25 +1240,29 @@ internal sealed partial class MethodAnalyzer
         _ => Value(target, state),
     };
 
-    private void Assign(IOperation target, TaintValue value, TaintState state, IOperation assignment)
+    private void Assign(IOperation target, TaintValue value, TaintState state, IOperation assignment, DelegateSet? delegates = null, TaintValue? captured = null)
     {
         switch (target)
         {
             case ILocalReferenceOperation local:
-                SetLocal(local.Local, Named(value, assignment, local.Local.Name), state);
+                SetLocal(local.Local, Named(value, assignment, local.Local.Name), state, delegates,
+                    captured == null ? null : Named(captured, assignment, local.Local.Name));
                 break;
             case IParameterReferenceOperation parameter:
-                SetLocal(parameter.Parameter, Named(value, assignment, parameter.Parameter.Name), state);
+                SetLocal(parameter.Parameter, Named(value, assignment, parameter.Parameter.Name), state, delegates,
+                    captured == null ? null : Named(captured, assignment, parameter.Parameter.Name));
                 break;
             case IFlowCaptureReferenceOperation capture:
             {
                 state.Set(capture.Id, value);
+                if (delegates != null) state.SetDelegates(capture.Id, delegates);
+                else if (IsDelegateType(capture.Type)) state.SetDelegates(capture.Id, DelegateSet.Unknown);
                 RecordIdentity(capture.Id, capture.Type, value, state);
                 // An lvalue capture: the CFG spilled the assignment's target; assign the variable itself.
                 if (!_captured.TryGetValue(capture.Id, out var targets)) break;
                 if (targets.Count == 1)
                 {
-                    if (IsVariable(targets[0])) Assign(targets[0], value, state, assignment);
+                    if (IsVariable(targets[0])) Assign(targets[0], value, state, assignment, delegates, captured);
                 }
                 else
                 {
@@ -1942,11 +1977,60 @@ internal sealed partial class MethodAnalyzer
 
         if (method.MethodKind == MethodKind.DelegateInvoke)
         {
-            // The delegate's value (what its lambdas return) and the arguments reach the result.
-            var through = Through(operation, method, all);
-            result = result.Join(through);
-            foreach (var i in inputs)
-                if (i.RefKind is RefKind.Out or RefKind.Ref) Assign(i.Operation, through, state, i.Operation);
+            var resolved = instance != null ? ResolveDelegates(instance, state, evaluateReceiver: false) : DelegateSet.Empty;
+            if (!resolved.Targets.IsEmpty)
+            {
+                var singleKnown = !resolved.Open && resolved.Targets.Length == 1;
+                var args = Arguments(TaintValue.Clean, inputs);
+                foreach (var d in resolved.Targets)
+                {
+                    if (d.IsLambda)
+                    {
+                        if (_body.LambdaBody(d.Method) is { } lambdaBody)
+                            result = result.Join(Apply(lambdaBody, operation, d.Method, args, null, inputs, false, state, exits: singleKnown));
+                        continue;
+                    }
+                    foreach (var hit in _ctx.Sinks.Sinks(d.Method, Access.Call))
+                    {
+                        if (!SinkFinder.TypeArgsFit(hit.Sink, d.Method)) continue;
+                        foreach (var i in inputs)
+                            if (i.Ordinal >= 0 && i.Ordinal < d.Method.Parameters.Length && i.Value.Any
+                                && SinkFinder.IsSinkArgument(hit.Sink, d.Method.Parameters[i.Ordinal]))
+                                ConditionalSink(hit, operation, i, d.Method, state);
+                    }
+                    var tResult = TaintValue.Clean;
+                    var mgTargets = _body.Targets(d.Method, d.IsVirtual, d.ReceiverType);
+                    var mgArgs = Arguments(d.Receiver, inputs);
+                    foreach (var t in mgTargets)
+                    {
+                        switch (t.Kind)
+                        {
+                            case TargetKind.Body:
+                                tResult = tResult.Join(Apply(t.Body!, operation, d.Method, mgArgs, null, inputs, false, state,
+                                    exits: singleKnown && mgTargets.Count == 1, kind: t.StepKind));
+                                break;
+                            case TargetKind.External:
+                                var ext = External(t.Method, operation, inputs, d.Receiver, null, false, all, TaintValue.Clean, state);
+                                tResult = tResult.Join(t.Fallback ? ThroughFallback(t, operation, d.Method, ext) : ext);
+                                break;
+                            default:
+                                tResult = tResult.Join(Through(operation, d.Method, all.WithoutIdentity(), t.StepKind));
+                                break;
+                        }
+                    }
+                    if (tResult.Any)
+                        tResult = tResult.CleanedFor(_ctx.Sinks.Sanitizes(d.Method, Access.Call)).CleanedFor(_ctx.Sinks.SanitizesByName(d.Method));
+                    result = result.Join(tResult);
+                }
+            }
+            if (resolved.Targets.IsEmpty || resolved.Open)
+            {
+                // Unknown delegate targets fallback: the delegate's and arguments' taint reach the result.
+                var through = Through(operation, method, all);
+                result = result.Join(through);
+                foreach (var i in inputs)
+                    if (i.RefKind is RefKind.Out or RefKind.Ref) Assign(i.Operation, through, state, i.Operation);
+            }
         }
         else
         {
@@ -2260,6 +2344,13 @@ internal sealed partial class MethodAnalyzer
             foreach (var i in inputs)
                 if (i.Ordinal == ordinal && i.RefKind is RefKind.Ref or RefKind.Out) Assign(i.Operation, v, state, i.Operation);
         }
+        foreach (var (capturedSymbol, symbolic) in s.CapturedWrites)
+        {
+            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind);
+            if (!v.Any) continue;
+            state.Add(capturedSymbol, v);
+            _body.Assigned(capturedSymbol, v);
+        }
         return result;
     }
 
@@ -2349,51 +2440,130 @@ internal sealed partial class MethodAnalyzer
     /// round 1 of Task 23, I1: the compiled form of a query with two `from` clauses).
     private void HigherOrder(Input[] inputs, TaintValue receiver, TaintState state, IMethodSymbol? definition = null)
     {
+        var resolved = new DelegateSet[inputs.Length];
         var any = false;
-        foreach (var i in inputs) if (DelegateOf(i.Operation) != null) any = true;
+        for (var k = 0; k < inputs.Length; k++)
+        {
+            var set = DelegateTargetOf(inputs[k].Operation, state);
+            resolved[k] = set;
+            if (!set.Targets.IsEmpty) any = true;
+        }
         if (!any) return;
         var others = receiver;
-        foreach (var i in inputs)
-            if (i.RefKind != RefKind.Out && DelegateOf(i.Operation) == null) others = others.Join(i.Value);
+        for (var k = 0; k < inputs.Length; k++)
+            if (inputs[k].RefKind != RefKind.Out && resolved[k].Targets.IsEmpty) others = others.Join(inputs[k].Value);
         var (collection, resultSelector) = definition == null ? (-1, -1) : SelectManyPair(definition);
         var outer = others;
         for (var k = 0; k < inputs.Length; k++)
         {
+            if (resolved[k].Targets.IsEmpty) continue;
             others = outer;
             if (inputs[k].Ordinal == resultSelector)
                 foreach (var c in inputs) if (c.Ordinal == collection) others = others.Join(c.Value);
-            switch (DelegateOf(inputs[k].Operation))
+            foreach (var target in resolved[k].Targets)
             {
-                case IFlowAnonymousFunctionOperation lambda:
+                if (target.IsLambda)
                 {
-                    // Task 35: a documented signature of .NET's binds each parameter to what the member passes it.
-                    var binding = definition != null && inputs[k].Parameter is { } given ? DelegateBinding(definition, given) : null;
-                    if (binding == null || binding.Length != lambda.Symbol.Parameters.Length)
-                    {
-                        _body.Seed(lambda.Symbol, others);
-                        break;
-                    }
-                    for (var j = 0; j < binding.Length; j++) _body.Seed(lambda.Symbol, binding[j] is { } sources ? Bound(sources, inputs, receiver) : others, j);
-                    break;
+                    SeedLambda(target.Method, inputs[k].Parameter, inputs, receiver, others, definition);
+                    continue;
                 }
-                case IMethodReferenceOperation reference:
+                var instance = target.Receiver;
+                var value = TaintValue.Clean;
+                foreach (var t in _body.Targets(target.Method, target.IsVirtual, target.ReceiverType))
                 {
-                    // Its value is what the method returns given them (also with clean inputs: what it reads itself); an
-                    // external method passes them unless it returns a scalar, cleaned as its sanitizers clean (Task 23).
-                    var instance = Value(reference.Instance, state);
-                    var value = TaintValue.Clean;
-                    foreach (var target in _body.Targets(reference.Method, reference.IsVirtual, reference.Instance?.Type))
-                    {
-                        value = value.Join(target.Kind == TargetKind.Body
-                            ? Apply(target.Body!, inputs[k].Operation, reference.Method, slot => slot == -1 ? instance : others, reference.Instance, Array.Empty<Input>(), false, state, kind: target.StepKind)
-                            : _ctx.Sources.IsScalar(reference.Method.ReturnType) || !others.Any ? TaintValue.Clean
-                            : ThroughFallback(target, inputs[k].Operation, reference.Method,
-                                others.CleanedFor(_ctx.Sinks.Sanitizes(reference.Method, Access.Call)).CleanedFor(_ctx.Sinks.SanitizesByName(reference.Method))));
-                    }
-                    inputs[k] = inputs[k] with { Value = inputs[k].Value.Join(value) };
-                    break;
+                    value = value.Join(t.Kind == TargetKind.Body
+                        ? Apply(t.Body!, inputs[k].Operation, target.Method, slot => slot == -1 ? instance : others, null, Array.Empty<Input>(), false, state, kind: t.StepKind)
+                        : _ctx.Sources.IsScalar(target.Method.ReturnType) || !others.Any ? TaintValue.Clean
+                        : ThroughFallback(t, inputs[k].Operation, target.Method,
+                            others.CleanedFor(_ctx.Sinks.Sanitizes(target.Method, Access.Call)).CleanedFor(_ctx.Sinks.SanitizesByName(target.Method))));
                 }
+                inputs[k] = inputs[k] with { Value = inputs[k].Value.Join(value) };
             }
+        }
+    }
+
+    private void SeedLambda(IMethodSymbol lambda, IParameterSymbol? given, Input[] inputs, TaintValue receiver, TaintValue others, IMethodSymbol? definition)
+    {
+        // Task 35: a documented signature of .NET's binds each parameter to what the member passes it.
+        var binding = definition != null && given != null ? DelegateBinding(definition, given) : null;
+        if (binding == null || binding.Length != lambda.Parameters.Length)
+        {
+            _body.Seed(lambda, others);
+            return;
+        }
+        for (var j = 0; j < binding.Length; j++) _body.Seed(lambda, binding[j] is { } sources ? Bound(sources, inputs, receiver) : others, j);
+    }
+
+    private DelegateSet DelegateTargetOf(IOperation operation, TaintState state) =>
+        DelegateOf(operation) is { } inline
+            ? ResolveDelegates(inline, state, evaluateReceiver: true)
+            : IsDelegateType(operation.Type) || IsDelegateType(Unwrapped(operation).Type)
+                ? ResolveDelegates(operation, state, evaluateReceiver: false)
+                : DelegateSet.Empty;
+
+    private static bool IsDelegateType(ITypeSymbol? type) =>
+        type != null && (type.TypeKind == TypeKind.Delegate || SymbolMatch.MetadataName(type) is "System.Delegate" or "System.MulticastDelegate");
+
+    private DelegateSet ResolveDelegates(IOperation? op, TaintState state, bool evaluateReceiver, int depth = 0)
+    {
+        if (op == null || depth > 8) return DelegateSet.Empty;
+        while (op is IConversionOperation or IDelegateCreationOperation)
+            op = op is IConversionOperation c ? c.Operand : ((IDelegateCreationOperation)op).Target;
+        switch (op)
+        {
+            case ILiteralOperation { ConstantValue: { HasValue: true, Value: null } }:
+            case IDefaultValueOperation:
+                return DelegateSet.Empty;
+            case IFlowAnonymousFunctionOperation lambda:
+                return DelegateSet.Of(new DelegateTarget(lambda.Symbol, true, false, null, TaintValue.Clean));
+            case IAnonymousFunctionOperation anon:
+                return DelegateSet.Of(new DelegateTarget(anon.Symbol, true, false, null, TaintValue.Clean));
+            case IMethodReferenceOperation reference:
+            {
+                var receiver = reference.Instance == null ? TaintValue.Clean
+                    : evaluateReceiver ? Value(reference.Instance, state)
+                    : _operands.TryGetValue(reference.Instance.Syntax, out var cached) ? cached : TaintValue.Clean;
+                return DelegateSet.Of(new DelegateTarget(reference.Method, false, reference.IsVirtual, reference.Instance?.Type, receiver));
+            }
+            case ILocalReferenceOperation { Local.RefKind: RefKind.None } local:
+                return LookupDelegates(local.Local, local.Type);
+            case IParameterReferenceOperation { Parameter.RefKind: RefKind.None } param:
+                return LookupDelegates(param.Parameter, param.Type);
+            case IFlowCaptureReferenceOperation capture:
+            {
+                var d = state.DelegatesOf(capture.Id);
+                return !d.IsEmpty ? d : IsDelegateType(capture.Type) ? DelegateSet.Unknown : DelegateSet.Empty;
+            }
+            case IConditionalOperation cond:
+                return ResolveDelegates(cond.WhenTrue, state, evaluateReceiver, depth + 1)
+                    .Join(ResolveDelegates(cond.WhenFalse, state, evaluateReceiver, depth + 1));
+            case ICoalesceOperation coal:
+                return ResolveDelegates(coal.Value, state, evaluateReceiver, depth + 1)
+                    .Join(ResolveDelegates(coal.WhenNull, state, evaluateReceiver, depth + 1));
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } add when IsDelegateType(add.Type):
+                return ResolveDelegates(add.LeftOperand, state, evaluateReceiver, depth + 1)
+                    .Join(ResolveDelegates(add.RightOperand, state, evaluateReceiver, depth + 1));
+            case IInvocationOperation { TargetMethod: { Name: "Combine" or "CombineImpl", ContainingType: { } ct } } comb
+                when SymbolMatch.MetadataName(ct) is "System.Delegate" or "System.MulticastDelegate":
+            {
+                var combined = DelegateSet.Empty;
+                foreach (var a in comb.Arguments)
+                {
+                    if (a.Value is IArrayCreationOperation { Initializer: { } init })
+                        foreach (var el in init.ElementValues) combined = combined.Join(ResolveDelegates(el, state, evaluateReceiver, depth + 1));
+                    else
+                        combined = combined.Join(ResolveDelegates(a.Value, state, evaluateReceiver, depth + 1));
+                }
+                return combined;
+            }
+            default:
+                return IsDelegateType(op.Type) ? DelegateSet.Unknown : DelegateSet.Empty;
+        }
+
+        DelegateSet LookupDelegates(ISymbol symbol, ITypeSymbol? type)
+        {
+            var d = state.DelegatesOf(symbol).Join(_body.CapturedDelegates(symbol));
+            return !d.IsEmpty ? d : IsDelegateType(type) ? DelegateSet.Unknown : DelegateSet.Empty;
         }
     }
 

@@ -1144,7 +1144,8 @@ false positives (FP) or misses (FN) there.
   `SelectMany`'s result selector also gets the collection selector's elements (two `from` clauses); the other operators
   (`Where`, `OrderBy`, `Take`, `Distinct`, ...) pass the source on. A selector that is a delegate parameter, a field or
   a local (ruling R-E23: `Map(xs, n => Encode(n))` through a helper's `Select(f)` is reported), `Queryable`'s operators,
-  and the result selectors of `GroupBy`, `Join`, `Zip` and `Aggregate` keep the source sequence (FP). A lambda's
+  and the result selectors of `GroupBy`, `Join`, `Zip` and `Aggregate` keep the source sequence (FP) for its projection
+  output; sinks inside a local selector still report. A lambda's
   parameters are seeded alike: the outer element of a two-`from` query takes the inner elements' data too (FP).
 - Delegate parameters (Task 35): a lambda given to a member of .NET gets in each parameter what the member's documented
   signature passes there (learn.microsoft.com, the API reference of each type), no longer the join of the call's
@@ -1160,7 +1161,9 @@ false positives (FP) or misses (FN) there.
   - `TaskFactory.StartNew` given a `state`: the state; `Task.ContinueWith`: the task and its `state` (`Task.Run`'s
     delegates take no parameter).
   Every other member, a method group, and a parameter the list leaves open (Aggregate's accumulator, the result selectors
-  of GroupBy and SelectMany) keep the join, as before.
+  of GroupBy and SelectMany) keep the join, as before. A lambda, local function, or method group held in a local or
+  flow capture (assignments, branches, copies, and `+=`) is resolved and seeded the same way when passed to a call or
+  invoked directly (`f(arg)`, `f.Invoke(arg)`, `f?.Invoke(arg)`).
 - Lookups by a request key (ruling R-E18, narrowing R-E9; since Task 23): the key's taint reaches what a lookup finds
   only when it can carry an injection by itself (a string, a number, a sequence of them: `key:` in `propagators.yml`).
   Cost: a record found by a request key (a settings or tenant object, an entity, a content item) whose string field

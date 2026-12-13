@@ -439,8 +439,12 @@ internal sealed class SummaryComputer
             var run = new BodyRun(this, unit, body);
             var entry = new TaintState();
             if (enclosing != null)
+            {
                 foreach (var (key, value) in enclosing.Entries)
                     if (key is ISymbol) entry.Set(key, value);
+                foreach (var (key, delegates) in enclosing.Delegates)
+                    if (key is ISymbol) entry.SetDelegates(key, delegates);
+            }
             var symbolic = IsSymbolic(body);
             if (body.Symbol is { } method)
             {
@@ -459,7 +463,7 @@ internal sealed class SummaryComputer
                         value = value.Join(seed);
                         if (unit.LambdaSeeds.TryGetValue((SymbolKeys.Of(method), p.Ordinal), out var own)) value = value.Join(own);
                     }
-                    else if (p.RefKind != RefKind.Out) value = value.Join(TaintValue.Param(body.Id, p.Ordinal));
+                    if (p.RefKind != RefKind.Out) value = value.Join(TaintValue.Param(body.Id, p.Ordinal));
                     if (value.Any) entry.Set(p, value);
                     if (!body.IsLambda && EntryObjects(body, p, symbolic) is { } objects) entry.SetPointsTo(p, objects);
                 }
@@ -494,11 +498,14 @@ internal sealed class SummaryComputer
             {
                 var key = SymbolKeys.Of(body.Symbol!);
                 var old = unit.LambdaReturns.TryGetValue(key, out var r) ? r : TaintValue.Clean;
-                var joined = old.Join(analyzer.ReturnValue);
+                var lambdaReturn = analyzer.ReturnValue;
+                if (lambdaReturn.Labels.Any(l => l.Owner == body.Id))
+                    lambdaReturn = lambdaReturn with { Labels = lambdaReturn.Labels.Where(l => l.Owner != body.Id).ToImmutableArray() };
+                var joined = old.Join(lambdaReturn);
                 if (!joined.SameFlow(old)) changed = true;
                 unit.LambdaReturns[key] = joined;
             }
-            if (run.CapturedChanged) changed = true;
+            if (run.CapturedChanged || run.SeedChanged) changed = true;
             _analysed.Add(body.Id);
             if (!analyzer.Complete) Incomplete ??= $"iteration cap in {(body.Symbol == null ? UnitName(unit) : _ctx.Name(body.Symbol))}";
         }
@@ -708,6 +715,8 @@ internal sealed class SummaryComputer
 
         public bool CapturedChanged { get; private set; }
 
+        public bool SeedChanged { get; private set; }
+
         private AnalysisContext Ctx => _computer._ctx;
 
         /// The value of a local or parameter: its state joined with what the unit's lambdas and local functions write to
@@ -719,18 +728,46 @@ internal sealed class SummaryComputer
             return written.Any ? value.Join(written) : value;
         }
 
+        public DelegateSet CapturedDelegates(ISymbol symbol) =>
+            _unit.HasCapturedDelegates && _unit.CapturedDelegates.TryGetValue(symbol, out var d) ? d : DelegateSet.Empty;
+
+        public void AssignedDelegates(ISymbol symbol, DelegateSet delegates)
+        {
+            if (!_body.Nested || delegates.IsEmpty) return;
+            if (SymbolEqualityComparer.Default.Equals(symbol.ContainingSymbol, _body.Symbol)) return;
+            var old = _unit.CapturedDelegates.TryGetValue(symbol, out var d) ? d : DelegateSet.Empty;
+            var joined = old.Join(delegates);
+            if (joined.SameFlow(old)) return;
+            _unit.CapturedDelegates[symbol] = joined;
+            _unit.HasCapturedDelegates = true;
+            CapturedChanged = true;
+        }
+
         /// A local or parameter was assigned (or written into): a captured variable of an enclosing body records it.
         public void Assigned(ISymbol symbol, TaintValue value)
         {
             if (!_body.Nested || !value.Any) return;
             if (SymbolEqualityComparer.Default.Equals(symbol.ContainingSymbol, _body.Symbol)) return;
+            var own = false;
+            var other = value;
+            if (value.Labels.Any(l => l.Owner == _body.Id))
+            {
+                own = true;
+                other = value with { Labels = value.Labels.Where(l => l.Owner != _body.Id).ToImmutableArray() };
+            }
+            if (own) _computer.Builder(_body.Id).AddCapturedWrite(symbol, value);
+            if (!other.Any) return;
             var old = _unit.CapturedWrites.Get(symbol);
-            var joined = old.Join(value);
+            var joined = old.Join(other);
             if (joined.SameFlow(old)) return;
             _unit.CapturedWrites.Set(symbol, joined);
             _unit.HasCapturedWrites = true;
             CapturedChanged = true;
         }
+
+        /// The Body corresponding to a lambda declared in this unit.
+        public Body? LambdaBody(IMethodSymbol lambda) =>
+            lambda.MethodKind == MethodKind.AnonymousFunction ? _computer._graph.Nested(_unit, lambda) : null;
 
         /// What a lambda returns (its value as a delegate).
         public TaintValue LambdaReturn(IMethodSymbol lambda) =>
@@ -743,7 +780,17 @@ internal sealed class SummaryComputer
             if (!value.Any) return;
             value = value.WithoutIdentity();
             var key = ordinal < 0 ? SymbolKeys.Of(lambda) : (SymbolKeys.Of(lambda), ordinal);
-            _unit.LambdaSeeds[key] = _unit.LambdaSeeds.TryGetValue(key, out var old) ? old.Join(value) : value;
+            if (_unit.LambdaSeeds.TryGetValue(key, out var old))
+            {
+                var joined = old.Join(value);
+                if (joined.SameFlow(old)) return;
+                _unit.LambdaSeeds[key] = joined;
+            }
+            else
+            {
+                _unit.LambdaSeeds[key] = value;
+            }
+            SeedChanged = true;
         }
 
         /// The targets of a call or accessor (Dispatch), as bodies, auto-property accessors, opaque or external members.
@@ -763,7 +810,9 @@ internal sealed class SummaryComputer
 
         private Target TargetOf(IMethodSymbol method)
         {
-            var body = method.MethodKind == MethodKind.LocalFunction ? _computer._graph.Nested(_unit, method) : _computer._graph.BodyOf(method);
+            var body = method.MethodKind is MethodKind.LocalFunction or MethodKind.AnonymousFunction
+                ? _computer._graph.Nested(_unit, method)
+                : _computer._graph.BodyOf(method);
             if (body != null) return new Target(TargetKind.Body, method, body);
             if (!SymbolKeys.InSource(method)) return new Target(TargetKind.External, method, null);
             if (method.AssociatedSymbol is IPropertySymbol property && Heap.IsAutoProperty(property)) return new Target(TargetKind.Auto, method, null);

@@ -108,6 +108,9 @@ internal sealed record CallEffect(int Slot, Body Callee, int CalleeSlot, Immutab
 ///   outside the component which strong updates the call may end.
 internal sealed class BodySummary
 {
+    public static readonly ImmutableDictionary<ISymbol, TaintValue> EmptySymbols =
+        ImmutableDictionary.Create<ISymbol, TaintValue>(SymbolEqualityComparer.Default);
+
     public static readonly BodySummary Empty = new();
 
     public TaintValue Return { get; init; } = TaintValue.Bottom;
@@ -115,6 +118,9 @@ internal sealed class BodySummary
     public TaintValue ToThis { get; init; } = TaintValue.Clean;
 
     public ImmutableDictionary<int, TaintValue> Refs { get; init; } = ImmutableDictionary<int, TaintValue>.Empty;
+
+    /// What a nested lambda or local function wrote into an enclosing body's variable from its own parameters.
+    public ImmutableDictionary<ISymbol, TaintValue> CapturedWrites { get; init; } = EmptySymbols;
 
     /// The text the body's returned strings are known to have, a Hole (MethodAnalyzer.Hole) standing for any text; a
     /// lone Hole when nothing is known, null when no return has been seen (or the body returns no string).
@@ -169,13 +175,13 @@ internal sealed class BodySummary
     public ImmutableDictionary<int, TaintValue>? Exits { get; init; }
 
     /// No local effect: a call site gets nothing back (a generic helper's view model aside, which the call site writes).
-    public bool NoLocalEffects => !Return.Any && !ToThis.Any && Refs.IsEmpty && !Return.KnowsIdentity && ObjWrites.IsEmpty && (ParamExit == null || ParamExit.IsEmpty);
+    public bool NoLocalEffects => !Return.Any && !ToThis.Any && Refs.IsEmpty && CapturedWrites.IsEmpty && !Return.KnowsIdentity && ObjWrites.IsEmpty && (ParamExit == null || ParamExit.IsEmpty);
 
-    public bool IsEmpty => NoTaint && ReturnText == null && ParamExit == null && !Return.KnowsIdentity && TopWrites == null && Escapes.IsEmpty && ObjWrites.IsEmpty
+    public bool IsEmpty => NoTaint && CapturedWrites.IsEmpty && ReturnText == null && ParamExit == null && !Return.KnowsIdentity && TopWrites == null && Escapes.IsEmpty && ObjWrites.IsEmpty
         && Guards == null && Exits == null;
 
     /// No effect on taint at all (the public view lists only the bodies that have one).
-    public bool NoTaint => !Return.Any && !ToThis.Any && Refs.IsEmpty && ObjWrites.IsEmpty && Sinks.IsEmpty && Calls.IsEmpty && Heap.IsEmpty && RequestHeap.IsEmpty;
+    public bool NoTaint => !Return.Any && !ToThis.Any && Refs.IsEmpty && CapturedWrites.IsEmpty && ObjWrites.IsEmpty && Sinks.IsEmpty && Calls.IsEmpty && Heap.IsEmpty && RequestHeap.IsEmpty;
 
     /// The text two sets of strings both start with: the common start of the two texts, followed by a Hole where they
     /// differ (a Hole in either ends the common part); null is no string at all.
@@ -195,6 +201,8 @@ internal sealed class BodySummary
         if (IsEmpty) return other;
         var refs = Refs;
         foreach (var (k, v) in other.Refs) refs = refs.SetItem(k, refs.TryGetValue(k, out var old) ? old.Join(v) : v);
+        var captured = CapturedWrites;
+        foreach (var (k, v) in other.CapturedWrites) captured = captured.SetItem(k, captured.TryGetValue(k, out var old) ? old.Join(v) : v);
         var sinks = Sinks;
         foreach (var (k, v) in other.Sinks)
         {
@@ -229,6 +237,7 @@ internal sealed class BodySummary
             Return = Return.Join(other.Return),
             ToThis = ToThis.Join(other.ToThis),
             Refs = refs,
+            CapturedWrites = captured,
             Sinks = sinks,
             Calls = calls,
             Heap = heap,
@@ -321,7 +330,7 @@ internal sealed class BodySummary
         if (slots.Count == MemberSlots.Length && slots.SequenceEqual(MemberSlots)) return this;
         return new BodySummary
         {
-            Return = Return, ToThis = ToThis, Refs = Refs, Sinks = Sinks, Calls = Calls, Heap = Heap, RequestHeap = RequestHeap,
+            Return = Return, ToThis = ToThis, Refs = Refs, CapturedWrites = CapturedWrites, Sinks = Sinks, Calls = Calls, Heap = Heap, RequestHeap = RequestHeap,
             ReturnText = ReturnText, Symbolic = Symbolic, ObjWrites = ObjWrites, ParamExit = ParamExit, TopWrites = TopWrites,
             Escapes = Escapes, MemberSlots = slots.ToImmutableArray(), Guards = Guards, Exits = Exits,
         };
@@ -331,9 +340,11 @@ internal sealed class BodySummary
     public bool SameLocalEffects(BodySummary other)
     {
         if (ReferenceEquals(this, other)) return true;
-        if (!Return.SameFlow(other.Return) || !ToThis.SameFlow(other.ToThis) || Refs.Count != other.Refs.Count) return false;
+        if (!Return.SameFlow(other.Return) || !ToThis.SameFlow(other.ToThis) || Refs.Count != other.Refs.Count
+            || CapturedWrites.Count != other.CapturedWrites.Count) return false;
         if (ReturnText != other.ReturnText) return false;
         foreach (var (k, v) in Refs) if (!other.Refs.TryGetValue(k, out var o) || !v.SameFlow(o)) return false;
+        foreach (var (k, v) in CapturedWrites) if (!other.CapturedWrites.TryGetValue(k, out var o) || !v.SameFlow(o)) return false;
         // Task 33: a guard or exit summary that changed changes what a call site's branch knows.
         if (!SameGuards(Guards, other.Guards) || !SameGuards(Exits, other.Exits)) return false;
         // Task 27: the objects and members a call gets back, what it writes into its arguments' objects, the strong updates
@@ -463,6 +474,7 @@ internal sealed class SummaryBuilder
     public TaintValue ToThis = TaintValue.Clean;
     public string? ReturnText;
     public readonly Dictionary<int, TaintValue> Refs = new();
+    public readonly Dictionary<ISymbol, TaintValue> CapturedWrites = new(SymbolEqualityComparer.Default);
     public readonly Dictionary<(int Slot, string Rule, SyntaxTree Tree, TextSpan Span), SinkEffect> Sinks = new();
     public readonly Dictionary<(int Slot, int Callee, int CalleeSlot, string Clean), CallEffect> Calls = new();
 
@@ -478,6 +490,13 @@ internal sealed class SummaryBuilder
     public bool Symbolic;
     public ImmutableDictionary<(bool Outcome, int Slot), TaintValue>? Guards;
     public ImmutableDictionary<int, TaintValue>? Exits;
+
+    public void AddCapturedWrite(ISymbol symbol, TaintValue value)
+    {
+        if (!value.Any) return;
+        value = value.WithoutIdentity();
+        CapturedWrites[symbol] = CapturedWrites.TryGetValue(symbol, out var old) ? old.Join(value) : value;
+    }
 
     public void AddObjWrite(int slot, object key, ISymbol member, TaintValue value)
     {
@@ -515,6 +534,7 @@ internal sealed class SummaryBuilder
             Return = Return,
             ToThis = ToThis,
             Refs = Refs.ToImmutableDictionary(),
+            CapturedWrites = CapturedWrites.ToImmutableDictionary(SymbolEqualityComparer.Default),
             Sinks = Sinks.ToImmutableDictionary(),
             Calls = Calls.ToImmutableDictionary(),
             Heap = Heap.ToImmutableDictionary(),

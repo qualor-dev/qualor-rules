@@ -88,6 +88,10 @@ internal sealed class Unit
 
     public bool HasCapturedWrites { get; set; }
 
+    public Dictionary<ISymbol, DelegateSet> CapturedDelegates { get; } = new(SymbolEqualityComparer.Default);
+
+    public bool HasCapturedDelegates { get; set; }
+
     /// The unit's control-flow graph while it is cached (SummaryComputer keeps a bounded number).
     public ControlFlowGraph? Graph { get; set; }
 
