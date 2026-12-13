@@ -196,7 +196,12 @@ internal sealed class SummaryComputer
             var (b, k, path, cleanFor) = work.Pop();
             if (!seen.Add((b.Id, k))) continue;
             foreach (var e in b.Summary.Sinks.Values)
-                if (e.Slot == k && !cleanFor.Contains(e.RuleId)) sinks.Add((e.RuleId, e.Site.GetLocation(), path.Concat(e.Path).ToList()));
+            {
+                if (e.Slot != k || cleanFor.Contains(e.RuleId)) continue;
+                var reported = SinkFinder.ReportedRule(e.RuleId);
+                if (!sinks.Any(x => x.Item1 == reported && x.Item2.Equals(e.Site.GetLocation())))
+                    sinks.Add((reported, e.Site.GetLocation(), path.Concat(e.Path).ToList()));
+            }
             foreach (var (location, v) in b.Summary.Heap.Values)
             {
                 var member = location as ISymbol ?? (location is ObjLocation at ? at.Symbol : null);
@@ -333,7 +338,7 @@ internal sealed class SummaryComputer
                 if (!marked.TaintedFor(e.RuleId)) continue;
                 // The witness for the rule is chosen after the callee's steps are added: Extend makes the first witness
                 // the value's path again, which would drop the choice (Task 35, witness defect W1).
-                _ctx.Report(e.RuleId, e.Site, marked.Extend(e.Path).WitnessFor(_entries.Of(body), e.RuleId), e.Member);
+                _ctx.Report(SinkFinder.ReportedRule(e.RuleId), e.Site, marked.Extend(e.Path).WitnessFor(_entries.Of(body), e.RuleId), e.Member);
             }
             foreach (var (location, symbolic) in heap)
             {

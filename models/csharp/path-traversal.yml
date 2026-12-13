@@ -43,28 +43,41 @@ sinks:
   - method: System.IO.File.SetLastWriteTime
     args: [0]
   # System.IO.Directory: the folder it creates, lists, moves or deletes (Move: both). Not Directory.Exists.
+  # Marked `directory: true`: single-segment sanitizers (`Path.GetFileName`, separator checks) still leave `"."` and
+  # `".."`, which name the folder itself or its parent unless both are rejected.
   - method: System.IO.Directory.CreateDirectory
     args: [0]
+    directory: true
   - method: System.IO.Directory.Delete
     args: [0]
+    directory: true
   - method: System.IO.Directory.GetFiles
     args: [0]
+    directory: true
   - method: System.IO.Directory.GetDirectories
     args: [0]
+    directory: true
   - method: System.IO.Directory.GetFileSystemEntries
     args: [0]
+    directory: true
   - method: System.IO.Directory.EnumerateFiles
     args: [0]
+    directory: true
   - method: System.IO.Directory.EnumerateDirectories
     args: [0]
+    directory: true
   - method: System.IO.Directory.EnumerateFileSystemEntries
     args: [0]
+    directory: true
   - method: System.IO.Directory.Move
     args: [0, 1]
+    directory: true
   - method: System.IO.Directory.CreateSymbolicLink
     args: [0]
+    directory: true
   - method: System.IO.Directory.SetCurrentDirectory
     args: [0]
+    directory: true
   # The FileStream, FileInfo and DirectoryInfo constructors: the path (FileStream's SafeFileHandle overloads have
   # no path: `param-types`).
   - method: System.IO.FileStream..ctor
@@ -74,6 +87,7 @@ sinks:
     args: [0]
   - method: System.IO.DirectoryInfo..ctor
     args: [0]
+    directory: true
   # StreamReader and StreamWriter given a path.
   # Difference: the OpenGrep rule leaves them out (a Known limit) because without types it cannot tell their path
   # overloads from their Stream overloads, which take request bodies; the engine goes by the overload the compiler
@@ -134,7 +148,9 @@ sanitizers:
   - method: System.Enum.Parse
   - allow-list: literal-tables
   - method: System.IO.Path.GetFileName
+    segment-only: true
   - method: System.IO.Path.GetFileNameWithoutExtension
+    segment-only: true
   - method: System.IO.Path.GetExtension
   # (Task 34, G5: each names every overload, the ReadOnlySpan<char> ones included, which return the same characters as a
   # span; SpanSanitizerTests.)

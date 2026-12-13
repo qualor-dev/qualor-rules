@@ -298,9 +298,9 @@ internal sealed partial class MethodAnalyzer
             else
             {
                 // For each rule, what the other holds where that is no more than what the target holds.
-                var taken = _ctx.RuleIds.Where(r => NoMoreFor(equalTo, current, r)).ToList();
+                var taken = _ctx.AllTaintIds.Where(r => NoMoreFor(equalTo, current, r)).ToList();
                 if (taken.Count == 0) continue;
-                next = taken.Count == _ctx.RuleIds.Length ? KeepIdentity(current, equalTo)
+                next = taken.Count == _ctx.AllTaintIds.Length ? KeepIdentity(current, equalTo)
                     : current.CleanedFor(taken).WithTaintOf(equalTo.CleanedFor(_ctx.AllBut(taken)));
             }
             refined ??= state.Clone();
@@ -377,9 +377,9 @@ internal sealed partial class MethodAnalyzer
     /// The rules a value carries nothing for: no request data for them and no label not cleaned for them.
     private IReadOnlyCollection<string> CleanRules(TaintValue value)
     {
-        if (!value.Any) return _ctx.RuleIds;
+        if (!value.Any) return _ctx.AllTaintIds;
         var rules = new List<string>();
-        foreach (var r in _ctx.RuleIds)
+        foreach (var r in _ctx.AllTaintIds)
             if ((!value.Request || value.CleanFor.Contains(r)) && value.Labels.All(l => l.CleanFor.Contains(r))) rules.Add(r);
         return rules;
     }
@@ -502,7 +502,7 @@ internal sealed partial class MethodAnalyzer
         {
             var extra = rootValue.LabelPart.WithoutIdentity();
             if (!IsFullPath(x, fullPath, ref extra) || !ChecksBelow(x, rootSymbol)) continue;
-            var rules = new[] { rule };
+            var rules = _ctx.Sinks.ExpandFull(new[] { rule });
             Clean(x, rules, state, ref refined, extra);
             foreach (var source in FullPathSources(x, guard)) Clean(source, rules, state, ref refined, extra);
         }
@@ -910,7 +910,7 @@ internal sealed partial class MethodAnalyzer
         }
         if (rules is not { Count: > 0 }) return;
         refined ??= state.Clone();
-        refined.AddFact(new MemberFact(path, rules.Count == _ctx.RuleIds.Length && _ctx.RuleIds.All(rules.Contains), rules.ToImmutableHashSet(), ImmutableHashSet<IOperation>.Empty));
+        refined.AddFact(new MemberFact(path, rules.Count == _ctx.AllTaintIds.Length && _ctx.AllTaintIds.All(rules.Contains), rules.ToImmutableHashSet(), ImmutableHashSet<IOperation>.Empty));
     }
 
     /// Whether a callee may write a member on a guarded path (its summary's writes through its parameters' objects or
@@ -968,9 +968,9 @@ internal sealed partial class MethodAnalyzer
         // fills stays the server's).
         foreach (var l in v.Labels)
             if (l.Owner == owner && (ops(l.Slot) is not { } given || StoredSomewhere(given))) return null;
-        var taken = _ctx.RuleIds.Where(r => NoMoreFor(others, current, r)).ToList();
+        var taken = _ctx.AllTaintIds.Where(r => NoMoreFor(others, current, r)).ToList();
         if (taken.Count == 0) return null;
-        if (taken.Count == _ctx.RuleIds.Length)
+        if (taken.Count == _ctx.AllTaintIds.Length)
         {
             var basis = current.HasIdentity ? TaintValue.Clean with { Objects = current.Objects, Members = current.Members } : TaintValue.Clean;
             return basis.WithTaintOf(others);
@@ -1141,7 +1141,7 @@ internal sealed partial class MethodAnalyzer
         if (x == null) return;
         var guardedValue = state.Get(x);
         if (!guardedValue.Any) return;
-        var cleaned = rules ?? _ctx.RuleIds;
+        var cleaned = rules ?? _ctx.AllTaintIds;
         foreach (var d in Derived(x, guardedValue, point, state))
         {
             var current = (refined ?? state).Get(d);

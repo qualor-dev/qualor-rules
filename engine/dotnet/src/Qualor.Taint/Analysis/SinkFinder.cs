@@ -58,8 +58,12 @@ internal sealed record SinkHit(string RuleId, SinkModel Sink);
 /// The rules' sinks and sanitizers (models/csharp/<name>.yml of every taint rule), by member.
 internal sealed class SinkFinder
 {
+    public const string DotDotPrefix = "\u0001dotdot:";
+
     private readonly MemberTable<SinkHit> _sinks = new();
     private readonly MemberTable<string> _sanitizers = new();
+    private readonly MemberTable<string> _segmentSanitizers = new();
+    private readonly HashSet<string> _directoryRules = new(StringComparer.Ordinal);
     private readonly List<(string Rule, StringSanitizer Sanitizer)> _stringSanitizers = new();
     private readonly List<(string Rule, System.Text.RegularExpressions.Regex Name)> _lookups = new();
     private readonly Dictionary<string, string[]> _lookupCache = new(StringComparer.Ordinal);
@@ -84,8 +88,13 @@ internal sealed class SinkFinder
                 _keySanitizers.Add(k.Member, (rule.RuleId, k));
                 HasKeyCalls |= k.Member.Kind == MemberKind.Method;
             }
-            foreach (var sink in rule.Sinks) _sinks.Add(sink.Member, new SinkHit(rule.RuleId, sink));
+            foreach (var sink in rule.Sinks)
+            {
+                _sinks.Add(sink.Member, new SinkHit(rule.RuleId, sink));
+                if (sink.Directory) _directoryRules.Add(rule.RuleId);
+            }
             foreach (var sanitizer in rule.Sanitizers) _sanitizers.Add(sanitizer, rule.RuleId);
+            foreach (var sanitizer in rule.SegmentSanitizers) _segmentSanitizers.Add(sanitizer, rule.RuleId);
             foreach (var s in rule.StringSanitizers) _stringSanitizers.Add((rule.RuleId, s));
             foreach (var l in rule.LookupSanitizers) _lookups.Add((rule.RuleId, l));
             foreach (var l in rule.AwaitedLookupSanitizers) _awaitedLookups.Add((rule.RuleId, l));
@@ -97,7 +106,46 @@ internal sealed class SinkFinder
             foreach (var g in rule.Guards) Guards.Add(g.Member, (rule.RuleId, g));
             if (rule.AllowLists) allowLists.Add(rule.RuleId);
         }
-        AllowListRules = allowLists.ToArray();
+        DotDotRules = _directoryRules.OrderBy(r => r, StringComparer.Ordinal).Select(DotDotRule).ToArray();
+        AllowListRules = ExpandArray(allowLists.ToArray());
+    }
+
+    public static string DotDotRule(string rule) => DotDotPrefix + rule;
+
+    public static string ReportedRule(string rule) =>
+        rule.StartsWith(DotDotPrefix, StringComparison.Ordinal) ? rule[DotDotPrefix.Length..] : rule;
+
+    public bool HasDirectorySink(string rule) => _directoryRules.Contains(rule);
+
+    public string[] DotDotRules { get; }
+
+    public string[] ExpandFull(IReadOnlyCollection<string> rules) => ExpandArray(rules);
+
+    private string[] ExpandArray(IReadOnlyCollection<string> rules, string[]? skipDotDot = null)
+    {
+        if (rules.Count == 0 || _directoryRules.Count == 0)
+            return rules as string[] ?? rules.ToArray();
+        List<string>? expanded = null;
+        foreach (var r in rules)
+        {
+            if (!_directoryRules.Contains(r) || (skipDotDot != null && Array.IndexOf(skipDotDot, r) >= 0))
+            {
+                expanded?.Add(r);
+                continue;
+            }
+            expanded ??= new List<string>(rules.Count * 2);
+            if (expanded.Count == 0)
+            {
+                foreach (var prev in rules)
+                {
+                    if (prev == r) break;
+                    expanded.Add(prev);
+                }
+            }
+            expanded.Add(r);
+            expanded.Add(DotDotRule(r));
+        }
+        return expanded == null ? (rules as string[] ?? rules.ToArray()) : expanded.ToArray();
     }
 
     /// Whether any rule has a `strip-chars:` sanitizer.
@@ -120,7 +168,7 @@ internal sealed class SinkFinder
     {
         if (_awaitedLookups.Count == 0) return Array.Empty<string>();
         if (_awaitedLookupCache.TryGetValue(methodName, out var hit)) return hit;
-        hit = _awaitedLookups.Where(l => l.Name.IsMatch(methodName)).Select(l => l.Rule).Distinct().ToArray();
+        hit = ExpandArray(_awaitedLookups.Where(l => l.Name.IsMatch(methodName)).Select(l => l.Rule).Distinct().ToArray());
         _awaitedLookupCache[methodName] = hit;
         return hit;
     }
@@ -130,7 +178,7 @@ internal sealed class SinkFinder
     {
         if (_named.Count == 0) return Array.Empty<string>();
         if (_namedCache.TryGetValue(method.OriginalDefinition, out var hit)) return hit;
-        hit = _named.Where(n => n.Method == method.Name && n.Type == method.ContainingType?.Name).Select(n => n.Rule).Distinct().ToArray();
+        hit = ExpandArray(_named.Where(n => n.Method == method.Name && n.Type == method.ContainingType?.Name).Select(n => n.Rule).Distinct().ToArray());
         _namedCache[method.OriginalDefinition] = hit;
         return hit;
     }
@@ -158,7 +206,7 @@ internal sealed class SinkFinder
                 break;
             }
         }
-        return (IReadOnlyCollection<string>?)rules ?? Array.Empty<string>();
+        return rules == null ? Array.Empty<string>() : ExpandArray(rules);
     }
 
     /// Whether any rule has a `string-prefix:` sanitizer (the analysis then tracks the text before each value it
@@ -175,7 +223,7 @@ internal sealed class SinkFinder
             if (s.Type != null && (type == null || s.Type != (typeName ??= SymbolMatch.MetadataName(type)))) continue;
             if (s.Prefix.IsMatch(prefix)) (rules ??= new List<string>()).Add(rule);
         }
-        return (IReadOnlyCollection<string>?)rules ?? Array.Empty<string>();
+        return rules == null ? Array.Empty<string>() : ExpandArray(rules);
     }
 
     /// The rules whose `lookup:` sanitizers name a method of this name.
@@ -183,7 +231,7 @@ internal sealed class SinkFinder
     {
         if (_lookups.Count == 0) return Array.Empty<string>();
         if (_lookupCache.TryGetValue(methodName, out var hit)) return hit;
-        hit = _lookups.Where(l => l.Name.IsMatch(methodName)).Select(l => l.Rule).Distinct().ToArray();
+        hit = ExpandArray(_lookups.Where(l => l.Name.IsMatch(methodName)).Select(l => l.Rule).Distinct().ToArray());
         _lookupCache[methodName] = hit;
         return hit;
     }
@@ -192,19 +240,21 @@ internal sealed class SinkFinder
     /// assigned value).
     public SinkHit[] Sinks(ISymbol member, Access access) => _sinks.Match(member, access);
 
-    /// The rules whose sanitizers this call or property read is (its result is clean for them).
+    /// The rules whose sanitizers this call or property read is (its result is clean for them). Sanitizers marked
+    /// `segment-only: true` keep `"."` and `".."` and leave directory sinks' `DotDotRule` uncleaned.
     public string[] Sanitizes(ISymbol member, Access access)
     {
         var untyped = _sanitizers.Match(member, access);
+        var skipDotDot = access == Access.Call && !_segmentSanitizers.IsEmpty ? _segmentSanitizers.Match(member, access) : null;
         if (_typedSanitizers.IsEmpty || access != Access.Call || member is not IMethodSymbol method)
-            return untyped;
+            return ExpandArray(untyped, skipDotDot);
         var def = method.ReducedFrom ?? method;
-        if (def.Parameters.Length == 0) return untyped;
+        if (def.Parameters.Length == 0) return ExpandArray(untyped, skipDotDot);
         var paramType = SymbolMatch.MetadataName(def.Parameters[0].Type);
         List<string>? rules = null;
         foreach (var (rule, paramTypes) in _typedSanitizers.Match(method, Access.Call))
             if (paramTypes.Contains(paramType)) (rules ??= new List<string>(untyped)).Add(rule);
-        return rules?.ToArray() ?? untyped;
+        return ExpandArray((IReadOnlyCollection<string>?)rules ?? untyped, skipDotDot);
     }
 
     /// The rules whose sanitizers a user-defined conversion operator is: untyped sanitizers clean conversions to
@@ -213,18 +263,18 @@ internal sealed class SinkFinder
     public IReadOnlyCollection<string> SanitizesConversion(IMethodSymbol op, ITypeSymbol? targetType)
     {
         var untyped = targetType?.SpecialType == SpecialType.System_String ? _sanitizers.Match(op, Access.Call) : Array.Empty<string>();
-        if (_typedSanitizers.IsEmpty || op.Parameters.Length == 0) return untyped;
+        if (_typedSanitizers.IsEmpty || op.Parameters.Length == 0) return ExpandArray(untyped);
         var paramType = SymbolMatch.MetadataName(op.Parameters[0].Type);
         List<string>? rules = null;
         foreach (var (rule, paramTypes) in _typedSanitizers.Match(op, Access.Call))
             if (paramTypes.Contains(paramType)) (rules ??= new List<string>(untyped)).Add(rule);
-        return rules ?? (IReadOnlyCollection<string>)untyped;
+        return ExpandArray((IReadOnlyCollection<string>?)rules ?? untyped);
     }
 
     /// The rules whose keyed sanitizers (`key:`, `key-is:`) this indexer read is: its key is a constant matching the
     /// expression, or a read of the named field or property.
     public IReadOnlyCollection<string> SanitizesKey(IPropertySymbol indexer, IOperation key) =>
-        _keySanitizers.IsEmpty ? Array.Empty<string>() : KeyRules(_keySanitizers.Match(indexer, Access.Get), key, null);
+        _keySanitizers.IsEmpty ? Array.Empty<string>() : ExpandArray(KeyRules(_keySanitizers.Match(indexer, Access.Get), key, null));
 
     /// Whether any rule has a keyed sanitizer on a method (`method: T.TryGetValue` with `key:`/`key-is:`).
     public bool HasKeyCalls { get; private set; }
@@ -233,7 +283,7 @@ internal sealed class SinkFinder
     /// v)`): its key (argument 0) matches and its receiver's static type is the sanitizer's `receiver-type` (or derives
     /// from it or implements it); the call's `out` values are clean for them.
     public IReadOnlyCollection<string> SanitizesKeyCall(IMethodSymbol method, ITypeSymbol? receiverType, IOperation key) =>
-        !HasKeyCalls ? Array.Empty<string>() : KeyRules(_keySanitizers.Match(method, Access.Call), key, receiverType);
+        !HasKeyCalls ? Array.Empty<string>() : ExpandArray(KeyRules(_keySanitizers.Match(method, Access.Call), key, receiverType));
 
     private static IReadOnlyCollection<string> KeyRules((string Rule, KeySanitizer Sanitizer)[] hits, IOperation key, ITypeSymbol? receiverType)
     {

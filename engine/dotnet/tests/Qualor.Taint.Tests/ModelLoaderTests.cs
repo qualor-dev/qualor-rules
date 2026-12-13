@@ -625,6 +625,51 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Contains(fragment, e.Message);
     }
 
+    [Fact]
+    public void Directory_sinks_and_segment_only_sanitizers_are_read_and_validated()
+    {
+        var validDir = WriteModels(("path-traversal.yml", """
+            rule: csharp.path-traversal
+            kind: taint
+            sinks:
+              - method: System.IO.Directory.CreateDirectory
+                args: [0]
+                directory: true
+            sanitizers:
+              - method: System.IO.Path.GetFileName
+                segment-only: true
+            """));
+        var rule = ModelLoader.Load(validDir).Rules.Single(r => r.RuleId == "csharp.path-traversal");
+        Assert.True(Assert.Single(rule.Sinks).Directory);
+        Assert.Single(rule.SegmentSanitizers);
+
+        var badSinkDir = WriteModels(("path-traversal.yml", """
+            rule: csharp.path-traversal
+            kind: taint
+            sinks:
+              - property-set: A.Dir
+                directory: true
+            """));
+        var sinkEx = Assert.Throws<ModelException>(() => ModelLoader.Load(badSinkDir));
+        Assert.Equal(5, sinkEx.Line);
+        Assert.Contains("directory", sinkEx.Message);
+
+        var badSanDir = WriteModels(("path-traversal.yml", """
+            rule: csharp.path-traversal
+            kind: taint
+            sinks:
+              - method: A.Dir
+                args: [0]
+            sanitizers:
+              - method: A.Encode
+                receiver-type: A.Encoder
+                segment-only: true
+            """));
+        var sanEx = Assert.Throws<ModelException>(() => ModelLoader.Load(badSanDir));
+        Assert.Equal(9, sanEx.Line);
+        Assert.Contains("segment-only", sanEx.Message);
+    }
+
     /// A copy of the shipped models with the given files written over (or added).
     private string WriteModels(params (string Name, string Text)[] files)
     {

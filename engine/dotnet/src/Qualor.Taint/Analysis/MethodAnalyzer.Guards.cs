@@ -133,6 +133,10 @@ internal sealed partial class MethodAnalyzer
             RootItself(left, right, state, ref refined);
             RootItself(right, left, state, ref refined);
         }
+        else if (!equal && cleans)
+        {
+            DotSegmentCheck(left, right, state, ref refined);
+        }
         if (IsNull(right)) NullCheck(left, !equal, state, ref refined);
         else if (IsNull(left)) NullCheck(right, !equal, state, ref refined);
     }
@@ -150,11 +154,23 @@ internal sealed partial class MethodAnalyzer
                     CleanAll(value, state, ref refined);
                     CleanDerived(value, null, value, state, ref refined);
                 }
+                else
+                {
+                    DotSegmentCheck(value, constant.Value, state, ref refined);
+                }
                 if (IsNull(constant.Value)) NullCheck(value, !outcome, state, ref refined);
                 break;
             case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } alternatives when outcome && OnlyConstants(alternatives):
                 CleanAll(value, state, ref refined);
                 CleanDerived(value, null, value, state, ref refined);
+                break;
+            case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } alternatives when !outcome:
+                Pattern(value, alternatives.LeftPattern, false, state, ref refined);
+                Pattern(value, alternatives.RightPattern, false, state, ref refined);
+                break;
+            case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And } both when outcome:
+                Pattern(value, both.LeftPattern, true, state, ref refined);
+                Pattern(value, both.RightPattern, true, state, ref refined);
                 break;
         }
 
@@ -172,10 +188,13 @@ internal sealed partial class MethodAnalyzer
     {
         var method = call.TargetMethod;
         if (outcome && _ctx.Validation.IsTryValidate(call)) TryValidated(call, state, ref refined);
-        if (outcome && ((method.Name == "Equals" && method.ContainingType is { SpecialType: not (SpecialType.None or SpecialType.System_Object) }) || IsSpanEquals(method)))
+        if ((method.Name == "Equals" && method.ContainingType is { SpecialType: not (SpecialType.None or SpecialType.System_Object) }) || IsSpanEquals(method))
         {
-            if (call.Instance != null && call.Arguments.Length >= 1) Equality(call.Instance, call.Arguments[0].Value, true, true, state, ref refined);
-            else if (method.IsStatic && call.Arguments.Length >= 2) Equality(call.Arguments[0].Value, call.Arguments[1].Value, true, true, state, ref refined);
+            if (outcome || IsOrdinalEquals(call))
+            {
+                if (call.Instance != null && call.Arguments.Length >= 1) Equality(call.Instance, call.Arguments[0].Value, outcome, true, state, ref refined);
+                else if (method.IsStatic && call.Arguments.Length >= 2) Equality(call.Arguments[0].Value, call.Arguments[1].Value, outcome, true, state, ref refined);
+            }
         }
 
         foreach (var (rule, guard) in _ctx.Sinks.Guards.Match(method, Access.Call))
@@ -183,7 +202,7 @@ internal sealed partial class MethodAnalyzer
             if (guard.Kind != GuardKind.Result || guard.CleanWhen != outcome) continue;
             var checkedValue = guard.Arg < 0 ? ThisOperation(call) : SinkConditions.ArgumentValue(call, guard.Arg);
             if (checkedValue == null || !Holds(guard, call, checkedValue, state, out var extra)) continue;
-            var rules = new[] { rule };
+            var rules = _ctx.Sinks.ExpandFull(new[] { rule });
             Clean(checkedValue, rules, state, ref refined, extra);
             // Task 33: the path a checked full path was made of (`GetFullPath(p)`) resolves to the same file.
             foreach (var source in FullPathSources(checkedValue, guard)) Clean(source, rules, state, ref refined, extra);
@@ -240,14 +259,14 @@ internal sealed partial class MethodAnalyzer
             if (guard.Kind != GuardKind.NotNull || SinkConditions.ArgumentValue(call, guard.Arg) is not { } checkedValue) continue;
             if (UnchangedAfter(checkedValue, call) && Holds(guard, call, checkedValue, state, out var extra))
             {
-                Clean(checkedValue, new[] { rule }, state, ref refined, extra);
+                Clean(checkedValue, _ctx.Sinks.ExpandFull(new[] { rule }), state, ref refined, extra);
             }
             else if (PathOf(checkedValue) is { } path && (refined ?? state).Fact(path) is { } fact && fact.Pending.Contains(call) && Holds(guard, call, checkedValue, state, out var memberExtra)
                 && !memberExtra.Any)
             {
                 // A member given to the call and unchanged since (its pending fact survived every write and call).
                 refined ??= state.Clone();
-                refined.AddFact(new MemberFact(path, false, ImmutableHashSet.Create(rule), ImmutableHashSet<IOperation>.Empty));
+                refined.AddFact(new MemberFact(path, false, _ctx.Sinks.ExpandFull(new[] { rule }).ToImmutableHashSet(), ImmutableHashSet<IOperation>.Empty));
             }
         }
     }
@@ -801,6 +820,14 @@ internal sealed partial class MethodAnalyzer
             refined ??= state.Clone();
             refined.AddFact(new MemberFact(path, false, rules.ToImmutableHashSet(), ImmutableHashSet<IOperation>.Empty));
         }
+    }
+
+    private static bool IsOrdinalEquals(IInvocationOperation call)
+    {
+        var comparison = call.Arguments.Select(a => Unwrapped(a.Value)).FirstOrDefault(IsStringComparison);
+        if (comparison != null)
+            return comparison.ConstantValue is { HasValue: true, Value: (int)StringComparison.Ordinal or (int)StringComparison.OrdinalIgnoreCase };
+        return call.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String || IsSpanEquals(call.TargetMethod);
     }
 
     // ---- Guards on members (Task 21) ----

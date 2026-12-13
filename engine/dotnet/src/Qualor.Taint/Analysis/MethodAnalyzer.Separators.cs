@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Qualor.Taint;
@@ -27,19 +28,16 @@ namespace Qualor.Taint;
 /// separator; BACKLOG.md `csharp.path-traversal#dotdot-segment`).
 internal sealed partial class MethodAnalyzer
 {
-    /// The separator classes a search looked for.
+    /// The separator classes a search looked for (`Dot` searches for `'.'`, excluding `"."` and `".."`).
     [Flags]
     private enum Separators
     {
         None = 0,
         Backslash = 1,
         Slash = 2,
+        Dot = 4,
         Both = Backslash | Slash,
     }
-
-    /// The pseudo rules a separator fact holds (never a rule id: a fact on a path with no member cleans no read).
-    private const string NoBackslash = "\u0001separator:backslash";
-    private const string NoSlash = "\u0001separator:slash";
 
     private string[]? _segmentRules;
 
@@ -199,7 +197,13 @@ internal sealed partial class MethodAnalyzer
                 return Separators.None;
         }
 
-        static Separators Of(char ch) => ch switch { '\\' => Separators.Backslash, '/' => Separators.Slash, _ => Separators.None };
+        static Separators Of(char ch) => ch switch
+        {
+            '\\' => Separators.Backslash,
+            '/' => Separators.Slash,
+            '.' => Separators.Dot,
+            _ => Separators.None,
+        };
 
         static Separators Elements(ImmutableArray<IOperation> elements)
         {
@@ -211,28 +215,61 @@ internal sealed partial class MethodAnalyzer
         static bool IsPath(INamedTypeSymbol? type) => type != null && SymbolMatch.MetadataName(type) == "System.IO.Path";
     }
 
-    /// On this branch `value` (a local or parameter) holds none of `found`: record it; where both classes are known
-    /// absent, the value is a single segment.
+    /// On this branch `value` (a local or parameter) holds none of `found`: record it; where both separator classes are
+    /// known absent, the value is a single segment; where dots (or `"."` and `".."`) are excluded, clean directory sinks.
     private void SeparatorsAbsent(IOperation value, Separators found, TaintState state, ref TaintState? refined)
     {
-        var symbol = Unwrapped(value) switch
-        {
-            ILocalReferenceOperation l => (ISymbol)l.Local,
-            IParameterReferenceOperation p => p.Parameter,
-            _ => null,
-        };
-        if (symbol == null) return;
-        var path = new AccessPath(symbol, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
-        var known = (refined ?? state).Fact(path)?.Rules ?? ImmutableHashSet<string>.Empty;
-        var absent = known;
-        if ((found & Separators.Backslash) != 0) absent = absent.Add(NoBackslash);
-        if ((found & Separators.Slash) != 0) absent = absent.Add(NoSlash);
-        if (absent.Count != known.Count)
+        var checks = PathChecks.None;
+        if ((found & Separators.Backslash) != 0) checks |= PathChecks.NoBackslash;
+        if ((found & Separators.Slash) != 0) checks |= PathChecks.NoSlash;
+        if ((found & Separators.Dot) != 0) checks |= PathChecks.NoDot | PathChecks.NoDotDot;
+        RecordPathChecks(value, checks, state, ref refined);
+    }
+
+    /// Records `checks` on `value` (a local, parameter, or guardable member path) and applies any segment or dot-dot
+    /// cleaning whose required checks now all hold on this branch.
+    private void RecordPathChecks(IOperation value, PathChecks checks, TaintState state, ref TaintState? refined)
+    {
+        if (checks == PathChecks.None || TargetPath(value) is not { } path) return;
+        var current = (refined ?? state).Fact(path)?.Checks ?? PathChecks.None;
+        var combined = current | checks;
+        if (combined != current)
         {
             refined ??= state.Clone();
-            refined.AddFact(new MemberFact(path, false, absent, ImmutableHashSet<IOperation>.Empty));
+            refined.AddFact(new MemberFact(path, false, ImmutableHashSet<string>.Empty, ImmutableHashSet<IOperation>.Empty) { Checks = combined });
         }
-        if (absent.Contains(NoBackslash) && absent.Contains(NoSlash) && SegmentRules() is { Length: > 0 } rules) Clean(value, rules, state, ref refined);
+        if ((combined & (PathChecks.NoBackslash | PathChecks.NoSlash)) == (PathChecks.NoBackslash | PathChecks.NoSlash)
+            && SegmentRules() is { Length: > 0 } rules)
+            Clean(value, rules, state, ref refined);
+        if ((combined & (PathChecks.NoDot | PathChecks.NoDotDot)) == (PathChecks.NoDot | PathChecks.NoDotDot)
+            && _ctx.Sinks.DotDotRules is { Length: > 0 } dotDot)
+            Clean(value, dotDot, state, ref refined);
+    }
+
+    private AccessPath? TargetPath(IOperation value)
+    {
+        var unwrapped = Unwrapped(value);
+        if (unwrapped is IFlowCaptureReferenceOperation capture && _captured.TryGetValue(capture.Id, out var list) && list.Count == 1)
+            return TargetPath(list[0]);
+        var symbol = unwrapped switch
+        {
+            ILocalReferenceOperation { Local.RefKind: RefKind.None } l => (ISymbol)l.Local,
+            IParameterReferenceOperation { Parameter.RefKind: RefKind.None } p => p.Parameter,
+            _ => null,
+        };
+        if (symbol != null) return new AccessPath(symbol, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
+        return PathOf(value) is { } path && CanHold(path) ? path : null;
+    }
+
+    /// Records `NoDot` / `NoDotDot` when `x != "."` / `x != ".."` holds.
+    private void DotSegmentCheck(IOperation left, IOperation right, TaintState state, ref TaintState? refined)
+    {
+        if (DotCheckKind(right) is var lc and not PathChecks.None) RecordPathChecks(left, lc, state, ref refined);
+        if (DotCheckKind(left) is var rc and not PathChecks.None) RecordPathChecks(right, rc, state, ref refined);
+
+        static PathChecks DotCheckKind(IOperation literal) => Unwrapped(literal).ConstantValue is { HasValue: true, Value: string text }
+            ? text switch { "." => PathChecks.NoDot, ".." => PathChecks.NoDotDot, _ => PathChecks.None }
+            : PathChecks.None;
     }
 
     /// The rules Path.GetFileName is a sanitizer of (a single segment).

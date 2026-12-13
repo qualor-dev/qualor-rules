@@ -106,8 +106,16 @@ reports a serializer built for a type the request names). Like the taint rules, 
 - `message:` on a sink: the finding's SARIF message, `<rule id>: <message>`, instead of the rule's generic one, where the
   generic one would mislead (a DataTable filter is reported under csharp.sql-injection, a request-chosen type under a
   misuse rule).
+- `directory: true` on a method sink: the sink acts on a directory (`Directory.*`, `DirectoryInfo..ctor`), so a value that
+  is only a single segment (`Path.GetFileName`, `Path.GetFileNameWithoutExtension`, or a separator check) still admits
+  lone `"."` (the root itself) and `".."` (the parent directory) and reaches the sink unless both `"."` and `".."` are
+  rejected on the control-flow graph (`x != "." && x != ".."`, `x is not ("." or "..")`, `!x.Contains('.')`), the segment
+  has a non-dot literal prefix in its path component (`"item-" + seg`), or a full-path/containment guard cleans it.
 
 `sanitizers` take `method:` or `property-get:` (the member's result is clean), or one of the kinds below. A `method:`
+sanitizer may add `segment-only: true` (not with `param-types:`, `receiver-type:`, `keep-members:`, or keyed reads): the
+result is one path segment (`Path.GetFileName`, `Path.GetFileNameWithoutExtension`) that cleans file sinks but keeps
+`"."` and `".."` for `directory: true` sinks. A `method:`
 sanitizer may add `receiver-type: T`: the result is clean only when the receiver (its static type) is T or derives
 from T (`System.Text.Encodings.Web.TextEncoder.Encode` with `receiver-type: System.Text.Encodings.Web.UrlEncoder` is
 UrlEncoder.Encode, not HtmlEncoder.Encode). A `method:` sanitizer may instead add `param-types: [T, ...]`: the result
@@ -312,9 +320,8 @@ Guards written the way projects write them, read by the engine for every rule (n
   a containment root an attacker could have stored in an earlier request (an admin-level write) is trusted.
 - **Fixed point.** `x == S(x)` with S a sanitizer of the models (`name == Path.GetFileName(name)`,
   `string.Equals(Path.GetFileName(name), name, StringComparison.Ordinal)`) makes x as clean as S's result: a single
-  segment, as the GetFileName sanitizer (`..` is such a segment too, as there: `Path.Combine(root, "..")` names the
-  root's parent, so a recursive directory sink such as `Directory.Delete(Combine(root, name), true)` given `..` acts on
-  the parent; the sanitizer has the same reach, a known limit, review M1 of Task 33).
+  segment (`segment-only: true` on `GetFileName` and `GetFileNameWithoutExtension` leaves `"."` and `".."` for `directory: true`
+  sinks such as `Directory.Delete`, unless `"."` and `".."` are also rejected: `name is not ("." or "..")`).
 - **Conditions as written.** `a || b` true and `a && b` false hold what both of their ways hold (the left side, and the
   right side after the left one had the other outcome; the join of the two). A bool local assigned once
   (`var allowed = full.Equals(root) || full.StartsWith(prefix); if (!allowed) throw ...;`) is read as its condition,
@@ -414,9 +421,9 @@ Guards written the way projects write them, read by the engine for every rule (n
   both, or two searches one each (`if (x.Contains('/') || x.Contains('\\')) throw ...;`), the value unchanged between
   them (each records a must-hold fact on the variable; an assignment ends it, a join keeps it only where every
   predecessor has it). A check of DirectorySeparatorChar alone is no guard (on Windows `/` separates folders too). Like
-  GetFileName's result, `..` is such a segment; on Windows a check of the two separators alone also admits a
-  drive-relative `C:name` (BACKLOG.md `csharp.path-traversal#no-separator-segment`). Nothing is cleaned in a value
-  computed from x before the check.
+  GetFileName's result, `.` and `..` remain uncleaned for `directory: true` sinks unless both are rejected; on Windows
+  a check of the two separators alone also admits a drive-relative `C:name` (BACKLOG.md
+  `csharp.path-traversal#no-separator-segment`). Nothing is cleaned in a value computed from x before the check.
 - **Element reads and stored data** (Task 35). The stored-data check (R-E41) reads an element read's collection, not its
   index: `names[n]` in a loop `for (int n = 0; ...; n++)` is the collection's data, whatever the counter (written by
   `n++`) selects, so membership written as a counting loop over a server collection is a guard summary as the `foreach`
@@ -476,8 +483,9 @@ The metacharacters, per rule (each model file says why):
   brackets, braces, `@ ? : $`;
 - command-injection: `validation: never` (ruling R-E34): a token of letters can name the program to run, and the text
   [Range] and [EnumDataType] accept carries signs, separators and spaces (an option or another argument);
-- path-traversal: `/ \ :` and control characters (a value without them is one segment, as Path.GetFileName leaves it,
-  `..` included);
+- path-traversal: `/ \ :` and control characters (a value without them is one segment, as Path.GetFileName leaves it;
+  patterns admitting `.` keep `.`/`..` open for directory sinks, while patterns excluding `.`, `[Range]`, and `[EnumDataType]`
+  clean directory sinks too);
 - ssrf: everything but an ASCII digit (letters can name an internal host);
 - open-redirect: `/ \ : . @ % ? #`, whitespace and control characters and the Unicode dots and slashes browsers map to
   them;

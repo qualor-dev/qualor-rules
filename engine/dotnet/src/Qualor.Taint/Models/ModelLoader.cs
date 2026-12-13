@@ -249,7 +249,7 @@ public static class ModelLoader
         {
             foreach (var node in doc.Sequence(sinksNode))
             {
-                var (pattern, f) = doc.Member(node, new[] { "method", "property-set" }, "args", "param-types", "param-names", "type-args", "when", "message");
+                var (pattern, f) = doc.Member(node, new[] { "method", "property-set" }, "args", "param-types", "param-names", "type-args", "when", "message", "directory");
                 var argsNode = f.Optional("args");
                 IReadOnlyList<int> args;
                 if (pattern.Kind == MemberKind.PropertySet)
@@ -278,14 +278,21 @@ public static class ModelLoader
                     }
                     if (typeArgs.Count == 0) throw doc.Error(taNode, "type-args must not be empty");
                 }
+                var directory = false;
+                if (f.Optional("directory") is { } dirNode)
+                {
+                    if (pattern.Kind == MemberKind.PropertySet) throw doc.Error(dirNode, "directory belongs to a method sink");
+                    directory = doc.Bool(dirNode);
+                }
                 var when = f.Optional("when") is { } wn ? ReadConditions(doc, wn, pattern) : Array.Empty<SinkCondition>();
                 var message = f.Optional("message") is { } messageNode ? doc.String(messageNode) : null;
-                sinks.Add(new SinkModel(pattern, args) { ParamTypes = paramTypes, ParamNames = paramNames, TypeArgs = typeArgs, When = when, Message = message });
+                sinks.Add(new SinkModel(pattern, args) { ParamTypes = paramTypes, ParamNames = paramNames, TypeArgs = typeArgs, When = when, Message = message, Directory = directory });
             }
             if (kind == RuleKind.Taint && sinks.Count == 0) throw doc.Error(sinksNode, "a taint rule needs at least one sink");
         }
 
         var sanitizers = new List<MemberPattern>();
+        var segmentSanitizers = new List<MemberPattern>();
         var stringSanitizers = new List<StringSanitizer>();
         var lookups = new List<Regex>();
         var awaitedLookups = new List<Regex>();
@@ -302,7 +309,7 @@ public static class ModelLoader
             foreach (var n in doc.Sequence(sn))
             {
                 var f = doc.Fields(n, "method", "property-get", "string-prefix", "type", "lookup", "awaited", "receiver-type", "param-types", "by-name", "allow-list", "strip-chars", "key", "key-is",
-                    "keep-members");
+                    "keep-members", "segment-only");
                 var present = sanitizerKinds.Where(k => f.Optional(k) != null).ToList();
                 if (present.Count != 1) throw doc.Error(n, $"a sanitizer names exactly one of {string.Join(", ", sanitizerKinds)}");
                 var sanitizerKind = present[0];
@@ -310,11 +317,11 @@ public static class ModelLoader
                 {
                     "string-prefix" => new[] { "type" },
                     "lookup" => new[] { "awaited" },
-                    "method" => new[] { "receiver-type", "param-types", "key", "key-is", "keep-members" },
+                    "method" => new[] { "receiver-type", "param-types", "key", "key-is", "keep-members", "segment-only" },
                     "property-get" => new[] { "key", "key-is" },
                     _ => Array.Empty<string>(),
                 };
-                foreach (var key in new[] { "type", "awaited", "receiver-type", "param-types", "key", "key-is", "keep-members" })
+                foreach (var key in new[] { "type", "awaited", "receiver-type", "param-types", "key", "key-is", "keep-members", "segment-only" })
                     if (f.Optional(key) is { } extra && Array.IndexOf(allowed, key) < 0) throw doc.Error(extra, $"{key} does not belong to a {sanitizerKind} sanitizer");
                 switch (sanitizerKind)
                 {
@@ -361,7 +368,11 @@ public static class ModelLoader
                     }
                     default:
                     {
-                        var pattern = doc.Member(n, new[] { "method", "property-get" }, "receiver-type", "param-types", "keep-members").Pattern;
+                        var pattern = doc.Member(n, new[] { "method", "property-get" }, "receiver-type", "param-types", "keep-members", "segment-only").Pattern;
+                        var segmentOnlyNode = f.Optional("segment-only");
+                        if (segmentOnlyNode != null && (f.Optional("param-types") != null || f.Optional("keep-members") != null || f.Optional("receiver-type") != null))
+                            throw doc.Error(segmentOnlyNode, "segment-only does not go with param-types, receiver-type or keep-members");
+                        var segmentOnly = segmentOnlyNode != null && doc.Bool(segmentOnlyNode);
                         if (f.Optional("param-types") is { } pt)
                         {
                             if (f.Optional("receiver-type") != null || f.Optional("keep-members") != null)
@@ -379,7 +390,11 @@ public static class ModelLoader
                             sanitizers.Add(pattern);
                         }
                         else if (f.Optional("receiver-type") is { } rt) receiverSanitizers.Add((pattern, doc.Type(rt)));
-                        else sanitizers.Add(pattern);
+                        else
+                        {
+                            sanitizers.Add(pattern);
+                            if (segmentOnly) segmentSanitizers.Add(pattern);
+                        }
                         break;
                     }
                 }
@@ -454,6 +469,7 @@ public static class ModelLoader
             OwnSourcesOnly = ownSourcesOnly,
             TestCode = testCode,
             StripCharSanitizers = stripCharSanitizers,
+            SegmentSanitizers = segmentSanitizers,
         };
     }
 

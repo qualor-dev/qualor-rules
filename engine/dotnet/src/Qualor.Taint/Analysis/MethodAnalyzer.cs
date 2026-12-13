@@ -24,7 +24,8 @@ internal sealed class AnalysisContext
         foreach (var p in models.Propagators) Propagators.Add(p.Member, p);
         UnmodelledPasses = models.UnmodelledExternal == "string-or-collection-return";
         RuleIds = models.Rules.Select(r => r.RuleId).ToArray();
-        OwnSourcesOnlyRules = models.Rules.Where(r => r.OwnSourcesOnly).Select(r => r.RuleId).ToArray();
+        AllTaintIds = RuleIds.Concat(Sinks.DotDotRules).ToArray();
+        OwnSourcesOnlyRules = Sinks.ExpandFull(models.Rules.Where(r => r.OwnSourcesOnly).Select(r => r.RuleId).ToArray());
         foreach (var r in models.Rules)
             if (r.TestCode.Count > 0) _testCode[r.RuleId] = r.TestCode;
         KnownTexts = models.KnownTexts;
@@ -46,7 +47,10 @@ internal sealed class AnalysisContext
     /// Every rule id of the models.
     public string[] RuleIds { get; }
 
-    /// Taint rules with `own-sources-only: true`: shared HTTP sources (`sources.yml`) are clean for them.
+    /// Every taint identity of the models: `RuleIds` plus `DotDotRule`s for directory sinks.
+    public string[] AllTaintIds { get; }
+
+    /// Taint rules with `own-sources-only: true` (expanded with their directory sub-rules): shared HTTP sources (`sources.yml`) are clean for them.
     public string[] OwnSourcesOnlyRules { get; }
 
     /// Request data from a shared source (`sources.yml`): clean for `own-sources-only: true` rules.
@@ -58,13 +62,13 @@ internal sealed class AnalysisContext
 
     private readonly Dictionary<string, string[]> _allBut = new(StringComparer.Ordinal);
 
-    /// Every rule id but `rules`: what request data that is request data for `rules` only is clean for (a rule's own
-    /// source, an `only-for:` propagator).
+    /// Every taint identity in `AllTaintIds` but `rules`: what request data that is request data for `rules` only is
+    /// clean for (a rule's own source, an `only-for:` propagator, a guard partial preservation).
     public string[] AllBut(IReadOnlyCollection<string> rules)
     {
         var key = string.Join(",", rules.OrderBy(r => r, StringComparer.Ordinal));
         if (_allBut.TryGetValue(key, out var hit)) return hit;
-        hit = RuleIds.Where(r => !rules.Contains(r)).ToArray();
+        hit = AllTaintIds.Where(r => !rules.Contains(r)).ToArray();
         _allBut[key] = hit;
         return hit;
     }
@@ -752,11 +756,27 @@ internal sealed partial class MethodAnalyzer
         {
             while (expression is IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: { } inner }) expression = inner;
             value = value.CleanedFor(ToStringSanitizers(expression.Type));
-            if (_ctx.Sinks.HasStringSanitizers) value = value.CleanedFor(_ctx.Sinks.CleanInString(prefix.ToString(), expression.Type));
+            var prefixText = _ctx.Sinks.HasStringSanitizers || _ctx.Sinks.DotDotRules.Length > 0 ? prefix.ToString() : null;
+            if (_ctx.Sinks.HasStringSanitizers) value = value.CleanedFor(_ctx.Sinks.CleanInString(prefixText!, expression.Type));
+            if (_ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefixText!)) value = value.CleanedFor(_ctx.Sinks.DotDotRules);
         }
         // The value's own text when it is known (a constant in all but name, a helper's returned text: Task 23).
         prefix.Append(_ctx.Sinks.HasStringSanitizers ? KnownText(expression) ?? HoleText : HoleText);
         return value;
+    }
+
+    /// Whether the literal text in the current path segment right before a placed segment contains a non-dot,
+    /// non-whitespace literal character after the last separator (`/`, `\`, `:`) or hole, guaranteeing the segment cannot
+    /// become `"."` or `".."`.
+    private static bool HasSafeSegmentPrefix(string prefix)
+    {
+        for (var i = prefix.Length - 1; i >= 0; i--)
+        {
+            var c = prefix[i];
+            if (c is '/' or '\\' or ':' || c == Hole) return false;
+            if (c != '.' && !char.IsWhiteSpace(c)) return true;
+        }
+        return false;
     }
 
     private static readonly string HoleText = Hole.ToString();
@@ -1527,7 +1547,7 @@ internal sealed partial class MethodAnalyzer
                 {
                     if (!arguments[k].Any || argumentName(k) != null) continue;
                     if (k < candidate.Parameters.Length && SinkFinder.IsSinkArgument(hit.Sink, candidate.Parameters[k]))
-                        SinkReached(hit.RuleId, operands[k].Syntax, arguments[k], candidate);
+                        SinkReached(hit.RuleId, operands[k].Syntax, arguments[k], candidate, hit.Sink.Directory);
                 }
             }
         }
@@ -1536,11 +1556,19 @@ internal sealed partial class MethodAnalyzer
     // ---- Sinks ----
 
     /// A value reaches a sink: its request data is a finding, each label tainted for the rule a sink of its body.
-    private void SinkReached(string rule, SyntaxNode site, TaintValue value, ISymbol member)
+    /// For directory sinks, the `"."`/`".."` residual taint sub-rule is also checked and reported under `rule`.
+    private void SinkReached(string rule, SyntaxNode site, TaintValue value, ISymbol member, bool directory = false)
     {
-        if (value.TaintedFor(rule)) _ctx.Report(rule, site, value.WitnessFor(_body.Reach, rule), member);
-        foreach (var label in value.Labels)
-            if (label.TaintedFor(rule)) _body.RecordSink(label, rule, site, member);
+        CheckSink(rule, rule, site, value, member);
+        if (directory && _ctx.Sinks.HasDirectorySink(rule))
+            CheckSink(SinkFinder.DotDotRule(rule), rule, site, value, member);
+
+        void CheckSink(string checkRule, string reportRule, SyntaxNode sinkSite, TaintValue v, ISymbol sinkMember)
+        {
+            if (v.TaintedFor(checkRule)) _ctx.Report(reportRule, sinkSite, v.WitnessFor(_body.Reach, checkRule), sinkMember);
+            foreach (var label in v.Labels)
+                if (label.TaintedFor(checkRule)) _body.RecordSink(label, checkRule, sinkSite, sinkMember);
+        }
     }
 
     /// The semantic model of the body's original operation tree (a lambda's or local function's graph: its enclosing
@@ -1559,20 +1587,20 @@ internal sealed partial class MethodAnalyzer
     {
         if (hit.Sink.When.Count == 0)
         {
-            SinkReached(hit.RuleId, input.Site, input.Value, method);
+            SinkReached(hit.RuleId, input.Site, input.Value, method, hit.Sink.Directory);
             return;
         }
         var decision = _ctx.Conditions.Check(hit.Sink, operation, input.Ordinal, Model());
         if (!decision.Holds) return;
         if (decision.Elements == null)
         {
-            SinkReached(hit.RuleId, input.Site, input.Value, method);
+            SinkReached(hit.RuleId, input.Site, input.Value, method, hit.Sink.Directory);
             return;
         }
         foreach (var element in decision.Elements)
         {
             var value = Value(element, state);
-            if (value.Any) SinkReached(hit.RuleId, element.Syntax, value, method);
+            if (value.Any) SinkReached(hit.RuleId, element.Syntax, value, method, hit.Sink.Directory);
         }
     }
 
@@ -1666,7 +1694,7 @@ internal sealed partial class MethodAnalyzer
         var rules = _ctx.Sources.RuleSourceOf(member, access, instance);
         if (rules.Count == 0) return TaintValue.Clean;
         return TaintValue.Source(operation.Syntax.GetLocation(), $"request data enters here: {_ctx.Name(member)}")
-            .ScopedTo(_body.WriteReach).CleanedFor(_ctx.AllBut(rules));
+            .ScopedTo(_body.WriteReach).CleanedFor(_ctx.AllBut(_ctx.Sinks.ExpandFull(rules)));
     }
 
     /// A read of an external property: its `Get` propagators (from this, args or an index ordinal), else the
@@ -1749,7 +1777,7 @@ internal sealed partial class MethodAnalyzer
         if ((state.HasFacts || _body.RootSymbolic) && !(SymbolKeys.InSource(property) && _body.IsHeapMember(property))) CallEffects(operation.Instance, receiver, inputs, state, setters);
         foreach (var hit in _ctx.Sinks.Sinks(property, Access.Set))
             if (value.Any && (hit.Sink.When.Count == 0 || _ctx.Conditions.Check(hit.Sink, assignment, -1, Model()).Holds))
-                SinkReached(hit.RuleId, assignment.Syntax, value, property);
+                SinkReached(hit.RuleId, assignment.Syntax, value, property, hit.Sink.Directory);
 
         if (SymbolKeys.InSource(property))
         {
@@ -1983,7 +2011,7 @@ internal sealed partial class MethodAnalyzer
             while (receiverOperation is IConversionOperation { Operand: { } inner }) receiverOperation = inner;
             result = result.CleanedFor(_ctx.Sinks.SanitizesOnReceiver(method, receiverOperation?.Type));
             if (result.Any && _ctx.Sinks.HasStripCharSanitizers)
-                result = result.CleanedFor(SanitizesByStripping(operation, method, instance));
+                result = result.CleanedFor(_ctx.Sinks.ExpandFull(SanitizesByStripping(operation, method, instance)));
         }
         return result.WithTaintOf(ownSource);
     }
@@ -2049,6 +2077,7 @@ internal sealed partial class MethodAnalyzer
                 var expression = element;
                 while (expression is IConversionOperation { IsImplicit: true, Operand: { } inner }) expression = inner;
                 v = v.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type));
+                if (_ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefix)) v = v.CleanedFor(_ctx.Sinks.DotDotRules);
             }
             value = value.Join(v);
             index++;
@@ -2068,7 +2097,12 @@ internal sealed partial class MethodAnalyzer
             if (FormatPrefix(format, i.Parameter.Name[3] - '0') is not { } prefix) continue;
             var expression = i.Operation;
             while (expression is IConversionOperation { IsImplicit: true, Operand: { } inner }) expression = inner;
-            inputs[k] = i with { Value = i.Value.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type)) };
+            inputs[k] = i with
+            {
+                Value = _ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefix)
+                    ? i.Value.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type)).CleanedFor(_ctx.Sinks.DotDotRules)
+                    : i.Value.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type)),
+            };
         }
     }
 
@@ -2379,7 +2413,7 @@ internal sealed partial class MethodAnalyzer
                 // `only-for:` (Task 29): what the propagator returns stays request data for those rules only.
                 result = p.OnlyFor.Count == 0
                     ? Propagate(p, operation, method, inputs, receiver, thisOperation, reducedThis, result, state)
-                    : result.Join(Propagate(p, operation, method, inputs, receiver, thisOperation, reducedThis, TaintValue.Clean, state).CleanedFor(_ctx.AllBut(p.OnlyFor)));
+                    : result.Join(Propagate(p, operation, method, inputs, receiver, thisOperation, reducedThis, TaintValue.Clean, state).CleanedFor(_ctx.AllBut(_ctx.Sinks.ExpandFull(p.OnlyFor))));
             }
         }
         else

@@ -66,6 +66,18 @@ internal sealed class AccessPath : IEquatable<AccessPath>
     }
 }
 
+/// What segment-level guards established for a path on this branch (must-hold).
+[Flags]
+internal enum PathChecks : byte
+{
+    None = 0,
+    NoBackslash = 1 << 0,
+    NoSlash = 1 << 1,
+    NoVolume = 1 << 2,
+    NoDot = 1 << 3,
+    NoDotDot = 1 << 4,
+}
+
 /// What a guard established for one access path on this branch (must-hold): the path's value is clean for every rule
 /// (All: it equals a constant) or for Rules; Pending: the calls of `not-null` guards that were given the path's value, still
 /// unchanged since (a null check of the call's held result turns one into Rules).
@@ -82,10 +94,12 @@ internal sealed record MemberFact(AccessPath Path, bool All, ImmutableHashSet<st
 
     public ImmutableHashSet<string> Validated { get; init; } = ImmutableHashSet<string>.Empty;
 
+    public PathChecks Checks { get; init; }
+
     public bool Cleans => All || Rules.Count > 0 || Validated.Count > 0;
 
-    /// A guard's part: All, Rules, Validated or Pending.
-    public bool Guards => All || Rules.Count > 0 || Validated.Count > 0 || Pending.Count > 0;
+    /// A guard's part: All, Rules, Validated, Pending or Checks.
+    public bool Guards => All || Rules.Count > 0 || Validated.Count > 0 || Pending.Count > 0 || Checks != PathChecks.None;
 
     public bool Empty => !Guards && Holds == null;
 
@@ -95,6 +109,7 @@ internal sealed record MemberFact(AccessPath Path, bool All, ImmutableHashSet<st
         var all = All && other.All;
         var rules = All ? other.Rules : other.All ? Rules : Rules.Intersect(other.Rules);
         var pending = Pending.Count == 0 || other.Pending.Count == 0 ? ImmutableHashSet<IOperation>.Empty : Pending.Intersect(other.Pending);
+        var checks = Checks & other.Checks;
         var holds = Holds == null || other.Holds == null ? null : Holds.Join(other.Holds);
         // A rule cleaned for the request data on both sides (by validation, or by a guard, which cleans it wholly).
         var validated = (All ? null : Rules.Union(Validated)) is { } mine
@@ -102,8 +117,8 @@ internal sealed record MemberFact(AccessPath Path, bool All, ImmutableHashSet<st
             : other.Rules.Union(other.Validated);
         validated = validated.Except(rules);
         if (all) validated = ImmutableHashSet<string>.Empty;
-        if (all == All && rules.Count == Rules.Count && pending.Count == Pending.Count && validated.SetEquals(Validated) && ReferenceEquals(holds, Holds)) return this;
-        return new MemberFact(Path, all, rules, pending) { Holds = holds, Validated = validated };
+        if (all == All && rules.Count == Rules.Count && pending.Count == Pending.Count && checks == Checks && validated.SetEquals(Validated) && ReferenceEquals(holds, Holds)) return this;
+        return new MemberFact(Path, all, rules, pending) { Holds = holds, Validated = validated, Checks = checks };
     }
 
     /// The fact without its guard part.
@@ -136,11 +151,12 @@ internal static class MemberFacts
             var all = f.All || fact.All;
             var rules = f.Rules.Union(fact.Rules);
             var pending = f.Pending.Union(fact.Pending);
+            var checks = f.Checks | fact.Checks;
             var holds = fact.Holds ?? f.Holds;
             var validated = f.Validated.Union(fact.Validated);
-            if (all == f.All && rules.Count == f.Rules.Count && pending.Count == f.Pending.Count && validated.Count == f.Validated.Count
+            if (all == f.All && rules.Count == f.Rules.Count && pending.Count == f.Pending.Count && checks == f.Checks && validated.Count == f.Validated.Count
                 && ReferenceEquals(holds, f.Holds)) return facts;
-            return facts.SetItem(i, new MemberFact(f.Path, all, rules, pending) { Holds = holds, Validated = validated });
+            return facts.SetItem(i, new MemberFact(f.Path, all, rules, pending) { Holds = holds, Validated = validated, Checks = checks });
         }
         return facts.Length >= MaxFacts ? facts : facts.Add(fact);
     }

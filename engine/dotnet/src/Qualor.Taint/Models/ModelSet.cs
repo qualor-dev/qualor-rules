@@ -33,6 +33,10 @@ public sealed record SinkModel(MemberPattern Member, IReadOnlyList<int> Args)
     /// What the sink is, for the finding's message (`message:`, Task 29), when the rule's generic text would mislead (a
     /// DataTable filter under csharp.sql-injection); null: the generic text.
     public string? Message { get; init; }
+
+    /// A directory sink (`directory: true`): a single-segment sanitizer that keeps `"."` and `".."` (such as
+    /// `Path.GetFileName`) does not clean this sink unless `"."` and `".."` are rejected.
+    public bool Directory { get; init; }
 }
 
 /// The kinds of a conditional sink's conditions (models/README.md, `when:`).
@@ -326,6 +330,10 @@ public sealed record RuleModel(
     /// `string.ReplaceLineEndings`, or `Regex.Replace` with an unconditional pattern and backreference-free constant
     /// replacement).
     public IReadOnlyList<string> StripCharSanitizers { get; init; } = Array.Empty<string>();
+
+    /// Subset of `Sanitizers` marked `segment-only: true` (`Path.GetFileName`, `Path.GetFileNameWithoutExtension`):
+    /// these leave `"."` and `".."` untouched, so they clean file sinks but not `Directory` sinks.
+    public IReadOnlyList<MemberPattern> SegmentSanitizers { get; init; } = Array.Empty<MemberPattern>();
 }
 
 /// A keyed-read sanitizer: the read of Member (an indexer), or the `out` values of a call of Member (a method such as

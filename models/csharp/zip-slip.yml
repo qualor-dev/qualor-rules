@@ -51,11 +51,15 @@ sinks:
     args: [0]
   - method: System.IO.DirectoryInfo..ctor
     args: [0]
+    directory: true
   - method: System.IO.Directory.CreateDirectory
     args: [0]
+    directory: true
 sanitizers:
   - method: System.IO.Path.GetFileName
+    segment-only: true
   - method: System.IO.Path.GetFileNameWithoutExtension
+    segment-only: true
   - method: System.IO.Path.GetExtension
 guards:
   - method: System.String.StartsWith
