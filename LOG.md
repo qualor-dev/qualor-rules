@@ -24,6 +24,19 @@ Entry format:
   branches left behind.
 ```
 
+## 2026-12-13: C# security maintenance run (26 rows: 5 engine-only + 21 OpenGrep/both) (in progress)
+
+- **Request:** full C# security maintenance run for `qualor-rules 2026.12.2` (Qualor 0.20, pairing with the Visual Studio extension and `qualor check`): clear all 26 `todo` C# security maintenance rows (5 `Engine only` Roslyn engine rows + 21 OpenGrep/both rows).
+- **Plan:** BASE = this commit. Sequential C# batches (one worktree per batch under `E:/Personal/qualor/worktrees/qualor-rules-csharp-20261213-<k>`, branch `rules/csharp-20261213-<k>`), keeping all 14 C# request-taint carriers byte-identical and all 13 `paths: exclude`/`test-code:` rules in sync:
+  - `csharp-engine-1` (5 Engine-only Roslyn rows): `csharp.path-traversal#dotdot-segment`, `csharp.path-traversal#no-separator-segment`, `csharp.path-traversal#containment-ignore-case`, `csharp.ssrf#uri-membership-guard`, `csharp.sql-injection#lambda-in-local`
+  - `csharp-1` (4 shared-block rows across all 14 carriers): `csharp.sql-injection#shared-block-cost`, `csharp.sql-injection#verbatim-allow-list`, `csharp.sql-injection#local-hashset-allow-list`, `csharp.sql-injection#version-scalar`
+  - `csharp-2` (3 remaining shared-block rows + cross-rule test-code globs across all 13 misuse/hotspot rules): `csharp.sql-injection#method-group-other-class`, `csharp.sql-injection#null-conditional-request`, `csharp.sql-injection#null-coalescing-throw`, `csharp.tls-verification-disabled#test-code-globs`
+  - `csharp-3` (4 per-rule SSRF + path-traversal rows): `csharp.ssrf#lookup-configureawait`, `csharp.ssrf#request-host-source`, `csharp.ssrf#generic-client-cost`, `csharp.path-traversal#request-prefix-guard`
+  - `csharp-4` (4 per-rule path-traversal + XSS + LDAP + XXE rows): `csharp.path-traversal#guard-is-false-or`, `csharp.xss#urldecode-of-encode`, `csharp.ldap-injection#cheat-sheet-quote`, `csharp.xxe#resolver-initializer`
+  - `csharp-5` (3 per-rule command-injection + SQL DataTable rows): `csharp.command-injection#shell-name-variable`, `csharp.command-injection#shell-stdin`, `csharp.sql-injection#datatable-select`
+  - `csharp-6` (2 per-rule deserialization + TLS rows): `csharp.unsafe-deserialization#request-chosen-type`, `csharp.tls-verification-disabled#look-alike-property`
+- **Progress:**
+
 ## 2026-12-03: release 2026.12.1 (`/release-pack`)
 
 - **Request:** the maintainer completed Qualor 0.18.1 and asked to merge the security-wave branch, fix the security-probe exclusions, release pack `2026.12.1`, and pin it in `qualor-cc` with updated SonarQube taint mappings (2026-12-03).
