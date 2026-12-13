@@ -331,7 +331,13 @@ Guards written the way projects write them, read by the engine for every rule (n
   argument of `GetFullPath` written in place, or of every assignment of the checked local when they all take the same
   local or parameter, unchanged after each) is clean too: `var full = Path.GetFullPath(p); if (!full.StartsWith(root +
   "/")) return; File.ReadAllText(p);` reads the same file. Only the one-argument `GetFullPath(path)`:
-  `GetFullPath(path, basePath)` resolves against another base than a sink given the path (the working directory).
+  `GetFullPath(path, basePath)` resolves against another base than a sink given the path (the working directory). When
+  `StartsWith` names a `StringComparison`, only `Ordinal` counts cross-platform; `OrdinalIgnoreCase` counts only on a
+  Windows OS guard (`OperatingSystem.IsWindows()`, `RuntimeInformation.IsOSPlatform(OSPlatform.Windows)`,
+  `Path.DirectorySeparatorChar == '\\'`), or chosen via an `IsWindows() ? OrdinalIgnoreCase : Ordinal` conditional, and
+  explicit culture comparisons (`CurrentCulture*`, `InvariantCulture*`, three-argument `CultureInfo`) never count
+  (on case-sensitive filesystems an ignored case matches a sibling directory such as `/APP/uploads/` against
+  `/app/uploads/`).
 - **Membership** (section "Allow-lists"): in a collection the server built and the request never wrote, and the
   searches of .NET's collections whose predicate compares the value with an element: `First`, `Single`, `Last` that
   returned (they throw on a miss), `Any`, `Array.Exists`, `List.Exists` true, `FirstOrDefault`, `SingleOrDefault`,

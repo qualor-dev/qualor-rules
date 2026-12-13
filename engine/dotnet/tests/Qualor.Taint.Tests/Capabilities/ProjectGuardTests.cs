@@ -154,8 +154,8 @@ public sealed class ProjectGuardTests : ProbeModels
             {
                 if (name.Length == 0) return _home;
                 string candidate = Path.GetFullPath(Path.Combine(_home, name));
-                bool same = string.Equals(candidate, _home, StringComparison.OrdinalIgnoreCase);
-                bool below = candidate.StartsWith($"{_home}{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase);
+                bool same = string.Equals(candidate, _home, StringComparison.Ordinal);
+                bool below = candidate.StartsWith($"{_home}{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
                 if (!(same || below)) throw new ArgumentOutOfRangeException(nameof(name));
                 return candidate;
             }

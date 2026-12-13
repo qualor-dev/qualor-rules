@@ -54,11 +54,11 @@ internal sealed partial class MethodAnalyzer
                 break;
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd } both when outcome:
                 Facts(both.LeftOperand, true, state, ref refined, depth + 1);
-                Facts(both.RightOperand, true, state, ref refined, depth + 1);
+                Facts(both.RightOperand, true, refined ?? state, ref refined, depth + 1);
                 break;
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } either when !outcome:
                 Facts(either.LeftOperand, false, state, ref refined, depth + 1);
-                Facts(either.RightOperand, false, state, ref refined, depth + 1);
+                Facts(either.RightOperand, false, refined ?? state, ref refined, depth + 1);
                 break;
             // Task 33: `a || b` true (and `a && b` false) holds what both sides hold.
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } either:
@@ -363,14 +363,15 @@ internal sealed partial class MethodAnalyzer
     private bool Holds(GuardModel guard, IInvocationOperation call, IOperation checkedValue, TaintState state, out TaintValue extra)
     {
         extra = TaintValue.Clean;
+        if (guard.Member is { TypeName: "System.String", MemberName: "StartsWith" } && !ContainmentComparisonHolds(call, state))
+            return false;
         foreach (var c in guard.When)
         {
             switch (c.Kind)
             {
                 case GuardConditionKind.AssignedFrom:
                 {
-                    var value = checkedValue;
-                    while (value is IConversionOperation conversion) value = conversion.Operand;
+                    var value = UnwrapCapture(checkedValue);
                     // Task 33: the call written in place (`Path.GetFullPath(p).StartsWith(...)`).
                     if (value is IInvocationOperation inPlace && SymbolMatch.Matches(c.Member!, inPlace.TargetMethod)) break;
                     if (value is not ILocalReferenceOperation local || Assignments(local.Local) is not { Count: > 0 } all) return false;
@@ -453,8 +454,66 @@ internal sealed partial class MethodAnalyzer
                 texts.AddRange(ArmTexts(conditional, whenFalse, false, state, depth, seen));
                 return Capped(texts);
             }
+            case IFlowCaptureReferenceOperation capture when _captured.TryGetValue(capture.Id, out var capList):
+            {
+                var texts = new List<string>();
+                foreach (var arm in capList) texts.AddRange(GuardTexts(arm, state, depth + 1, seen));
+                return Capped(texts);
+            }
             default:
                 return new List<string> { Hole.ToString() };
+        }
+    }
+
+    private IOperation? UnwrapCapture(IOperation? op)
+    {
+        for (var depth = 0; depth < 8 && op != null; depth++)
+        {
+            while (op is IConversionOperation c) op = c.Operand;
+            if (op is IFlowCaptureReferenceOperation cap && _captured.TryGetValue(cap.Id, out var list) && list.Count == 1)
+            {
+                op = list[0];
+                continue;
+            }
+            return op;
+        }
+        return op;
+    }
+
+    /// Containment (`StartsWith`) must use case-sensitive `Ordinal` on case-sensitive file systems: `OrdinalIgnoreCase`
+    /// is accepted only when `IsWindows(state)` holds (or selected via a Windows OS ternary); explicit culture comparisons
+    /// (`CurrentCulture*`, `InvariantCulture*`, 3-arg `CultureInfo`) are rejected everywhere. Parameterless `StartsWith(s)`
+    /// stays accepted for cross-platform idiomatic checks.
+    private bool ContainmentComparisonHolds(IInvocationOperation call, TaintState state)
+    {
+        if (call.Arguments.Length == 1) return true;
+        if (call.Arguments.Length != 2) return false;
+        var comparison = call.Arguments[1].Value;
+        if (!IsStringComparison(Unwrapped(comparison))) return false;
+        return SafeComparison(call, comparison, IsWindows(state));
+
+        bool SafeComparison(IInvocationOperation siteCall, IOperation arg, bool windows)
+        {
+            var op = UnwrapCapture(arg);
+            if (op == null) return false;
+            if (op.ConstantValue is { HasValue: true, Value: int c })
+                return c == (int)StringComparison.Ordinal || (windows && c == (int)StringComparison.OrdinalIgnoreCase);
+            if (op is ILocalReferenceOperation { Local.RefKind: RefKind.None } local
+                && Assignments(local.Local) is [var assigned] && !NestedWrites().Contains(local.Local) && StableAfter(local.Local, siteCall))
+            {
+                var expr = assigned is IFlowCaptureReferenceOperation ? WrittenAs(assigned) : Original(assigned) ?? assigned;
+                if (expr != null) return SafeComparison(siteCall, expr, windows);
+            }
+            if (op is IFlowCaptureReferenceOperation && Original(siteCall) is IInvocationOperation { Arguments.Length: 2 } origCall)
+                op = Unwrapped(origCall.Arguments[1].Value);
+            if (op is IConditionalOperation { WhenFalse: { } whenFalse } cond)
+            {
+                var onTrue = ConditionPlatformChecks(cond.Condition, outcome: true);
+                var onFalse = ConditionPlatformChecks(cond.Condition, outcome: false);
+                return SafeComparison(siteCall, cond.WhenTrue, windows || (onTrue & PathChecks.WindowsOs) != 0)
+                    && SafeComparison(siteCall, whenFalse, windows || (onFalse & PathChecks.WindowsOs) != 0);
+            }
+            return false;
         }
     }
 

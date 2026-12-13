@@ -183,7 +183,10 @@ sanitizers:
 # field with no request data (the root itself); a prefix held in a local or built in a conditional (`EndsInDirectorySeparator(root)
 # ? root : root + Path.DirectorySeparatorChar`); the check held in a bool local or joined with `||` to an equality with
 # the root; the path the one-argument GetFullPath was given is clean too (not GetFullPath(path, basePath), which resolves
-# against another base); and a helper returning the check's result (a guard summary). Since Task 35: the "is the root
+# against another base); and a helper returning the check's result (a guard summary). Only `StartsWith(prefix)` or
+# `StringComparison.Ordinal` (and Windows-gated `OrdinalIgnoreCase`, e.g. under `OperatingSystem.IsWindows()`) counts;
+# unguarded `OrdinalIgnoreCase` stays reported on case-sensitive filesystems, and explicit culture comparisons never
+# guard. Since Task 35: the "is the root
 # itself" answer given apart (`if (full.Equals(top)) return true;` before the check); and a value searched for both
 # directory separators and found to hold none is one segment when `:` (`VolumeSeparatorChar`,
 # `GetInvalidFileNameChars()`, or `!Path.IsPathRooted`) is also excluded (or guarded by a POSIX OS check), while `.` and

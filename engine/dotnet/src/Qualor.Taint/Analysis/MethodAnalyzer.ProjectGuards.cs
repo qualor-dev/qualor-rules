@@ -455,7 +455,8 @@ internal sealed partial class MethodAnalyzer
     {
         var condition = guard.When.FirstOrDefault(c => c.Kind == GuardConditionKind.AssignedFrom);
         if (condition == null) yield break;
-        var value = Unwrapped(checkedValue);
+        var value = UnwrapCapture(checkedValue);
+        if (value == null) yield break;
         // Only GetFullPath(path): GetFullPath(path, basePath) resolves against another base than a sink given the path does
         // (review I2).
         if (value is IInvocationOperation inPlace && SymbolMatch.Matches(condition.Member!, inPlace.TargetMethod))

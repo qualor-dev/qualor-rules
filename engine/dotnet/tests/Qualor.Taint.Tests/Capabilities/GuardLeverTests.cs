@@ -444,7 +444,7 @@ public sealed class GuardLeverTests
                 var slashBase = baseFull + "/";
                 var full = Path.GetFullPath(candidate);
                 if (full == baseFull) return true;
-                if (full.StartsWith(slashBase, StringComparison.OrdinalIgnoreCase)) return true;
+                if (full.StartsWith(slashBase, StringComparison.Ordinal)) return true;
                 return false;
             }
         }
@@ -537,13 +537,13 @@ public sealed class GuardLeverTests
                 bool longName = full.Length > folder.Length + 40;
                 if (longName) return true;
                 var withSlash = Path.GetFullPath(folder) + "/";
-                return full.StartsWith(withSlash, StringComparison.OrdinalIgnoreCase);
+                return full.StartsWith(withSlash, StringComparison.Ordinal);
             }
             public static bool OtherRoot(string folder, string path, string other)
             {
                 var full = Path.GetFullPath(path);
                 var elsewhere = Path.GetFullPath(other);
-                var under = full.StartsWith(Path.GetFullPath(folder) + "/", StringComparison.OrdinalIgnoreCase);
+                var under = full.StartsWith(Path.GetFullPath(folder) + "/", StringComparison.Ordinal);
                 return under || full == elsewhere;
             }
         }

@@ -306,45 +306,51 @@ internal sealed partial class MethodAnalyzer
 
     /// Records `WindowsOs` or `PosixOs` on `PlatformPath` when `OperatingSystem.IsWindows()`,
     /// `RuntimeInformation.IsOSPlatform(OSPlatform.Windows)`, or a POSIX check holds on this branch.
-    private void PlatformCheckCall(IInvocationOperation call, bool outcome, TaintState state, ref TaintState? refined)
+    private void PlatformCheckCall(IInvocationOperation call, bool outcome, TaintState state, ref TaintState? refined) =>
+        SetPlatformChecks(CallPlatformChecks(call, outcome), state, ref refined);
+
+    private static PathChecks CallPlatformChecks(IInvocationOperation call, bool outcome)
     {
         var method = call.TargetMethod;
-        if (!method.IsStatic || method.ContainingType == null) return;
+        if (!method.IsStatic || method.ContainingType == null) return PathChecks.None;
         var type = SymbolMatch.MetadataName(method.ContainingType);
-        PathChecks checks = PathChecks.None;
         switch (type)
         {
             case "System.OperatingSystem":
                 if (method.Name == "IsWindows")
-                    checks = outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
-                else if (outcome && method.Name is "IsLinux" or "IsMacOS" or "IsFreeBSD" or "IsAndroid" or "IsIOS" or "IsTvOS" or "IsWatchOS" or "IsBrowser" or "IsWasi")
-                    checks = PathChecks.PosixOs;
-                else if (method.Name == "IsOSPlatform" && call.Arguments.Length >= 1
+                    return outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
+                if (outcome && method.Name is "IsLinux" or "IsMacOS" or "IsFreeBSD" or "IsAndroid" or "IsIOS" or "IsTvOS" or "IsWatchOS" or "IsBrowser" or "IsWasi")
+                    return PathChecks.PosixOs;
+                if (method.Name == "IsOSPlatform" && call.Arguments.Length >= 1
                     && Unwrapped(call.Arguments[0].Value).ConstantValue is { HasValue: true, Value: string platform })
                 {
                     if (string.Equals(platform, "WINDOWS", StringComparison.OrdinalIgnoreCase))
-                        checks = outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
-                    else if (outcome && platform.ToUpperInvariant() is "LINUX" or "OSX" or "MACOS" or "FREEBSD" or "ANDROID" or "IOS" or "BROWSER" or "WASI")
-                        checks = PathChecks.PosixOs;
+                        return outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
+                    if (outcome && platform.ToUpperInvariant() is "LINUX" or "OSX" or "MACOS" or "FREEBSD" or "ANDROID" or "IOS" or "BROWSER" or "WASI")
+                        return PathChecks.PosixOs;
                 }
-                break;
+                return PathChecks.None;
             case "System.Runtime.InteropServices.RuntimeInformation" when method.Name == "IsOSPlatform" && call.Arguments.Length >= 1:
                 if (Unwrapped(call.Arguments[0].Value) is IPropertyReferenceOperation { Property: { ContainingType: { } pt, Name: { } pName } }
                     && SymbolMatch.MetadataName(pt) == "System.Runtime.InteropServices.OSPlatform")
                 {
-                    if (pName == "Windows") checks = outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
-                    else if (outcome && pName is "Linux" or "OSX" or "FreeBSD") checks = PathChecks.PosixOs;
+                    if (pName == "Windows") return outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
+                    if (outcome && pName is "Linux" or "OSX" or "FreeBSD") return PathChecks.PosixOs;
                 }
-                break;
+                return PathChecks.None;
+            default:
+                return PathChecks.None;
         }
-        SetPlatformChecks(checks, state, ref refined);
     }
 
-    private void PlatformCheckEquality(IOperation left, IOperation right, bool equal, TaintState state, ref TaintState? refined)
+    private void PlatformCheckEquality(IOperation left, IOperation right, bool equal, TaintState state, ref TaintState? refined) =>
+        SetPlatformChecks(EqualityPlatformChecks(left, right, equal), state, ref refined);
+
+    private static PathChecks EqualityPlatformChecks(IOperation left, IOperation right, bool equal)
     {
         var checks = CheckPair(left, right, equal);
         if (checks == PathChecks.None) checks = CheckPair(right, left, equal);
-        SetPlatformChecks(checks, state, ref refined);
+        return checks;
 
         static PathChecks CheckPair(IOperation member, IOperation constant, bool eq)
         {
@@ -374,6 +380,26 @@ internal sealed partial class MethodAnalyzer
             }
             return PathChecks.None;
         }
+    }
+
+    /// Evaluates what OS platform checks hold when `condition` evaluates to `outcome`.
+    private static PathChecks ConditionPlatformChecks(IOperation? condition, bool outcome, int depth = 0)
+    {
+        if (condition == null || depth > 8) return PathChecks.None;
+        condition = Unwrapped(condition);
+        return condition switch
+        {
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not =>
+                ConditionPlatformChecks(not.Operand, !outcome, depth + 1),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd } both when outcome =>
+                ConditionPlatformChecks(both.LeftOperand, true, depth + 1) | ConditionPlatformChecks(both.RightOperand, true, depth + 1),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } either when !outcome =>
+                ConditionPlatformChecks(either.LeftOperand, false, depth + 1) | ConditionPlatformChecks(either.RightOperand, false, depth + 1),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } eq =>
+                EqualityPlatformChecks(eq.LeftOperand, eq.RightOperand, (eq.OperatorKind == BinaryOperatorKind.Equals) == outcome),
+            IInvocationOperation call => CallPlatformChecks(call, outcome),
+            _ => PathChecks.None,
+        };
     }
 
     /// `Path.IsPathRooted(x)` being false rejects `"C:name"` drive-relative paths (`NoVolume`).

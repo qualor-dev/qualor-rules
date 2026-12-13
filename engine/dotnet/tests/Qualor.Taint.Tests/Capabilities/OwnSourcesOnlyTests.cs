@@ -199,7 +199,7 @@ public sealed class OwnSourcesOnlyTests : TempDirs
                     foreach (var entry in archive.Entries)
                     {
                         var full = Path.GetFullPath(Path.Combine(prefix, entry.FullName));
-                        if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        if (!full.StartsWith(prefix, StringComparison.Ordinal))
                             throw new IOException("zip slip");
                         entry.ExtractToFile(full);
                     }
