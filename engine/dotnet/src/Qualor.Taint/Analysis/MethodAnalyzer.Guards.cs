@@ -137,6 +137,7 @@ internal sealed partial class MethodAnalyzer
         {
             DotSegmentCheck(left, right, state, ref refined);
         }
+        PlatformCheckEquality(left, right, equal, state, ref refined);
         if (IsNull(right)) NullCheck(left, !equal, state, ref refined);
         else if (IsNull(left)) NullCheck(right, !equal, state, ref refined);
     }
@@ -234,8 +235,10 @@ internal sealed partial class MethodAnalyzer
         // Task 33: a project method returning bool whose summary says what its arguments hold on this outcome; a search
         // whose predicate matched (`Any`, `Exists`).
         if (method.ReturnType.SpecialType == SpecialType.System_Boolean) GuardSummary(call, outcome, state, ref refined);
-        // Task 35 (c): `x.Contains(separator)` false.
+        // Task 35 (c): `x.Contains(separator)` false and `Path.IsPathRooted(x)` false; platform OS guards.
         if (!outcome && method.Name is "Contains" or "ContainsAny") ContainsCheck(call, outcome, state, ref refined);
+        if (!outcome && method.Name == "IsPathRooted") PathRootedCheck(call, outcome, state, ref refined);
+        PlatformCheckCall(call, outcome, state, ref refined);
         if (outcome && SearchOf(method) == Search.True) SearchNarrow(call, null, state, ref refined);
     }
 

@@ -209,8 +209,7 @@ must-stay-quiet:
   - { rule: csharp.ldap-injection, line: 120, why: "new DirectorySearcher(filter, AttributesFor(name)): a string[] parameter is no filter" }
   - { rule: csharp.ldap-injection, line: 315, why: "new DirectorySearcher(RootFor(ou)): a DirectoryEntry parameter is no filter" }
   - { rule: csharp.ldap-injection, line: 500, why: "new Acme.Catalog.SearchRequest { Filter = term }: another library's type" }
-  # Zip slip: separator check and interpolated prefix separator (OpenGrep Known limits; engine handles both on the CFG).
-  - { rule: csharp.zip-slip, line: 745, why: "if (name.Contains('/') || name.Contains('\\\\')) continue: engine recognises both-separator checks" }
+  # Zip slip: interpolated prefix separator (OpenGrep Known limits; engine reads interpolated prefix text; line 745 separator check omits ':' / IsPathRooted).
   - { rule: csharp.zip-slip, line: 759, why: "full.StartsWith($\"{root}{Path.DirectorySeparatorChar}\"): engine reads interpolated prefix text" }
   # JWT unverified: unrelated type property (OpenGrep matches by name; engine binds to TokenValidationParameters).
   - { rule: csharp.jwt-unverified, line: 669, why: "other.RequireSignedTokens = false: engine binds by TokenValidationParameters type" }
@@ -258,6 +257,7 @@ reported-todook:
   - { rule: csharp.unsafe-deserialization, line: 256, why: "TypeNameHandling.Auto with an allow-list SerializationBinder: the binder is not looked at" }
   - { rule: csharp.weak-cipher, line: 269, why: "single-block ECB usage is reported like any other CipherMode.ECB assignment" }
   - { rule: csharp.xxe, line: 255, why: "an XmlUrlResolver on a document loaded only through a reader that refuses DTDs" }
+  - { rule: csharp.zip-slip, line: 745, why: "if (name.Contains('/') || name.Contains('\\\\')) continue omits ':' (VolumeSeparatorChar) or IsPathRooted, so Windows Path.Combine accepts drive-relative C:name" }
   - { rule: csharp.zip-slip, line: 771, why: "an inline Path.GetFullPath containment check on a path built again at the sink" }
   - { rule: csharp.jwt-unverified, line: 678, why: "handler.ReadJwtToken(rawToken) in a helper whose caller verifies the token" }
   - { rule: csharp.insecure-cookie, line: 460, why: "new CookieOptions { Path = \"/\" } whose Secure/HttpOnly flags are set inside helper HardenCookie(delegated)" }

@@ -623,29 +623,30 @@ public sealed class GuardLeverTests
             }
             public void BothFieldsJoined(string lang)
             {
-                if (lang.Contains(Path.DirectorySeparatorChar) || lang.Contains(Path.AltDirectorySeparatorChar)) throw new ArgumentException(lang);
+                if (lang.Contains(Path.DirectorySeparatorChar) || lang.Contains(Path.AltDirectorySeparatorChar) || lang.Contains(Path.VolumeSeparatorChar)) throw new ArgumentException(lang);
                 System.IO.File.WriteAllText(Path.Combine(Root, lang), "");
             }
             public void BothLiteralsApart(string lang)
             {
                 if (lang.Contains('/')) return;
                 if (lang.IndexOf('\\') >= 0) return;
+                if (lang.Contains(':')) return;
                 System.IO.File.WriteAllText(Path.Combine(Root, lang), "");
             }
             public void OrdinalStrings(string lang)
             {
-                if (lang.IndexOf("/", StringComparison.Ordinal) >= 0 || lang.Contains('\\', StringComparison.OrdinalIgnoreCase)) return;
+                if (lang.IndexOf("/", StringComparison.Ordinal) >= 0 || lang.Contains('\\', StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(lang)) return;
                 System.IO.File.WriteAllText(Path.Combine(Root, lang), "");
             }
             public void ContainsString(string lang)
             {
                 // Contains(string) is an ordinal search
-                if (lang.Contains("/") || lang.Contains("\\")) return;
+                if (lang.Contains("/") || lang.Contains("\\") || lang.Contains(":")) return;
                 System.IO.File.WriteAllText(Path.Combine(Root, lang), "");
             }
             public void PositiveBranch(string lang)
             {
-                if (lang.IndexOfAny(new[] { '\\', '/' }) < 0) System.IO.File.WriteAllText(Path.Combine(Root, lang), "");
+                if (lang.IndexOfAny(new[] { '\\', '/', ':' }) < 0) System.IO.File.WriteAllText(Path.Combine(Root, lang), "");
             }
         }
         """);
@@ -655,6 +656,12 @@ public sealed class GuardLeverTests
         public class SubtitleController : ControllerBase
         {
             private const string Root = "/srv/subtitles";
+            public void SeparatorsWithoutVolume(string lang)
+            {
+                // on Windows a check without ':' or IsPathRooted admits drive-relative C:name
+                if (lang.Contains('/') || lang.Contains('\\')) return;
+                System.IO.File.WriteAllText(Path.Combine(Root, lang), ""); /*sink*/
+            }
             public void PrimaryOnly(string lang)
             {
                 // on Windows `/` separates folders too

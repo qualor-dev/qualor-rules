@@ -33,7 +33,7 @@ internal sealed class ModelValidation
     private static readonly ConditionalWeakTable<System.Text.RegularExpressions.Regex, BitArray> Metacharacters = new();
 
     private readonly ValidationSources? _model;
-    private readonly IReadOnlyList<(string Rule, System.Text.RegularExpressions.Regex Set, bool HasDirectory)> _rules;
+    private readonly IReadOnlyList<(string Rule, System.Text.RegularExpressions.Regex Set, bool HasDirectory, bool HasVolume)> _rules;
     private readonly string[] _allRules;
     private readonly Dictionary<ISymbol, string[]> _memberRules = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<ITypeSymbol, List<(ImmutableArray<IPropertySymbol> Members, string[] Rules)>> _paths = new(SymbolEqualityComparer.Default);
@@ -45,12 +45,19 @@ internal sealed class ModelValidation
         _model = model;
         var ruleList = rules.ToList();
         var dirRules = ruleList.Where(r => r.Sinks.Any(s => s.Directory)).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
+        var volRules = ruleList.Where(r => r.SegmentSanitizers.Count > 0).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
         _rules = ruleList.Where(r => r.ValidationMetacharacters != null)
-            .Select(r => (r.RuleId, r.ValidationMetacharacters!, dirRules.Contains(r.RuleId))).ToList();
+            .Select(r => (r.RuleId, r.ValidationMetacharacters!, dirRules.Contains(r.RuleId), volRules.Contains(r.RuleId))).ToList();
         // `validation: never` (ruling R-E34): no attribute cleans the rule, [Range] and [EnumDataType] neither.
         var never = ruleList.Where(r => r.ValidationNever).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
         _allRules = allRules.Where(r => !never.Contains(r))
-            .SelectMany(r => dirRules.Contains(r) ? new[] { r, SinkFinder.DotDotRule(r) } : new[] { r })
+            .SelectMany(r =>
+            {
+                var list = new List<string>(3) { r };
+                if (dirRules.Contains(r)) list.Add(SinkFinder.DotDotRule(r));
+                if (volRules.Contains(r)) list.Add(SinkFinder.VolumeRule(r));
+                return list;
+            })
             .ToArray();
         _apiAttributes = new HashSet<string>(model?.ApiControllerAttributes ?? Array.Empty<string>(), StringComparer.Ordinal);
         _notValidated = new HashSet<string>(model?.NotValidatedAttributes ?? Array.Empty<string>(), StringComparer.Ordinal);
@@ -227,12 +234,14 @@ internal sealed class ModelValidation
     {
         if (RegexAlphabet.Of(pattern) is not { } alphabet) return Array.Empty<string>();
         var allowsDot = alphabet['.'];
+        var allowsColon = alphabet[':'];
         var clean = new List<string>();
-        foreach (var (rule, set, hasDirectory) in _rules)
+        foreach (var (rule, set, hasDirectory, hasVolume) in _rules)
         {
             if (RegexAlphabet.Intersects(alphabet, Metacharacters.GetValue(set, RegexAlphabet.Materialize))) continue;
             clean.Add(rule);
             if (hasDirectory && !allowsDot) clean.Add(SinkFinder.DotDotRule(rule));
+            if (hasVolume && !allowsColon) clean.Add(SinkFinder.VolumeRule(rule));
         }
         return clean;
     }

@@ -17,7 +17,8 @@
 # - The containment guard recognises interpolated trailing separators, prefix locals/conditionals
 #   (`Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar`), conditional
 #   trailing-separator appends (`if (!root.EndsWith(...)) root += ...;`), positive `if` branches,
-#   and separator checks (`Contains('/') || Contains('\\')`) on the CFG.
+#   and separator checks excluding both directory separators and `:` (`VolumeSeparatorChar` or `!Path.IsPathRooted`)
+#   while leaving lone `.` and `..` uncleaned on directory sinks unless rejected.
 rule: csharp.zip-slip
 kind: taint
 own-sources-only: true

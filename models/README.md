@@ -404,8 +404,11 @@ Guards written the way projects write them, read by the engine for every rule (n
   again there, which names the same file. An equality with a value no containment check of x uses is equality with a
   value (above, R-E41 applies).
 - **No directory separator** (Task 35). Where a search for directory separators found none, the local or parameter
-  searched is one path segment, as Path.GetFileName leaves it: clean for path traversal (the rules GetFileName is a
-  sanitizer of). The searches: `IndexOf` and `IndexOfAny` of System.String, and MemoryExtensions' on a span (`AsSpan()`
+  searched is one path segment, as Path.GetFileName leaves it: clean for file sinks of path traversal (the rules
+  GetFileName is a sanitizer of) when a volume separator (`':'`, `Path.VolumeSeparatorChar`,
+  `Path.GetInvalidFileNameChars()`, or `!Path.IsPathRooted`) is also excluded (or guarded by a POSIX OS check such as
+  `!OperatingSystem.IsWindows()`, `OperatingSystem.IsLinux()`, or placed after a non-drive literal prefix of at least two
+  characters or a non-ASCII letter). The searches: `IndexOf` and `IndexOfAny` of System.String, and MemoryExtensions' on a span (`AsSpan()`
   of the value too), compared with a constant so that the branch admits no index of a match (`>= 0` false, `< 0`,
   `== -1`); `Contains` and `ContainsAny` false. `IndexOf` and `Contains` look for one character (a char or a
   one-character string constant: a longer string is a substring); a search from a start index or of a count checks part
@@ -415,15 +418,16 @@ Guards written the way projects write them, read by the engine for every rule (n
   without a comparison (the current culture) and any culture or invariant comparison are no guard; `Contains(string)`,
   `Contains(char)`, `IndexOf(char)`, `IndexOfAny` and the span searches without a comparison are ordinal. The
   separators: the constants '/' and '\', a string constant's
-  characters, Path.DirectorySeparatorChar and AltDirectorySeparatorChar, Path.GetInvalidFileNameChars() (it holds the
-  platform's separators; GetInvalidPathChars does not), given in place (an argument, an array or collection expression).
+  characters, Path.DirectorySeparatorChar and AltDirectorySeparatorChar, Path.VolumeSeparatorChar, `':'` and
+  `!Path.IsPathRooted`, Path.GetInvalidFileNameChars() (it holds the platform's separators; GetInvalidPathChars does
+  not), given in place (an argument, an array or collection expression).
   Both separators of a platform that has two must be absent on the branch (Windows: '\' and '/'): one search may find
   both, or two searches one each (`if (x.Contains('/') || x.Contains('\\')) throw ...;`), the value unchanged between
   them (each records a must-hold fact on the variable; an assignment ends it, a join keeps it only where every
-  predecessor has it). A check of DirectorySeparatorChar alone is no guard (on Windows `/` separates folders too). Like
-  GetFileName's result, `.` and `..` remain uncleaned for `directory: true` sinks unless both are rejected; on Windows
-  a check of the two separators alone also admits a drive-relative `C:name` (BACKLOG.md
-  `csharp.path-traversal#no-separator-segment`). Nothing is cleaned in a value computed from x before the check.
+  predecessor has it). A check of DirectorySeparatorChar alone is no guard (on Windows `/` separates folders too), and
+  checking `'/'` and `'\\'` alone without `:` / `VolumeSeparatorChar` / `Path.IsPathRooted` leaves Windows
+  drive-relative `C:name` reported. Like GetFileName's result, `.` and `..` remain uncleaned for `directory: true` sinks
+  unless both are rejected. Nothing is cleaned in a value computed from x before the check.
 - **Element reads and stored data** (Task 35). The stored-data check (R-E41) reads an element read's collection, not its
   index: `names[n]` in a loop `for (int n = 0; ...; n++)` is the collection's data, whatever the counter (written by
   `n++`) selects, so membership written as a counting loop over a server collection is a guard summary as the `foreach`

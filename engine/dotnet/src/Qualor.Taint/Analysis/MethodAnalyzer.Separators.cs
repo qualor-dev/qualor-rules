@@ -28,7 +28,7 @@ namespace Qualor.Taint;
 /// separator; BACKLOG.md `csharp.path-traversal#dotdot-segment`).
 internal sealed partial class MethodAnalyzer
 {
-    /// The separator classes a search looked for (`Dot` searches for `'.'`, excluding `"."` and `".."`).
+    /// The separator classes a search looked for (`Volume` searches for `:` / `VolumeSeparatorChar`; `Dot` for `.`).
     [Flags]
     private enum Separators
     {
@@ -36,8 +36,12 @@ internal sealed partial class MethodAnalyzer
         Backslash = 1,
         Slash = 2,
         Dot = 4,
+        Volume = 8,
         Both = Backslash | Slash,
     }
+
+    internal static readonly AccessPath PlatformPath =
+        new(AccessPath.Platform, ImmutableArray<ISymbol>.Empty, ImmutableArray<ITypeSymbol>.Empty);
 
     private string[]? _segmentRules;
 
@@ -187,8 +191,10 @@ internal sealed partial class MethodAnalyzer
         {
             case IFieldReferenceOperation { Field: { Name: "DirectorySeparatorChar" or "AltDirectorySeparatorChar" } field } when IsPath(field.ContainingType):
                 return field.Name == "DirectorySeparatorChar" ? Separators.Backslash : Separators.Slash;
+            case IFieldReferenceOperation { Field: { Name: "VolumeSeparatorChar" } field } when IsPath(field.ContainingType):
+                return Separators.Volume;
             case IInvocationOperation { TargetMethod: { Name: "GetInvalidFileNameChars", IsStatic: true } m, Arguments.Length: 0 } when IsPath(m.ContainingType):
-                return Separators.Both;
+                return Separators.Both | Separators.Volume;
             case IArrayCreationOperation { Initializer: { } initializer }:
                 return Elements(initializer.ElementValues);
             case ICollectionExpressionOperation collection:
@@ -202,6 +208,7 @@ internal sealed partial class MethodAnalyzer
             '\\' => Separators.Backslash,
             '/' => Separators.Slash,
             '.' => Separators.Dot,
+            ':' => Separators.Volume,
             _ => Separators.None,
         };
 
@@ -216,34 +223,169 @@ internal sealed partial class MethodAnalyzer
     }
 
     /// On this branch `value` (a local or parameter) holds none of `found`: record it; where both separator classes are
-    /// known absent, the value is a single segment; where dots (or `"."` and `".."`) are excluded, clean directory sinks.
+    /// known absent, the value is a single segment; where volume separator (`:`) is excluded (or running POSIX-only),
+    /// clean `VolumeRules`; where dots (or `"."` and `".."`) are excluded, clean directory sinks.
     private void SeparatorsAbsent(IOperation value, Separators found, TaintState state, ref TaintState? refined)
     {
         var checks = PathChecks.None;
         if ((found & Separators.Backslash) != 0) checks |= PathChecks.NoBackslash;
         if ((found & Separators.Slash) != 0) checks |= PathChecks.NoSlash;
         if ((found & Separators.Dot) != 0) checks |= PathChecks.NoDot | PathChecks.NoDotDot;
+        if ((found & Separators.Volume) != 0) checks |= PathChecks.NoVolume;
         RecordPathChecks(value, checks, state, ref refined);
     }
 
-    /// Records `checks` on `value` (a local, parameter, or guardable member path) and applies any segment or dot-dot
-    /// cleaning whose required checks now all hold on this branch.
+    /// Records `checks` on `value` (a local, parameter, or guardable member path) and applies any segment, volume, or
+    /// dot-dot cleaning whose required checks now all hold on this branch.
     private void RecordPathChecks(IOperation value, PathChecks checks, TaintState state, ref TaintState? refined)
     {
         if (checks == PathChecks.None || TargetPath(value) is not { } path) return;
-        var current = (refined ?? state).Fact(path)?.Checks ?? PathChecks.None;
+        var currentState = refined ?? state;
+        var current = currentState.Fact(path)?.Checks ?? PathChecks.None;
         var combined = current | checks;
         if (combined != current)
         {
             refined ??= state.Clone();
             refined.AddFact(new MemberFact(path, false, ImmutableHashSet<string>.Empty, ImmutableHashSet<IOperation>.Empty) { Checks = combined });
         }
-        if ((combined & (PathChecks.NoBackslash | PathChecks.NoSlash)) == (PathChecks.NoBackslash | PathChecks.NoSlash)
-            && SegmentRules() is { Length: > 0 } rules)
-            Clean(value, rules, state, ref refined);
+        var posix = IsPosix(refined ?? state);
+        var hasSeparators = (combined & (PathChecks.NoBackslash | PathChecks.NoSlash)) == (PathChecks.NoBackslash | PathChecks.NoSlash)
+            || (posix && (combined & PathChecks.NoSlash) != 0);
+        if (hasSeparators && SegmentRules() is { Length: > 0 } rules)
+            CleanPath(path, rules, state, ref refined);
+        if (((combined & PathChecks.NoVolume) != 0 || (hasSeparators && posix))
+            && _ctx.Sinks.VolumeRules is { Length: > 0 } volumeRules)
+            CleanPath(path, volumeRules, state, ref refined);
         if ((combined & (PathChecks.NoDot | PathChecks.NoDotDot)) == (PathChecks.NoDot | PathChecks.NoDotDot)
             && _ctx.Sinks.DotDotRules is { Length: > 0 } dotDot)
-            Clean(value, dotDot, state, ref refined);
+            CleanPath(path, dotDot, state, ref refined);
+    }
+
+    private void CleanPath(AccessPath path, IReadOnlyCollection<string> rules, TaintState state, ref TaintState? refined)
+    {
+        if (rules.Count == 0) return;
+        if (path.Members.IsEmpty)
+        {
+            var current = (refined ?? state).Get(path.Root);
+            if (!current.Any) return;
+            refined ??= state.Clone();
+            refined.Set(path.Root, current.CleanedFor(rules));
+            return;
+        }
+        refined ??= state.Clone();
+        refined.AddFact(new MemberFact(path, false, rules.ToImmutableHashSet(), ImmutableHashSet<IOperation>.Empty));
+    }
+
+    private static bool IsPosix(TaintState? state) =>
+        state != null && state.HasFacts && ((state.Fact(PlatformPath)?.Checks ?? PathChecks.None) & PathChecks.PosixOs) != 0;
+
+    private static bool IsWindows(TaintState? state) =>
+        state != null && state.HasFacts && ((state.Fact(PlatformPath)?.Checks ?? PathChecks.None) & PathChecks.WindowsOs) != 0;
+
+    private void SetPlatformChecks(PathChecks checks, TaintState state, ref TaintState? refined)
+    {
+        if (checks == PathChecks.None) return;
+        var current = (refined ?? state).Fact(PlatformPath)?.Checks ?? PathChecks.None;
+        if ((current & checks) != checks)
+        {
+            refined ??= state.Clone();
+            refined.AddFact(new MemberFact(PlatformPath, false, ImmutableHashSet<string>.Empty, ImmutableHashSet<IOperation>.Empty) { Checks = current | checks });
+        }
+        if ((checks & PathChecks.PosixOs) == 0) return;
+        var currentState = refined ?? state;
+        if (!currentState.HasFacts) return;
+        var segmentRules = SegmentRules();
+        var volumeRules = _ctx.Sinks.VolumeRules;
+        foreach (var fact in currentState.Facts)
+        {
+            if (ReferenceEquals(fact.Path.Root, PlatformPath.Root) || (fact.Checks & PathChecks.NoSlash) == 0) continue;
+            if (segmentRules.Length > 0) CleanPath(fact.Path, segmentRules, state, ref refined);
+            if (volumeRules.Length > 0) CleanPath(fact.Path, volumeRules, state, ref refined);
+        }
+    }
+
+    /// Records `WindowsOs` or `PosixOs` on `PlatformPath` when `OperatingSystem.IsWindows()`,
+    /// `RuntimeInformation.IsOSPlatform(OSPlatform.Windows)`, or a POSIX check holds on this branch.
+    private void PlatformCheckCall(IInvocationOperation call, bool outcome, TaintState state, ref TaintState? refined)
+    {
+        var method = call.TargetMethod;
+        if (!method.IsStatic || method.ContainingType == null) return;
+        var type = SymbolMatch.MetadataName(method.ContainingType);
+        PathChecks checks = PathChecks.None;
+        switch (type)
+        {
+            case "System.OperatingSystem":
+                if (method.Name == "IsWindows")
+                    checks = outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
+                else if (outcome && method.Name is "IsLinux" or "IsMacOS" or "IsFreeBSD" or "IsAndroid" or "IsIOS" or "IsTvOS" or "IsWatchOS" or "IsBrowser" or "IsWasi")
+                    checks = PathChecks.PosixOs;
+                else if (method.Name == "IsOSPlatform" && call.Arguments.Length >= 1
+                    && Unwrapped(call.Arguments[0].Value).ConstantValue is { HasValue: true, Value: string platform })
+                {
+                    if (string.Equals(platform, "WINDOWS", StringComparison.OrdinalIgnoreCase))
+                        checks = outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
+                    else if (outcome && platform.ToUpperInvariant() is "LINUX" or "OSX" or "MACOS" or "FREEBSD" or "ANDROID" or "IOS" or "BROWSER" or "WASI")
+                        checks = PathChecks.PosixOs;
+                }
+                break;
+            case "System.Runtime.InteropServices.RuntimeInformation" when method.Name == "IsOSPlatform" && call.Arguments.Length >= 1:
+                if (Unwrapped(call.Arguments[0].Value) is IPropertyReferenceOperation { Property: { ContainingType: { } pt, Name: { } pName } }
+                    && SymbolMatch.MetadataName(pt) == "System.Runtime.InteropServices.OSPlatform")
+                {
+                    if (pName == "Windows") checks = outcome ? PathChecks.WindowsOs : PathChecks.PosixOs;
+                    else if (outcome && pName is "Linux" or "OSX" or "FreeBSD") checks = PathChecks.PosixOs;
+                }
+                break;
+        }
+        SetPlatformChecks(checks, state, ref refined);
+    }
+
+    private void PlatformCheckEquality(IOperation left, IOperation right, bool equal, TaintState state, ref TaintState? refined)
+    {
+        var checks = CheckPair(left, right, equal);
+        if (checks == PathChecks.None) checks = CheckPair(right, left, equal);
+        SetPlatformChecks(checks, state, ref refined);
+
+        static PathChecks CheckPair(IOperation member, IOperation constant, bool eq)
+        {
+            var m = Unwrapped(member);
+            var c = Unwrapped(constant);
+            if (!c.ConstantValue.HasValue) return PathChecks.None;
+            if (m is IFieldReferenceOperation { Field: { Name: var fieldName, ContainingType: { } ft } }
+                && SymbolMatch.MetadataName(ft) == "System.IO.Path" && c.ConstantValue.Value is char ch)
+            {
+                if (fieldName == "DirectorySeparatorChar")
+                {
+                    if ((eq && ch == '\\') || (!eq && ch == '/')) return PathChecks.WindowsOs;
+                    if ((eq && ch == '/') || (!eq && ch == '\\')) return PathChecks.PosixOs;
+                }
+                else if (fieldName == "VolumeSeparatorChar")
+                {
+                    if ((eq && ch == ':') || (!eq && ch == '/')) return PathChecks.WindowsOs;
+                    if ((eq && ch == '/') || (!eq && ch == ':')) return PathChecks.PosixOs;
+                }
+            }
+            if (eq && m is IPropertyReferenceOperation { Property: { Name: "Platform", ContainingType: { } et } }
+                && SymbolMatch.MetadataName(et) == "System.OperatingSystem" && c.ConstantValue.Value is int pid)
+            {
+                // System.PlatformID: Win32S=0, Win32Windows=1, Win32NT=2, WinCE=3, Unix=4, MacOSX=6
+                if (pid is 0 or 1 or 2 or 3) return PathChecks.WindowsOs;
+                if (pid is 4 or 6) return PathChecks.PosixOs;
+            }
+            return PathChecks.None;
+        }
+    }
+
+    /// `Path.IsPathRooted(x)` being false rejects `"C:name"` drive-relative paths (`NoVolume`).
+    private void PathRootedCheck(IInvocationOperation call, bool outcome, TaintState state, ref TaintState? refined)
+    {
+        if (outcome || call.Arguments.Length != 1) return;
+        var m = call.TargetMethod;
+        if (!m.IsStatic || m.Name != "IsPathRooted" || m.ContainingType == null || SymbolMatch.MetadataName(m.ContainingType) != "System.IO.Path")
+            return;
+        var arg = Unwrapped(call.Arguments[0].Value);
+        if (SpanOf(arg) is { } spanSource) arg = spanSource;
+        RecordPathChecks(arg, PathChecks.NoVolume, state, ref refined);
     }
 
     private AccessPath? TargetPath(IOperation value)
@@ -272,12 +414,12 @@ internal sealed partial class MethodAnalyzer
             : PathChecks.None;
     }
 
-    /// The rules Path.GetFileName is a sanitizer of (a single segment).
+    /// The base rules Path.GetFileName is a sanitizer of (a single segment, without synthetic sub-rules).
     private string[] SegmentRules()
     {
         if (_segmentRules != null) return _segmentRules;
         var getFileName = Model()?.Compilation.GetTypeByMetadataName("System.IO.Path")?.GetMembers("GetFileName").OfType<IMethodSymbol>()
             .FirstOrDefault(m => m.Parameters.Length == 1 && m.Parameters[0].Type.SpecialType == SpecialType.System_String);
-        return _segmentRules = getFileName == null ? Array.Empty<string>() : _ctx.Sinks.Sanitizes(getFileName, Access.Call);
+        return _segmentRules = getFileName == null ? Array.Empty<string>() : _ctx.Sinks.BaseSanitizes(getFileName, Access.Call);
     }
 }

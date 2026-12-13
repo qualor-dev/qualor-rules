@@ -191,6 +191,11 @@ internal sealed partial class MethodAnalyzer
             refined ??= state.Clone();
             refined.Set(symbol, value);
         }
+        if (held.HasFacts && held.Fact(PlatformPath) is { Checks: not PathChecks.None } platformFact)
+        {
+            refined ??= state.Clone();
+            refined.AddFact(platformFact);
+        }
     }
 
     /// Whether no code writes a local or parameter after `point` (its assignments all before it, no other write, none in a

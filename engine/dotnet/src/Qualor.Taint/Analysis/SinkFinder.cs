@@ -59,11 +59,13 @@ internal sealed record SinkHit(string RuleId, SinkModel Sink);
 internal sealed class SinkFinder
 {
     public const string DotDotPrefix = "\u0001dotdot:";
+    public const string VolumePrefix = "\u0001volume:";
 
     private readonly MemberTable<SinkHit> _sinks = new();
     private readonly MemberTable<string> _sanitizers = new();
     private readonly MemberTable<string> _segmentSanitizers = new();
     private readonly HashSet<string> _directoryRules = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _volumeRules = new(StringComparer.Ordinal);
     private readonly List<(string Rule, StringSanitizer Sanitizer)> _stringSanitizers = new();
     private readonly List<(string Rule, System.Text.RegularExpressions.Regex Name)> _lookups = new();
     private readonly Dictionary<string, string[]> _lookupCache = new(StringComparer.Ordinal);
@@ -94,7 +96,11 @@ internal sealed class SinkFinder
                 if (sink.Directory) _directoryRules.Add(rule.RuleId);
             }
             foreach (var sanitizer in rule.Sanitizers) _sanitizers.Add(sanitizer, rule.RuleId);
-            foreach (var sanitizer in rule.SegmentSanitizers) _segmentSanitizers.Add(sanitizer, rule.RuleId);
+            if (rule.SegmentSanitizers.Count > 0)
+            {
+                _volumeRules.Add(rule.RuleId);
+                foreach (var sanitizer in rule.SegmentSanitizers) _segmentSanitizers.Add(sanitizer, rule.RuleId);
+            }
             foreach (var s in rule.StringSanitizers) _stringSanitizers.Add((rule.RuleId, s));
             foreach (var l in rule.LookupSanitizers) _lookups.Add((rule.RuleId, l));
             foreach (var l in rule.AwaitedLookupSanitizers) _awaitedLookups.Add((rule.RuleId, l));
@@ -107,33 +113,48 @@ internal sealed class SinkFinder
             if (rule.AllowLists) allowLists.Add(rule.RuleId);
         }
         DotDotRules = _directoryRules.OrderBy(r => r, StringComparer.Ordinal).Select(DotDotRule).ToArray();
+        VolumeRules = _volumeRules.OrderBy(r => r, StringComparer.Ordinal).Select(VolumeRule).ToArray();
         AllowListRules = ExpandArray(allowLists.ToArray());
     }
 
     public static string DotDotRule(string rule) => DotDotPrefix + rule;
 
-    public static string ReportedRule(string rule) =>
-        rule.StartsWith(DotDotPrefix, StringComparison.Ordinal) ? rule[DotDotPrefix.Length..] : rule;
+    public static string VolumeRule(string rule) => VolumePrefix + rule;
+
+    public static string ReportedRule(string rule)
+    {
+        if (rule.StartsWith(DotDotPrefix, StringComparison.Ordinal)) return rule[DotDotPrefix.Length..];
+        if (rule.StartsWith(VolumePrefix, StringComparison.Ordinal)) return rule[VolumePrefix.Length..];
+        return rule;
+    }
 
     public bool HasDirectorySink(string rule) => _directoryRules.Contains(rule);
 
+    public bool HasVolumeRule(string rule) => _volumeRules.Contains(rule);
+
     public string[] DotDotRules { get; }
+
+    public string[] VolumeRules { get; }
+
+    public string[] BaseSanitizes(ISymbol member, Access access) => _sanitizers.Match(member, access);
 
     public string[] ExpandFull(IReadOnlyCollection<string> rules) => ExpandArray(rules);
 
     private string[] ExpandArray(IReadOnlyCollection<string> rules, string[]? skipDotDot = null)
     {
-        if (rules.Count == 0 || _directoryRules.Count == 0)
+        if (rules.Count == 0 || (_directoryRules.Count == 0 && _volumeRules.Count == 0))
             return rules as string[] ?? rules.ToArray();
         List<string>? expanded = null;
         foreach (var r in rules)
         {
-            if (!_directoryRules.Contains(r) || (skipDotDot != null && Array.IndexOf(skipDotDot, r) >= 0))
+            var addDot = _directoryRules.Contains(r) && (skipDotDot == null || Array.IndexOf(skipDotDot, r) < 0);
+            var addVol = _volumeRules.Contains(r);
+            if (!addDot && !addVol)
             {
                 expanded?.Add(r);
                 continue;
             }
-            expanded ??= new List<string>(rules.Count * 2);
+            expanded ??= new List<string>(rules.Count * 3);
             if (expanded.Count == 0)
             {
                 foreach (var prev in rules)
@@ -143,7 +164,8 @@ internal sealed class SinkFinder
                 }
             }
             expanded.Add(r);
-            expanded.Add(DotDotRule(r));
+            if (addDot) expanded.Add(DotDotRule(r));
+            if (addVol) expanded.Add(VolumeRule(r));
         }
         return expanded == null ? (rules as string[] ?? rules.ToArray()) : expanded.ToArray();
     }

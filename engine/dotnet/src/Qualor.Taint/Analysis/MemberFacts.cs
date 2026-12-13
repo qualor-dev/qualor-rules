@@ -17,6 +17,9 @@ internal sealed class AccessPath : IEquatable<AccessPath>
     /// The root of a static member's path.
     public static readonly object Static = new Marker("static");
 
+    /// The root of environment/OS platform facts (`OperatingSystem.IsWindows()`, POSIX checks).
+    public static readonly object Platform = new Marker("platform");
+
     private readonly int _hash;
 
     public AccessPath(object root, ImmutableArray<ISymbol> members, ImmutableArray<ITypeSymbol> objectTypes)
@@ -76,6 +79,8 @@ internal enum PathChecks : byte
     NoVolume = 1 << 2,
     NoDot = 1 << 3,
     NoDotDot = 1 << 4,
+    WindowsOs = 1 << 5,
+    PosixOs = 1 << 6,
 }
 
 /// What a guard established for one access path on this branch (must-hold): the path's value is clean for every rule

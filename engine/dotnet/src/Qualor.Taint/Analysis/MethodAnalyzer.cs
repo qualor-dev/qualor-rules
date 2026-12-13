@@ -24,7 +24,7 @@ internal sealed class AnalysisContext
         foreach (var p in models.Propagators) Propagators.Add(p.Member, p);
         UnmodelledPasses = models.UnmodelledExternal == "string-or-collection-return";
         RuleIds = models.Rules.Select(r => r.RuleId).ToArray();
-        AllTaintIds = RuleIds.Concat(Sinks.DotDotRules).ToArray();
+        AllTaintIds = RuleIds.Concat(Sinks.DotDotRules).Concat(Sinks.VolumeRules).ToArray();
         OwnSourcesOnlyRules = Sinks.ExpandFull(models.Rules.Where(r => r.OwnSourcesOnly).Select(r => r.RuleId).ToArray());
         foreach (var r in models.Rules)
             if (r.TestCode.Count > 0) _testCode[r.RuleId] = r.TestCode;
@@ -646,7 +646,7 @@ internal sealed partial class MethodAnalyzer
                     Escape(dynamic.Operation, value);
                     for (var k = 0; k < arguments.Length; k++) Escape(dynamic.Arguments[k], arguments[k]);
                 }
-                DynamicSinks(dynamic, dynamic.Arguments, k => dynamic.GetArgumentName(k), arguments);
+                DynamicSinks(dynamic, dynamic.Arguments, k => dynamic.GetArgumentName(k), arguments, state);
                 state.ForgetAll();
                 return value;
             }
@@ -660,7 +660,7 @@ internal sealed partial class MethodAnalyzer
                 if (_body.RootSymbolic)
                     for (var k = 0; k < arguments.Length; k++) Escape(creation.Arguments[k], arguments[k]);
                 if (creation.Initializer != null) value = value.Join(Value(creation.Initializer, state));
-                DynamicSinks(creation, creation.Arguments, k => creation.GetArgumentName(k), arguments);
+                DynamicSinks(creation, creation.Arguments, k => creation.GetArgumentName(k), arguments, state);
                 state.ForgetAll();
                 return value;
             }
@@ -756,9 +756,10 @@ internal sealed partial class MethodAnalyzer
         {
             while (expression is IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: { } inner }) expression = inner;
             value = value.CleanedFor(ToStringSanitizers(expression.Type));
-            var prefixText = _ctx.Sinks.HasStringSanitizers || _ctx.Sinks.DotDotRules.Length > 0 ? prefix.ToString() : null;
+            var prefixText = _ctx.Sinks.HasStringSanitizers || _ctx.Sinks.DotDotRules.Length > 0 || _ctx.Sinks.VolumeRules.Length > 0 ? prefix.ToString() : null;
             if (_ctx.Sinks.HasStringSanitizers) value = value.CleanedFor(_ctx.Sinks.CleanInString(prefixText!, expression.Type));
             if (_ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefixText!)) value = value.CleanedFor(_ctx.Sinks.DotDotRules);
+            if (_ctx.Sinks.VolumeRules.Length > 0 && HasSafeVolumePrefix(prefixText!)) value = value.CleanedFor(_ctx.Sinks.VolumeRules);
         }
         // The value's own text when it is known (a constant in all but name, a helper's returned text: Task 23).
         prefix.Append(_ctx.Sinks.HasStringSanitizers ? KnownText(expression) ?? HoleText : HoleText);
@@ -775,6 +776,23 @@ internal sealed partial class MethodAnalyzer
             var c = prefix[i];
             if (c is '/' or '\\' or ':' || c == Hole) return false;
             if (c != '.' && !char.IsWhiteSpace(c)) return true;
+        }
+        return false;
+    }
+
+    /// Whether literal text right before a placed segment prevents `"C:name"` drive-relative interpretation on Windows
+    /// (requires at least 2 non-separator/non-hole chars before it, or at least 1 char other than an ASCII letter).
+    private static bool HasSafeVolumePrefix(string prefix)
+    {
+        var count = 0;
+        var hasNonLetter = false;
+        for (var i = prefix.Length - 1; i >= 0; i--)
+        {
+            var c = prefix[i];
+            if (c is '/' or '\\' or ':' || c == Hole) break;
+            count++;
+            if (!char.IsAsciiLetter(c)) hasNonLetter = true;
+            if (count >= 2 || hasNonLetter) return true;
         }
         return false;
     }
@@ -1531,7 +1549,7 @@ internal sealed partial class MethodAnalyzer
     /// The sinks of a call or constructor bound at run time: Roslyn's candidate members of the call (late bound; for a
     /// constructor, the type's constructors of that arity) whose sink argument at the same position is given request data. Only unconditional sinks (a `when:` condition reads the call's own
     /// operation tree); an argument passed by name is not matched.
-    private void DynamicSinks(IOperation operation, ImmutableArray<IOperation> operands, Func<int, string?> argumentName, TaintValue[] arguments)
+    private void DynamicSinks(IOperation operation, ImmutableArray<IOperation> operands, Func<int, string?> argumentName, TaintValue[] arguments, TaintState state)
     {
         if (!Array.Exists(arguments, a => a.Any)) return;
         var candidates = Model()?.GetSymbolInfo(operation.Syntax).CandidateSymbols ?? ImmutableArray<ISymbol>.Empty;
@@ -1547,7 +1565,7 @@ internal sealed partial class MethodAnalyzer
                 {
                     if (!arguments[k].Any || argumentName(k) != null) continue;
                     if (k < candidate.Parameters.Length && SinkFinder.IsSinkArgument(hit.Sink, candidate.Parameters[k]))
-                        SinkReached(hit.RuleId, operands[k].Syntax, arguments[k], candidate, hit.Sink.Directory);
+                        SinkReached(hit.RuleId, operands[k].Syntax, arguments[k], candidate, hit.Sink.Directory, state);
                 }
             }
         }
@@ -1557,11 +1575,14 @@ internal sealed partial class MethodAnalyzer
 
     /// A value reaches a sink: its request data is a finding, each label tainted for the rule a sink of its body.
     /// For directory sinks, the `"."`/`".."` residual taint sub-rule is also checked and reported under `rule`.
-    private void SinkReached(string rule, SyntaxNode site, TaintValue value, ISymbol member, bool directory = false)
+    /// Unless running inside a POSIX OS check, residual `VolumeRule` taint (separator checks without `:`) is also checked.
+    private void SinkReached(string rule, SyntaxNode site, TaintValue value, ISymbol member, bool directory = false, TaintState? state = null)
     {
         CheckSink(rule, rule, site, value, member);
         if (directory && _ctx.Sinks.HasDirectorySink(rule))
             CheckSink(SinkFinder.DotDotRule(rule), rule, site, value, member);
+        if (_ctx.Sinks.HasVolumeRule(rule) && !IsPosix(state))
+            CheckSink(SinkFinder.VolumeRule(rule), rule, site, value, member);
 
         void CheckSink(string checkRule, string reportRule, SyntaxNode sinkSite, TaintValue v, ISymbol sinkMember)
         {
@@ -1587,20 +1608,20 @@ internal sealed partial class MethodAnalyzer
     {
         if (hit.Sink.When.Count == 0)
         {
-            SinkReached(hit.RuleId, input.Site, input.Value, method, hit.Sink.Directory);
+            SinkReached(hit.RuleId, input.Site, input.Value, method, hit.Sink.Directory, state);
             return;
         }
         var decision = _ctx.Conditions.Check(hit.Sink, operation, input.Ordinal, Model());
         if (!decision.Holds) return;
         if (decision.Elements == null)
         {
-            SinkReached(hit.RuleId, input.Site, input.Value, method, hit.Sink.Directory);
+            SinkReached(hit.RuleId, input.Site, input.Value, method, hit.Sink.Directory, state);
             return;
         }
         foreach (var element in decision.Elements)
         {
             var value = Value(element, state);
-            if (value.Any) SinkReached(hit.RuleId, element.Syntax, value, method, hit.Sink.Directory);
+            if (value.Any) SinkReached(hit.RuleId, element.Syntax, value, method, hit.Sink.Directory, state);
         }
     }
 
@@ -1777,7 +1798,7 @@ internal sealed partial class MethodAnalyzer
         if ((state.HasFacts || _body.RootSymbolic) && !(SymbolKeys.InSource(property) && _body.IsHeapMember(property))) CallEffects(operation.Instance, receiver, inputs, state, setters);
         foreach (var hit in _ctx.Sinks.Sinks(property, Access.Set))
             if (value.Any && (hit.Sink.When.Count == 0 || _ctx.Conditions.Check(hit.Sink, assignment, -1, Model()).Holds))
-                SinkReached(hit.RuleId, assignment.Syntax, value, property, hit.Sink.Directory);
+                SinkReached(hit.RuleId, assignment.Syntax, value, property, hit.Sink.Directory, state);
 
         if (SymbolKeys.InSource(property))
         {
@@ -2078,6 +2099,7 @@ internal sealed partial class MethodAnalyzer
                 while (expression is IConversionOperation { IsImplicit: true, Operand: { } inner }) expression = inner;
                 v = v.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type));
                 if (_ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefix)) v = v.CleanedFor(_ctx.Sinks.DotDotRules);
+                if (_ctx.Sinks.VolumeRules.Length > 0 && HasSafeVolumePrefix(prefix)) v = v.CleanedFor(_ctx.Sinks.VolumeRules);
             }
             value = value.Join(v);
             index++;
@@ -2097,12 +2119,10 @@ internal sealed partial class MethodAnalyzer
             if (FormatPrefix(format, i.Parameter.Name[3] - '0') is not { } prefix) continue;
             var expression = i.Operation;
             while (expression is IConversionOperation { IsImplicit: true, Operand: { } inner }) expression = inner;
-            inputs[k] = i with
-            {
-                Value = _ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefix)
-                    ? i.Value.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type)).CleanedFor(_ctx.Sinks.DotDotRules)
-                    : i.Value.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type)),
-            };
+            var cleaned = i.Value.CleanedFor(_ctx.Sinks.CleanInString(prefix, expression.Type));
+            if (_ctx.Sinks.DotDotRules.Length > 0 && HasSafeSegmentPrefix(prefix)) cleaned = cleaned.CleanedFor(_ctx.Sinks.DotDotRules);
+            if (_ctx.Sinks.VolumeRules.Length > 0 && HasSafeVolumePrefix(prefix)) cleaned = cleaned.CleanedFor(_ctx.Sinks.VolumeRules);
+            inputs[k] = i with { Value = cleaned };
         }
     }
 
