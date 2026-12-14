@@ -21,7 +21,10 @@ Razor Pages) and classic ASP.NET (MVC 5, Web API 2, Web Forms, `IHttpHandler`) a
   EF6 treats as plain SQL strings rather than `FormattableString`);
 - Dapper: `Query`, `QueryAsync`, `QueryFirst`, `QuerySingle`, `QueryMultiple`, `Execute`,
   `ExecuteScalar`, `ExecuteReader` (and their variants) and `CommandDefinition`, in a file that
-  imports Dapper.
+  imports Dapper;
+- ADO.NET `DataTable` and `DataView` filter expressions (`DataColumn.Expression` syntax):
+  `DataTable.Select(filterExpression, ...)`, `DataTable.Compute(expression, filter)`,
+  `DataView.RowFilter` and `new DataView(table, RowFilter, Sort, RowState)`.
 
 Request data means the parameters of controller actions (classes derived from a `*Controller` or
 `ControllerBase` class, including classic MVC 5 `Controller`/`AsyncController` and Web API 2
@@ -119,6 +122,8 @@ public record Product(int Id, string Name);
   BadRequest();` before the query), a `switch` expression or a ternary of constants.
 - Converting the value to a number, GUID, date, version or enum (`int.Parse`, `Guid.Parse`,
   `Version.Parse`, `Enum.Parse<T>`) also makes it safe.
+- For in-memory `DataTable` filtering, query rows in C# with LINQ (`AsEnumerable().Where(...)`)
+  instead of building a `RowFilter` or `Select` filter string from request data.
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered
@@ -178,6 +183,10 @@ cannot finish.
 - Dapper calls are checked in files that import Dapper (`using Dapper;`), on any receiver: another
   library's `Query` or `Execute` there is reported, and a file that gets Dapper from a global using
   elsewhere is not checked.
+- `DataTable.Select`, `DataTable.Compute` and `DataView.RowFilter` are checked on receivers typed
+  as `DataTable`, `DataSet.Tables[...]` or `DataView` (or created with `new DataTable`,
+  `new DataView` or `DefaultView`); an untyped `var` assigned from a helper returning `DataTable`
+  or `DataView` is missed.
 - A `throw` expression outside a ternary branch (`x ?? throw ...`, `x?.Y ?? throw ...`, or a
   `throw` in a call argument, condition or switch-expression arm) stops later taint on the same
   path in OpenGrep (the Roslyn engine follows the non-throwing path).
@@ -202,6 +211,11 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller>
 - <https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlcommand>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbdatasource.createcommand>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.datatable.select>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.datatable.compute>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.dataview.rowfilter>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.dataview.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.data.datacolumn.expression>
 - <https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/parameters>
 - <https://www.npgsql.org/doc/basic-usage.html>
 - <https://mysqlconnector.net/tutorials/basic-api/>

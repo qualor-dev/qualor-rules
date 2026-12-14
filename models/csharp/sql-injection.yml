@@ -116,7 +116,9 @@ sinks:
   # DataTable.Compute's filter. The filter is the DataColumn expression language, not SQL, but a quote in request data
   # changes the condition the same way (`User = '' or '1' = '1'`); the finding says so (`message:`). The sort
   # expression and Compute's aggregate expression are not modelled.
-  # Difference: the OpenGrep rule has no DataTable sink (BACKLOG row kept open for it).
+  # Difference: the OpenGrep rule models the same DataTable and DataView filter sinks on typed receivers
+  # (DataTable, DataSet.Tables[...], DataView, DefaultView); an untyped `var` from a helper returning
+  # DataTable or DataView is missed in OpenGrep (the engine resolves return types).
   - method: System.Data.DataTable.Select
     args: [0]
     param-names: [filterExpression]

@@ -4,9 +4,10 @@ rules:
     languages: [csharp]
     severity: ERROR
     message: >-
-      Data from the HTTP request reaches the text of an SQL statement. Pass it as a parameter
-      (an SqlParameter, a Dapper parameter object, or EF Core's FromSql/ExecuteSql with an
-      interpolated string, which become parameters) instead of building the statement text from it.
+      Data from the HTTP request reaches the text of an SQL statement or a DataTable/DataView
+      filter expression. Pass it as a parameter (an SqlParameter, a Dapper parameter object, or
+      EF Core's FromSql/ExecuteSql with an interpolated string, which become parameters) or
+      filter rows in code with LINQ instead of building query or filter text from it.
     metadata:
       title: SQL statement built from HTTP request data (C#)
       quality: security
@@ -31,6 +32,11 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller
         - https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlcommand
         - https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbdatasource.createcommand
+        - https://learn.microsoft.com/en-us/dotnet/api/system.data.datatable.select
+        - https://learn.microsoft.com/en-us/dotnet/api/system.data.datatable.compute
+        - https://learn.microsoft.com/en-us/dotnet/api/system.data.dataview.rowfilter
+        - https://learn.microsoft.com/en-us/dotnet/api/system.data.dataview.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.data.datacolumn.expression
         - https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/parameters
         - https://www.npgsql.org/doc/basic-usage.html
         - https://mysqlconnector.net/tutorials/basic-api/
@@ -73,6 +79,10 @@ rules:
     #   library's Query or Execute there is reported), and only there: a file that gets Dapper
     #   from a global using in another file is missed (no test line: the test file imports Dapper
     #   at its top).
+    # - DataTable.Select, DataTable.Compute and DataView.RowFilter require a receiver typed as
+    #   DataTable, DataSet.Tables[...] or DataView (or created with new DataTable / new DataView /
+    #   DefaultView): an untyped `var` assigned from a helper returning DataTable or DataView is
+    #   missed in OpenGrep (the Roslyn engine resolves the return type).
     # - A throw expression outside a ternary arm (`x ?? throw ...`, `x?.Y ?? throw ...`, a throw
     #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
     #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
@@ -744,3 +754,88 @@ rules:
                       regex: ^(Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QuerySingleOrDefault|QuerySingleOrDefaultAsync|QueryMultiple|QueryMultipleAsync|QueryUnbufferedAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync)(<.*>)?$
               - pattern: new CommandDefinition($SQL, ...)
           - focus-metavariable: $SQL
+      # ADO.NET DataTable and DataView filter expressions (DataColumn expression syntax):
+      # DataTable.Select(filterExpression, ...), DataTable.Compute(expression, filter),
+      # DataView.RowFilter and new DataView(table, RowFilter, Sort, RowState). Keeping only
+      # single-word outer patterns positive (guarded by the file-level DataTable/DataView/DataSet
+      # anchor) and placing the receiver type checks inside pattern-not keeps the prefilter small
+      # while keeping LINQ Enumerable.Select and unrelated look-alike types quiet.
+      - patterns:
+          - pattern-regex: (?s)\A.*\b(DataTable|DataView|DataSet)\b.*\z
+          - pattern-either: &dt-outer-sinks
+              - pattern: $DT.Select($FILTER, ...)
+              - pattern: $DT?.Select($FILTER, ...)
+              - pattern: $DT!.Select($FILTER, ...)
+              - pattern: '$DT.Select(..., filterExpression: $FILTER, ...)'
+              - pattern: $DT.Compute($EXPR, $FILTER)
+              - pattern: $DT?.Compute($EXPR, $FILTER)
+              - pattern: $DT!.Compute($EXPR, $FILTER)
+              - pattern: '$DT.Compute(..., filter: $FILTER, ...)'
+              - pattern: $DV.RowFilter = $FILTER
+              - pattern: $DV!.RowFilter = $FILTER
+              - pattern: 'new $DVTYPE(...) { ..., RowFilter = $FILTER, ... }'
+              - pattern: '$DVTYPE $DV = new(...) { ..., RowFilter = $FILTER, ... };'
+              - pattern: new DataView($TBL, $FILTER, $SORT, $STATE)
+              - pattern: 'new DataView(..., RowFilter: $FILTER, ...)'
+              - pattern: 'new System.Data.DataView($TBL, $FILTER, $SORT, $STATE)'
+              - pattern: 'DataView $DV = new($TBL, $FILTER, $SORT, $STATE);'
+          - pattern-not:
+              patterns:
+                - pattern-either: *dt-outer-sinks
+                - pattern-not: (DataTable $DT).Select($FILTER, ...)
+                - pattern-not: (System.Data.DataTable $DT).Select($FILTER, ...)
+                - pattern-not: (DataTable? $DT).Select($FILTER, ...)
+                - pattern-not: (DataTable? $DT)?.Select($FILTER, ...)
+                - pattern-not: (DataTable? $DT)!.Select($FILTER, ...)
+                - pattern-not: $DS.Tables[$K].Select($FILTER, ...)
+                - pattern-not: $DS.Tables[$K]!.Select($FILTER, ...)
+                - pattern-not: $DS.Tables[$K]?.Select($FILTER, ...)
+                - pattern-not: '(DataTable $DT).Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '(System.Data.DataTable $DT).Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not:
+                    patterns:
+                      - pattern-inside: |
+                          var $DT = $DS.Tables[$K];
+                          ...
+                      - pattern-either:
+                          - pattern: $DT.Select($FILTER, ...)
+                          - pattern: $DT!.Select($FILTER, ...)
+                          - pattern: $DT?.Select($FILTER, ...)
+                          - pattern: $DT!.Compute($EXPR, $FILTER)
+                - pattern-not: (DataTable $DT).Compute($EXPR, $FILTER)
+                - pattern-not: (System.Data.DataTable $DT).Compute($EXPR, $FILTER)
+                - pattern-not: (DataTable? $DT)?.Compute($EXPR, $FILTER)
+                - pattern-not: (DataTable? $DT)!.Compute($EXPR, $FILTER)
+                - pattern-not: $DS.Tables[$K].Compute($EXPR, $FILTER)
+                - pattern-not: '(DataTable $DT).Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '(System.Data.DataTable $DT).Compute(..., filter: $FILTER, ...)'
+                - pattern-not: (DataView $DV).RowFilter = $FILTER
+                - pattern-not: (System.Data.DataView $DV).RowFilter = $FILTER
+                - pattern-not: (DataView? $DV).RowFilter = $FILTER
+                - pattern-not: (DataView? $DV)!.RowFilter = $FILTER
+                - pattern-not: (System.Data.DataView? $DV)!.RowFilter = $FILTER
+                - pattern-not: (DataTable $DT).DefaultView.RowFilter = $FILTER
+                - pattern-not: (System.Data.DataTable $DT).DefaultView.RowFilter = $FILTER
+                - pattern-not: (DataTable? $DT)!.DefaultView.RowFilter = $FILTER
+                - pattern-not: $DS.Tables[$K].DefaultView.RowFilter = $FILTER
+                - pattern-not:
+                    patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              var $DV = (DataTable $DT).DefaultView;
+                              ...
+                          - pattern-inside: |
+                              var $DV = (System.Data.DataTable $DT).DefaultView;
+                              ...
+                          - pattern-inside: |
+                              var $DV = $DS.Tables[$K]!.DefaultView;
+                              ...
+                      - pattern: $DV.RowFilter = $FILTER
+                - pattern-not: 'new DataView(...) { ..., RowFilter = $FILTER, ... }'
+                - pattern-not: 'new System.Data.DataView(...) { ..., RowFilter = $FILTER, ... }'
+                - pattern-not: 'DataView $DV = new(...) { ..., RowFilter = $FILTER, ... };'
+                - pattern-not: new DataView($TBL, $FILTER, $SORT, $STATE)
+                - pattern-not: new System.Data.DataView($TBL, $FILTER, $SORT, $STATE)
+                - pattern-not: 'DataView $DV = new($TBL, $FILTER, $SORT, $STATE);'
+                - pattern-not: 'new DataView(..., RowFilter: $FILTER, ...)'
+          - focus-metavariable: $FILTER

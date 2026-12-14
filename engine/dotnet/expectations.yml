@@ -183,6 +183,9 @@ must-find:
   - { rule: csharp.xss, line: 610, why: "WebUtility.UrlDecode(encUrl) via local encUrl = WebUtility.UrlEncode(q)" }
   - { rule: csharp.xss, line: 615, why: "WebUtility.HtmlDecode(encHtml) via local encHtml = WebUtility.HtmlEncode(q)" }
   - { rule: csharp.xss, line: 620, why: "WebUtility.UrlDecode(encHtmlForUrl) via local encHtmlForUrl = WebUtility.HtmlEncode(q)" }
+  # DataTable/DataView filter expressions on untyped `var` assigned from a helper returning DataTable or DataView (OpenGrep requires a typed receiver; engine resolves return types).
+  - { rule: csharp.sql-injection, line: 1881, why: "helperDt.Select(...) where helperDt is var assigned from DataTable LoadUsersTable()" }
+  - { rule: csharp.sql-injection, line: 1959, why: "helperDv.RowFilter = ... where helperDv is var assigned from DataView LoadUsersView()" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
