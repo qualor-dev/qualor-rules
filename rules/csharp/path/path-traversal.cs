@@ -1727,7 +1727,294 @@ public class GuardIsFalseOrController : ControllerBase
         // ruleid: csharp.path-traversal
         var u12 = System.IO.File.ReadAllText(reqNotTrue);
 
-        return Content(u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12);
+        var nestedIf = Path.GetFullPath(Path.Combine(Storage, name));
+        if (nestedIf.StartsWith(Storage + "/", StringComparison.Ordinal) is false)
+        {
+            if (flag) return BadRequest();
+        }
+        // ruleid: csharp.path-traversal
+        var u13 = System.IO.File.ReadAllText(nestedIf);
+
+        var tryCatch = Path.GetFullPath(Path.Combine(Storage, name));
+        if (tryCatch.StartsWith(Storage + "/", StringComparison.Ordinal) is false)
+        {
+            try { _ = Ok(); } catch { return BadRequest(); }
+        }
+        // ruleid: csharp.path-traversal
+        var u14 = System.IO.File.ReadAllText(tryCatch);
+
+        var retRead = Path.GetFullPath(Path.Combine(Storage, name));
+        // ruleid: csharp.path-traversal
+        if (retRead.StartsWith(Storage + "/", StringComparison.Ordinal) is false) return Ok(System.IO.File.ReadAllText(retRead));
+
+        var throwRead = Path.GetFullPath(Path.Combine(Storage, name));
+        // ruleid: csharp.path-traversal
+        if (throwRead.StartsWith(Storage + "/", StringComparison.Ordinal) is false) throw new UnauthorizedAccessException(System.IO.File.ReadAllText(throwRead));
+
+        return Content(u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14);
+    }
+
+    [HttpGet("safe-exits")]
+    public IActionResult SafeExitShapes(string name, bool flag)
+    {
+        var e1 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (!e1.StartsWith(Storage + "/", StringComparison.Ordinal) || flag) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s1 = System.IO.File.ReadAllText(e1);
+
+        var e2 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (!e2.StartsWith(Storage + "/", StringComparison.Ordinal) || flag) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s2 = System.IO.File.ReadAllText(e2);
+
+        var e3 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (!e3.StartsWith(Storage + "/", StringComparison.Ordinal) || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s3 = System.IO.File.ReadAllText(e3);
+
+        var e4 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || !e4.StartsWith(Storage + "/", StringComparison.Ordinal)) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s4 = System.IO.File.ReadAllText(e4);
+
+        var e5 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || !e5.StartsWith(Storage + "/", StringComparison.Ordinal)) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s5 = System.IO.File.ReadAllText(e5);
+
+        var e6 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || !e6.StartsWith(Storage + "/", StringComparison.Ordinal)) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s6 = System.IO.File.ReadAllText(e6);
+
+        var e7 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e7.StartsWith(Storage + "/", StringComparison.Ordinal) is false) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s7 = System.IO.File.ReadAllText(e7);
+
+        var e8 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e8.StartsWith(Storage + "/", StringComparison.Ordinal) is false) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s8 = System.IO.File.ReadAllText(e8);
+
+        var e9 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e9.StartsWith(Storage + "/", StringComparison.Ordinal) is false) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s9 = System.IO.File.ReadAllText(e9);
+
+        var e10 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e10.StartsWith(Storage + "/", StringComparison.Ordinal) is false || flag) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s10 = System.IO.File.ReadAllText(e10);
+
+        var e11 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e11.StartsWith(Storage + "/", StringComparison.Ordinal) is false || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s11 = System.IO.File.ReadAllText(e11);
+
+        var e12 = Path.GetFullPath(Path.Combine(Storage, name));
+        if ((e12.StartsWith(Storage + "/", StringComparison.Ordinal) is false) || flag) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s12 = System.IO.File.ReadAllText(e12);
+
+        var e13 = Path.GetFullPath(Path.Combine(Storage, name));
+        if ((e13.StartsWith(Storage + "/", StringComparison.Ordinal) is false) || flag) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s13 = System.IO.File.ReadAllText(e13);
+
+        var e14 = Path.GetFullPath(Path.Combine(Storage, name));
+        if ((e14.StartsWith(Storage + "/", StringComparison.Ordinal) is false) || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s14 = System.IO.File.ReadAllText(e14);
+
+        var e15 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e15.StartsWith(Storage + "/", StringComparison.Ordinal) is false) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s15 = System.IO.File.ReadAllText(e15);
+
+        var e16 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e16.StartsWith(Storage + "/", StringComparison.Ordinal) is false) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s16 = System.IO.File.ReadAllText(e16);
+
+        var e17 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e17.StartsWith(Storage + "/", StringComparison.Ordinal) is false) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s17 = System.IO.File.ReadAllText(e17);
+
+        var e18 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || (e18.StartsWith(Storage + "/", StringComparison.Ordinal) is false)) return BadRequest();
+        // ok: csharp.path-traversal
+        var s18 = System.IO.File.ReadAllText(e18);
+
+        return Content(s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9 + s10 + s11 + s12 + s13 + s14 + s15 + s16 + s17 + s18);
+    }
+
+    [HttpGet("safe-exits-2")]
+    public IActionResult SafeExitShapes2(string name, bool flag)
+    {
+        var e22 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e22.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) return BadRequest();
+        // ok: csharp.path-traversal
+        var s22 = System.IO.File.ReadAllText(e22);
+
+        var e23 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e23.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s23 = System.IO.File.ReadAllText(e23);
+
+        var e24 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e24.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s24 = System.IO.File.ReadAllText(e24);
+
+        var e25 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e25.StartsWith(Storage + "/", StringComparison.Ordinal) is not true || flag) return BadRequest();
+        // ok: csharp.path-traversal
+        var s25 = System.IO.File.ReadAllText(e25);
+
+        var e26 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e26.StartsWith(Storage + "/", StringComparison.Ordinal) is not true || flag) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s26 = System.IO.File.ReadAllText(e26);
+
+        var e27 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e27.StartsWith(Storage + "/", StringComparison.Ordinal) is not true || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s27 = System.IO.File.ReadAllText(e27);
+
+        var e28 = Path.GetFullPath(Path.Combine(Storage, name));
+        if ((e28.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) || flag) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s28 = System.IO.File.ReadAllText(e28);
+
+        var e29 = Path.GetFullPath(Path.Combine(Storage, name));
+        if ((e29.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) || flag) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s29 = System.IO.File.ReadAllText(e29);
+
+        var e30 = Path.GetFullPath(Path.Combine(Storage, name));
+        if ((e30.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s30 = System.IO.File.ReadAllText(e30);
+
+        var e31 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e31.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s31 = System.IO.File.ReadAllText(e31);
+
+        var e32 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e32.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s32 = System.IO.File.ReadAllText(e32);
+
+        var e33 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e33.StartsWith(Storage + "/", StringComparison.Ordinal) is not true) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s33 = System.IO.File.ReadAllText(e33);
+
+        var e34 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || (e34.StartsWith(Storage + "/", StringComparison.Ordinal) is not true)) return BadRequest();
+        // ok: csharp.path-traversal
+        var s34 = System.IO.File.ReadAllText(e34);
+
+        return Content(s22 + s23 + s24 + s25 + s26 + s27 + s28 + s29 + s30 + s31 + s32 + s33 + s34);
+    }
+
+    [HttpGet("safe-exits-3")]
+    public IActionResult SafeExitShapes3(string name, bool flag)
+    {
+        var e38 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e38.StartsWith(Storage + "/", StringComparison.Ordinal) == false) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s38 = System.IO.File.ReadAllText(e38);
+
+        var e39 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e39.StartsWith(Storage + "/", StringComparison.Ordinal) == false) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s39 = System.IO.File.ReadAllText(e39);
+
+        var e40 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e40.StartsWith(Storage + "/", StringComparison.Ordinal) == false) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s40 = System.IO.File.ReadAllText(e40);
+
+        var e41 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e41.StartsWith(Storage + "/", StringComparison.Ordinal) == false || flag) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s41 = System.IO.File.ReadAllText(e41);
+
+        var e42 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e42.StartsWith(Storage + "/", StringComparison.Ordinal) == false || flag) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s42 = System.IO.File.ReadAllText(e42);
+
+        var e43 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e43.StartsWith(Storage + "/", StringComparison.Ordinal) == false || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s43 = System.IO.File.ReadAllText(e43);
+
+        var e44 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e44.StartsWith(Storage + "/", StringComparison.Ordinal) == false) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s44 = System.IO.File.ReadAllText(e44);
+
+        var e45 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e45.StartsWith(Storage + "/", StringComparison.Ordinal) == false) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s45 = System.IO.File.ReadAllText(e45);
+
+        var e46 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e46.StartsWith(Storage + "/", StringComparison.Ordinal) == false) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s46 = System.IO.File.ReadAllText(e46);
+
+        var e47 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e47.StartsWith(Storage + "/", StringComparison.Ordinal) != true) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s47 = System.IO.File.ReadAllText(e47);
+
+        var e48 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e48.StartsWith(Storage + "/", StringComparison.Ordinal) != true) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s48 = System.IO.File.ReadAllText(e48);
+
+        var e49 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e49.StartsWith(Storage + "/", StringComparison.Ordinal) != true) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s49 = System.IO.File.ReadAllText(e49);
+
+        var e50 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e50.StartsWith(Storage + "/", StringComparison.Ordinal) != true || flag) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s50 = System.IO.File.ReadAllText(e50);
+
+        var e51 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e51.StartsWith(Storage + "/", StringComparison.Ordinal) != true || flag) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s51 = System.IO.File.ReadAllText(e51);
+
+        var e52 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (e52.StartsWith(Storage + "/", StringComparison.Ordinal) != true || flag) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s52 = System.IO.File.ReadAllText(e52);
+
+        var e53 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e53.StartsWith(Storage + "/", StringComparison.Ordinal) != true) throw new UnauthorizedAccessException();
+        // ok: csharp.path-traversal
+        var s53 = System.IO.File.ReadAllText(e53);
+
+        var e54 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e54.StartsWith(Storage + "/", StringComparison.Ordinal) != true) { _ = Ok(); return BadRequest(); }
+        // ok: csharp.path-traversal
+        var s54 = System.IO.File.ReadAllText(e54);
+
+        var e55 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || e55.StartsWith(Storage + "/", StringComparison.Ordinal) != true) { _ = Ok(); throw new UnauthorizedAccessException(); }
+        // ok: csharp.path-traversal
+        var s55 = System.IO.File.ReadAllText(e55);
+
+        return Content(s38 + s39 + s40 + s41 + s42 + s43 + s44 + s45 + s46 + s47 + s48 + s49 + s50 + s51 + s52 + s53 + s54 + s55);
     }
 
     [HttpGet("unsafe-branches")]
@@ -1842,6 +2129,22 @@ public class GuardIsFalseOrController : ControllerBase
         {
             // ruleid: csharp.path-traversal
             System.IO.File.AppendAllText(b14, "denied");
+            return BadRequest();
+        }
+
+        var b15 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || (b15.StartsWith(Storage + "/", StringComparison.Ordinal) is false))
+        {
+            // ruleid: csharp.path-traversal
+            System.IO.File.AppendAllText(b15, "denied");
+            return BadRequest();
+        }
+
+        var b16 = Path.GetFullPath(Path.Combine(Storage, name));
+        if (flag || (b16.StartsWith(Storage + "/", StringComparison.Ordinal) is not true))
+        {
+            // ruleid: csharp.path-traversal
+            System.IO.File.AppendAllText(b16, "denied");
             return BadRequest();
         }
 

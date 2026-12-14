@@ -70,18 +70,18 @@ rules:
     #   passes taint through calls it cannot see into.
     # - The containment check is recognised as `if (!full.StartsWith(prefix))` (also with `is false`,
     #   `is not true`, `== false` or `!= true`, alone or joined with `||` to another exit condition)
-    #   leaving the method, on a variable assigned Path.GetFullPath(...) in the method, with a prefix that ends in a
-    #   directory separator (a string ending in / or \, or base + Path.DirectorySeparatorChar,
-    #   AltDirectorySeparatorChar, '/' or '\') and carries no HTTP request data (directly or via
-    #   local hops in the same method: one hop from Request.* / Request[...] / BindProperty /
-    #   Minimal API parameters, and up to two hops from controller, PageModel, or attribute-bound
-    #   parameters). A prefix carrying request data through deeper local hops (2+ from Request.* /
-    #   Request[...] / BindProperty / Minimal API, 3+ from controller parameters), a
-    #   Request.*.TryGetValue early return, an explicit HttpRequest parameter in a helper, a
-    #   cross-class or top-level Minimal API method group, or a helper method returning a
-    #   request-chosen root is missed (todoruleid lines). A separator added by an interpolated
-    #   string (`todook` line) or Path.Join with an empty segment, or a check written in the
-    #   condition of an `if` that guards the use (`if (Path.GetFullPath(p).StartsWith(root))
+    #   leaving the method, on a variable assigned Path.GetFullPath(...) in the method, with a
+    #   prefix that ends in a directory separator (a string ending in / or \, or base +
+    #   Path.DirectorySeparatorChar, AltDirectorySeparatorChar, '/' or '\') and carries no HTTP
+    #   request data (directly or via local hops in the same method: one hop from Request.* /
+    #   Request[...] / BindProperty / Minimal API parameters, and up to two hops from controller,
+    #   PageModel, or attribute-bound parameters). A prefix carrying request data through deeper
+    #   local hops (2+ from Request.* / Request[...] / BindProperty / Minimal API, 3+ from
+    #   controller parameters), a Request.*.TryGetValue early return, an explicit HttpRequest
+    #   parameter in a helper, a cross-class or top-level Minimal API method group, or a helper
+    #   method returning a request-chosen root is missed (todoruleid lines). A separator added by an
+    #   interpolated string (`todook` line) or Path.Join with an empty segment, or a check written in
+    #   the condition of an `if` that guards the use (`if (Path.GetFullPath(p).StartsWith(root))
     #   { ... }`), is not recognised as a containment guard (the path stays reported there).
     # - Not sinks: ControllerBase.File(virtualPath) and IFileProvider.GetFileInfo, which resolve
     #   below the web root and refuse paths outside it; File.Exists and Directory.Exists, which only
@@ -694,63 +694,211 @@ rules:
               - pattern-inside: |
                   var $FULL = Path.GetFullPath(...);
                   ...
-          - pattern-either: &prefix-guard-if
+          - pattern-either:
               - pattern-inside: |
-                  if (!$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...)) return ...;
                   ...
               - pattern-inside: |
-                  if (!$FULL.StartsWith($PREFIX, ...) || $OTHER) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...)) throw $EX;
                   ...
               - pattern-inside: |
-                  if ($OTHER || !$FULL.StartsWith($PREFIX, ...)) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; return ...; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) is false) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...)) { $S1; throw $EX; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) is false || $OTHER) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...) || $OTHER) return ...;
                   ...
               - pattern-inside: |
-                  if (($FULL.StartsWith($PREFIX, ...) is false) || $OTHER) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...) || $OTHER) throw $EX;
                   ...
               - pattern-inside: |
-                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is false) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...) || $OTHER) { $S1; return ...; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) is not true) $GUARD;
+                  if (!$FULL.StartsWith($PREFIX, ...) || $OTHER) { $S1; throw $EX; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) is not true || $OTHER) $GUARD;
+                  if ($OTHER || !$FULL.StartsWith($PREFIX, ...)) return ...;
                   ...
               - pattern-inside: |
-                  if (($FULL.StartsWith($PREFIX, ...) is not true) || $OTHER) $GUARD;
+                  if ($OTHER || !$FULL.StartsWith($PREFIX, ...)) throw $EX;
                   ...
               - pattern-inside: |
-                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is not true) $GUARD;
+                  if ($OTHER || !$FULL.StartsWith($PREFIX, ...)) { $S1; return ...; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) == false) $GUARD;
+                  if ($OTHER || !$FULL.StartsWith($PREFIX, ...)) { $S1; throw $EX; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) == false || $OTHER) $GUARD;
+                  if ($FULL.StartsWith($PREFIX, ...) is false) return ...;
                   ...
               - pattern-inside: |
-                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) == false) $GUARD;
+                  if ($FULL.StartsWith($PREFIX, ...) is false) throw $EX;
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) != true) $GUARD;
+                  if ($FULL.StartsWith($PREFIX, ...) is false) { $S1; return ...; }
                   ...
               - pattern-inside: |
-                  if ($FULL.StartsWith($PREFIX, ...) != true || $OTHER) $GUARD;
+                  if ($FULL.StartsWith($PREFIX, ...) is false) { $S1; throw $EX; }
                   ...
               - pattern-inside: |
-                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) != true) $GUARD;
+                  if ($FULL.StartsWith($PREFIX, ...) is false || $OTHER) return ...;
                   ...
-          - metavariable-pattern:
-              metavariable: $GUARD
-              pattern-either:
-                - pattern: return ...;
-                - pattern: throw $EX;
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is false || $OTHER) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is false || $OTHER) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is false || $OTHER) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is false) || $OTHER) return ...;
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is false) || $OTHER) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is false) || $OTHER) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is false) || $OTHER) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is false) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is false) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is false) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is false) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true || $OTHER) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true || $OTHER) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true || $OTHER) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) is not true || $OTHER) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is not true) || $OTHER) return ...;
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is not true) || $OTHER) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is not true) || $OTHER) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if (($FULL.StartsWith($PREFIX, ...) is not true) || $OTHER) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is not true) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is not true) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is not true) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) is not true) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false || $OTHER) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false || $OTHER) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false || $OTHER) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) == false || $OTHER) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) == false) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) == false) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) == false) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) == false) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true || $OTHER) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true || $OTHER) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true || $OTHER) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($FULL.StartsWith($PREFIX, ...) != true || $OTHER) { $S1; throw $EX; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) != true) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) != true) throw $EX;
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) != true) { $S1; return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($OTHER || $FULL.StartsWith($PREFIX, ...) != true) { $S1; throw $EX; }
+                  ...
           - metavariable-pattern:
               metavariable: $PREFIX
               patterns:
@@ -763,43 +911,45 @@ rules:
           - pattern-not-inside:
               pattern-either:
                 - pattern-inside: |
-                    if (!$FULL.StartsWith(...)) { ... }
+                    if (!$FULL.StartsWith(...)) $BODY;
                 - pattern-inside: |
-                    if (!$FULL.StartsWith(...) || $OTHER) { ... }
+                    if (!$FULL.StartsWith(...) || $OTHER) $BODY;
                 - pattern-inside: |
-                    if ($OTHER || !$FULL.StartsWith(...)) { ... }
+                    if ($OTHER || !$FULL.StartsWith(...)) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) is false) { ... }
+                    if ($FULL.StartsWith(...) is false) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) is false || $OTHER) { ... }
+                    if ($FULL.StartsWith(...) is false || $OTHER) $BODY;
                 - pattern-inside: |
-                    if (($FULL.StartsWith(...) is false) || $OTHER) { ... }
+                    if (($FULL.StartsWith(...) is false) || $OTHER) $BODY;
                 - pattern-inside: |
-                    if ($OTHER || $FULL.StartsWith(...) is false) { ... }
+                    if ($OTHER || $FULL.StartsWith(...) is false) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) is not true) { ... }
+                    if ($FULL.StartsWith(...) is not true) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) is not true || $OTHER) { ... }
+                    if ($FULL.StartsWith(...) is not true || $OTHER) $BODY;
                 - pattern-inside: |
-                    if (($FULL.StartsWith(...) is not true) || $OTHER) { ... }
+                    if (($FULL.StartsWith(...) is not true) || $OTHER) $BODY;
                 - pattern-inside: |
-                    if ($OTHER || $FULL.StartsWith(...) is not true) { ... }
+                    if ($OTHER || $FULL.StartsWith(...) is not true) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) == false) { ... }
+                    if ($FULL.StartsWith(...) == false) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) == false || $OTHER) { ... }
+                    if ($FULL.StartsWith(...) == false || $OTHER) $BODY;
                 - pattern-inside: |
-                    if ($OTHER || $FULL.StartsWith(...) == false) { ... }
+                    if ($OTHER || $FULL.StartsWith(...) == false) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) != true) { ... }
+                    if ($FULL.StartsWith(...) != true) $BODY;
                 - pattern-inside: |
-                    if ($FULL.StartsWith(...) != true || $OTHER) { ... }
+                    if ($FULL.StartsWith(...) != true || $OTHER) $BODY;
                 - pattern-inside: |
-                    if ($OTHER || $FULL.StartsWith(...) != true) { ... }
+                    if ($OTHER || $FULL.StartsWith(...) != true) $BODY;
           # Block 1: direct Request*.$REQPART in $PREFIX (ASP.NET Core + classic + null-conditional).
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: &prefix-guard-any |
+                    if (<... $FULL.StartsWith($PREFIX, ...) ...>) $GUARD;
+                    ...
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     patterns:
@@ -816,7 +966,7 @@ rules:
           # Block 2: direct Request*[$REQKEY] indexer in $PREFIX (including null-conditional).
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     patterns:
@@ -840,7 +990,7 @@ rules:
                     - pattern-inside: |
                         var $REQ = Request;
                         ...
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     patterns:
@@ -857,7 +1007,7 @@ rules:
           # Block 4: 1-hop local $L from Request*.$REQPART or TryGetValue body.
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $L ...>
@@ -908,7 +1058,7 @@ rules:
           # Block 5: 1-hop local $L from Request*[$REQKEY] indexer (var + reassignment).
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $L ...>
@@ -952,7 +1102,7 @@ rules:
           # Block 6: controller / PageModel / attribute-bound parameter $P directly in $PREFIX.
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $P ...>
@@ -1025,7 +1175,7 @@ rules:
           # Block 7: 1-hop local $L from controller / PageModel / attribute-bound parameter $P.
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $L ...>
@@ -1046,7 +1196,7 @@ rules:
           # Block 8: 2-hop local $L via $L1 from controller / PageModel / attribute-bound parameter $P.
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $L ...>
@@ -1066,7 +1216,7 @@ rules:
           # Block 9: [BindProperty] / [BindProperties] property $P (or this.$P) directly in $PREFIX.
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     patterns:
@@ -1109,7 +1259,7 @@ rules:
           # Block 10: 1-hop local $L from [BindProperty] / [BindProperties] property $P (var + reassignment).
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $L ...>
@@ -1136,7 +1286,7 @@ rules:
           # Block 11: Minimal API string-like parameter $P directly in $PREFIX.
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $P ...>
@@ -1156,7 +1306,7 @@ rules:
           # Block 12: Minimal API 1-hop local $L from string-like parameter $P (var + reassignment).
           - pattern-not-inside:
               patterns:
-                - pattern-either: *prefix-guard-if
+                - pattern-inside: *prefix-guard-any
                 - metavariable-pattern:
                     metavariable: $PREFIX
                     pattern: <... $L ...>
