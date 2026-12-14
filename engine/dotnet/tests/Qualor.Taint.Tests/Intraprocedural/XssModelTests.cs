@@ -78,6 +78,11 @@ public sealed class XssModelTests
                 var htmlDecOfUrl = WebUtility.HtmlDecode(enc);
                 Content("<p>" + htmlDecOfUrl + "</p>", "text/html");
 
+                // JavaScriptEncoder leaves `%` intact (UrlDecode restores `<`), while encoding `<` and `&` (HtmlDecode stays clean).
+                var jsEnc = JavaScriptEncoder.Default.Encode(q);
+                Content("<p>" + WebUtility.UrlDecode(jsEnc) + "</p>", "text/html"); /*sink*/
+                Content("<p>" + WebUtility.HtmlDecode(jsEnc) + "</p>", "text/html");
+
                 // Re-encoding after decoding cleans the value again.
                 Content("<p>" + HtmlEncoder.Default.Encode(dec) + "</p>", "text/html");
 

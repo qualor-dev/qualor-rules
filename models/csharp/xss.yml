@@ -176,19 +176,22 @@ sanitizers:
   - method: System.Convert.ToInt64
   - method: System.Enum.Parse
   - allow-list: literal-tables
-  # HTML encoding: an HtmlEncoder (Default, Create(...) or injected) and the HtmlEncode helpers (`encoding: html`); URL
-  # encoding (a UrlEncoder, Uri.EscapeDataString, WebUtility.UrlEncode) percent-encodes ' " < > & too (`encoding: url`,
-  # `clears: [html]` because `%` encodes `&`, so a later HtmlDecode cannot reconstruct HTML markup). JavaScriptEncoder
-  # escapes the HTML syntax characters without an undo decoder here.
+  # HTML encoding: an HtmlEncoder (Default, Create(...) or injected) and the HtmlEncode helpers (`encoding: html`).
+  # JavaScript encoding (JavaScriptEncoder) escapes `<` as `\u003C` and `&` as `\u0026` (`encoding: js`,
+  # `clears: [html]` so HtmlDecode cannot reconstruct HTML markup while UrlDecode still decodes untouched `%3C`).
+  # URL encoding (a UrlEncoder, Uri.EscapeDataString, WebUtility.UrlEncode) percent-encodes ' " < > & too
+  # (`encoding: url`, `clears: [html, js]` because `%` escapes `&`, keeping HtmlDecode clean).
   - method: System.Text.Encodings.Web.TextEncoder.Encode
     receiver-type: System.Text.Encodings.Web.HtmlEncoder
     encoding: html
   - method: System.Text.Encodings.Web.TextEncoder.Encode
     receiver-type: System.Text.Encodings.Web.UrlEncoder
     encoding: url
-    clears: [html]
+    clears: [html, js]
   - method: System.Text.Encodings.Web.TextEncoder.Encode
     receiver-type: System.Text.Encodings.Web.JavaScriptEncoder
+    encoding: js
+    clears: [html]
   - method: System.Net.WebUtility.HtmlEncode
     encoding: html
   - method: System.Web.HttpUtility.HtmlEncode
@@ -201,10 +204,10 @@ sanitizers:
     encoding: html
   - method: System.Net.WebUtility.UrlEncode
     encoding: url
-    clears: [html]
+    clears: [html, js]
   - method: System.Uri.EscapeDataString
     encoding: url
-    clears: [html]
+    clears: [html, js]
   # A view's `Html.Encode(value)` returns the value HTML-encoded (IHtmlHelper.Encode, classic HtmlHelper.Encode).
   - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Encode
     encoding: html
@@ -247,22 +250,22 @@ sanitizers:
     receiver-type: Microsoft.AspNetCore.Http.IHeaderDictionary
     key-is: Microsoft.Net.Http.Headers.HeaderNames.Host
 # Decoders (`decoders:`): decoding an encoded value restores taint when the encoder did not clear that encoding.
-# UrlDecode undoes `url` (and exposes `%` left untouched by HTML encoders, so it restores taint from `encoding: html`
-# too unless `clears: [html]`/`encoding: url` or a permanent sanitizer ran); HtmlDecode undoes `html` only (it keeps
-# `UrlEncode`/`EscapeDataString` clean).
+# UrlDecode undoes `url` (and exposes `%` left untouched by HTML and JavaScript encoders, so it restores taint from
+# `encoding: html` and `encoding: js` too unless `clears:`/`encoding: url` or a permanent sanitizer ran); HtmlDecode
+# undoes `html` only (it keeps `UrlEncode`/`EscapeDataString` and `JavaScriptEncoder` clean).
 # Differences: OpenGrep checks inline decoder calls around an encoder per expression and misses decode-of-encode via
 # locals or helper methods; the engine follows encodings across locals, branches and calls.
 decoders:
   - method: System.Net.WebUtility.UrlDecode
-    undoes: [url]
+    undoes: [url, js]
   - method: System.Web.HttpUtility.UrlDecode
-    undoes: [url]
+    undoes: [url, js]
   - method: System.Uri.UnescapeDataString
-    undoes: [url]
+    undoes: [url, js]
   - method: System.Web.HttpServerUtility.UrlDecode
-    undoes: [url]
+    undoes: [url, js]
   - method: System.Web.HttpServerUtilityBase.UrlDecode
-    undoes: [url]
+    undoes: [url, js]
   - method: System.Net.WebUtility.HtmlDecode
     undoes: [html]
   - method: System.Web.HttpUtility.HtmlDecode
