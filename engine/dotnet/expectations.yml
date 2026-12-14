@@ -17,9 +17,6 @@ must-find:
   - { rule: csharp.command-injection, line: 465, why: "ToolOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.command-injection, line: 471, why: "Tool: an expression-bodied property that reads the request" }
   - { rule: csharp.command-injection, line: 473, why: "Channel: a property getter that reads the request" }
-  # A shell chosen by a ternary given to Process.Start (OpenGrep Known limit): the conditional sink's `arg: 0` takes the
-  # constants of both branches.
-  - { rule: csharp.command-injection, line: 443, why: "Process.Start(windows ? \"cmd.exe\" : \"/bin/sh\", ...): both branches are shells" }
   - { rule: csharp.ssrf, line: 274, why: "UrlOf(Request): an expression-bodied helper that reads the request" }
   - { rule: csharp.ssrf, line: 276, why: "Endpoint: an expression-bodied property that reads the request" }
   - { rule: csharp.ssrf, line: 278, why: "Channel: a property getter that reads the request" }

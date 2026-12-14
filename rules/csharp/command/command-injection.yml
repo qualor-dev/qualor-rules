@@ -57,9 +57,10 @@ rules:
     #   `--output=/etc/x` in the arguments of git or tar) is out of scope; such calls are not
     #   reported (no `todo` line: the test file has `ok:` lines for them).
     # - A shell is recognised by its name as a string literal (cmd, sh, bash, dash, zsh, ksh, mksh,
-    #   ash, pwsh, powershell, with a path and .exe), written in place or held in a constant or a
-    #   local variable, and as both branches of a ternary in a ProcessStartInfo initializer; a
-    #   ternary given to Process.Start, or a shell name from configuration, is missed.
+    #   ash, pwsh, powershell, with a path and .exe), written in place, in a ternary or
+    #   null-coalescing expression, in a constant, or in a local variable assigned in straight-line
+    #   code or in if/else/switch branches (also when only one branch is a shell); a shell chosen
+    #   by a switch expression, from configuration, or by a helper is missed.
     # - An arguments string given to a shell is reported when it holds a command switch (/c, /k,
     #   -c, -lc, -Command, -CommandWithArgs, -EncodedCommand) or no string literal at all. For a
     #   POSIX shell, data after the script (a positional parameter) is reported too. An argument
@@ -696,40 +697,138 @@ rules:
                                     ...
                   - focus-metavariable: $PROG
               # The command line of a shell given as one arguments string: in place, in an
-              # initializer (either order; the shell also as both branches of a ternary), or
-              # assigned to Arguments of a ProcessStartInfo whose FileName is a shell (not outside
-              # such a creation or assignment).
+              # initializer (either order, including Process { StartInfo = { ... } }), or assigned
+              # to Arguments of a ProcessStartInfo whose FileName is a shell (a literal, ternary,
+              # null-coalescing expression, or a local variable assigned in if/else/switch branches,
+              # even when only one branch is a shell).
               - patterns:
                   - pattern-either:
-                      - pattern: Process.Start("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", $ARGS)
-                      - pattern: System.Diagnostics.Process.Start("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", $ARGS)
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", $ARGS) { ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/") { ..., Arguments = $ARGS, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ..., Arguments = $ARGS, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., Arguments = $ARGS, ..., FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ... }'
-                      - pattern: 'new ProcessStartInfo { ..., FileName = $WHICH ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ..., Arguments = $ARGS, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., Arguments = $ARGS, ..., FileName = $WHICH ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ... }'
+                      - patterns:
+                          - pattern-either: &shell-direct-calls
+                              - pattern: Process.Start($SHELL, $ARGS)
+                              - pattern: System.Diagnostics.Process.Start($SHELL, $ARGS)
+                              - pattern: 'new ProcessStartInfo($SHELL, $ARGS) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL) { ..., Arguments = $ARGS, ... }'
+                              - pattern: 'new ProcessStartInfo { ..., FileName = $SHELL, ..., Arguments = $ARGS, ... }'
+                              - pattern: 'new ProcessStartInfo { ..., Arguments = $ARGS, ..., FileName = $SHELL, ... }'
+                              - pattern: 'new Process { ..., StartInfo = { ..., FileName = $SHELL, ..., Arguments = $ARGS, ... }, ... }'
+                              - pattern: 'new Process { ..., StartInfo = { ..., Arguments = $ARGS, ..., FileName = $SHELL, ... }, ... }'
+                          - pattern-not:
+                              patterns:
+                                - pattern-either: *shell-direct-calls
+                                - pattern-not:
+                                    patterns:
+                                      - pattern-either: *shell-direct-calls
+                                      - metavariable-pattern: &shell-expr
+                                          metavariable: $SHELL
+                                          pattern-either:
+                                            - pattern: '"=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                            - pattern: '$COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER'
+                                            - pattern: '$COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                            - pattern: '$OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                - pattern-not-inside:
+                                    pattern-either: &shell-var-blocks
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $STYPE $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            var $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $SHELL = $COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $STYPE $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $STYPE $SHELL = $COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            var $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            var $SHELL = $COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            $STYPE $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          {
+                                            ...
+                                            var $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                            ...
+                                          }
                       - patterns:
                           - pattern: $PSI.Arguments = $ARGS
                           - pattern-not:
                               patterns:
                                 - pattern: $PSI.Arguments = $ARGS
-                                - pattern-not-inside: |
-                                    $PSI = new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ...) { ... };
-                                    ...
-                                - pattern-not-inside: |
-                                    var $PSI = new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ...) { ... };
-                                    ...
-                                - pattern-not-inside: |
-                                    var $PSI = new ProcessStartInfo { ..., FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ... };
-                                    ...
-                                - pattern-not-inside: |
-                                    $PSI.FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                    ...
-                                - pattern-not-inside: |
-                                    $PSI.Arguments = $ARGS;
-                                    ...
-                                    $PSI.FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern-either: &shell-psi-bind
+                                          - pattern-inside: |
+                                              $PSI = new ProcessStartInfo($SHELL, ...) { ... };
+                                              ...
+                                          - pattern-inside: |
+                                              var $PSI = new ProcessStartInfo($SHELL, ...) { ... };
+                                              ...
+                                          - pattern-inside: |
+                                              var $PSI = new ProcessStartInfo { ..., FileName = $SHELL, ... };
+                                              ...
+                                          - pattern-inside: |
+                                              $PSI.FileName = $SHELL;
+                                              ...
+                                          - pattern-inside: |
+                                              $PSI.Arguments = $ARGS;
+                                              ...
+                                              $PSI.FileName = $SHELL;
+                                      - metavariable-pattern: *shell-expr
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern-either: *shell-psi-bind
+                                      - pattern-either: *shell-var-blocks
                   # A command switch in the string, or no string literal at all (a variable); not an
                   # argument vector.
                   - metavariable-regex:
@@ -744,24 +843,58 @@ rules:
               # -EncodedCommand (-e, -ec) the next one is.
               - patterns:
                   - pattern-either:
-                      - pattern: 'Process.Start("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", new[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... })'
-                      - pattern: 'Process.Start("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", new string[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... })'
-                      - pattern: 'Process.Start("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", new List<string> { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... })'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", new[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }) { ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", new string[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }) { ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", new List<string> { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }) { ... }'
-                      - pattern: 'Process.Start("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", new[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
-                      - pattern: 'Process.Start("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", new string[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
-                      - pattern: 'Process.Start("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", new List<string> { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", new[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }) { ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", new string[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }) { ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", new List<string> { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }) { ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/") { ..., ArgumentList = { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., FileName = "=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ..., ArgumentList = { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., ArgumentList = { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }, ..., FileName = "=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ... }'
-                      - pattern: 'new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/") { ..., ArgumentList = { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., FileName = "=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", ..., ArgumentList = { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }, ... }'
-                      - pattern: 'new ProcessStartInfo { ..., ArgumentList = { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }, ..., FileName = "=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/", ... }'
+                      - patterns:
+                          - pattern-either: &posix-argv-calls
+                              - pattern: 'Process.Start($SHELL, new[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... })'
+                              - pattern: 'Process.Start($SHELL, new string[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... })'
+                              - pattern: 'Process.Start($SHELL, new List<string> { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... })'
+                              - pattern: 'new ProcessStartInfo($SHELL, new[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL, new string[] { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL, new List<string> { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL) { ..., ArgumentList = { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }, ... }'
+                              - pattern: 'new ProcessStartInfo { ..., FileName = $SHELL, ..., ArgumentList = { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }, ... }'
+                              - pattern: 'new ProcessStartInfo { ..., ArgumentList = { ..., "=~/(?i)^-([a-z]*c[a-z]*|cwa|commandwithargs|e|encodedcommand)$/", $SCRIPT, ... }, ..., FileName = $SHELL, ... }'
+                          - pattern-not:
+                              patterns:
+                                - pattern-either: *posix-argv-calls
+                                - pattern-not:
+                                    patterns:
+                                      - pattern-either: *posix-argv-calls
+                                      - metavariable-pattern:
+                                          metavariable: $SHELL
+                                          pattern: '"=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                - pattern-not-inside: |
+                                    {
+                                      ...
+                                      $SHELL = "=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
+                                      ...
+                                    }
+                      - patterns:
+                          - pattern-either: &cmd-argv-calls
+                              - pattern: 'Process.Start($SHELL, new[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
+                              - pattern: 'Process.Start($SHELL, new string[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
+                              - pattern: 'Process.Start($SHELL, new List<string> { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
+                              - pattern: 'new ProcessStartInfo($SHELL, new[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL, new string[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL, new List<string> { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }) { ... }'
+                              - pattern: 'new ProcessStartInfo($SHELL) { ..., ArgumentList = { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }, ... }'
+                              - pattern: 'new ProcessStartInfo { ..., FileName = $SHELL, ..., ArgumentList = { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }, ... }'
+                              - pattern: 'new ProcessStartInfo { ..., ArgumentList = { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... }, ..., FileName = $SHELL, ... }'
+                          - pattern-not:
+                              patterns:
+                                - pattern-either: *cmd-argv-calls
+                                - pattern-not:
+                                    patterns:
+                                      - pattern-either: *cmd-argv-calls
+                                      - metavariable-pattern:
+                                          metavariable: $SHELL
+                                          pattern: '"=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/"'
+                                - pattern-not-inside: |
+                                    {
+                                      ...
+                                      $SHELL = "=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/";
+                                      ...
+                                    }
                   - focus-metavariable: $SCRIPT
               # ProcessStartInfo.ArgumentList of a shell (not outside its creation or a FileName
               # assignment): the element added right after -c (also -lc, -cwa, -EncodedCommand), or
@@ -778,16 +911,24 @@ rules:
                   - pattern-not:
                       patterns:
                         - pattern: $LPSI.ArgumentList.Add($SCRIPT)
-                        - pattern-not-inside: |
-                            $LPSI = new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ...) { ... };
-                            ...
-                        - pattern-not-inside: |
-                            var $LPSI = new ProcessStartInfo("=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ...) { ... };
-                            ...
-                        - pattern-not-inside: |
-                            var $LPSI = new ProcessStartInfo { ..., FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/", ... };
-                            ...
-                        - pattern-not-inside: |
-                            $LPSI.FileName = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                            ...
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-either: &shell-lpsi-bind
+                                  - pattern-inside: |
+                                      $LPSI = new ProcessStartInfo($SHELL, ...) { ... };
+                                      ...
+                                  - pattern-inside: |
+                                      var $LPSI = new ProcessStartInfo($SHELL, ...) { ... };
+                                      ...
+                                  - pattern-inside: |
+                                      var $LPSI = new ProcessStartInfo { ..., FileName = $SHELL, ... };
+                                      ...
+                                  - pattern-inside: |
+                                      $LPSI.FileName = $SHELL;
+                                      ...
+                              - metavariable-pattern: *shell-expr
+                        - pattern-not-inside:
+                            patterns:
+                              - pattern-either: *shell-lpsi-bind
+                              - pattern-either: *shell-var-blocks
                   - focus-metavariable: $SCRIPT

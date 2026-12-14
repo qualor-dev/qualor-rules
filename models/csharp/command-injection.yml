@@ -19,9 +19,9 @@
 #   and PowerShell -Command (-c) every later element is part of the command.
 # Differences from the OpenGrep rule:
 # - the program is followed by its constant values wherever they come from in the method (a literal, a const, a local
-#   assigned literals, both branches of a ternary given to Process.Start too: an OpenGrep Known limit), and the
-#   FileName of a ProcessStartInfo is the one set on that object anywhere in the method (an initializer, a
-#   constructor, an assignment before or after);
+#   assigned literals, a ternary or null-coalescing expression; OpenGrep matches those forms too, including locals
+#   assigned in if/else/switch branches), and the FileName of a ProcessStartInfo is the one set on that object anywhere
+#   in the method (an initializer, a constructor, an assignment before or after);
 # - FileName and Arguments are sinks on a real ProcessStartInfo only (look-alike classes are not), wherever it was
 #   created; Process.Start given a ProcessStartInfo is no sink (its parts are checked where they are set), which the
 #   engine knows from the overload.

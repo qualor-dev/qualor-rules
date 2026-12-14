@@ -437,9 +437,9 @@ public class ToolsController : ControllerBase
         var cmdExe = "cmd.exe";
         // ruleid: csharp.command-injection
         Process.Start(cmdExe, "/c " + command);
-        // A shell chosen by a ternary in place, outside an initializer, is not recognised.
+        // A shell chosen by a ternary in place, outside an initializer.
         var windows = OperatingSystem.IsWindows();
-        // todoruleid: csharp.command-injection
+        // ruleid: csharp.command-injection
         Process.Start(windows ? "cmd.exe" : "/bin/sh", windows ? "/c " + command : "-c \"" + command + "\"");
         // An argument vector held in a variable is taken as a whole: request data anywhere in it
         // is reported, also as a positional parameter after the script.
@@ -643,5 +643,455 @@ public class NullConditionalCommandController : ControllerBase
         // todoruleid: csharp.command-injection
         Process.Start("sh", "-c \"echo " + q + "\"");
         return Ok(checkedValue);
+    }
+}
+
+[ApiController]
+[Route("api/shell-var")]
+public class ShellNameVariableController : ControllerBase
+{
+    private readonly string? _configuredShell = null;
+    private readonly string _mode = "ping";
+
+    // Uninitialized variable assigned in if/else blocks, then set on StartInfo.FileName.
+    [HttpGet("if-else-blocks")]
+    public IActionResult IfElseBlocks(string host)
+    {
+        string shell;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            shell = "cmd.exe";
+        }
+        else
+        {
+            shell = "/bin/bash";
+        }
+        var proc = new Process();
+        proc.StartInfo.FileName = shell;
+        // ruleid: csharp.command-injection
+        proc.StartInfo.Arguments = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? "/c ping -n 1 " + host
+            : "-c \"ping -c 1 " + host + "\"";
+        return Ok();
+    }
+
+    // Empty-initialized variable assigned in braceless if/else where only one branch is a shell.
+    [HttpGet("one-branch-shell")]
+    public IActionResult OneBranchShell(string host, bool direct)
+    {
+        string shell = "";
+        if (direct)
+            shell = "ping.exe";
+        else
+            shell = "/bin/sh";
+        var psi = new ProcessStartInfo();
+        psi.FileName = shell;
+        // ruleid: csharp.command-injection
+        psi.Arguments = "-c \"ping -c 1 " + host + "\"";
+
+        var reversed = new Process();
+        // ruleid: csharp.command-injection
+        reversed.StartInfo.Arguments = "-c \"echo " + host + "\"";
+        reversed.StartInfo.FileName = shell;
+        return Ok();
+    }
+
+    // Nullable variable assigned in else-if branch.
+    [HttpGet("else-if")]
+    public IActionResult ElseIfBranch(string host, int platform)
+    {
+        string? shell = null;
+        if (platform == 1)
+            shell = "ping.exe";
+        else if (platform == 2)
+            shell = "/bin/bash";
+        else
+            shell = "/usr/bin/ping";
+        // ruleid: csharp.command-injection
+        Process.Start(shell, "-c \"ping -c 1 " + host + "\"");
+        // ruleid: csharp.command-injection
+        System.Diagnostics.Process.Start(shell, "-c \"echo " + host + "\"");
+        return Ok();
+    }
+
+    // Variable initialized to a shell and conditionally reassigned to a non-shell.
+    [HttpGet("init-shell")]
+    public IActionResult InitShellOverwritten(string host, bool direct)
+    {
+        string typedShell = "cmd.exe";
+        if (direct)
+        {
+            typedShell = "ping.exe";
+        }
+        // ruleid: csharp.command-injection
+        var psi1 = new ProcessStartInfo(typedShell, "/c ping -n 1 " + host);
+
+        var varShell = "cmd.exe";
+        if (direct)
+        {
+            varShell = "ping.exe";
+        }
+        // ruleid: csharp.command-injection
+        var psi2 = new ProcessStartInfo(varShell) { Arguments = "/c ping -n 1 " + host };
+        return Ok(psi1.FileName + psi2.FileName);
+    }
+
+    // Variable assigned in switch statement across ProcessStartInfo and nested StartInfo forms.
+    [HttpGet("switch-stmt")]
+    public IActionResult SwitchStatementShell(string host, int osKind)
+    {
+        string shell;
+        switch (osKind)
+        {
+            case 1:
+                shell = "cmd.exe";
+                break;
+            default:
+                shell = "/bin/sh";
+                break;
+        }
+        var psi1 = new ProcessStartInfo
+        {
+            FileName = shell,
+            // ruleid: csharp.command-injection
+            Arguments = "/c " + host,
+        };
+        var psi2 = new ProcessStartInfo
+        {
+            // ruleid: csharp.command-injection
+            Arguments = "-c \"" + host + "\"",
+            FileName = shell,
+        };
+        var p1 = new Process
+        {
+            StartInfo =
+            {
+                FileName = shell,
+                // ruleid: csharp.command-injection
+                Arguments = "/c " + host,
+            },
+        };
+        var p2 = new Process
+        {
+            StartInfo =
+            {
+                // ruleid: csharp.command-injection
+                Arguments = "-c \"" + host + "\"",
+                FileName = shell,
+            },
+        };
+        var psi3 = new ProcessStartInfo(shell);
+        // ruleid: csharp.command-injection
+        psi3.Arguments = "/c " + host;
+        ProcessStartInfo psi4;
+        psi4 = new ProcessStartInfo(shell);
+        // ruleid: csharp.command-injection
+        psi4.Arguments = "/c " + host;
+        var psi5 = new ProcessStartInfo { FileName = shell };
+        // ruleid: csharp.command-injection
+        psi5.Arguments = "-c \"" + host + "\"";
+        return Ok(psi1.FileName + psi2.FileName + p1.StartInfo.FileName + p2.StartInfo.FileName + psi3.FileName + psi4.FileName + psi5.FileName);
+    }
+
+    // Ternary and null-coalescing shell names (in place and in locals), including one-branch shells.
+    [HttpGet("ternary")]
+    public IActionResult TernaryAndCoalesce(string host, bool win)
+    {
+        // ruleid: csharp.command-injection
+        Process.Start(win ? "cmd.exe" : "ping.exe", "/c " + host);
+        // ruleid: csharp.command-injection
+        System.Diagnostics.Process.Start(win ? "ping.exe" : "/bin/sh", "-c \"" + host + "\"");
+        // ruleid: csharp.command-injection
+        var t1 = new ProcessStartInfo(win ? "cmd.exe" : "ping.exe", "/c " + host);
+        // ruleid: csharp.command-injection
+        var t2 = new ProcessStartInfo(win ? "ping.exe" : "/bin/sh") { Arguments = "-c \"" + host + "\"" };
+        var t3 = new ProcessStartInfo
+        {
+            FileName = win ? "cmd.exe" : "ping.exe",
+            // ruleid: csharp.command-injection
+            Arguments = "/c " + host,
+        };
+        var t4 = new ProcessStartInfo
+        {
+            // ruleid: csharp.command-injection
+            Arguments = "-c \"" + host + "\"",
+            FileName = win ? "ping.exe" : "/bin/sh",
+        };
+        // ruleid: csharp.command-injection
+        Process.Start(_configuredShell ?? "/bin/sh", "-c \"" + host + "\"");
+
+        var p5 = new Process();
+        p5.StartInfo.FileName = win ? "cmd.exe" : "ping.exe";
+        // ruleid: csharp.command-injection
+        p5.StartInfo.Arguments = "/c " + host;
+
+        var vTrue = win ? "cmd.exe" : "ping.exe";
+        // ruleid: csharp.command-injection
+        Process.Start(vTrue, "/c " + host);
+        var vFalse = win ? "ping.exe" : "/bin/sh";
+        // ruleid: csharp.command-injection
+        Process.Start(vFalse, "-c \"" + host + "\"");
+        string sTrue = win ? "cmd.exe" : "ping.exe";
+        // ruleid: csharp.command-injection
+        Process.Start(sTrue, "/c " + host);
+        string sFalse = win ? "ping.exe" : "/bin/sh";
+        // ruleid: csharp.command-injection
+        Process.Start(sFalse, "-c \"" + host + "\"");
+        string aTrue;
+        aTrue = win ? "cmd.exe" : "ping.exe";
+        // ruleid: csharp.command-injection
+        Process.Start(aTrue, "/c " + host);
+        string aFalse;
+        aFalse = win ? "ping.exe" : "/bin/sh";
+        // ruleid: csharp.command-injection
+        Process.Start(aFalse, "-c \"" + host + "\"");
+        var vCoal = _configuredShell ?? "/bin/sh";
+        // ruleid: csharp.command-injection
+        Process.Start(vCoal, "-c \"" + host + "\"");
+        string sCoal = _configuredShell ?? "cmd.exe";
+        // ruleid: csharp.command-injection
+        Process.Start(sCoal, "/c " + host);
+        string aCoal;
+        aCoal = _configuredShell ?? "cmd.exe";
+        // ruleid: csharp.command-injection
+        Process.Start(aCoal, "/c " + host);
+        return Ok(t1.FileName + t2.FileName + t3.FileName + t4.FileName);
+    }
+
+    // Branched shell variables with argument vectors and ArgumentList.
+    [HttpGet("vectors-var")]
+    public IActionResult VectorsWithShellVar(string command, bool useBash, bool usePwsh)
+    {
+        string posix;
+        if (useBash) posix = "/bin/bash";
+        else posix = "/bin/sh";
+
+        // ruleid: csharp.command-injection
+        Process.Start(posix, new[] { "-c", command });
+        // ruleid: csharp.command-injection
+        Process.Start(posix, new string[] { "-c", command });
+        // ruleid: csharp.command-injection
+        Process.Start(posix, new List<string> { "-c", command });
+        // ruleid: csharp.command-injection
+        var v1 = new ProcessStartInfo(posix, new[] { "-c", command });
+        // ruleid: csharp.command-injection
+        var v2 = new ProcessStartInfo(posix, new string[] { "-c", command });
+        // ruleid: csharp.command-injection
+        var v3 = new ProcessStartInfo(posix, new List<string> { "-c", command });
+        // ruleid: csharp.command-injection
+        var v4 = new ProcessStartInfo(posix) { ArgumentList = { "-c", command } };
+        // ruleid: csharp.command-injection
+        var v5 = new ProcessStartInfo { FileName = posix, ArgumentList = { "-c", command } };
+        // ruleid: csharp.command-injection
+        var v6 = new ProcessStartInfo { ArgumentList = { "-c", command }, FileName = posix };
+
+        var a1 = new ProcessStartInfo(posix);
+        a1.ArgumentList.Add("-c");
+        // ruleid: csharp.command-injection
+        a1.ArgumentList.Add(command);
+        ProcessStartInfo a2;
+        a2 = new ProcessStartInfo(posix);
+        a2.ArgumentList.Add("-c");
+        // ruleid: csharp.command-injection
+        a2.ArgumentList.Add(command);
+        var a3 = new ProcessStartInfo { FileName = posix };
+        a3.ArgumentList.Add("-c");
+        // ruleid: csharp.command-injection
+        a3.ArgumentList.Add(command);
+        var a4 = new ProcessStartInfo();
+        a4.FileName = posix;
+        a4.ArgumentList.Add("-c");
+        // ruleid: csharp.command-injection
+        a4.ArgumentList.Add(command);
+        var p4 = new Process();
+        p4.StartInfo.FileName = posix;
+        p4.StartInfo.ArgumentList.Add("-c");
+        // ruleid: csharp.command-injection
+        p4.StartInfo.ArgumentList.Add(command);
+
+        string winShell;
+        if (usePwsh) winShell = "pwsh";
+        else winShell = "cmd.exe";
+
+        // ruleid: csharp.command-injection
+        Process.Start(winShell, new[] { "/c", "echo", command });
+        // ruleid: csharp.command-injection
+        Process.Start(winShell, new string[] { "/c", "echo", command });
+        // ruleid: csharp.command-injection
+        Process.Start(winShell, new List<string> { "/c", "echo", command });
+        // ruleid: csharp.command-injection
+        var w1 = new ProcessStartInfo(winShell, new[] { "/c", "echo", command });
+        // ruleid: csharp.command-injection
+        var w2 = new ProcessStartInfo(winShell, new string[] { "/c", "echo", command });
+        // ruleid: csharp.command-injection
+        var w3 = new ProcessStartInfo(winShell, new List<string> { "/c", "echo", command });
+        // ruleid: csharp.command-injection
+        var w4 = new ProcessStartInfo(winShell) { ArgumentList = { "/c", "echo", command } };
+        // ruleid: csharp.command-injection
+        var w5 = new ProcessStartInfo { FileName = winShell, ArgumentList = { "/c", "echo", command } };
+        // ruleid: csharp.command-injection
+        var w6 = new ProcessStartInfo { ArgumentList = { "/c", "echo", command }, FileName = winShell };
+        var w7 = new ProcessStartInfo { FileName = winShell };
+        w7.ArgumentList.Add("/c");
+        w7.ArgumentList.Add("echo");
+        // ruleid: csharp.command-injection
+        w7.ArgumentList.Add(command);
+
+        // Safe positional parameter after script with a branched POSIX shell variable.
+        // ok: csharp.command-injection
+        Process.Start(posix, new[] { "-c", "dig \"$0\"", command });
+        var safePosix = new ProcessStartInfo(posix);
+        safePosix.ArgumentList.Add("-c");
+        safePosix.ArgumentList.Add("dig \"$0\"");
+        // ok: csharp.command-injection
+        safePosix.ArgumentList.Add(command);
+
+        return Ok(v1.FileName + v2.FileName + v3.FileName + v4.FileName + v5.FileName + v6.FileName + w1.FileName + w2.FileName + w3.FileName + w4.FileName + w5.FileName + w6.FileName);
+    }
+
+    // Safe branched non-shell variables (reusing the same variable name `shell` in a sibling method).
+    [HttpGet("safe-branched")]
+    public IActionResult SafeBranchedNonShells(string host, bool win)
+    {
+        string shell;
+        if (win)
+        {
+            shell = "ping.exe";
+        }
+        else
+        {
+            shell = "/usr/bin/ping";
+        }
+        var p1 = new Process();
+        p1.StartInfo.FileName = shell;
+        // ok: csharp.command-injection
+        p1.StartInfo.Arguments = "-c 1 " + host;
+        var psi1 = new ProcessStartInfo();
+        psi1.FileName = shell;
+        // ok: csharp.command-injection
+        psi1.Arguments = "-c 1 " + host;
+        // ok: csharp.command-injection
+        Process.Start(shell, "-c 1 " + host);
+        // ok: csharp.command-injection
+        System.Diagnostics.Process.Start(shell, "-c 1 " + host);
+        // ok: csharp.command-injection
+        var psi2 = new ProcessStartInfo(shell, "-c 1 " + host);
+        // ok: csharp.command-injection
+        var psi3 = new ProcessStartInfo(shell) { Arguments = "-c 1 " + host };
+        var psi4 = new ProcessStartInfo
+        {
+            FileName = shell,
+            // ok: csharp.command-injection
+            Arguments = "-c 1 " + host,
+        };
+        var psi5 = new ProcessStartInfo
+        {
+            // ok: csharp.command-injection
+            Arguments = "-c 1 " + host,
+            FileName = shell,
+        };
+        var p2 = new Process
+        {
+            StartInfo =
+            {
+                FileName = shell,
+                // ok: csharp.command-injection
+                Arguments = "-c 1 " + host,
+            },
+        };
+        var p3 = new Process
+        {
+            StartInfo =
+            {
+                // ok: csharp.command-injection
+                Arguments = "-c 1 " + host,
+                FileName = shell,
+            },
+        };
+        // ok: csharp.command-injection
+        Process.Start(shell, new[] { "-c", host });
+        // ok: csharp.command-injection
+        Process.Start(shell, new string[] { "-c", host });
+        // ok: csharp.command-injection
+        Process.Start(shell, new List<string> { "-c", host });
+        // ok: csharp.command-injection
+        var av1 = new ProcessStartInfo(shell, new[] { "-c", host });
+        // ok: csharp.command-injection
+        var av2 = new ProcessStartInfo(shell, new string[] { "-c", host });
+        // ok: csharp.command-injection
+        var av3 = new ProcessStartInfo(shell, new List<string> { "-c", host });
+        // ok: csharp.command-injection
+        var av4 = new ProcessStartInfo(shell) { ArgumentList = { "-c", host } };
+        // ok: csharp.command-injection
+        var av5 = new ProcessStartInfo { FileName = shell, ArgumentList = { "-c", host } };
+        // ok: csharp.command-injection
+        var av6 = new ProcessStartInfo { ArgumentList = { "-c", host }, FileName = shell };
+        var av7 = new ProcessStartInfo(shell);
+        av7.ArgumentList.Add("-c");
+        // ok: csharp.command-injection
+        av7.ArgumentList.Add(host);
+
+        // Ternary with a shell name only in the condition, or two non-shells.
+        var condOnly = _mode == "sh" ? "ping.exe" : "/usr/bin/ping";
+        // ok: csharp.command-injection
+        Process.Start(condOnly, "-c 1 " + host);
+        // ok: csharp.command-injection
+        Process.Start(win ? "ping.exe" : "/usr/bin/ping", "-c 1 " + host);
+
+        // Branched shell running a fixed script (no command switch), sanitized count, and look-alike.
+        string realShell;
+        if (win) realShell = "pwsh"; else realShell = "/bin/bash";
+        // ok: csharp.command-injection
+        Process.Start(realShell, "/opt/tools/check.sh " + host);
+        // ok: csharp.command-injection
+        Process.Start(realShell, "-c \"echo " + int.Parse(host) + "\"");
+        var lookAlike = new TaskOptions { FileName = realShell, Arguments = "-c " + host };
+        // ok: csharp.command-injection
+        lookAlike.Arguments = "-c " + host;
+        return Ok(psi2.FileName + psi3.FileName + psi4.FileName + psi5.FileName + p2.StartInfo.FileName + p3.StartInfo.FileName + av1.FileName + av2.FileName + av3.FileName + av4.FileName + av5.FileName + av6.FileName);
+    }
+
+    // Known limit: a shell name chosen by a switch expression is not recognised.
+    [HttpGet("switch-expr-limit")]
+    public IActionResult SwitchExpressionLimit(string host, int osKind)
+    {
+        var shell = osKind switch { 1 => "cmd.exe", _ => "/bin/sh" };
+        // todoruleid: csharp.command-injection
+        Process.Start(shell, "/c " + host);
+        return Ok();
+    }
+}
+
+public static class ShellNameVariableEndpoints
+{
+    public static IEndpointRouteBuilder MapShellVarEndpoints(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/shell-var/ping", (string host) =>
+        {
+            string shell;
+            if (OperatingSystem.IsWindows())
+                shell = "cmd.exe";
+            else
+                shell = "/bin/bash";
+            var proc = new Process();
+            proc.StartInfo.FileName = shell;
+            // ruleid: csharp.command-injection
+            proc.StartInfo.Arguments = OperatingSystem.IsWindows() ? "/c ping -n 1 " + host : "-c \"ping -c 1 " + host + "\"";
+            return Results.Ok();
+        });
+        return routes;
+    }
+}
+
+public class ShellNameVariableService
+{
+    public void Run(string host, bool win)
+    {
+        string shell;
+        if (win) shell = "cmd.exe"; else shell = "/bin/sh";
+        var proc = new Process();
+        proc.StartInfo.FileName = shell;
+        // ok: csharp.command-injection
+        proc.StartInfo.Arguments = "-c \"" + host + "\"";
     }
 }

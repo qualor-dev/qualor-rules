@@ -140,9 +140,10 @@ cannot finish.
   called as a static method does not, and a variable assigned again after a check still counts as
   checked.
 - Argument injection into a fixed program that is not a shell (CWE-88) is not reported.
-- A shell is recognised by its name written as a string literal, in place, in a constant or in a
-  local variable, or as both branches of a ternary in a `ProcessStartInfo` initializer; a shell
-  chosen by a ternary given to `Process.Start`, or read from configuration, is missed.
+- A shell is recognised by its name written as a string literal, in place, in a ternary or
+  null-coalescing expression, in a constant, or in a local variable assigned in straight-line code
+  or in `if`/`else`/`switch` branches (including when only one branch is a shell); a shell chosen by
+  a `switch` expression, read from configuration, or returned by a helper is missed.
 - An arguments string given to a POSIX shell is reported as a whole, so request data placed after
   the script (a positional parameter) is reported too; so is request data anywhere in an argument
   list that is built in a variable before it is passed.
