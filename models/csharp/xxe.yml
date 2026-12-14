@@ -6,8 +6,8 @@
 # system.xml.xmltextreader.xmlresolver, system.xml.xmlurlresolver; cheatsheetseries.owasp.org
 # XML_External_Entity_Prevention_Cheat_Sheet.
 #
-# A resolver that fetches is an XmlUrlResolver created in place (`new XmlUrlResolver()`, also with an object
-# initializer and no parentheses, which the OpenGrep rule's `new $R(...)` does not match), or a local assigned one in
+# A resolver that fetches is an XmlUrlResolver created in place (with or without parentheses and
+# an object initializer), or a local assigned one in
 # the same body. XmlSecureResolver, XmlResolver.ThrowingResolver, a custom XmlResolver and a parameter are not (as
 # OpenGrep). Each setting is reported where the resolver is assigned; when that is in an object initializer, at the
 # object's creation (`at: object`, where OpenGrep's initializer pattern starts).

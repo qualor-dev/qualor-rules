@@ -39,8 +39,9 @@ rules:
     # Parse, XmlDocument loads through a reader that parses DTDs. So the rule reports a resolver
     # that is set explicitly, together with DTD processing that is on.
     # Known limits (each has a `todo` line in the test file unless it says otherwise):
-    # - Only `new XmlUrlResolver(...)` counts as a resolver. A resolver held in a variable or
-    #   returned by a helper is missed, as is a custom XmlResolver subclass.
+    # - Only a newly created XmlUrlResolver (`new XmlUrlResolver(...)` or `new XmlUrlResolver { ... }`)
+    #   counts as a resolver. A resolver held in a variable or returned by a helper is missed, as is
+    #   a custom XmlResolver subclass.
     # - XmlReaderSettings: DtdProcessing.Parse and the resolver must be set in the same block or
     #   the same initializer, as literals; set in different methods, they are missed.
     # - DtdProcessing.Parse with no resolver (not fetching external entities on 4.5.2+, .NET Core
@@ -74,66 +75,60 @@ rules:
         - '*.Specs/'
         - '*Tests.cs'
         - '*Test.cs'
-    pattern-either:
-      # XmlReaderSettings: DtdProcessing.Parse together with an XmlUrlResolver.
-      - patterns:
-          - pattern: ($T1 $S1).XmlResolver = new $R1(...)
-          - metavariable-regex:
-              metavariable: $T1
-              regex: ^(\w+\.)*XmlReaderSettings$
-          - metavariable-regex:
-              metavariable: $R1
-              regex: ^(\w+\.)*XmlUrlResolver$
-          - pattern-inside: |
-              { ... $S1.DtdProcessing = $P1; ... }
-          - metavariable-regex:
-              metavariable: $P1
-              regex: ^(\w+\.)*DtdProcessing\.Parse$
-      - patterns:
-          - pattern-either:
-              - pattern: |
-                  new $T2 { ..., DtdProcessing = $P2, ..., XmlResolver = new $R2(...), ... }
-              - pattern: |
-                  new $T2 { ..., XmlResolver = new $R2(...), ..., DtdProcessing = $P2, ... }
-          - metavariable-regex:
-              metavariable: $T2
-              regex: ^(\w+\.)*XmlReaderSettings$
-          - metavariable-regex:
-              metavariable: $R2
-              regex: ^(\w+\.)*XmlUrlResolver$
-          - metavariable-regex:
-              metavariable: $P2
-              regex: ^(\w+\.)*DtdProcessing\.Parse$
-      # XmlDocument: any XmlUrlResolver. Load(string), Load(Stream) and LoadXml parse DTDs.
-      - patterns:
-          - pattern-either:
-              - pattern: ($T3 $S3).XmlResolver = new $R3(...)
-              - pattern: |
-                  new $T3 { ..., XmlResolver = new $R3(...), ... }
-          - metavariable-regex:
-              metavariable: $T3
-              regex: ^(\w+\.)*XmlDocument$
-          - metavariable-regex:
-              metavariable: $R3
-              regex: ^(\w+\.)*XmlUrlResolver$
-      # XmlTextReader parses DTDs by default, so a resolver is enough unless DtdProcessing is
-      # Prohibit or Ignore.
-      - patterns:
-          - pattern-either:
-              - pattern: ($T4 $S4).XmlResolver = new $R4(...)
-              - pattern: |
-                  new $T4(...) { ..., XmlResolver = new $R4(...), ... }
-          - metavariable-regex:
-              metavariable: $T4
-              regex: ^(\w+\.)*XmlTextReader$
-          - metavariable-regex:
-              metavariable: $R4
-              regex: ^(\w+\.)*XmlUrlResolver$
-          - pattern-not-inside: |
-              { ... $S4.DtdProcessing = System.Xml.DtdProcessing.Prohibit; ... }
-          - pattern-not-inside: |
-              { ... $S4.DtdProcessing = System.Xml.DtdProcessing.Ignore; ... }
-          - pattern-not: |
-              new $T4(...) { ..., DtdProcessing = System.Xml.DtdProcessing.Prohibit, ... }
-          - pattern-not: |
-              new $T4(...) { ..., DtdProcessing = System.Xml.DtdProcessing.Ignore, ... }
+    # `XmlUrlResolver` has only a parameterless constructor; OpenGrep matches `new XmlUrlResolver()`,
+    # `new XmlUrlResolver { ... }` and `new XmlUrlResolver() { ... }` all with `new $R { ... }`.
+    patterns:
+      - pattern-either:
+          # XmlReaderSettings: DtdProcessing.Parse together with an XmlUrlResolver.
+          - patterns:
+              - pattern: ($T1 $S1).XmlResolver = new $R { ... }
+              - metavariable-regex:
+                  metavariable: $T1
+                  regex: ^(\w+\.)*XmlReaderSettings$
+              - pattern-inside: |
+                  { ... $S1.DtdProcessing = $P1; ... }
+              - metavariable-regex:
+                  metavariable: $P1
+                  regex: ^(\w+\.)*DtdProcessing\.Parse$
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      new $T2 { ..., DtdProcessing = $P2, ..., XmlResolver = new $R { ... }, ... }
+                  - pattern: |
+                      new $T2 { ..., XmlResolver = new $R { ... }, ..., DtdProcessing = $P2, ... }
+              - metavariable-regex:
+                  metavariable: $T2
+                  regex: ^(\w+\.)*XmlReaderSettings$
+              - metavariable-regex:
+                  metavariable: $P2
+                  regex: ^(\w+\.)*DtdProcessing\.Parse$
+          # XmlDocument: any XmlUrlResolver. Load(string), Load(Stream) and LoadXml parse DTDs.
+          - patterns:
+              - pattern-either:
+                  - pattern: ($T3 $S3).XmlResolver = new $R { ... }
+                  - pattern: |
+                      new $T3 { ..., XmlResolver = new $R { ... }, ... }
+              - metavariable-regex:
+                  metavariable: $T3
+                  regex: ^(\w+\.)*XmlDocument$
+          # XmlTextReader parses DTDs by default, so a resolver is enough unless DtdProcessing is
+          # Prohibit or Ignore.
+          - patterns:
+              - pattern-either:
+                  - pattern: ($T4 $S4).XmlResolver = new $R { ... }
+                  - pattern: |
+                      new $T4(...) { ..., XmlResolver = new $R { ... }, ... }
+              - metavariable-regex:
+                  metavariable: $T4
+                  regex: ^(\w+\.)*XmlTextReader$
+              - pattern-not-inside: |
+                  { ... $S4.DtdProcessing = System.Xml.DtdProcessing.Prohibit; ... }
+              - pattern-not-inside: |
+                  { ... $S4.DtdProcessing = System.Xml.DtdProcessing.Ignore; ... }
+              - pattern-not: |
+                  new $T4(...) { ..., DtdProcessing = System.Xml.DtdProcessing.Prohibit, ... }
+              - pattern-not: |
+                  new $T4(...) { ..., DtdProcessing = System.Xml.DtdProcessing.Ignore, ... }
+      - metavariable-regex:
+          metavariable: $R
+          regex: ^(\w+\.)*XmlUrlResolver$

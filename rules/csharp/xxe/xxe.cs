@@ -344,3 +344,163 @@ public class TextReaders
         return XmlReader.Create(s);
     }
 }
+
+public class ResolverInitializers
+{
+    public XmlReader ReaderSettingsInitBoth(Stream s)
+    {
+        // ruleid: csharp.xxe
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = new XmlUrlResolver { Credentials = null } };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlReader ReaderSettingsInitReversed(Stream s)
+    {
+        // ruleid: csharp.xxe
+        var settings = new XmlReaderSettings { XmlResolver = new XmlUrlResolver { Credentials = null }, DtdProcessing = DtdProcessing.Parse };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlReader ReaderSettingsInitEmpty(Stream s)
+    {
+        // ruleid: csharp.xxe
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = new XmlUrlResolver { } };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlReader ReaderSettingsStatement(Stream s)
+    {
+        var settings = new XmlReaderSettings();
+        settings.DtdProcessing = DtdProcessing.Parse;
+        // ruleid: csharp.xxe
+        settings.XmlResolver = new XmlUrlResolver { Credentials = null };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlReader ReaderSettingsQualifiedStatement(Stream s)
+    {
+        var settings = new System.Xml.XmlReaderSettings();
+        settings.DtdProcessing = System.Xml.DtdProcessing.Parse;
+        // ruleid: csharp.xxe
+        settings.XmlResolver = new System.Xml.XmlUrlResolver { Credentials = null };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlReader ReaderSettingsParensAndInit(Stream s)
+    {
+        var settings = new XmlReaderSettings();
+        settings.DtdProcessing = DtdProcessing.Parse;
+        // ruleid: csharp.xxe
+        settings.XmlResolver = new XmlUrlResolver() { Credentials = null };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlDocument DocumentInit(string xml)
+    {
+        // ruleid: csharp.xxe
+        var doc = new XmlDocument { XmlResolver = new XmlUrlResolver { Credentials = null } };
+        doc.LoadXml(xml);
+        return doc;
+    }
+
+    public XmlDocument DocumentStatement(string xml)
+    {
+        var doc = new XmlDocument();
+        // ruleid: csharp.xxe
+        doc.XmlResolver = new XmlUrlResolver { Credentials = null };
+        doc.LoadXml(xml);
+        return doc;
+    }
+
+    public XmlDocument DocumentQualifiedStatement(string xml)
+    {
+        var doc = new XmlDocument();
+        // ruleid: csharp.xxe
+        doc.XmlResolver = new System.Xml.XmlUrlResolver { Credentials = null };
+        doc.LoadXml(xml);
+        return doc;
+    }
+
+    public XmlTextReader TextReaderInit(Stream s)
+    {
+        // ruleid: csharp.xxe
+        return new XmlTextReader(s) { XmlResolver = new XmlUrlResolver { Credentials = null } };
+    }
+
+    public XmlTextReader TextReaderStatement(Stream s)
+    {
+        var reader = new XmlTextReader(s);
+        // ruleid: csharp.xxe
+        reader.XmlResolver = new XmlUrlResolver { Credentials = null };
+        return reader;
+    }
+
+    public XmlTextReader TextReaderQualifiedStatement(Stream s)
+    {
+        var reader = new XmlTextReader(s);
+        // ruleid: csharp.xxe
+        reader.XmlResolver = new System.Xml.XmlUrlResolver { Credentials = null };
+        return reader;
+    }
+
+    public XmlReader ReaderSettingsProhibit(Stream s)
+    {
+        // ok: csharp.xxe
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = new XmlUrlResolver { Credentials = null } };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlReader ReaderSettingsIgnore(Stream s)
+    {
+        var settings = new XmlReaderSettings();
+        settings.DtdProcessing = DtdProcessing.Ignore;
+        // ok: csharp.xxe
+        settings.XmlResolver = new XmlUrlResolver { Credentials = null };
+        return XmlReader.Create(s, settings);
+    }
+
+    public XmlTextReader TextReaderProhibit(Stream s)
+    {
+        // ok: csharp.xxe
+        return new XmlTextReader(s) { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = new XmlUrlResolver { Credentials = null } };
+    }
+
+    public XmlTextReader TextReaderIgnore(Stream s)
+    {
+        var reader = new XmlTextReader(s);
+        reader.DtdProcessing = DtdProcessing.Ignore;
+        // ok: csharp.xxe
+        reader.XmlResolver = new XmlUrlResolver { Credentials = null };
+        return reader;
+    }
+
+    public XmlDocument WrappedInSecureResolver(string xml)
+    {
+        var doc = new XmlDocument();
+        // ok: csharp.xxe
+        doc.XmlResolver = new XmlSecureResolver(new XmlUrlResolver { Credentials = null }, "https://schemas.example.com/");
+        doc.LoadXml(xml);
+        return doc;
+    }
+
+    public XmlReader CustomResolver(Stream s)
+    {
+        var settings = new XmlReaderSettings();
+        settings.DtdProcessing = DtdProcessing.Parse;
+        // ok: csharp.xxe
+        settings.XmlResolver = new LocalDtdResolver { };
+        return XmlReader.Create(s, settings);
+    }
+
+    public FeedSettings LookAlikeInit()
+    {
+        // ok: csharp.xxe
+        return new FeedSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = new XmlUrlResolver { Credentials = null } };
+    }
+
+    public void LookAlikeTemplate(TemplateDocument template)
+    {
+        // ok: csharp.xxe
+        template.XmlResolver = new XmlUrlResolver { Credentials = null };
+    }
+}
