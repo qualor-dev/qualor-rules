@@ -139,13 +139,17 @@ cannot finish.
   not, and a variable assigned again after a check still counts as checked.
 - The containment check is recognised in the form shown above: a variable assigned
   `Path.GetFullPath(...)`, then `if (!full.StartsWith(root))` that returns or throws, where `root`
-  carries no HTTP request data (directly or via local hops in the method) and ends with a
-  directory separator (a string ending in `/` or `\`, or `base + Path.DirectorySeparatorChar`);
-  without the separator, `/srv/files` would also admit `/srv/files-old`, so such a check is not
-  taken for one. A separator added by string interpolation, a root passed through a helper from
-  another method or file, or a check written as the condition around the use
-  (`if (Path.GetFullPath(p).StartsWith(root)) { ... }`), is not recognised either, and the use is
-  still reported.
+  carries no HTTP request data (directly or via local hops in the method: one hop from
+  `Request.*`, `Request[...]`, `[BindProperty]`, or Minimal API parameters, and up to two hops
+  from controller, `PageModel`, or attribute-bound parameters) and ends with a directory
+  separator (a string ending in `/` or `\`, or `base + Path.DirectorySeparatorChar`); without
+  the separator, `/srv/files` would also admit `/srv/files-old`, so such a check is not taken for
+  one. OpenGrep misses a request-chosen root read through deeper local hops, a
+  `Request.*.TryGetValue` early return, an explicit `HttpRequest` helper parameter, a cross-class
+  or top-level Minimal API method group, or a helper method returning a request-chosen root. A
+  separator added by string interpolation or a check written as the condition around the use
+  (`if (Path.GetFullPath(p).StartsWith(root)) { ... }`) is not recognised as a containment guard,
+  so safe paths using those forms are still reported.
 - `StreamReader` and `StreamWriter` given a path are not checked, since their other constructors
   take streams such as the request body.
 - `Results.File` given request bytes or a request stream, rather than a path, is reported.

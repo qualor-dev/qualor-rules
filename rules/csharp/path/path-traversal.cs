@@ -789,6 +789,121 @@ public class RequestPrefixController : ControllerBase
         return PhysicalFile(ok5Full, "text/plain");
     }
 
+    [HttpGet("variants")]
+    public IActionResult Variants([FromServices] IHttpContextAccessor accessor, string chosenRoot, string name)
+    {
+        // Null-conditional Request.* forms directly in StartsWith prefix.
+        var n1 = Path.GetFullPath(Path.Combine(Request?.Query["root"]!, name));
+        if (!n1.StartsWith(Request?.Query["root"] + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s1 = System.IO.File.ReadAllText(n1);
+
+        var n2 = Path.GetFullPath(Path.Combine(HttpContext?.Request.Query["root"]!, name));
+        if (!n2.StartsWith(HttpContext?.Request.Query["root"] + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s2 = System.IO.File.ReadAllText(n2);
+
+        var n3 = Path.GetFullPath(Path.Combine(HttpContext.Request?.Query["root"]!, name));
+        if (!n3.StartsWith(HttpContext.Request?.Query["root"] + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s3 = System.IO.File.ReadAllText(n3);
+
+        var n4 = Path.GetFullPath(Path.Combine(accessor.HttpContext?.Request?.Query["root"]!, name));
+        if (!n4.StartsWith(accessor.HttpContext?.Request?.Query["root"] + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s4 = System.IO.File.ReadAllText(n4);
+
+        // Null-conditional var $REQ = $CTX?.Request copy and $REQ?.$REQPART / $REQ[$REQKEY].
+        var optReq = accessor.HttpContext?.Request;
+        if (optReq != null)
+        {
+            var nr1 = Path.GetFullPath(Path.Combine(optReq.Query["dir"]!, name));
+            if (!nr1.StartsWith(optReq.Query["dir"] + "/", StringComparison.Ordinal)) return BadRequest();
+            // ruleid: csharp.path-traversal
+            System.IO.File.ReadAllText(nr1);
+        }
+
+        var nr2 = Path.GetFullPath(Path.Combine(optReq?.Query["dir"] ?? "", name));
+        if (!nr2.StartsWith(optReq?.Query["dir"] + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s5 = System.IO.File.ReadAllText(nr2);
+
+        // Null-conditional 1-hop locals and $L = <... $CTX.Request.$REQPART ...>; reassignments.
+        var lNull1 = Request?.Query["root"].ToString() ?? "";
+        var lf1 = Path.GetFullPath(Path.Combine(lNull1, name));
+        if (!lf1.StartsWith(lNull1 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s6 = System.IO.File.ReadAllText(lf1);
+
+        var lNull2 = accessor.HttpContext?.Request?.Headers["X-Root"].ToString() ?? "";
+        var lf2 = Path.GetFullPath(Path.Combine(lNull2, name));
+        if (!lf2.StartsWith(lNull2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s7 = System.IO.File.ReadAllText(lf2);
+
+        string ctxAssigned;
+        ctxAssigned = HttpContext.Request.Query["root"].ToString();
+        var lf3 = Path.GetFullPath(Path.Combine(ctxAssigned, name));
+        if (!lf3.StartsWith(ctxAssigned + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s8 = System.IO.File.ReadAllText(lf3);
+
+        string optAssigned;
+        optAssigned = accessor.HttpContext?.Request?.Query["root"].ToString() ?? "";
+        var lf4 = Path.GetFullPath(Path.Combine(optAssigned, name));
+        if (!lf4.StartsWith(optAssigned + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s9 = System.IO.File.ReadAllText(lf4);
+
+        // Safe scalar metadata on null-conditional HttpContext?.Request stays clean.
+        var okMethod = Path.GetFullPath(Path.Combine(_root, accessor.HttpContext?.Request?.Method ?? "GET", name));
+        if (!okMethod.StartsWith(_root + "/" + (accessor.HttpContext?.Request?.Method ?? "GET") + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var okM = System.IO.File.ReadAllText(okMethod);
+
+        // Known limits on request-chosen prefixes not modeled in OpenGrep (all found by the Roslyn engine).
+        if (!Request.Query.TryGetValue("root", out var tvEarly)) return BadRequest();
+        var tvEarlyFull = Path.GetFullPath(Path.Combine(tvEarly!, name));
+        if (!tvEarlyFull.StartsWith(tvEarly + "/", StringComparison.Ordinal)) return BadRequest();
+        // todoruleid: csharp.path-traversal
+        var t1 = System.IO.File.ReadAllText(tvEarlyFull);
+
+        var reqHop1 = Request.Query["root"].ToString();
+        var reqHop2 = Path.GetFullPath(reqHop1);
+        var reqHopFull = Path.GetFullPath(Path.Combine(reqHop2, name));
+        if (!reqHopFull.StartsWith(reqHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // todoruleid: csharp.path-traversal
+        var t2 = System.IO.File.ReadAllText(reqHopFull);
+
+        var pHop1 = chosenRoot;
+        var pHop2 = pHop1;
+        var pHop3 = Path.GetFullPath(pHop2);
+        var pHopFull = Path.GetFullPath(Path.Combine(pHop3, name));
+        if (!pHopFull.StartsWith(pHop3 + "/", StringComparison.Ordinal)) return BadRequest();
+        // todoruleid: csharp.path-traversal
+        var t3 = System.IO.File.ReadAllText(pHopFull);
+
+        var helperRoot = BuildRequestRoot();
+        var helperFull = Path.GetFullPath(Path.Combine(helperRoot, name));
+        if (!helperFull.StartsWith(helperRoot + "/", StringComparison.Ordinal)) return BadRequest();
+        // todoruleid: csharp.path-traversal
+        return PhysicalFile(helperFull, "text/plain");
+    }
+
+    private string BuildRequestRoot()
+    {
+        return Request.Query["root"].ToString();
+    }
+
+    [NonAction]
+    public IActionResult HttpRequestPrefixHelper(HttpRequest req, string name)
+    {
+        var full = Path.GetFullPath(Path.Combine(req.Query["root"]!, name));
+        if (!full.StartsWith(req.Query["root"] + "/", StringComparison.Ordinal)) return BadRequest();
+        // todoruleid: csharp.path-traversal
+        return PhysicalFile(full, "text/plain");
+    }
+
     [HttpGet("di-concrete")]
     public IActionResult DiConcrete(
         [FromServices] PrefixConfig config,
@@ -819,11 +934,31 @@ public class RequestPrefixController : ControllerBase
         // ok: csharp.path-traversal
         var b3 = System.IO.File.ReadAllText(f2c);
 
-        var levelDir = Path.Combine(_root, level.ToString());
+        var keyedLocal = Path.GetFullPath(keyedConfig.BasePath);
+        var fKeyed1 = Path.GetFullPath(Path.Combine(keyedLocal, name));
+        if (!fKeyed1.StartsWith(keyedLocal + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var bk1 = System.IO.File.ReadAllText(fKeyed1);
+
+        var keyedHop1 = keyedConfig.BasePath;
+        var keyedHop2 = Path.GetFullPath(keyedHop1);
+        var fKeyed2 = Path.GetFullPath(Path.Combine(keyedHop2, name));
+        if (!fKeyed2.StartsWith(keyedHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var bk2 = System.IO.File.ReadAllText(fKeyed2);
+
+        var levelDir = Path.GetFullPath(Path.Combine(_root, level.ToString()));
         var f3 = Path.GetFullPath(Path.Combine(levelDir, name));
         if (!f3.StartsWith(levelDir + "/", StringComparison.Ordinal)) return BadRequest();
         // ok: csharp.path-traversal
         var b4 = System.IO.File.ReadAllText(f3);
+
+        var levelHop1 = level.ToString();
+        var levelHop2 = Path.GetFullPath(Path.Combine(_root, levelHop1));
+        var f3c = Path.GetFullPath(Path.Combine(levelHop2, name));
+        if (!f3c.StartsWith(levelHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var b4c = System.IO.File.ReadAllText(f3c);
 
         var f3b = Path.GetFullPath(Path.Combine(_root, level.ToString(), name));
         if (!f3b.StartsWith(_root + "/" + level + "/", StringComparison.Ordinal)) return BadRequest();
@@ -953,7 +1088,20 @@ public class IgnoredPrefixController : ControllerBase
         var full = Path.GetFullPath(Path.Combine(safeRoot, name));
         if (!full.StartsWith(safeRoot + "/", StringComparison.Ordinal)) return BadRequest();
         // ok: csharp.path-traversal
-        return PhysicalFile(full, "text/plain");
+        var s0 = System.IO.File.ReadAllText(full);
+
+        var localSafe = Path.GetFullPath(safeRoot);
+        var full1 = Path.GetFullPath(Path.Combine(localSafe, name));
+        if (!full1.StartsWith(localSafe + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var s1 = System.IO.File.ReadAllText(full1);
+
+        var hop1 = safeRoot;
+        var hop2 = Path.GetFullPath(hop1);
+        var full2 = Path.GetFullPath(Path.Combine(hop2, name));
+        if (!full2.StartsWith(hop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        return PhysicalFile(full2, "text/plain");
     }
 }
 
@@ -979,9 +1127,31 @@ public static class PrefixEndpoints
             var full = Path.GetFullPath(Path.Combine(localRoot, name));
             if (!full.StartsWith(localRoot + "/", StringComparison.Ordinal)) return Results.BadRequest();
             // ruleid: csharp.path-traversal
-            return Results.Text(ok + System.IO.File.ReadAllText(full));
+            var bad1 = System.IO.File.ReadAllText(full);
+
+            string reassignedMinRoot;
+            reassignedMinRoot = Path.GetFullPath(chosenRoot);
+            var fullReassigned = Path.GetFullPath(Path.Combine(reassignedMinRoot, name));
+            if (!fullReassigned.StartsWith(reassignedMinRoot + "/", StringComparison.Ordinal)) return Results.BadRequest();
+            // ruleid: csharp.path-traversal
+            var bad2 = System.IO.File.ReadAllText(fullReassigned);
+
+            var mHop1 = chosenRoot;
+            var mHop2 = Path.GetFullPath(mHop1);
+            var fullHop = Path.GetFullPath(Path.Combine(mHop2, name));
+            if (!fullHop.StartsWith(mHop2 + "/", StringComparison.Ordinal)) return Results.BadRequest();
+            // todoruleid: csharp.path-traversal
+            return Results.Text(ok + bad1 + bad2 + System.IO.File.ReadAllText(fullHop));
         });
         routes.MapGet("/prefix-group", ReadFromChosenRoot);
+        routes.MapGet("/prefix-other", OtherPrefixHandlers.ReadFromChosenRoot);
+        routes.MapGet("/prefix-di", (string name, [FromServices] PrefixConfig cfg) =>
+        {
+            var full = Path.GetFullPath(Path.Combine(cfg.BasePath, name));
+            if (!full.StartsWith(cfg.BasePath + "/", StringComparison.Ordinal)) return Results.BadRequest();
+            // ok: csharp.path-traversal
+            return Results.Text(System.IO.File.ReadAllText(full));
+        });
         routes.MapGet("/prefix-int/{tenantId}", (int tenantId, string name) =>
         {
             var f1 = Path.GetFullPath(Path.Combine("/srv/exports", tenantId.ToString(), name));
@@ -1027,6 +1197,17 @@ public static class PrefixEndpoints
     }
 }
 
+public static class OtherPrefixHandlers
+{
+    public static IResult ReadFromChosenRoot(string chosenRoot, string name)
+    {
+        var full = Path.GetFullPath(Path.Combine(chosenRoot, name));
+        if (!full.StartsWith(chosenRoot + "/", StringComparison.Ordinal)) return Results.BadRequest();
+        // todoruleid: csharp.path-traversal
+        return Results.File(full, "text/plain");
+    }
+}
+
 public class PlainHandlerHost : CustomBaseHelper
 {
     public IActionResult OnGet(string safeRoot, IHttpContextAccessor accessor)
@@ -1045,6 +1226,12 @@ public class PrefixPageModel : PageModel
     public string ChosenRoot { get; set; } = "";
 
     [BindProperty(SupportsGet = true)]
+    public string UninitRoot { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public Level SafeEnumRoot { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public int SafeFolderId { get; set; } = 1;
 
     public string Text { get; private set; } = "";
@@ -1055,6 +1242,48 @@ public class PrefixPageModel : PageModel
         if (!full.StartsWith(ChosenRoot + "/", StringComparison.Ordinal)) return Page();
         // ruleid: csharp.path-traversal
         Text = System.IO.File.ReadAllText(full);
+
+        var thisFull = Path.GetFullPath(Path.Combine(this.ChosenRoot, name));
+        if (!thisFull.StartsWith(this.ChosenRoot + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var sThis = System.IO.File.ReadAllText(thisFull);
+
+        var uninitFull = Path.GetFullPath(Path.Combine(UninitRoot, name));
+        if (!uninitFull.StartsWith(UninitRoot + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var sUninit = System.IO.File.ReadAllText(uninitFull);
+
+        var thisUninitFull = Path.GetFullPath(Path.Combine(this.UninitRoot, name));
+        if (!thisUninitFull.StartsWith(this.UninitRoot + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var sThisUninit = System.IO.File.ReadAllText(thisUninitFull);
+
+        var localUninit = Path.GetFullPath(this.UninitRoot);
+        var localUninitFull = Path.GetFullPath(Path.Combine(localUninit, name));
+        if (!localUninitFull.StartsWith(localUninit + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var sLocalUninit = System.IO.File.ReadAllText(localUninitFull);
+
+        string reassignedProp;
+        reassignedProp = UninitRoot;
+        var reFull = Path.GetFullPath(Path.Combine(reassignedProp, name));
+        if (!reFull.StartsWith(reassignedProp + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var sRe = System.IO.File.ReadAllText(reFull);
+
+        string reassignedThisProp;
+        reassignedThisProp = this.UninitRoot;
+        var reThisFull = Path.GetFullPath(Path.Combine(reassignedThisProp, name));
+        if (!reThisFull.StartsWith(reassignedThisProp + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var sReThis = System.IO.File.ReadAllText(reThisFull);
+
+        var bpHop1 = ChosenRoot;
+        var bpHop2 = Path.GetFullPath(bpHop1);
+        var bpHopFull = Path.GetFullPath(Path.Combine(bpHop2, name));
+        if (!bpHopFull.StartsWith(bpHop2 + "/", StringComparison.Ordinal)) return Page();
+        // todoruleid: csharp.path-traversal
+        var sBpHop = System.IO.File.ReadAllText(bpHopFull);
 
         var localRoot = Path.GetFullPath(ChosenRoot);
         var full2 = Path.GetFullPath(Path.Combine(localRoot, name));
@@ -1076,7 +1305,18 @@ public class PrefixPageModel : PageModel
         var idFull2 = Path.GetFullPath(Path.Combine(idDir, name));
         if (!idFull2.StartsWith(idDir + "/", StringComparison.Ordinal)) return Page();
         // ok: csharp.path-traversal
-        return Content(s2 + okText + okId1 + System.IO.File.ReadAllText(idFull2));
+        var okId2 = System.IO.File.ReadAllText(idFull2);
+
+        var enumFull = Path.GetFullPath(Path.Combine("/srv/docs", SafeEnumRoot.ToString(), name));
+        if (!enumFull.StartsWith("/srv/docs/" + SafeEnumRoot + "/", StringComparison.Ordinal)) return Page();
+        // ok: csharp.path-traversal
+        var okEnum1 = System.IO.File.ReadAllText(enumFull);
+
+        var enumDir = Path.Combine("/srv/docs", SafeEnumRoot.ToString());
+        var enumFull2 = Path.GetFullPath(Path.Combine(enumDir, name));
+        if (!enumFull2.StartsWith(enumDir + "/", StringComparison.Ordinal)) return Page();
+        // ok: csharp.path-traversal
+        return Content(sThis + sUninit + sThisUninit + sLocalUninit + sRe + sReThis + sBpHop + s2 + okText + okId1 + okId2 + okEnum1 + System.IO.File.ReadAllText(enumFull2));
     }
 
     public IActionResult OnGetDownload(string chosenRoot, string name)
@@ -1084,7 +1324,82 @@ public class PrefixPageModel : PageModel
         var full = Path.GetFullPath(Path.Combine(chosenRoot, name));
         if (!full.StartsWith(chosenRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return BadRequest();
         // ruleid: csharp.path-traversal
-        return PhysicalFile(full, "application/pdf");
+        var s1 = System.IO.File.ReadAllText(full);
+
+        var pageLocal = Path.GetFullPath(chosenRoot);
+        var fullLocal = Path.GetFullPath(Path.Combine(pageLocal, name));
+        if (!fullLocal.StartsWith(pageLocal + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s2 = System.IO.File.ReadAllText(fullLocal);
+
+        string pageReassigned;
+        pageReassigned = Path.GetFullPath(chosenRoot);
+        var fullRe = Path.GetFullPath(Path.Combine(pageReassigned, name));
+        if (!fullRe.StartsWith(pageReassigned + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s3 = System.IO.File.ReadAllText(fullRe);
+
+        var pageHop1 = chosenRoot;
+        var pageHop2 = Path.GetFullPath(pageHop1);
+        var fullHop2 = Path.GetFullPath(Path.Combine(pageHop2, name));
+        if (!fullHop2.StartsWith(pageHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        return PhysicalFile(fullHop2, "application/pdf");
+    }
+
+    public IActionResult OnGetDi(
+        string name,
+        [FromServices] PrefixConfig config,
+        [FromKeyedServices("archive")] PrefixConfig keyedConfig,
+        Level level)
+    {
+        var f1 = Path.GetFullPath(Path.Combine(config.BasePath, name));
+        if (!f1.StartsWith(config.BasePath + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var a = System.IO.File.ReadAllText(f1);
+
+        var l1 = Path.GetFullPath(config.BasePath);
+        var f1b = Path.GetFullPath(Path.Combine(l1, name));
+        if (!f1b.StartsWith(l1 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var ab = System.IO.File.ReadAllText(f1b);
+
+        var cHop1 = config.BasePath;
+        var cHop2 = Path.GetFullPath(cHop1);
+        var f1c = Path.GetFullPath(Path.Combine(cHop2, name));
+        if (!f1c.StartsWith(cHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var ac = System.IO.File.ReadAllText(f1c);
+
+        var f2 = Path.GetFullPath(Path.Combine(keyedConfig.BasePath, name));
+        if (!f2.StartsWith(keyedConfig.BasePath + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var b = System.IO.File.ReadAllText(f2);
+
+        var l2 = Path.GetFullPath(keyedConfig.BasePath);
+        var f2b = Path.GetFullPath(Path.Combine(l2, name));
+        if (!f2b.StartsWith(l2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var bb = System.IO.File.ReadAllText(f2b);
+
+        var kHop1 = keyedConfig.BasePath;
+        var kHop2 = Path.GetFullPath(kHop1);
+        var f2c = Path.GetFullPath(Path.Combine(kHop2, name));
+        if (!f2c.StartsWith(kHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var bc = System.IO.File.ReadAllText(f2c);
+
+        var f3 = Path.GetFullPath(Path.Combine("/srv/docs", level.ToString(), name));
+        if (!f3.StartsWith("/srv/docs/" + level + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        var c1 = System.IO.File.ReadAllText(f3);
+
+        var lHop1 = level.ToString();
+        var lHop2 = Path.GetFullPath(Path.Combine("/srv/docs", lHop1));
+        var f3b = Path.GetFullPath(Path.Combine(lHop2, name));
+        if (!f3b.StartsWith(lHop2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ok: csharp.path-traversal
+        return Content(a + ab + ac + b + bb + bc + c1 + System.IO.File.ReadAllText(f3b));
     }
 
     public IActionResult SafeHelper(string safeRoot)
@@ -1101,6 +1416,8 @@ public class PrefixPageModel : PageModel
 public class BoundPrefixPageModel : PageModel
 {
     public string BoundRoot { get; set; } = "";
+    public string UninitBoundRoot { get; set; }
+    public Level SafeBoundEnum { get; set; }
 
     public IActionResult OnGet(string name)
     {
@@ -1113,7 +1430,41 @@ public class BoundPrefixPageModel : PageModel
         var full2 = Path.GetFullPath(Path.Combine(boundLocal, name));
         if (!full2.StartsWith(boundLocal + "/", StringComparison.Ordinal)) return Page();
         // ruleid: csharp.path-traversal
-        return Content(s + System.IO.File.ReadAllText(full2));
+        var s2 = System.IO.File.ReadAllText(full2);
+
+        var uFull = Path.GetFullPath(Path.Combine(UninitBoundRoot, name));
+        if (!uFull.StartsWith(UninitBoundRoot + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var s3 = System.IO.File.ReadAllText(uFull);
+
+        var uThisFull = Path.GetFullPath(Path.Combine(this.UninitBoundRoot, name));
+        if (!uThisFull.StartsWith(this.UninitBoundRoot + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var s4 = System.IO.File.ReadAllText(uThisFull);
+
+        var uLocal = Path.GetFullPath(this.UninitBoundRoot);
+        var uLocalFull = Path.GetFullPath(Path.Combine(uLocal, name));
+        if (!uLocalFull.StartsWith(uLocal + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var s5 = System.IO.File.ReadAllText(uLocalFull);
+
+        string uReassigned;
+        uReassigned = UninitBoundRoot;
+        var uReFull = Path.GetFullPath(Path.Combine(uReassigned, name));
+        if (!uReFull.StartsWith(uReassigned + "/", StringComparison.Ordinal)) return Page();
+        // ruleid: csharp.path-traversal
+        var s6 = System.IO.File.ReadAllText(uReFull);
+
+        var eFull = Path.GetFullPath(Path.Combine("/srv/docs", SafeBoundEnum.ToString(), name));
+        if (!eFull.StartsWith("/srv/docs/" + SafeBoundEnum + "/", StringComparison.Ordinal)) return Page();
+        // ok: csharp.path-traversal
+        var okE1 = System.IO.File.ReadAllText(eFull);
+
+        var eDir = Path.Combine("/srv/docs", SafeBoundEnum.ToString());
+        var eLocalFull = Path.GetFullPath(Path.Combine(eDir, name));
+        if (!eLocalFull.StartsWith(eDir + "/", StringComparison.Ordinal)) return Page();
+        // ok: csharp.path-traversal
+        return Content(s + s2 + s3 + s4 + s5 + s6 + okE1 + System.IO.File.ReadAllText(eLocalFull));
     }
 }
 
@@ -1125,5 +1476,57 @@ public class PrefixStore
         if (!full.StartsWith(safeRoot + "/", StringComparison.Ordinal)) throw new UnauthorizedAccessException();
         // ok: csharp.path-traversal
         return System.IO.File.ReadAllText(full);
+    }
+}
+
+[ApiController]
+[Route("api/prefix-extra")]
+public class ExtraPrefixVariantsController : ControllerBase
+{
+    [HttpGet("local-null-forms")]
+    public IActionResult LocalNullForms([FromServices] IHttpContextAccessor accessor, string name)
+    {
+        var v1 = accessor.HttpContext?.Request.Query["root"].ToString() ?? "";
+        var f1 = Path.GetFullPath(Path.Combine(v1, name));
+        if (!f1.StartsWith(v1 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s1 = System.IO.File.ReadAllText(f1);
+
+        var v2 = HttpContext.Request?.Query["root"].ToString() ?? "";
+        var f2 = Path.GetFullPath(Path.Combine(v2, name));
+        if (!f2.StartsWith(v2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s2 = System.IO.File.ReadAllText(f2);
+
+        string a1;
+        a1 = Request?.Query["root"].ToString() ?? "";
+        var fa1 = Path.GetFullPath(Path.Combine(a1, name));
+        if (!fa1.StartsWith(a1 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s3 = System.IO.File.ReadAllText(fa1);
+
+        string a2;
+        a2 = accessor.HttpContext?.Request.Query["root"].ToString() ?? "";
+        var fa2 = Path.GetFullPath(Path.Combine(a2, name));
+        if (!fa2.StartsWith(a2 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s4 = System.IO.File.ReadAllText(fa2);
+
+        string a3;
+        a3 = HttpContext.Request?.Query["root"].ToString() ?? "";
+        var fa3 = Path.GetFullPath(Path.Combine(a3, name));
+        if (!fa3.StartsWith(a3 + "/", StringComparison.Ordinal)) return BadRequest();
+        // ruleid: csharp.path-traversal
+        var s5 = System.IO.File.ReadAllText(fa3);
+
+        if (HttpContext.Request.Query.TryGetValue("root", out var ctxTv))
+        {
+            var ftv = Path.GetFullPath(Path.Combine(ctxTv!, name));
+            if (!ftv.StartsWith(ctxTv + "/", StringComparison.Ordinal)) return BadRequest();
+            // ruleid: csharp.path-traversal
+            return PhysicalFile(ftv, "text/plain");
+        }
+
+        return Content(s1 + s2 + s3 + s4 + s5);
     }
 }

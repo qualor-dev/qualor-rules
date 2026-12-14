@@ -173,6 +173,15 @@ must-find:
   - { rule: csharp.template-injection, line: 372, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
   - { rule: csharp.xpath-injection, line: 378, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
   - { rule: csharp.xss, line: 523, why: "required ?? throw: OpenGrep 1.30 stops later taint on the non-throwing path after a throw expression" }
+  # Request-chosen StartsWith prefixes outside OpenGrep's shallow syntactic patterns (Known limits; engine resolves all via CFG, summaries, and types).
+  - { rule: csharp.path-traversal, line: 869, why: "Request.Query.TryGetValue early-return prefix (if (!TryGetValue(..., out var tvEarly)) return): engine tracks TryGetValue across the CFG" }
+  - { rule: csharp.path-traversal, line: 876, why: "2-hop local prefix from Request.Query (rHop2 = Path.GetFullPath(rHop1)): engine tracks across arbitrary local hops" }
+  - { rule: csharp.path-traversal, line: 884, why: "3-hop local prefix from controller parameter (pHop3 = Path.GetFullPath(pHop2)): engine tracks across arbitrary local hops" }
+  - { rule: csharp.path-traversal, line: 890, why: "same-file helper returning a request-chosen root (BuildRequestRoot()): engine follows helper return summaries" }
+  - { rule: csharp.path-traversal, line: 904, why: "explicit HttpRequest parameter read (req.Query) in [NonAction] helper prefix: engine binds HttpRequest by type" }
+  - { rule: csharp.path-traversal, line: 1144, why: "2-hop local prefix from Minimal API parameter: engine tracks across arbitrary local hops" }
+  - { rule: csharp.path-traversal, line: 1207, why: "cross-class Minimal API static method-group prefix (OtherPrefixHandlers.ReadFromChosenRoot): engine resolves delegate method targets" }
+  - { rule: csharp.path-traversal, line: 1286, why: "2-hop local prefix from [BindProperty] property: engine tracks across arbitrary local hops" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
