@@ -84,6 +84,12 @@ rules:
     #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
     #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
     #   the non-throwing path).
+    # - Encoders (`HtmlEncoder`, `UrlEncoder`, `HtmlEncode`, `UrlEncode`, `EscapeDataString`,
+    #   `Html.Encode`) are ignored when nested directly inside a matching decoder (`UrlDecode`,
+    #   `UnescapeDataString` or `HtmlDecode`, except `HtmlDecode` around a URL encoder, which keeps
+    #   `&` percent-encoded). Passing an encoded local into a decoder in a separate statement or
+    #   helper misses decode-of-encode in OpenGrep (the Roslyn engine tracks it across locals and
+    #   calls).
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax: a raw string literal with two or more
     #   dollar signs ($$"""..."""), a type declared without a body (`class X : Y;`), some multi-line
     #   collection expressions with a trailing comma. That part of the file is skipped. No test
@@ -666,13 +672,38 @@ rules:
       # HTML encoding: HtmlEncoder (Default, Create(...) or an injected one) and the HtmlEncode
       # helpers (WebUtility, HttpUtility, classic ASP.NET AntiXssEncoder, Server.HtmlEncode, and
       # MVC 5 HtmlHelper.Encode). Exact on classic encoders so a sink inside the argument is still
-      # checked.
-      - pattern-either:
-          - pattern: HtmlEncoder.Default.Encode(...)
-          - pattern: HtmlEncoder.Create(...).Encode(...)
-          - pattern: (HtmlEncoder $ENCODER).Encode(...)
-          - pattern: WebUtility.HtmlEncode(...)
-          - pattern: HttpUtility.HtmlEncode(...)
+      # checked. An HTML encoder nested inside an HTML decoder (`HtmlDecode`) or URL decoder
+      # (`UrlDecode`, `UnescapeDataString`: HTML encoders leave `%` intact, so `%3C` decodes to
+      # `<`) is not clean.
+      - patterns:
+          - pattern-either:
+              - pattern: HtmlEncoder.Default.Encode(...)
+              - pattern: HtmlEncoder.Create(...).Encode(...)
+              - pattern: (HtmlEncoder $ENCODER).Encode(...)
+              - pattern: WebUtility.HtmlEncode(...)
+              - pattern: HttpUtility.HtmlEncode(...)
+          - pattern-not-inside:
+              pattern-either: &html-decoders
+                - pattern-inside: WebUtility.HtmlDecode(...)
+                - pattern-inside: System.Net.WebUtility.HtmlDecode(...)
+                - pattern-inside: HttpUtility.HtmlDecode(...)
+                - pattern-inside: System.Web.HttpUtility.HtmlDecode(...)
+                - pattern-inside: Server.HtmlDecode(...)
+                - pattern-inside: $CTX.Server.HtmlDecode(...)
+                - pattern-inside: (HttpServerUtility $DECODER_SRV).HtmlDecode(...)
+                - pattern-inside: (HttpServerUtilityBase $DECODER_SRV).HtmlDecode(...)
+          - pattern-not-inside:
+              pattern-either: &url-decoders
+                - pattern-inside: WebUtility.UrlDecode(...)
+                - pattern-inside: System.Net.WebUtility.UrlDecode(...)
+                - pattern-inside: HttpUtility.UrlDecode(...)
+                - pattern-inside: System.Web.HttpUtility.UrlDecode(...)
+                - pattern-inside: Uri.UnescapeDataString(...)
+                - pattern-inside: System.Uri.UnescapeDataString(...)
+                - pattern-inside: Server.UrlDecode(...)
+                - pattern-inside: $CTX.Server.UrlDecode(...)
+                - pattern-inside: (HttpServerUtility $DECODER_SRV).UrlDecode(...)
+                - pattern-inside: (HttpServerUtilityBase $DECODER_SRV).UrlDecode(...)
       - patterns:
           - pattern-either:
               - pattern: AntiXssEncoder.HtmlEncode(...)
@@ -684,16 +715,25 @@ rules:
               - pattern: Html.Encode(...)
               - pattern: (HtmlHelper $HELPER).Encode(...)
               - pattern: (HtmlHelper<$T> $HELPER).Encode(...)
+          - pattern-not-inside:
+              pattern-either: *html-decoders
+          - pattern-not-inside:
+              pattern-either: *url-decoders
         exact: true
       # URL encoding (UrlEncoder Default, Create(...) or injected, Uri.EscapeDataString,
       # WebUtility.UrlEncode) percent-encodes ' " < > & as well: a value encoded for a URL cannot
-      # leave an attribute or start a tag.
-      - pattern-either:
-          - pattern: UrlEncoder.Default.Encode(...)
-          - pattern: UrlEncoder.Create(...).Encode(...)
-          - pattern: (UrlEncoder $URLENCODER).Encode(...)
-          - pattern: Uri.EscapeDataString(...)
-          - pattern: WebUtility.UrlEncode(...)
+      # leave an attribute or start a tag, and `HtmlDecode` cannot reconstruct `<` or `&` from
+      # `%3C` / `%26`. A URL encoder nested inside a URL decoder (`UrlDecode`, `UnescapeDataString`)
+      # is not clean.
+      - patterns:
+          - pattern-either:
+              - pattern: UrlEncoder.Default.Encode(...)
+              - pattern: UrlEncoder.Create(...).Encode(...)
+              - pattern: (UrlEncoder $URLENCODER).Encode(...)
+              - pattern: Uri.EscapeDataString(...)
+              - pattern: WebUtility.UrlEncode(...)
+          - pattern-not-inside:
+              pattern-either: *url-decoders
       # The request's Path and PathBase in ASP.NET Core are PathString values, which turn into text
       # escaped for a URI: '<', '>', '"' and spaces are percent-encoded, so they cannot open a tag
       # or leave text or a double-quoted attribute. PathBase does not exist on classic System.Web

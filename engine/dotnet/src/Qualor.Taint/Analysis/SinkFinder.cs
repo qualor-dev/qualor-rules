@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -60,12 +61,17 @@ internal sealed class SinkFinder
 {
     public const string DotDotPrefix = "\u0001dotdot:";
     public const string VolumePrefix = "\u0001volume:";
+    public const string EncodingPrefix = "\u0001enc:";
 
     private readonly MemberTable<SinkHit> _sinks = new();
     private readonly MemberTable<string> _sanitizers = new();
     private readonly MemberTable<string> _segmentSanitizers = new();
     private readonly HashSet<string> _directoryRules = new(StringComparer.Ordinal);
     private readonly HashSet<string> _volumeRules = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string[]> _ruleEncodings = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string[]> _stripSets = new(StringComparer.Ordinal);
+    private readonly MemberTable<(string Rule, string? ReceiverType, string[] CleanIds)> _encodingSanitizers = new();
+    private readonly MemberTable<(string Rule, string[] UndoneEncIds)> _decoders = new();
     private readonly List<(string Rule, StringSanitizer Sanitizer)> _stringSanitizers = new();
     private readonly List<(string Rule, System.Text.RegularExpressions.Regex Name)> _lookups = new();
     private readonly Dictionary<string, string[]> _lookupCache = new(StringComparer.Ordinal);
@@ -111,20 +117,60 @@ internal sealed class SinkFinder
             foreach (var chars in rule.StripCharSanitizers) _stripCharSanitizers.Add((rule.RuleId, chars));
             foreach (var g in rule.Guards) Guards.Add(g.Member, (rule.RuleId, g));
             if (rule.AllowLists) allowLists.Add(rule.RuleId);
+
+            if (rule.EncodingSanitizers.Count > 0 || rule.Decoders.Count > 0)
+            {
+                var kinds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var es in rule.EncodingSanitizers)
+                {
+                    kinds.Add(es.Encoding);
+                    kinds.UnionWith(es.Clears);
+                }
+                foreach (var d in rule.Decoders) kinds.UnionWith(d.Undoes);
+                var encRules = kinds.OrderBy(k => k, StringComparer.Ordinal).Select(k => EncodingRule(rule.RuleId, k)).ToArray();
+                _ruleEncodings[rule.RuleId] = encRules;
+            }
+        }
+        foreach (var rule in rules.Where(r => r.Kind == RuleKind.Taint || r.Sinks.Count > 0))
+        {
+            foreach (var es in rule.EncodingSanitizers)
+            {
+                var cleanIds = BaseExpand(rule.RuleId).Concat(es.Clears.Select(c => EncodingRule(rule.RuleId, c))).ToArray();
+                _encodingSanitizers.Add(es.Member, (rule.RuleId, es.ReceiverType, cleanIds));
+            }
+            foreach (var d in rule.Decoders)
+                _decoders.Add(d.Member, (rule.RuleId, d.Undoes.Select(k => EncodingRule(rule.RuleId, k)).ToArray()));
+            if (_ruleEncodings.ContainsKey(rule.RuleId))
+                _stripSets[rule.RuleId] = ExpandArray(new[] { rule.RuleId });
         }
         DotDotRules = _directoryRules.OrderBy(r => r, StringComparer.Ordinal).Select(DotDotRule).ToArray();
         VolumeRules = _volumeRules.OrderBy(r => r, StringComparer.Ordinal).Select(VolumeRule).ToArray();
+        EncodingRules = _ruleEncodings.Values.SelectMany(x => x).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         AllowListRules = ExpandArray(allowLists.ToArray());
+    }
+
+    private IEnumerable<string> BaseExpand(string rule)
+    {
+        yield return rule;
+        if (_directoryRules.Contains(rule)) yield return DotDotRule(rule);
+        if (_volumeRules.Contains(rule)) yield return VolumeRule(rule);
     }
 
     public static string DotDotRule(string rule) => DotDotPrefix + rule;
 
     public static string VolumeRule(string rule) => VolumePrefix + rule;
 
+    public static string EncodingRule(string rule, string kind) => EncodingPrefix + kind + ":" + rule;
+
     public static string ReportedRule(string rule)
     {
         if (rule.StartsWith(DotDotPrefix, StringComparison.Ordinal)) return rule[DotDotPrefix.Length..];
         if (rule.StartsWith(VolumePrefix, StringComparison.Ordinal)) return rule[VolumePrefix.Length..];
+        if (rule.StartsWith(EncodingPrefix, StringComparison.Ordinal))
+        {
+            var colon = rule.IndexOf(':', EncodingPrefix.Length);
+            return colon >= 0 ? rule[(colon + 1)..] : rule;
+        }
         return rule;
     }
 
@@ -136,25 +182,28 @@ internal sealed class SinkFinder
 
     public string[] VolumeRules { get; }
 
+    public string[] EncodingRules { get; }
+
     public string[] BaseSanitizes(ISymbol member, Access access) => _sanitizers.Match(member, access);
 
     public string[] ExpandFull(IReadOnlyCollection<string> rules) => ExpandArray(rules);
 
     private string[] ExpandArray(IReadOnlyCollection<string> rules, string[]? skipDotDot = null)
     {
-        if (rules.Count == 0 || (_directoryRules.Count == 0 && _volumeRules.Count == 0))
+        if (rules.Count == 0 || (_directoryRules.Count == 0 && _volumeRules.Count == 0 && _ruleEncodings.Count == 0))
             return rules as string[] ?? rules.ToArray();
         List<string>? expanded = null;
         foreach (var r in rules)
         {
             var addDot = _directoryRules.Contains(r) && (skipDotDot == null || Array.IndexOf(skipDotDot, r) < 0);
             var addVol = _volumeRules.Contains(r);
-            if (!addDot && !addVol)
+            var addEnc = _ruleEncodings.TryGetValue(r, out var encs) && encs.Length > 0;
+            if (!addDot && !addVol && !addEnc)
             {
                 expanded?.Add(r);
                 continue;
             }
-            expanded ??= new List<string>(rules.Count * 3);
+            expanded ??= new List<string>(rules.Count * 4);
             if (expanded.Count == 0)
             {
                 foreach (var prev in rules)
@@ -166,8 +215,151 @@ internal sealed class SinkFinder
             expanded.Add(r);
             if (addDot) expanded.Add(DotDotRule(r));
             if (addVol) expanded.Add(VolumeRule(r));
+            if (addEnc) expanded.AddRange(encs!);
         }
         return expanded == null ? (rules as string[] ?? rules.ToArray()) : expanded.ToArray();
+    }
+
+    /// The taint ids cleaned by an `encoding:` sanitizer for `method` and static `receiverType`, if any.
+    public string[] SanitizesEncoding(IMethodSymbol method, ITypeSymbol? receiverType)
+    {
+        if (_encodingSanitizers.IsEmpty) return Array.Empty<string>();
+        List<string>? ids = null;
+        foreach (var (_, rt, cleanIds) in _encodingSanitizers.Match(method, Access.Call))
+        {
+            if (rt != null)
+            {
+                var fits = false;
+                for (var t = receiverType; t != null && !fits; t = t.BaseType)
+                    fits = SymbolMatch.MetadataName(t) == rt;
+                if (!fits) continue;
+            }
+            (ids ??= new List<string>(cleanIds.Length)).AddRange(cleanIds);
+        }
+        return ids == null ? Array.Empty<string>() : ids.ToArray();
+    }
+
+    /// Applies an `encoding:` sanitizer's `cleanIds` to `value`: cleans `Request` and labels for `cleanIds` while
+    /// moving any matching pending `Undoes` on labels into `Reset` (so subsequent downstream decoders still inspect the
+    /// sanitizer's own encoding rather than an earlier cleared one).
+    public static TaintValue ApplyEncodingSanitizer(TaintValue value, string[] cleanIds)
+    {
+        if (!value.Any || cleanIds.Length == 0) return value;
+        var next = value.RequestCleanedFor(cleanIds);
+        if (next.Labels.Length == 0) return next;
+        var baseRules = new HashSet<string>(cleanIds.Select(ReportedRule), StringComparer.Ordinal);
+        if (!next.Labels.Any(l => !cleanIds.All(l.CleanFor.Contains) || l.Undoes.Any(u => baseRules.Contains(ReportedRule(u)))))
+            return next;
+        return next with
+        {
+            Labels = next.Labels.Select(l =>
+            {
+                if (cleanIds.All(l.CleanFor.Contains) && !l.Undoes.Any(u => baseRules.Contains(ReportedRule(u)))) return l;
+                return l.TransformPaths(w =>
+                {
+                    var moved = w.UndoesSet.Where(u => baseRules.Contains(ReportedRule(u))).ToList();
+                    var cf = w.CleanFor.Union(cleanIds);
+                    if (moved.Count == 0) return w with { CleanFor = cf };
+                    var u = w.UndoesSet.Except(moved);
+                    var r = w.ResetSet;
+                    foreach (var m in moved) r = r.Add(ReportedRule(m));
+                    return w with { CleanFor = cf, Undoes = u, Reset = r };
+                });
+            }).ToImmutableArray(),
+        };
+    }
+
+    /// Applies a `decoders:` entry matching `method` to `value`, if any.
+    public TaintValue ApplyDecoder(IMethodSymbol method, TaintValue value)
+    {
+        if (!value.Any || _decoders.IsEmpty) return value;
+        var hits = _decoders.Match(method, Access.Call);
+        if (hits.Length == 0) return value;
+        var undoes = ImmutableHashSet.CreateRange(StringComparer.Ordinal, hits.SelectMany(h => h.UndoneEncIds));
+        return ApplyEncodedEffects(value, undoes, ImmutableHashSet<string>.Empty);
+    }
+
+    /// Applies recorded `undoes` and `reset` encoding effects to `value`: removes base-rule and encoding cleanliness where
+    /// the decoder's undone encoding was not cleared, and records pending `undoes` / `reset` on any labels.
+    public TaintValue ApplyEncodedEffects(TaintValue value, ImmutableHashSet<string> undoes, ImmutableHashSet<string> reset)
+    {
+        if (!value.Any || (undoes.IsEmpty && reset.IsEmpty)) return value;
+        var undoGroups = undoes.IsEmpty
+            ? null
+            : undoes.GroupBy(ReportedRule, StringComparer.Ordinal).Select(g => (Rule: g.Key, EncIds: g.ToArray())).ToArray();
+
+        bool IsPermanentClean(ImmutableHashSet<string> cf, string rule) =>
+            cf.Contains(rule) && (!_ruleEncodings.TryGetValue(rule, out var encs) || encs.All(cf.Contains));
+
+        string[] StripSetOf(string rule) =>
+            _stripSets.TryGetValue(rule, out var s) ? s : new[] { rule };
+
+        ImmutableHashSet<string> TransformClean(ImmutableHashSet<string> cf)
+        {
+            if (cf.IsEmpty) return cf;
+            foreach (var r in reset)
+                if (!IsPermanentClean(cf, r)) cf = cf.Except(StripSetOf(r));
+            if (undoGroups != null)
+            {
+                foreach (var (r, encIds) in undoGroups)
+                    if (cf.Contains(r) && encIds.Any(e => !cf.Contains(e))) cf = cf.Except(StripSetOf(r));
+            }
+            return cf;
+        }
+
+        var next = value;
+        if (next.Request)
+        {
+            if (next.Witnesses.IsDefaultOrEmpty)
+            {
+                var cf = TransformClean(next.CleanFor);
+                if (!ReferenceEquals(cf, next.CleanFor)) next = next with { CleanFor = cf };
+            }
+            else
+            {
+                var updated = next.Witnesses.Select(w =>
+                {
+                    var cf = TransformClean(w.CleanFor);
+                    return ReferenceEquals(cf, w.CleanFor) ? w : w with { CleanFor = cf };
+                }).ToImmutableArray();
+                var inter = updated[0].CleanFor;
+                for (var i = 1; i < updated.Length; i++)
+                    inter = inter.IsEmpty || updated[i].CleanFor.IsEmpty ? ImmutableHashSet<string>.Empty : inter.Intersect(updated[i].CleanFor);
+                var top = next.Truncated ? TransformClean(next.CleanFor).Intersect(inter) : inter;
+                next = next with { CleanFor = top, Witnesses = updated };
+            }
+        }
+        if (next.Labels.Length > 0)
+        {
+            var labels = next.Labels.Select(l => l.TransformPaths(w =>
+            {
+                var cf = w.CleanFor;
+                var u = w.UndoesSet;
+                var res = w.ResetSet;
+                foreach (var r in reset)
+                {
+                    if (!IsPermanentClean(cf, r))
+                    {
+                        cf = cf.Except(StripSetOf(r));
+                        res = res.Add(r);
+                    }
+                }
+                if (undoGroups != null)
+                {
+                    foreach (var (r, encIds) in undoGroups)
+                    {
+                        if (encIds.Any(e => !cf.Contains(e)))
+                        {
+                            cf = cf.Except(StripSetOf(r));
+                            u = u.Union(encIds);
+                        }
+                    }
+                }
+                return w with { CleanFor = cf, Undoes = u, Reset = res };
+            })).ToImmutableArray();
+            next = next with { Labels = labels };
+        }
+        return next;
     }
 
     /// Whether any rule has a `strip-chars:` sanitizer.

@@ -185,6 +185,8 @@ public class ModelNameResolutionTests
                 foreach (var c in sink.When.Where(c => c.TypeOf != null)) yield return (c.TypeOf!, rule.RuleId + " when typeof");
             }
             foreach (var (_, receiverType) in rule.ReceiverSanitizers) yield return (receiverType, rule.RuleId + " receiver-type");
+            foreach (var es in rule.EncodingSanitizers)
+                if (es.ReceiverType != null) yield return (es.ReceiverType, rule.RuleId + " encoding receiver-type");
             foreach (var (_, paramTypes) in rule.TypedSanitizers)
                 foreach (var n in paramTypes) yield return (n, rule.RuleId + " sanitizer param-types");
             foreach (var prefix in rule.StringSanitizers.Where(p => p.Type != null)) yield return (prefix.Type!, rule.RuleId + " string-prefix type");
@@ -231,6 +233,8 @@ public class ModelNameResolutionTests
                 if (src.Receiver != null) yield return (src.Receiver, rule.RuleId + " sources receiver");
             }
             foreach (var (s, _) in rule.ReceiverSanitizers) yield return (s, rule.RuleId + " sanitizers");
+            foreach (var es in rule.EncodingSanitizers) yield return (es.Member, rule.RuleId + " sanitizers encoding");
+            foreach (var d in rule.Decoders) yield return (d.Member, rule.RuleId + " decoders");
             foreach (var (s, _) in rule.TypedSanitizers) yield return (s, rule.RuleId + " sanitizers param-types");
             foreach (var g in rule.Guards) yield return (g.Member, rule.RuleId + " guards");
             foreach (var c in rule.Guards.SelectMany(g => g.When).Where(c => c.Member != null)) yield return (c.Member!, rule.RuleId + " guards assigned-from");

@@ -217,7 +217,7 @@ public static class ModelLoader
 
     private static RuleModel ReadRule(Doc doc, string expectedId)
     {
-        var top = doc.Fields(doc.Root, "rule", "kind", "own-sources-only", "test-code", "sources", "sinks", "sanitizers", "guards", "misuse", "validation");
+        var top = doc.Fields(doc.Root, "rule", "kind", "own-sources-only", "test-code", "sources", "sinks", "sanitizers", "decoders", "guards", "misuse", "validation");
         var idNode = top.Required("rule");
         var id = doc.String(idNode);
         if (id != expectedId) throw doc.Error(idNode, $"rule must be {expectedId} (the file's name)");
@@ -302,6 +302,7 @@ public static class ModelLoader
         var namedSanitizers = new List<(string, string)>();
         var keySanitizers = new List<KeySanitizer>();
         var stripCharSanitizers = new List<string>();
+        var encodingSanitizers = new List<EncodingSanitizer>();
         var allowLists = false;
         if (top.Optional("sanitizers") is { } sn)
         {
@@ -309,7 +310,7 @@ public static class ModelLoader
             foreach (var n in doc.Sequence(sn))
             {
                 var f = doc.Fields(n, "method", "property-get", "string-prefix", "type", "lookup", "awaited", "receiver-type", "param-types", "by-name", "allow-list", "strip-chars", "key", "key-is",
-                    "keep-members", "segment-only");
+                    "keep-members", "segment-only", "encoding", "clears");
                 var present = sanitizerKinds.Where(k => f.Optional(k) != null).ToList();
                 if (present.Count != 1) throw doc.Error(n, $"a sanitizer names exactly one of {string.Join(", ", sanitizerKinds)}");
                 var sanitizerKind = present[0];
@@ -317,11 +318,11 @@ public static class ModelLoader
                 {
                     "string-prefix" => new[] { "type" },
                     "lookup" => new[] { "awaited" },
-                    "method" => new[] { "receiver-type", "param-types", "key", "key-is", "keep-members", "segment-only" },
+                    "method" => new[] { "receiver-type", "param-types", "key", "key-is", "keep-members", "segment-only", "encoding", "clears" },
                     "property-get" => new[] { "key", "key-is" },
                     _ => Array.Empty<string>(),
                 };
-                foreach (var key in new[] { "type", "awaited", "receiver-type", "param-types", "key", "key-is", "keep-members", "segment-only" })
+                foreach (var key in new[] { "type", "awaited", "receiver-type", "param-types", "key", "key-is", "keep-members", "segment-only", "encoding", "clears" })
                     if (f.Optional(key) is { } extra && Array.IndexOf(allowed, key) < 0) throw doc.Error(extra, $"{key} does not belong to a {sanitizerKind} sanitizer");
                 switch (sanitizerKind)
                 {
@@ -368,12 +369,25 @@ public static class ModelLoader
                     }
                     default:
                     {
-                        var pattern = doc.Member(n, new[] { "method", "property-get" }, "receiver-type", "param-types", "keep-members", "segment-only").Pattern;
+                        var pattern = doc.Member(n, new[] { "method", "property-get" }, "receiver-type", "param-types", "keep-members", "segment-only", "encoding", "clears").Pattern;
                         var segmentOnlyNode = f.Optional("segment-only");
-                        if (segmentOnlyNode != null && (f.Optional("param-types") != null || f.Optional("keep-members") != null || f.Optional("receiver-type") != null))
-                            throw doc.Error(segmentOnlyNode, "segment-only does not go with param-types, receiver-type or keep-members");
+                        if (segmentOnlyNode != null && (f.Optional("param-types") != null || f.Optional("keep-members") != null || f.Optional("receiver-type") != null || f.Optional("encoding") != null))
+                            throw doc.Error(segmentOnlyNode, "segment-only does not go with param-types, receiver-type, keep-members or encoding");
                         var segmentOnly = segmentOnlyNode != null && doc.Bool(segmentOnlyNode);
-                        if (f.Optional("param-types") is { } pt)
+                        var encodingNode = f.Optional("encoding");
+                        var clearsNode = f.Optional("clears");
+                        if (clearsNode != null && encodingNode == null) throw doc.Error(clearsNode, "clears requires encoding");
+                        if (encodingNode != null)
+                        {
+                            if (pattern.Kind != MemberKind.Method) throw doc.Error(encodingNode, "encoding belongs to a method sanitizer");
+                            if (f.Optional("param-types") != null || f.Optional("keep-members") != null)
+                                throw doc.Error(encodingNode, "encoding does not go with param-types or keep-members");
+                            var enc = EncodingName(doc, encodingNode);
+                            var clears = clearsNode == null ? (IReadOnlyList<string>)Array.Empty<string>() : ReadEncodings(doc, clearsNode, "clears", enc);
+                            var receiverType = f.Optional("receiver-type") is { } encRt ? doc.Type(encRt) : null;
+                            encodingSanitizers.Add(new EncodingSanitizer(pattern, enc, clears, receiverType));
+                        }
+                        else if (f.Optional("param-types") is { } pt)
                         {
                             if (f.Optional("receiver-type") != null || f.Optional("keep-members") != null)
                                 throw doc.Error(pt, "param-types does not go with receiver-type or keep-members");
@@ -398,6 +412,17 @@ public static class ModelLoader
                         break;
                     }
                 }
+            }
+        }
+
+        var decoders = new List<DecoderModel>();
+        if (top.Optional("decoders") is { } dn)
+        {
+            foreach (var node in doc.Sequence(dn))
+            {
+                var (pattern, f) = doc.Member(node, new[] { "method" }, "undoes");
+                if (pattern.Kind != MemberKind.Method) throw doc.Error(node, "a decoder is a method");
+                decoders.Add(new DecoderModel(pattern, ReadEncodings(doc, f.Required("undoes"), "undoes", own: null)));
             }
         }
 
@@ -448,7 +473,7 @@ public static class ModelLoader
             throw doc.Error(misuseGuards, "guards belong to a taint rule (a misuse rule's taint form has sinks and sanitizers only)");
         if (kind == RuleKind.Misuse && sinks.Count == 0)
         {
-            foreach (var key in new[] { "sanitizers", "sources" })
+            foreach (var key in new[] { "sanitizers", "decoders", "sources" })
                 if (top.Optional(key) is { } extra) throw doc.Error(extra, $"{key} need sinks: (a misuse rule's taint form)");
         }
         return new RuleModel(id, kind, sinks, sanitizers, guards, misuse)
@@ -470,10 +495,35 @@ public static class ModelLoader
             TestCode = testCode,
             StripCharSanitizers = stripCharSanitizers,
             SegmentSanitizers = segmentSanitizers,
+            EncodingSanitizers = encodingSanitizers,
+            Decoders = decoders,
         };
     }
 
     private static readonly Regex SimpleName = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant);
+    private static readonly Regex EncodingPattern = new(@"^[a-z][a-z0-9-]*$", RegexOptions.CultureInvariant);
+
+    private static string EncodingName(Doc doc, YamlNode node)
+    {
+        var text = doc.String(node);
+        if (!EncodingPattern.IsMatch(text)) throw doc.Error(node, $"{text}: an encoding name is lowercase letters and digits");
+        return text;
+    }
+
+    private static IReadOnlyList<string> ReadEncodings(Doc doc, YamlNode node, string key, string? own)
+    {
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in doc.Sequence(node))
+        {
+            var name = EncodingName(doc, item);
+            if (own != null && name == own) throw doc.Error(item, $"{key} cannot include the sanitizer's own encoding {own}");
+            if (!seen.Add(name)) throw doc.Error(item, $"{key} has duplicate encoding {name}");
+            list.Add(name);
+        }
+        if (list.Count == 0) throw doc.Error(node, $"{key} must not be empty");
+        return list;
+    }
 
     /// A misuse rule's `misuse:` mapping (models/README.md): `test-code` (required), `calls`, `enum-values`, `values`,
     /// `attributes`, `accepts-all-methods`.

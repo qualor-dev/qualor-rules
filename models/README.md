@@ -179,6 +179,11 @@ sanitizers:
   instance calls on inline `new Regex`, readonly fields, single-assignment locals, or `[GeneratedRegex]` methods) with a
   constant substitution-free replacement and an anchor-, lookaround-, and backreference-free pattern that removes every
   required character.
+- `encoding: <kind>` (with optional `clears: [<kind>, ...]` and `receiver-type: T`, on `method:` sanitizers): marks the
+  sanitized result as carrying encoding `<kind>` (for example `encoding: html`, or `encoding: url` with `clears: [html]`),
+  keeping `<kind>` undone by matching top-level `decoders:` (`- method: T.M`, `undoes: [<kind>, ...]`) while clearing
+  any other encoding kinds listed in `clears:`. Permanent sanitizers (`int.Parse`, allow-lists, guards) clean all
+  encoding kinds as well. Decoders track across locals, branches, calls, and helpers.
 
 ### Guards
 

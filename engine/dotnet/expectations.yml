@@ -182,6 +182,10 @@ must-find:
   - { rule: csharp.path-traversal, line: 1144, why: "2-hop local prefix from Minimal API parameter: engine tracks across arbitrary local hops" }
   - { rule: csharp.path-traversal, line: 1207, why: "cross-class Minimal API static method-group prefix (OtherPrefixHandlers.ReadFromChosenRoot): engine resolves delegate method targets" }
   - { rule: csharp.path-traversal, line: 1286, why: "2-hop local prefix from [BindProperty] property: engine tracks across arbitrary local hops" }
+  # Decode of encoded request data through a local variable (OpenGrep applies sanitizers per expression; engine tracks encodings across locals and callees).
+  - { rule: csharp.xss, line: 610, why: "WebUtility.UrlDecode(encUrl) via local encUrl = WebUtility.UrlEncode(q)" }
+  - { rule: csharp.xss, line: 615, why: "WebUtility.HtmlDecode(encHtml) via local encHtml = WebUtility.HtmlEncode(q)" }
+  - { rule: csharp.xss, line: 620, why: "WebUtility.UrlDecode(encHtmlForUrl) via local encHtmlForUrl = WebUtility.HtmlEncode(q)" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }

@@ -30,6 +30,12 @@ internal sealed record SinkEffect(int Slot, string RuleId, SyntaxNode Site, ISym
     /// How the parameter reaches the sink as far as lookup keys go (R-E23, R-E39; final review I1): applied to the request
     /// data a seed brings, as a call site's substitution applies them to an argument.
     public KeyMarks Marks { get; init; }
+
+    /// Encoding kinds undone on paths reaching this sink before any sanitizer cleaned RuleId.
+    public ImmutableHashSet<string> Undoes { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// Rule ids whose encodings were undone and then re-cleaned by an encoding sanitizer along a path to this sink.
+    public ImmutableHashSet<string> Reset { get; init; } = ImmutableHashSet<string>.Empty;
 }
 
 /// A label's lookup-key marks (Label.ViaKey, KeyDerived, DropsKeyDerived), carried by the global effects so the seed
@@ -62,6 +68,12 @@ internal sealed record CallEffect(int Slot, Body Callee, int CalleeSlot, Immutab
 {
     /// The label's lookup-key marks (final review I1; part of the Calls key).
     public KeyMarks Marks { get; init; }
+
+    /// Encoding kinds undone along this edge before any sanitizer cleaned them (part of the Calls key).
+    public ImmutableHashSet<string> Undoes { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// Rule ids whose earlier encodings were undone and then re-cleaned by an encoding sanitizer along this edge.
+    public ImmutableHashSet<string> Reset { get; init; } = ImmutableHashSet<string>.Empty;
 
     /// `old` joined with another edge of the same parameters: CleanFor intersected; the path of the edge that is request
     /// data for strictly more rules (its path is a witness for every rule the joined edge is; fix round 1 of Task 28,
@@ -206,10 +218,21 @@ internal sealed class BodySummary
         var sinks = Sinks;
         foreach (var (k, v) in other.Sinks)
         {
-            // The better path is kept (R-9, then canonically: Trail.Better); the marks meet.
-            if (!sinks.TryGetValue(k, out var old)) sinks = sinks.Add(k, v);
-            else if (Trail.Better(v.Path, old.Path)) sinks = sinks.SetItem(k, v with { Marks = v.Marks.Meet(old.Marks) });
-            else if (old.Marks != old.Marks.Meet(v.Marks)) sinks = sinks.SetItem(k, old with { Marks = old.Marks.Meet(v.Marks) });
+            // The better path is kept (R-9, then canonically: Trail.Better); the marks meet, Undoes and Reset unite.
+            if (!sinks.TryGetValue(k, out var old))
+            {
+                sinks = sinks.Add(k, v);
+            }
+            else
+            {
+                var undoes = old.Undoes.IsEmpty ? v.Undoes : v.Undoes.IsEmpty ? old.Undoes : old.Undoes.Union(v.Undoes);
+                var reset = old.Reset.IsEmpty ? v.Reset : v.Reset.IsEmpty ? old.Reset : old.Reset.Union(v.Reset);
+                var marks = old.Marks.Meet(v.Marks);
+                if (Trail.Better(v.Path, old.Path))
+                    sinks = sinks.SetItem(k, v with { Marks = marks, Undoes = undoes, Reset = reset });
+                else if (old.Marks != marks || undoes.Count != old.Undoes.Count || reset.Count != old.Reset.Count)
+                    sinks = sinks.SetItem(k, old with { Marks = marks, Undoes = undoes, Reset = reset });
+            }
         }
         var calls = Calls;
         foreach (var (k, v) in other.Calls)
@@ -298,7 +321,9 @@ internal sealed class BodySummary
                 Of(e.Slot).Item1.Add(e);
             foreach (var c in Calls.Values
                          .OrderBy(c => c.Callee.Id).ThenBy(c => c.CalleeSlot).ThenBy(c => SummaryBuilder.CleanKey(c.CleanFor), StringComparer.Ordinal)
-                         .ThenBy(c => c.Marks.Key, StringComparer.Ordinal))
+                         .ThenBy(c => c.Marks.Key, StringComparer.Ordinal)
+                         .ThenBy(c => SummaryBuilder.CleanKey(c.Undoes), StringComparer.Ordinal)
+                         .ThenBy(c => SummaryBuilder.CleanKey(c.Reset), StringComparer.Ordinal))
                 Of(c.Slot).Item2.Add(c);
             foreach (var h in Heap.Values)
             {
@@ -375,9 +400,11 @@ internal sealed class BodySummary
         // review re-check RC1: a raw path joining a deserialized one late in a cycle ends the drop, and the seeds that ran
         // before must run again).
         foreach (var (k, v) in Sinks)
-            if (!other.Sinks.TryGetValue(k, out var o) || v.Path.Medium != o.Path.Medium || v.Marks != o.Marks) return false;
+            if (!other.Sinks.TryGetValue(k, out var o) || v.Path.Medium != o.Path.Medium || v.Marks != o.Marks
+                || !v.Undoes.SetEquals(o.Undoes) || !v.Reset.SetEquals(o.Reset)) return false;
         foreach (var (k, v) in Calls)
-            if (!other.Calls.TryGetValue(k, out var o) || !v.CleanFor.SetEquals(o.CleanFor) || v.Path.Medium != o.Path.Medium) return false;
+            if (!other.Calls.TryGetValue(k, out var o) || !v.CleanFor.SetEquals(o.CleanFor) || v.Path.Medium != o.Path.Medium
+                || !v.Undoes.SetEquals(o.Undoes) || !v.Reset.SetEquals(o.Reset)) return false;
         foreach (var (k, v) in Heap) if (!other.Heap.TryGetValue(k, out var o) || !v.Value.SameFlow(o.Value)) return false;
         return true;
     }
@@ -390,37 +417,37 @@ internal sealed class BodySummary
     /// `kind`: the kind of the call's steps (StepKind.DispatchFallback for a call resolved by the class-hierarchy
     /// fallback, R-9).
     public static TaintValue Substitute(TaintValue symbolic, int owner, Func<int, TaintValue> argument, Location site, string name, Func<int, bool> keep,
-        Reach caller, bool dropViaKey = false, ObjectTable? objects = null, StepKind kind = StepKind.Plain)
+        Reach caller, bool dropViaKey = false, ObjectTable? objects = null, StepKind kind = StepKind.Plain, SinkFinder? sinks = null)
     {
-        if (!symbolic.Any) return symbolic.HasIdentity && objects != null ? SubstituteIdentity(TaintValue.Clean, symbolic, owner, argument, site, name, keep, caller, objects, kind) : TaintValue.Clean;
-        var result = SubstituteTaint(symbolic, owner, argument, site, name, keep, caller, dropViaKey, kind);
-        return symbolic.HasIdentity && objects != null ? SubstituteIdentity(result, symbolic, owner, argument, site, name, keep, caller, objects, kind) : result;
+        if (!symbolic.Any) return symbolic.HasIdentity && objects != null ? SubstituteIdentity(TaintValue.Clean, symbolic, owner, argument, site, name, keep, caller, objects, kind, sinks) : TaintValue.Clean;
+        var result = SubstituteTaint(symbolic, owner, argument, site, name, keep, caller, dropViaKey, kind, sinks);
+        return symbolic.HasIdentity && objects != null ? SubstituteIdentity(result, symbolic, owner, argument, site, name, keep, caller, objects, kind, sinks) : result;
     }
 
     /// The objects and members of a symbolic value at a call (Task 27): the callee's parameter objects become the objects
     /// its arguments hold (unknown when an argument's are); another body's parameter objects are kept when `keep`
     /// accepts the body (a capture of the enclosing body), else unknown; each known member's value is substituted.
     private static TaintValue SubstituteIdentity(TaintValue result, TaintValue symbolic, int owner, Func<int, TaintValue> argument, Location site, string name,
-        Func<int, bool> keep, Reach caller, ObjectTable objects, StepKind kind)
+        Func<int, bool> keep, Reach caller, ObjectTable objects, StepKind kind, SinkFinder? sinks)
     {
         var objs = symbolic.Objects?.SelectMany(id =>
         {
-            var (kind, body, slot) = objects.Describe(id);
-            if (kind != ObjKind.Param) return objects.Single(id);
+            var (k, body, slot) = objects.Describe(id);
+            if (k != ObjKind.Param) return objects.Single(id);
             if (body == owner) return argument(slot).Objects;
             return keep(body) ? objects.Single(id) : null;
         });
         // A member of an object a callee gives back is a heap read where the caller reads it (ruling R-E35).
         var members = symbolic.Members?.Select(v =>
         {
-            var x = Substitute(v, owner, argument, site, name, keep, caller, false, objects, kind);
+            var x = Substitute(v, owner, argument, site, name, keep, caller, false, objects, kind, sinks);
             return x.Any ? x.Step(site, $"returned by {name}", StepKind.HeapRead) : x;
         });
         return result with { Objects = objs, Members = members };
     }
 
     private static TaintValue SubstituteTaint(TaintValue symbolic, int owner, Func<int, TaintValue> argument, Location site, string name, Func<int, bool> keep,
-        Reach caller, bool dropViaKey, StepKind kind)
+        Reach caller, bool dropViaKey, StepKind kind, SinkFinder? sinks)
     {
         var own = symbolic.RequestPart.WithoutIdentity().Within(caller);
         if (dropViaKey && own.KeyOnly) own = TaintValue.Clean;
@@ -438,7 +465,10 @@ internal sealed class BodySummary
                 var stepped = a.Step(site, $"passed to {name}", kind);
                 foreach (var path in label.AllPaths)
                 {
-                    var v = stepped.Extend(path.Path).CleanedFor(path.CleanFor);
+                    var decoded = sinks != null && (!path.UndoesSet.IsEmpty || !path.ResetSet.IsEmpty)
+                        ? sinks.ApplyEncodedEffects(stepped, path.UndoesSet, path.ResetSet)
+                        : stepped;
+                    var v = decoded.Extend(path.Path).CleanedFor(path.CleanFor);
                     // Through a deserializer only (R-E39): the argument's key-only part does not pass.
                     if (label.DropsKeyDerived) v = v.WithoutKeyDerived();
                     if (!v.Any) continue;
@@ -456,13 +486,19 @@ internal sealed class BodySummary
 
     /// The request data a symbolic value of `owner` holds when `value` reaches parameter `slot` (its other labels
     /// clean): what a seed writes to the heap.
-    public static TaintValue Through(TaintValue symbolic, int owner, int slot, TaintValue value)
+    public static TaintValue Through(TaintValue symbolic, int owner, int slot, TaintValue value, SinkFinder? sinks = null)
     {
         var result = TaintValue.Clean;
         foreach (var label in symbolic.Labels)
             if (label.Owner == owner && label.Slot == slot)
                 // The label's lookup-key marks apply as at a call site (final review I1).
-                foreach (var path in label.AllPaths) result = result.Join(KeyMarks.Of(label).Apply(value.Extend(path.Path).CleanedFor(path.CleanFor)));
+                foreach (var path in label.AllPaths)
+                {
+                    var decoded = sinks != null && (!path.UndoesSet.IsEmpty || !path.ResetSet.IsEmpty)
+                        ? sinks.ApplyEncodedEffects(value, path.UndoesSet, path.ResetSet)
+                        : value;
+                    result = result.Join(KeyMarks.Of(label).Apply(decoded.Extend(path.Path).CleanedFor(path.CleanFor)));
+                }
         return result;
     }
 }
@@ -506,18 +542,33 @@ internal sealed class SummaryBuilder
     }
 
     /// The better path of a sink is kept (R-9, then canonically: Trail.Better).
-    public void AddSink(int slot, string rule, SyntaxNode site, ISymbol member, Trail path, KeyMarks marks = default)
+    public void AddSink(int slot, string rule, SyntaxNode site, ISymbol member, Trail path, KeyMarks marks = default,
+        ImmutableHashSet<string>? undoes = null, ImmutableHashSet<string>? reset = null)
     {
+        var u = undoes ?? ImmutableHashSet<string>.Empty;
+        var r = reset ?? ImmutableHashSet<string>.Empty;
         var key = (slot, rule, site.SyntaxTree, site.Span);
-        if (!Sinks.TryGetValue(key, out var old)) Sinks[key] = new SinkEffect(slot, rule, site, member, path) { Marks = marks };
-        else if (Trail.Better(path, old.Path)) Sinks[key] = new SinkEffect(slot, rule, site, member, path) { Marks = marks.Meet(old.Marks) };
-        else if (old.Marks != old.Marks.Meet(marks)) Sinks[key] = old with { Marks = old.Marks.Meet(marks) };
+        if (!Sinks.TryGetValue(key, out var old))
+        {
+            Sinks[key] = new SinkEffect(slot, rule, site, member, path) { Marks = marks, Undoes = u, Reset = r };
+            return;
+        }
+        var nextU = old.Undoes.IsEmpty ? u : u.IsEmpty ? old.Undoes : old.Undoes.Union(u);
+        var nextR = old.Reset.IsEmpty ? r : r.IsEmpty ? old.Reset : old.Reset.Union(r);
+        var nextM = old.Marks.Meet(marks);
+        if (Trail.Better(path, old.Path))
+            Sinks[key] = new SinkEffect(slot, rule, site, member, path) { Marks = nextM, Undoes = nextU, Reset = nextR };
+        else if (old.Marks != nextM || nextU.Count != old.Undoes.Count || nextR.Count != old.Reset.Count)
+            Sinks[key] = old with { Marks = nextM, Undoes = nextU, Reset = nextR };
     }
 
-    public void AddCall(int slot, Body callee, int calleeSlot, ImmutableHashSet<string> cleanFor, Trail path, KeyMarks marks = default)
+    public void AddCall(int slot, Body callee, int calleeSlot, ImmutableHashSet<string> cleanFor, Trail path, KeyMarks marks = default,
+        ImmutableHashSet<string>? undoes = null, ImmutableHashSet<string>? reset = null)
     {
-        var key = (slot, callee.Id, calleeSlot, CleanKey(cleanFor) + "|" + marks.Key);
-        if (!Calls.TryGetValue(key, out var old)) Calls[key] = new CallEffect(slot, callee, calleeSlot, cleanFor, path) { Marks = marks };
+        var u = undoes ?? ImmutableHashSet<string>.Empty;
+        var r = reset ?? ImmutableHashSet<string>.Empty;
+        var key = (slot, callee.Id, calleeSlot, CleanKey(cleanFor) + "|" + marks.Key + "|" + CleanKey(u) + "|" + CleanKey(r));
+        if (!Calls.TryGetValue(key, out var old)) Calls[key] = new CallEffect(slot, callee, calleeSlot, cleanFor, path) { Marks = marks, Undoes = u, Reset = r };
         else if (CallEffect.Joined(old, cleanFor, path) is { } joined) Calls[key] = joined;
     }
 

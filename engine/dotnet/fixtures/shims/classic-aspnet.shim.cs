@@ -229,7 +229,9 @@ namespace System.Web
         public string MapPath(string path) => path;
         public string HtmlEncode(string s) => s;
         public void HtmlEncode(string s, TextWriter output) { }
+        public string HtmlDecode(string s) => s;
         public string UrlEncode(string s) => s;
+        public string UrlDecode(string s) => s;
     }
 
     public abstract class HttpServerUtilityBase
@@ -237,7 +239,9 @@ namespace System.Web
         public virtual string MapPath(string path) => path;
         public virtual string HtmlEncode(string s) => s;
         public virtual void HtmlEncode(string s, TextWriter output) { }
+        public virtual string HtmlDecode(string s) => s;
         public virtual string UrlEncode(string s) => s;
+        public virtual string UrlDecode(string s) => s;
     }
 
     public sealed class HttpContext

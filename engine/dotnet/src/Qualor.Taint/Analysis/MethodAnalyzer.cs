@@ -24,7 +24,7 @@ internal sealed class AnalysisContext
         foreach (var p in models.Propagators) Propagators.Add(p.Member, p);
         UnmodelledPasses = models.UnmodelledExternal == "string-or-collection-return";
         RuleIds = models.Rules.Select(r => r.RuleId).ToArray();
-        AllTaintIds = RuleIds.Concat(Sinks.DotDotRules).Concat(Sinks.VolumeRules).ToArray();
+        AllTaintIds = RuleIds.Concat(Sinks.DotDotRules).Concat(Sinks.VolumeRules).Concat(Sinks.EncodingRules).ToArray();
         OwnSourcesOnlyRules = Sinks.ExpandFull(models.Rules.Where(r => r.OwnSourcesOnly).Select(r => r.RuleId).ToArray());
         foreach (var r in models.Rules)
             if (r.TestCode.Count > 0) _testCode[r.RuleId] = r.TestCode;
@@ -2026,7 +2026,7 @@ internal sealed partial class MethodAnalyzer
                         }
                     }
                     if (tResult.Any)
-                        tResult = tResult.CleanedFor(_ctx.Sinks.Sanitizes(d.Method, Access.Call)).CleanedFor(_ctx.Sinks.SanitizesByName(d.Method));
+                        tResult = ApplyMethodSanitizers(d.Method, d.ReceiverType, tResult);
                     result = result.Join(tResult);
                 }
             }
@@ -2121,14 +2121,28 @@ internal sealed partial class MethodAnalyzer
             result = result.CleanedFor(_ctx.Sinks.SanitizesByName(method));
             var receiverOperation = instance;
             while (receiverOperation is IConversionOperation { Operand: { } inner }) receiverOperation = inner;
-            result = result.CleanedFor(_ctx.Sinks.SanitizesOnReceiver(method, receiverOperation?.Type));
+            var receiverType = receiverOperation?.Type;
+            result = result.CleanedFor(_ctx.Sinks.SanitizesOnReceiver(method, receiverType));
+            result = SinkFinder.ApplyEncodingSanitizer(result, _ctx.Sinks.SanitizesEncoding(method, receiverType));
             if (result.Any && _ctx.Sinks.HasStripCharSanitizers)
                 result = result.CleanedFor(_ctx.Sinks.ExpandFull(SanitizesByStripping(operation, method, instance)));
             if (result.Any && state.HasFacts && instance != null && _ctx.Sinks.AllowListRules is { Length: > 0 } uriAllowListRules
                 && IsUriSafeMethodCall(method, instance, inputs, state))
                 result = result.CleanedFor(uriAllowListRules);
+            result = _ctx.Sinks.ApplyDecoder(method, result);
         }
         return result.WithTaintOf(ownSource);
+    }
+
+    private TaintValue ApplyMethodSanitizers(IMethodSymbol method, ITypeSymbol? receiverType, TaintValue value)
+    {
+        if (!value.Any) return value;
+        value = value.CleanedFor(_ctx.Sinks.Sanitizes(method, Access.Call));
+        if (value.Any) value = value.CleanedFor(_ctx.Sinks.SanitizesByName(method));
+        if (value.Any) value = value.CleanedFor(_ctx.Sinks.SanitizesOnReceiver(method, receiverType));
+        if (value.Any) value = SinkFinder.ApplyEncodingSanitizer(value, _ctx.Sinks.SanitizesEncoding(method, receiverType));
+        if (value.Any) value = _ctx.Sinks.ApplyDecoder(method, value);
+        return value;
     }
 
     /// The uncleaned value `raw`, with every instance property (not an indexer) of `type` and its interfaces known exactly:
@@ -2307,10 +2321,10 @@ internal sealed partial class MethodAnalyzer
         if (!s.Heap.IsEmpty) GenericModels(s, callee, site, name, inputs, kind);
         if (s.NoLocalEffects) return TaintValue.Clean;
         location ??= site.Syntax.GetLocation();
-        var result = BodySummary.Substitute(s.Return, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, dropViaKey, _ctx.Objects, kind);
+        var result = BodySummary.Substitute(s.Return, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, dropViaKey, _ctx.Objects, kind, _ctx.Sinks);
         foreach (var ((slot, _), (written, symbolic)) in s.ObjWrites)
         {
-            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind).WithoutIdentity();
+            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind, sinks: _ctx.Sinks).WithoutIdentity();
             if (v.Any) _body.HeapWrite(written, v, argument(slot).Objects);
         }
         if (exits && s.ParamExit is { Count: > 0 } paramExit && (callee.Symbol is not { IsAsync: true } || AwaitedDirectly(site)))
@@ -2321,7 +2335,7 @@ internal sealed partial class MethodAnalyzer
                 var exitAt = location;
                 var substituted = fixedMembers.Select(v =>
                 {
-                    var x = BodySummary.Substitute(v, callee.Id, argument, exitAt, name, _body.Keeps, _body.WriteReach, false, _ctx.Objects, kind);
+                    var x = BodySummary.Substitute(v, callee.Id, argument, exitAt, name, _body.Keeps, _body.WriteReach, false, _ctx.Objects, kind, _ctx.Sinks);
                     return x.Any ? x.Step(exitAt, $"written by {name}", StepKind.HeapRead) : x;
                 });
                 if (substituted is not { IsAll: false } known) continue;
@@ -2341,19 +2355,19 @@ internal sealed partial class MethodAnalyzer
         }
         if (s.ToThis.Any)
         {
-            var written = BodySummary.Substitute(s.ToThis, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind);
+            var written = BodySummary.Substitute(s.ToThis, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind, sinks: _ctx.Sinks);
             if (constructor) result = result.Join(written);
             else if (receiverOperation != null) WriteReceiver(receiverOperation, written, state);
         }
         foreach (var (ordinal, symbolic) in s.Refs)
         {
-            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind);
+            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind, sinks: _ctx.Sinks);
             foreach (var i in inputs)
                 if (i.Ordinal == ordinal && i.RefKind is RefKind.Ref or RefKind.Out) Assign(i.Operation, v, state, i.Operation);
         }
         foreach (var (capturedSymbol, symbolic) in s.CapturedWrites)
         {
-            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind);
+            var v = BodySummary.Substitute(symbolic, callee.Id, argument, location, name, _body.Keeps, _body.WriteReach, kind: kind, sinks: _ctx.Sinks);
             if (!v.Any) continue;
             state.Add(capturedSymbol, v);
             _body.Assigned(capturedSymbol, v);
@@ -2424,7 +2438,7 @@ internal sealed partial class MethodAnalyzer
             if (written == null && !top && !s.Escapes.Contains(k)) return held;
             var joined = held.Join(MemberHeap(member, a.Objects, site, neverSource));
             if (written != null)
-                joined = joined.Join(BodySummary.Substitute(written, callee.Id, substituted, site.Syntax.GetLocation(), _ctx.Name(callee.Symbol ?? member), _body.Keeps, _body.WriteReach).WithoutIdentity());
+                joined = joined.Join(BodySummary.Substitute(written, callee.Id, substituted, site.Syntax.GetLocation(), _ctx.Name(callee.Symbol ?? member), _body.Keeps, _body.WriteReach, sinks: _ctx.Sinks).WithoutIdentity());
             return joined;
         }
         var whole = neverSource ? TaintValue.Clean : a.WithoutIdentity();
@@ -2481,8 +2495,7 @@ internal sealed partial class MethodAnalyzer
                     value = value.Join(t.Kind == TargetKind.Body
                         ? Apply(t.Body!, inputs[k].Operation, target.Method, slot => slot == -1 ? instance : others, null, Array.Empty<Input>(), false, state, kind: t.StepKind)
                         : _ctx.Sources.IsScalar(target.Method.ReturnType) || !others.Any ? TaintValue.Clean
-                        : ThroughFallback(t, inputs[k].Operation, target.Method,
-                            others.CleanedFor(_ctx.Sinks.Sanitizes(target.Method, Access.Call)).CleanedFor(_ctx.Sinks.SanitizesByName(target.Method))));
+                        : ThroughFallback(t, inputs[k].Operation, target.Method, ApplyMethodSanitizers(target.Method, target.ReceiverType, others)));
                 }
                 inputs[k] = inputs[k] with { Value = inputs[k].Value.Join(value) };
             }

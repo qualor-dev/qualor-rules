@@ -504,3 +504,68 @@ namespace CoreXssWithSystemWebImport
         }
     }
 }
+
+namespace ClassicDecodeOfEncode
+{
+    using System.Net;
+    using System.Web;
+    using System.Web.Mvc;
+    using System.Web.Security.AntiXss;
+
+    public class ClassicDecodeController : Controller
+    {
+        public ActionResult DecodeOfEncode(string q)
+        {
+            // ruleid: csharp.xss
+            Response.Write(Server.HtmlDecode(Server.HtmlEncode(q)));
+            // ruleid: csharp.xss
+            Response.Write(HttpContext.Server.HtmlDecode(AntiXssEncoder.HtmlEncode(q, false)));
+            // ruleid: csharp.xss
+            Response.Write(Server.UrlDecode(Server.HtmlEncode(q)));
+            // ruleid: csharp.xss
+            Response.Write(HttpContext.Server.UrlDecode(AntiXssEncoder.HtmlEncode(q, false)));
+            // ruleid: csharp.xss
+            Response.Write(Server.UrlDecode(WebUtility.UrlEncode(q)));
+            // ruleid: csharp.xss
+            Response.Write(HttpContext.Server.UrlDecode(WebUtility.UrlEncode(q)));
+            // ok: csharp.xss
+            Response.Write(Server.HtmlDecode(WebUtility.UrlEncode(q)));
+            // ok: csharp.xss
+            Response.Write(Server.HtmlEncode(Server.UrlDecode(WebUtility.UrlEncode(q))));
+            return View();
+        }
+    }
+
+    public class ClassicDecodeHelpers
+    {
+        public void WriteWithServer(HttpResponseBase response, HttpServerUtility srv, HttpRequestBase req)
+        {
+            // ruleid: csharp.xss
+            response.Write(srv.HtmlDecode(WebUtility.HtmlEncode(req["q"])));
+            // ruleid: csharp.xss
+            response.Write(srv.UrlDecode(WebUtility.UrlEncode(req["q"])));
+        }
+
+        public void WriteWithBase(HttpResponseBase response, HttpServerUtilityBase srvBase, HttpRequestBase req)
+        {
+            // ruleid: csharp.xss
+            response.Write(srvBase.HtmlDecode(srvBase.HtmlEncode(req["q"])));
+            // ruleid: csharp.xss
+            response.Write(srvBase.UrlDecode(srvBase.HtmlEncode(req["q"])));
+            // ruleid: csharp.xss
+            response.Write(srvBase.UrlDecode(WebUtility.UrlEncode(req["q"])));
+        }
+    }
+
+    public class ClassicDecodeViewPage : WebViewPage
+    {
+        public void Execute()
+        {
+            var q = HttpContext.Current.Request.QueryString["q"];
+            // ruleid: csharp.xss
+            _ = new MvcHtmlString(HttpUtility.HtmlDecode(Html.Encode(q)));
+            // ruleid: csharp.xss
+            _ = new MvcHtmlString(HttpUtility.UrlDecode(Html.Encode(q)));
+        }
+    }
+}

@@ -33,7 +33,7 @@ internal sealed class ModelValidation
     private static readonly ConditionalWeakTable<System.Text.RegularExpressions.Regex, BitArray> Metacharacters = new();
 
     private readonly ValidationSources? _model;
-    private readonly IReadOnlyList<(string Rule, System.Text.RegularExpressions.Regex Set, bool HasDirectory, bool HasVolume)> _rules;
+    private readonly IReadOnlyList<(string Rule, System.Text.RegularExpressions.Regex Set, bool HasDirectory, bool HasVolume, string[] Encodings)> _rules;
     private readonly string[] _allRules;
     private readonly Dictionary<ISymbol, string[]> _memberRules = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<ITypeSymbol, List<(ImmutableArray<IPropertySymbol> Members, string[] Rules)>> _paths = new(SymbolEqualityComparer.Default);
@@ -46,16 +46,28 @@ internal sealed class ModelValidation
         var ruleList = rules.ToList();
         var dirRules = ruleList.Where(r => r.Sinks.Any(s => s.Directory)).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
         var volRules = ruleList.Where(r => r.SegmentSanitizers.Count > 0).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
+        var ruleEncodings = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var r in ruleList)
+        {
+            if (r.EncodingSanitizers.Count == 0 && r.Decoders.Count == 0) continue;
+            var kinds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var es in r.EncodingSanitizers) { kinds.Add(es.Encoding); kinds.UnionWith(es.Clears); }
+            foreach (var d in r.Decoders) kinds.UnionWith(d.Undoes);
+            ruleEncodings[r.RuleId] = kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        }
         _rules = ruleList.Where(r => r.ValidationMetacharacters != null)
-            .Select(r => (r.RuleId, r.ValidationMetacharacters!, dirRules.Contains(r.RuleId), volRules.Contains(r.RuleId))).ToList();
+            .Select(r => (r.RuleId, r.ValidationMetacharacters!, dirRules.Contains(r.RuleId), volRules.Contains(r.RuleId),
+                ruleEncodings.TryGetValue(r.RuleId, out var enc) ? enc : Array.Empty<string>())).ToList();
         // `validation: never` (ruling R-E34): no attribute cleans the rule, [Range] and [EnumDataType] neither.
         var never = ruleList.Where(r => r.ValidationNever).Select(r => r.RuleId).ToHashSet(StringComparer.Ordinal);
         _allRules = allRules.Where(r => !never.Contains(r))
             .SelectMany(r =>
             {
-                var list = new List<string>(3) { r };
+                var list = new List<string>(4) { r };
                 if (dirRules.Contains(r)) list.Add(SinkFinder.DotDotRule(r));
                 if (volRules.Contains(r)) list.Add(SinkFinder.VolumeRule(r));
+                if (ruleEncodings.TryGetValue(r, out var encs))
+                    foreach (var k in encs) list.Add(SinkFinder.EncodingRule(r, k));
                 return list;
             })
             .ToArray();
@@ -235,13 +247,16 @@ internal sealed class ModelValidation
         if (RegexAlphabet.Of(pattern) is not { } alphabet) return Array.Empty<string>();
         var allowsDot = alphabet['.'];
         var allowsColon = alphabet[':'];
+        var allowsPercent = alphabet['%'];
         var clean = new List<string>();
-        foreach (var (rule, set, hasDirectory, hasVolume) in _rules)
+        foreach (var (rule, set, hasDirectory, hasVolume, encodings) in _rules)
         {
             if (RegexAlphabet.Intersects(alphabet, Metacharacters.GetValue(set, RegexAlphabet.Materialize))) continue;
             clean.Add(rule);
             if (hasDirectory && !allowsDot) clean.Add(SinkFinder.DotDotRule(rule));
             if (hasVolume && !allowsColon) clean.Add(SinkFinder.VolumeRule(rule));
+            foreach (var k in encodings)
+                if (k != "url" || !allowsPercent) clean.Add(SinkFinder.EncodingRule(rule, k));
         }
         return clean;
     }

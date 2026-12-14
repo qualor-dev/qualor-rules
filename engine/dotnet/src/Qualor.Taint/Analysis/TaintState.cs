@@ -106,7 +106,7 @@ internal sealed class Trail
 internal sealed class Label
 {
     public Label(int owner, int slot, ImmutableHashSet<string> cleanFor, Trail path, bool viaKey = false, ImmutableArray<Witness> alternatives = default,
-        bool keyDerived = false, bool dropsKeyDerived = false)
+        bool keyDerived = false, bool dropsKeyDerived = false, ImmutableHashSet<string>? undoes = null, ImmutableHashSet<string>? reset = null)
     {
         DropsKeyDerived = dropsKeyDerived;
         Owner = owner;
@@ -116,13 +116,21 @@ internal sealed class Label
         ViaKey = viaKey;
         KeyDerived = keyDerived || viaKey;
         Alternatives = alternatives.IsDefault ? ImmutableArray<Witness>.Empty : alternatives;
+        Undoes = undoes ?? ImmutableHashSet<string>.Empty;
+        Reset = reset ?? ImmutableHashSet<string>.Empty;
     }
 
     /// The label's paths of different cleanliness, best first (see the type's documentation).
     public ImmutableArray<Witness> Alternatives { get; }
 
     /// Every path with its cleanliness: the alternatives, or Path with CleanFor.
-    public ImmutableArray<Witness> AllPaths => Alternatives.IsEmpty ? ImmutableArray.Create(new Witness(null, Path, CleanFor)) : Alternatives;
+    public ImmutableArray<Witness> AllPaths => Alternatives.IsEmpty ? ImmutableArray.Create(new Witness(null, Path, CleanFor, Undoes, Reset)) : Alternatives;
+
+    /// Encodings undone on a path from this parameter before any sanitizer cleaned their rule (`\u0001enc:<kind>:<rule>`).
+    public ImmutableHashSet<string> Undoes { get; }
+
+    /// Rule ids whose earlier encodings were undone and then re-cleaned by an encoding sanitizer along a path from this parameter.
+    public ImmutableHashSet<string> Reset { get; }
 
     /// The rules no high path of the label is a path for (the intersection of its high paths' CleanFor); null when no
     /// path is high. Part of the lattice (TaintValue.SameLabels), as TaintValue.HighClean is for request data.
@@ -148,21 +156,61 @@ internal sealed class Label
         return best ?? Path;
     }
 
+    /// The Undoes and Reset carried along paths of this label that can reach a sink for `rule`.
+    public (ImmutableHashSet<string> Undoes, ImmutableHashSet<string> Reset) EffectsFor(string rule)
+    {
+        if (Alternatives.IsEmpty) return (Undoes, Reset);
+        var u = ImmutableHashSet<string>.Empty;
+        var r = ImmutableHashSet<string>.Empty;
+        foreach (var w in Alternatives)
+        {
+            if (w.CleanFor.Contains(rule)) continue;
+            if (w.Undoes is { IsEmpty: false } wu) u = u.IsEmpty ? wu : u.Union(wu);
+            if (w.Reset is { IsEmpty: false } wr) r = r.IsEmpty ? wr : r.Union(wr);
+        }
+        return (u, r);
+    }
+
     /// This label with each path mapped by `map` (its cleanliness unchanged); `cleanFor` the label's new CleanFor.
     public Label Map(Func<Trail, Trail> map, ImmutableHashSet<string>? cleanFor = null, bool? viaKey = null, bool? keyDerived = null,
         bool? dropsKeyDerived = null)
     {
         var alternatives = Alternatives.IsEmpty ? Alternatives : Alternatives.Select(w => w with { Path = map(w.Path) }).ToImmutableArray();
         return new Label(Owner, Slot, cleanFor ?? CleanFor, alternatives.IsEmpty ? map(Path) : alternatives[0].Path, viaKey ?? ViaKey, alternatives,
-            keyDerived ?? KeyDerived, dropsKeyDerived ?? DropsKeyDerived);
+            keyDerived ?? KeyDerived, dropsKeyDerived ?? DropsKeyDerived, Undoes, Reset);
     }
 
-    /// This label cleaned for `rules` (each path too).
+    /// This label cleaned permanently for `rules` (each path too; matching pending Undoes and Reset cleared).
     public Label Cleaned(IReadOnlyCollection<string> rules)
     {
+        var undoes = Undoes.IsEmpty ? Undoes : Undoes.Where(u => !rules.Contains(SinkFinder.ReportedRule(u))).ToImmutableHashSet(StringComparer.Ordinal);
+        var reset = Reset.IsEmpty ? Reset : Reset.Where(r => !rules.Contains(r)).ToImmutableHashSet(StringComparer.Ordinal);
         var alternatives = Alternatives.IsEmpty ? Alternatives
-            : Alternatives.Select(w => rules.All(w.CleanFor.Contains) ? w : w with { CleanFor = w.CleanFor.Union(rules) }).ToImmutableArray();
-        return new Label(Owner, Slot, CleanFor.Union(rules), Path, ViaKey, alternatives, KeyDerived, DropsKeyDerived);
+            : Alternatives.Select(w => w with
+            {
+                CleanFor = rules.All(w.CleanFor.Contains) ? w.CleanFor : w.CleanFor.Union(rules),
+                Undoes = w.Undoes is { IsEmpty: false } wu ? wu.Where(u => !rules.Contains(SinkFinder.ReportedRule(u))).ToImmutableHashSet(StringComparer.Ordinal) : null,
+                Reset = w.Reset is { IsEmpty: false } wr ? wr.Where(r => !rules.Contains(r)).ToImmutableHashSet(StringComparer.Ordinal) : null,
+            }).ToImmutableArray();
+        return new Label(Owner, Slot, CleanFor.Union(rules), Path, ViaKey, alternatives, KeyDerived, DropsKeyDerived, undoes, reset);
+    }
+
+    /// This label with each path transformed by `transform`, re-computing CleanFor, Undoes, Reset and Alternatives.
+    public Label TransformPaths(Func<Witness, Witness> transform)
+    {
+        var updated = AllPaths.Select(transform).ToImmutableArray();
+        var (merged, _) = TaintValue.Merge(updated, ImmutableArray<Witness>.Empty);
+        var cf = merged[0].CleanFor;
+        var u = merged[0].UndoesSet;
+        var r = merged[0].ResetSet;
+        for (var i = 1; i < merged.Length; i++)
+        {
+            cf = cf.Count == 0 || merged[i].CleanFor.Count == 0 ? ImmutableHashSet<string>.Empty : cf.Intersect(merged[i].CleanFor);
+            if (!merged[i].UndoesSet.IsEmpty) u = u.Union(merged[i].UndoesSet);
+            if (!merged[i].ResetSet.IsEmpty) r = r.Union(merged[i].ResetSet);
+        }
+        return new Label(Owner, Slot, cf, merged[0].Path, ViaKey, merged.Length > 1 ? merged : ImmutableArray<Witness>.Empty,
+            KeyDerived, DropsKeyDerived, u, r);
     }
 
     /// The parameter reaches the value only as the key of a lookup whose element is typed by a type parameter (fix round
@@ -225,7 +273,12 @@ internal sealed class Label
 /// at most MaxWitnesses, plus those that keep a witness, and a high one, for every rule some witness had one for. Every
 /// narrowing (Within, a heap read or write) drops the witnesses whose scope it leaves, so a reported path
 /// (WitnessFor(reach, rule)) starts in a request that reaches the sink and is not cleaned for the finding's rule.
-internal readonly record struct Witness(Reach? Scope, Trail Path, ImmutableHashSet<string> CleanFor);
+internal readonly record struct Witness(Reach? Scope, Trail Path, ImmutableHashSet<string> CleanFor, ImmutableHashSet<string>? Undoes = null, ImmutableHashSet<string>? Reset = null)
+{
+    public ImmutableHashSet<string> UndoesSet => Undoes ?? ImmutableHashSet<string>.Empty;
+
+    public ImmutableHashSet<string> ResetSet => Reset ?? ImmutableHashSet<string>.Empty;
+}
 
 internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFor, Trail Path)
 {
@@ -389,12 +442,15 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
     /// unscoped ones first when `unscopedFirst`), at most MaxWitnesses plus those that keep, for every rule, a witness
     /// and a high witness the full list has for it (so HighClean and the per-rule choice survive the bound).
     /// Dropped: whether the bound dropped a witness.
-    private static (ImmutableArray<Witness> Witnesses, bool Dropped) Merge(IEnumerable<Witness> a, IEnumerable<Witness> b, bool unscopedFirst = false)
+    internal static (ImmutableArray<Witness> Witnesses, bool Dropped) Merge(IEnumerable<Witness> a, IEnumerable<Witness> b, bool unscopedFirst = false)
     {
         var all = new List<Witness>();
         foreach (var w in a.Concat(b))
         {
-            var i = all.FindIndex(x => Equals(x.Scope, w.Scope) && (ReferenceEquals(x.CleanFor, w.CleanFor) || x.CleanFor.SetEquals(w.CleanFor)));
+            var i = all.FindIndex(x => Equals(x.Scope, w.Scope)
+                && (ReferenceEquals(x.CleanFor, w.CleanFor) || x.CleanFor.SetEquals(w.CleanFor))
+                && (ReferenceEquals(x.Undoes, w.Undoes) || x.UndoesSet.SetEquals(w.UndoesSet))
+                && (ReferenceEquals(x.Reset, w.Reset) || x.ResetSet.SetEquals(w.ResetSet)));
             if (i < 0) all.Add(w);
             else if (Trail.Better(w.Path, all[i].Path)) all[i] = w;
         }
@@ -402,13 +458,50 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
         all.Sort((x, y) =>
             unscopedFirst && (x.Scope == null) != (y.Scope == null) ? (x.Scope == null ? -1 : 1)
             : Trail.Order(x.Path, y.Path) is var o && o != 0 ? o
-            : string.CompareOrdinal(CleanKey(x.CleanFor), CleanKey(y.CleanFor)));
+            : string.CompareOrdinal(CleanKey(x.CleanFor), CleanKey(y.CleanFor)) is var co && co != 0 ? co
+            : string.CompareOrdinal(CleanKey(x.UndoesSet), CleanKey(y.UndoesSet)) is var uo && uo != 0 ? uo
+            : string.CompareOrdinal(CleanKey(x.ResetSet), CleanKey(y.ResetSet)));
         if (all.Count <= MaxWitnesses) return (all.ToImmutableArray(), false);
         var kept = all.Take(MaxWitnesses).ToList();
         Cover(all, kept, high: true);
         Cover(all, kept, high: false);
+        if (all.Any(w => !w.UndoesSet.IsEmpty || !w.ResetSet.IsEmpty))
+        {
+            CoverEffects(all, kept, high: true);
+            CoverEffects(all, kept, high: false);
+        }
         kept.Sort((x, y) => all.IndexOf(x).CompareTo(all.IndexOf(y)));
         return (kept.ToImmutableArray(), kept.Count < all.Count);
+    }
+
+    private static void CoverEffects(List<Witness> all, List<Witness> kept, bool high)
+    {
+        var needUndoes = new HashSet<string>(StringComparer.Ordinal);
+        var needReset = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var w in all)
+        {
+            if (high && w.Path.Medium) continue;
+            needUndoes.UnionWith(w.UndoesSet);
+            needReset.UnionWith(w.ResetSet);
+        }
+        foreach (var w in kept)
+        {
+            if (high && w.Path.Medium) continue;
+            needUndoes.ExceptWith(w.UndoesSet);
+            needReset.ExceptWith(w.ResetSet);
+        }
+        if (needUndoes.Count == 0 && needReset.Count == 0) return;
+        foreach (var w in all)
+        {
+            if (needUndoes.Count == 0 && needReset.Count == 0) return;
+            if ((high && w.Path.Medium) || kept.Contains(w)) continue;
+            if (needUndoes.Overlaps(w.UndoesSet) || needReset.Overlaps(w.ResetSet))
+            {
+                kept.Add(w);
+                needUndoes.ExceptWith(w.UndoesSet);
+                needReset.ExceptWith(w.ResetSet);
+            }
+        }
     }
 
     /// Adds to `kept`, in `all`'s order, witnesses of `all` until every rule some witness of `all` (a high one, when
@@ -446,7 +539,10 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
         if (a.IsDefaultOrEmpty || b.IsDefaultOrEmpty) return a.IsDefaultOrEmpty && b.IsDefaultOrEmpty;
         if (a.Length != b.Length) return false;
         for (var i = 0; i < a.Length; i++)
-            if (!ReferenceEquals(a[i].Path, b[i].Path) || !Equals(a[i].Scope, b[i].Scope) || !ReferenceEquals(a[i].CleanFor, b[i].CleanFor)) return false;
+            if (!ReferenceEquals(a[i].Path, b[i].Path) || !Equals(a[i].Scope, b[i].Scope)
+                || !(ReferenceEquals(a[i].CleanFor, b[i].CleanFor) || a[i].CleanFor.SetEquals(b[i].CleanFor))
+                || !(ReferenceEquals(a[i].Undoes, b[i].Undoes) || a[i].UndoesSet.SetEquals(b[i].UndoesSet))
+                || !(ReferenceEquals(a[i].Reset, b[i].Reset) || a[i].ResetSet.SetEquals(b[i].ResetSet))) return false;
         return true;
     }
 
@@ -646,13 +742,15 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
                 var x = a[i++];
                 var y = b[j++];
                 var cf = x.CleanFor.Count == 0 || y.CleanFor.Count == 0 ? ImmutableHashSet<string>.Empty : x.CleanFor.Intersect(y.CleanFor);
+                var undoes = x.Undoes.Count == 0 ? y.Undoes : y.Undoes.Count == 0 ? x.Undoes : x.Undoes.Union(y.Undoes);
+                var reset = x.Reset.Count == 0 ? y.Reset : y.Reset.Count == 0 ? x.Reset : x.Reset.Union(y.Reset);
                 var viaKey = x.ViaKey && y.ViaKey;
                 var keyDerived = x.KeyDerived && y.KeyDerived;
                 var dropsKeyDerived = x.DropsKeyDerived && y.DropsKeyDerived;
                 // Paths of one cleanliness: the better one; else both sides' paths, each with its cleanliness (RR1).
                 Trail p;
                 var alternatives = ImmutableArray<Witness>.Empty;
-                if (x.Alternatives.IsEmpty && y.Alternatives.IsEmpty && x.CleanFor.SetEquals(y.CleanFor))
+                if (x.Alternatives.IsEmpty && y.Alternatives.IsEmpty && x.CleanFor.SetEquals(y.CleanFor) && x.Undoes.SetEquals(y.Undoes) && x.Reset.SetEquals(y.Reset))
                 {
                     p = Trail.Better(y.Path, x.Path) ? y.Path : x.Path;
                 }
@@ -664,10 +762,12 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
                     p = merged[0].Path;
                     if (merged.Length > 1) alternatives = merged;
                 }
-                if (cf.Count != x.CleanFor.Count || !ReferenceEquals(p, x.Path) || viaKey != x.ViaKey || keyDerived != x.KeyDerived
+                if (cf.Count != x.CleanFor.Count || undoes.Count != x.Undoes.Count || reset.Count != x.Reset.Count
+                    || !ReferenceEquals(p, x.Path) || viaKey != x.ViaKey || keyDerived != x.KeyDerived
                     || dropsKeyDerived != x.DropsKeyDerived || !SameWitnesses(alternatives, x.Alternatives))
                 {
-                    result.Add(new Label(x.Owner, x.Slot, cf.Count == x.CleanFor.Count ? x.CleanFor : cf, p, viaKey, alternatives, keyDerived, dropsKeyDerived));
+                    result.Add(new Label(x.Owner, x.Slot, cf.Count == x.CleanFor.Count ? x.CleanFor : cf, p, viaKey, alternatives, keyDerived, dropsKeyDerived,
+                        undoes.Count == x.Undoes.Count ? x.Undoes : undoes, reset.Count == x.Reset.Count ? x.Reset : reset));
                     changed = true;
                 }
                 else
@@ -698,7 +798,8 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
         {
             var x = Labels[k];
             var y = other.Labels[k];
-            if (x.Owner != y.Owner || x.Slot != y.Slot || x.ViaKey != y.ViaKey || x.KeyDerived != y.KeyDerived || x.DropsKeyDerived != y.DropsKeyDerived || x.Path.Medium != y.Path.Medium || !x.CleanFor.SetEquals(y.CleanFor)) return false;
+            if (x.Owner != y.Owner || x.Slot != y.Slot || x.ViaKey != y.ViaKey || x.KeyDerived != y.KeyDerived || x.DropsKeyDerived != y.DropsKeyDerived
+                || x.Path.Medium != y.Path.Medium || !x.CleanFor.SetEquals(y.CleanFor) || !x.Undoes.SetEquals(y.Undoes) || !x.Reset.SetEquals(y.Reset)) return false;
             // A rule's path that turned high is a change (fix round 3 of Task 28, RM1), as for request data (SameHigh).
             var hx = x.HighClean;
             var hy = y.HighClean;
@@ -719,11 +820,11 @@ internal sealed record TaintValue(bool Request, ImmutableHashSet<string> CleanFo
             if (!Witnesses.IsDefaultOrEmpty)
                 value = value with { Witnesses = Witnesses.Select(w => rules.All(w.CleanFor.Contains) ? w : w with { CleanFor = w.CleanFor.Union(rules) }).ToImmutableArray() };
         }
-        if (Labels.Length > 0 && Labels.Any(l => !rules.All(l.CleanFor.Contains)))
+        if (Labels.Length > 0 && Labels.Any(l => !rules.All(l.CleanFor.Contains) || !l.Undoes.IsEmpty || !l.Reset.IsEmpty))
         {
             value = value with
             {
-                Labels = Labels.Select(l => rules.All(l.CleanFor.Contains) ? l : l.Cleaned(rules)).ToImmutableArray(),
+                Labels = Labels.Select(l => rules.All(l.CleanFor.Contains) && l.Undoes.IsEmpty && l.Reset.IsEmpty ? l : l.Cleaned(rules)).ToImmutableArray(),
             };
         }
         return value;

@@ -672,6 +672,76 @@ public sealed class ModelLoaderTests : TempDirs
         Assert.Contains("segment-only", sanEx.Message);
     }
 
+    [Fact]
+    public void Encoding_sanitizers_and_decoders_are_read_and_validated()
+    {
+        var validDir = WriteModels(("xss.yml", """
+            rule: csharp.xss
+            kind: taint
+            sinks:
+              - method: Microsoft.AspNetCore.Mvc.ControllerBase.Content
+                args: [0]
+            sanitizers:
+              - method: System.Text.Encodings.Web.TextEncoder.Encode
+                receiver-type: System.Text.Encodings.Web.UrlEncoder
+                encoding: url
+                clears: [html]
+            decoders:
+              - method: System.Net.WebUtility.UrlDecode
+                undoes: [url]
+            """));
+        var rule = ModelLoader.Load(validDir).Rules.Single(r => r.RuleId == "csharp.xss");
+        var es = Assert.Single(rule.EncodingSanitizers);
+        Assert.Equal("url", es.Encoding);
+        Assert.Equal(new[] { "html" }, es.Clears);
+        Assert.Equal("System.Text.Encodings.Web.UrlEncoder", es.ReceiverType);
+        var dec = Assert.Single(rule.Decoders);
+        Assert.Equal(new[] { "url" }, dec.Undoes);
+
+        var badClearsDir = WriteModels(("xss.yml", """
+            rule: csharp.xss
+            kind: taint
+            sinks:
+              - method: Microsoft.AspNetCore.Mvc.ControllerBase.Content
+                args: [0]
+            sanitizers:
+              - method: System.Net.WebUtility.HtmlEncode
+                clears: [html]
+            """));
+        var clearsEx = Assert.Throws<ModelException>(() => ModelLoader.Load(badClearsDir));
+        Assert.Equal(8, clearsEx.Line);
+        Assert.Contains("clears", clearsEx.Message);
+
+        var selfClearsDir = WriteModels(("xss.yml", """
+            rule: csharp.xss
+            kind: taint
+            sinks:
+              - method: Microsoft.AspNetCore.Mvc.ControllerBase.Content
+                args: [0]
+            sanitizers:
+              - method: System.Net.WebUtility.HtmlEncode
+                encoding: html
+                clears: [html]
+            """));
+        var selfEx = Assert.Throws<ModelException>(() => ModelLoader.Load(selfClearsDir));
+        Assert.Equal(9, selfEx.Line);
+        Assert.Contains("html", selfEx.Message);
+
+        var badDecoderDir = WriteModels(("xss.yml", """
+            rule: csharp.xss
+            kind: taint
+            sinks:
+              - method: Microsoft.AspNetCore.Mvc.ControllerBase.Content
+                args: [0]
+            decoders:
+              - method: System.Net.WebUtility.UrlDecode
+                undoes: []
+            """));
+        var decEx = Assert.Throws<ModelException>(() => ModelLoader.Load(badDecoderDir));
+        Assert.Equal(8, decEx.Line);
+        Assert.Contains("undoes", decEx.Message);
+    }
+
     /// A copy of the shipped models with the given files written over (or added).
     private string WriteModels(params (string Name, string Text)[] files)
     {

@@ -333,8 +333,8 @@ internal sealed class SummaryComputer
             var (sinks, calls, heap) = body.Summary.EffectsOf(key.Slot, body.Id);
             foreach (var e in sinks)
             {
-                // The label's lookup-key marks, as a call site's substitution applies them (final review I1).
-                var marked = e.Marks.Apply(value);
+                // The label's lookup-key marks and decoded encoding effects, as a call site's substitution applies them.
+                var marked = _ctx.Sinks.ApplyEncodedEffects(e.Marks.Apply(value), e.Undoes, e.Reset);
                 if (!marked.TaintedFor(e.RuleId)) continue;
                 // The witness for the rule is chosen after the callee's steps are added: Extend makes the first witness
                 // the value's path again, which would drop the choice (Task 35, witness defect W1).
@@ -342,10 +342,11 @@ internal sealed class SummaryComputer
             }
             foreach (var (location, symbolic) in heap)
             {
-                var written = BodySummary.Through(symbolic, body.Id, key.Slot, value);
+                var written = BodySummary.Through(symbolic, body.Id, key.Slot, value, _ctx.Sinks);
                 if (written.Request) _heap.Write(location, written, _entries.WriteReach(body));
             }
-            foreach (var c in calls) Seed(c.Callee, c.CalleeSlot, c.Marks.Apply(value.Extend(c.Path).CleanedFor(c.CleanFor)));
+            foreach (var c in calls)
+                Seed(c.Callee, c.CalleeSlot, c.Marks.Apply(_ctx.Sinks.ApplyEncodedEffects(value, c.Undoes, c.Reset).Extend(c.Path).CleanedFor(c.CleanFor)));
         }
     }
 
@@ -832,14 +833,16 @@ internal sealed class SummaryComputer
             if (value.Request) _computer.Seed(callee, slot, value);
             foreach (var l in value.Labels)
                 if (Keeps(l.Owner))
-                    // One edge per path of the label, with its cleanliness (fix round 3 of Task 28, RR2).
-                    foreach (var w in l.AllPaths) _computer.Builder(l.Owner).AddCall(l.Slot, callee, slot, w.CleanFor, w.Path, KeyMarks.Of(l));
+                    // One edge per path of the label, with its cleanliness and encoding effects.
+                    foreach (var w in l.AllPaths) _computer.Builder(l.Owner).AddCall(l.Slot, callee, slot, w.CleanFor, w.Path, KeyMarks.Of(l), w.UndoesSet, w.ResetSet);
         }
 
         public void RecordSink(Label label, string rule, SyntaxNode site, ISymbol member)
         {
-            // The label's path for this rule (RR1): the best one not cleaned for it.
-            if (Keeps(label.Owner)) _computer.Builder(label.Owner).AddSink(label.Slot, rule, site, member, label.PathFor(rule), KeyMarks.Of(label));
+            // The label's path and encoding effects for this rule.
+            if (!Keeps(label.Owner)) return;
+            var (undoes, reset) = label.EffectsFor(rule);
+            _computer.Builder(label.Owner).AddSink(label.Slot, rule, site, member, label.PathFor(rule), KeyMarks.Of(label), undoes, reset);
         }
 
         /// Something is written into the receiver object (`this._f = v`, `this.P = v`, a collection write into a field).

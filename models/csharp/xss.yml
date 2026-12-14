@@ -176,22 +176,40 @@ sanitizers:
   - method: System.Convert.ToInt64
   - method: System.Enum.Parse
   - allow-list: literal-tables
-  # HTML encoding: an HtmlEncoder (Default, Create(...) or injected) and the HtmlEncode helpers; URL encoding (a
-  # UrlEncoder, Uri.EscapeDataString, WebUtility.UrlEncode) percent-encodes ' " < > & too, so the value cannot leave an
-  # attribute or start a tag. Only the returned value is clean.
-  # Difference: HtmlEncoder.Encode and UrlEncoder.Encode are TextEncoder.Encode (declared there); the engine names
-  # that member, so JavaScriptEncoder.Encode, which escapes the same characters, is a sanitizer too.
+  # HTML encoding: an HtmlEncoder (Default, Create(...) or injected) and the HtmlEncode helpers (`encoding: html`); URL
+  # encoding (a UrlEncoder, Uri.EscapeDataString, WebUtility.UrlEncode) percent-encodes ' " < > & too (`encoding: url`,
+  # `clears: [html]` because `%` encodes `&`, so a later HtmlDecode cannot reconstruct HTML markup). JavaScriptEncoder
+  # escapes the HTML syntax characters without an undo decoder here.
   - method: System.Text.Encodings.Web.TextEncoder.Encode
+    receiver-type: System.Text.Encodings.Web.HtmlEncoder
+    encoding: html
+  - method: System.Text.Encodings.Web.TextEncoder.Encode
+    receiver-type: System.Text.Encodings.Web.UrlEncoder
+    encoding: url
+    clears: [html]
+  - method: System.Text.Encodings.Web.TextEncoder.Encode
+    receiver-type: System.Text.Encodings.Web.JavaScriptEncoder
   - method: System.Net.WebUtility.HtmlEncode
+    encoding: html
   - method: System.Web.HttpUtility.HtmlEncode
+    encoding: html
   - method: System.Web.Security.AntiXss.AntiXssEncoder.HtmlEncode
+    encoding: html
   - method: System.Web.HttpServerUtility.HtmlEncode
+    encoding: html
   - method: System.Web.HttpServerUtilityBase.HtmlEncode
+    encoding: html
   - method: System.Net.WebUtility.UrlEncode
+    encoding: url
+    clears: [html]
   - method: System.Uri.EscapeDataString
+    encoding: url
+    clears: [html]
   # A view's `Html.Encode(value)` returns the value HTML-encoded (IHtmlHelper.Encode, classic HtmlHelper.Encode).
   - method: Microsoft.AspNetCore.Mvc.Rendering.IHtmlHelper.Encode
+    encoding: html
   - method: System.Web.Mvc.HtmlHelper.Encode
+    encoding: html
   # The request's Path and PathBase are PathString values, whose text is escaped for a URI: '<', '>', '"' and spaces
   # are percent-encoded, so it cannot open a tag or leave text or a double-quoted attribute value. That text is what
   # its ToString() and ToUriComponent() return and what its implicit conversion to string gives (also when a
@@ -228,6 +246,31 @@ sanitizers:
   - method: System.Collections.Generic.IDictionary`2.TryGetValue
     receiver-type: Microsoft.AspNetCore.Http.IHeaderDictionary
     key-is: Microsoft.Net.Http.Headers.HeaderNames.Host
+# Decoders (`decoders:`): decoding an encoded value restores taint when the encoder did not clear that encoding.
+# UrlDecode undoes `url` (and exposes `%` left untouched by HTML encoders, so it restores taint from `encoding: html`
+# too unless `clears: [html]`/`encoding: url` or a permanent sanitizer ran); HtmlDecode undoes `html` only (it keeps
+# `UrlEncode`/`EscapeDataString` clean).
+# Differences: OpenGrep checks inline decoder calls around an encoder per expression and misses decode-of-encode via
+# locals or helper methods; the engine follows encodings across locals, branches and calls.
+decoders:
+  - method: System.Net.WebUtility.UrlDecode
+    undoes: [url]
+  - method: System.Web.HttpUtility.UrlDecode
+    undoes: [url]
+  - method: System.Uri.UnescapeDataString
+    undoes: [url]
+  - method: System.Web.HttpServerUtility.UrlDecode
+    undoes: [url]
+  - method: System.Web.HttpServerUtilityBase.UrlDecode
+    undoes: [url]
+  - method: System.Net.WebUtility.HtmlDecode
+    undoes: [html]
+  - method: System.Web.HttpUtility.HtmlDecode
+    undoes: [html]
+  - method: System.Web.HttpServerUtility.HtmlDecode
+    undoes: [html]
+  - method: System.Web.HttpServerUtilityBase.HtmlDecode
+    undoes: [html]
 guards: []
 
 # Model validation (Task 31, decision R-12; models/README.md "Model validation"): what ends or opens markup, an

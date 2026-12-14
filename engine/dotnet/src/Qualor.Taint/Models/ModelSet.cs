@@ -334,7 +334,22 @@ public sealed record RuleModel(
     /// Subset of `Sanitizers` marked `segment-only: true` (`Path.GetFileName`, `Path.GetFileNameWithoutExtension`):
     /// these leave `"."` and `".."` untouched, so they clean file sinks but not `Directory` sinks.
     public IReadOnlyList<MemberPattern> SegmentSanitizers { get; init; } = Array.Empty<MemberPattern>();
+
+    /// Method sanitizers with `encoding:` (plus optional `clears:` and `receiver-type:`): they clean the base rule and
+    /// any cleared encoding kinds while leaving their own encoding kind open to matching `decoders:`.
+    public IReadOnlyList<EncodingSanitizer> EncodingSanitizers { get; init; } = Array.Empty<EncodingSanitizer>();
+
+    /// Decoders (`decoders:`): methods whose `undoes:` encoding kinds restore taint when the value was only cleaned by
+    /// an encoding that did not clear those kinds.
+    public IReadOnlyList<DecoderModel> Decoders { get; init; } = Array.Empty<DecoderModel>();
 }
+
+/// A method sanitizer tagged with an encoding kind (`encoding: html`, optional `clears: [url]`, optional `receiver-type:`).
+public sealed record EncodingSanitizer(MemberPattern Member, string Encoding, IReadOnlyList<string> Clears, string? ReceiverType = null);
+
+/// A decoder method (`decoders:`): calling Member undoes any encoding whose kind is in Undoes (unless permanently cleaned
+/// or cleared by another encoder).
+public sealed record DecoderModel(MemberPattern Member, IReadOnlyList<string> Undoes);
 
 /// A keyed-read sanitizer: the read of Member (an indexer), or the `out` values of a call of Member (a method such as
 /// TryGetValue), whose argument 0 is a constant matching Matches or reads the field or property Is.

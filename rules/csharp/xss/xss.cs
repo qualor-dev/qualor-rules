@@ -1,4 +1,4 @@
-using System.Net;
+// No `using System.Net;`: the short `WebUtility.*` and qualified `System.Net.WebUtility.*` are tested apart.
 using System.Net.Mime;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
@@ -522,5 +522,114 @@ public class NullConditionalXssController : ControllerBase
         // todoruleid: csharp.xss
         var page = Content("<p>" + q + "</p>", "text/html");
         return Ok(new { checkedValue, page });
+    }
+}
+
+[ApiController]
+[Route("api/decode-of-encode")]
+public class DecodeOfEncodeController : ControllerBase
+{
+    private readonly HtmlEncoder _encoder;
+    private readonly UrlEncoder _urlEncoder;
+
+    public DecodeOfEncodeController(HtmlEncoder encoder, UrlEncoder urlEncoder)
+    {
+        _encoder = encoder;
+        _urlEncoder = urlEncoder;
+    }
+
+    [HttpGet("inline")]
+    public IActionResult Inline(string q, bool flag)
+    {
+        // ruleid: csharp.xss
+        var u1 = Content("<p>" + WebUtility.UrlDecode(WebUtility.UrlEncode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u2 = Content("<p>" + System.Net.WebUtility.UrlDecode(UrlEncoder.Default.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u3 = Content("<p>" + HttpUtility.UrlDecode(WebUtility.UrlEncode(q), System.Text.Encoding.UTF8) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u4 = Content("<p>" + System.Web.HttpUtility.UrlDecode(UrlEncoder.Create(UnicodeRanges.BasicLatin).Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u5 = Content("<p>" + Uri.UnescapeDataString(Uri.EscapeDataString(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u6 = Content("<p>" + System.Uri.UnescapeDataString(_urlEncoder.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u7 = Content("<p>" + WebUtility.HtmlDecode(WebUtility.HtmlEncode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u8 = Content("<p>" + System.Net.WebUtility.HtmlDecode(HtmlEncoder.Default.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u9 = Content("<p>" + HttpUtility.HtmlDecode(HttpUtility.HtmlEncode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u10 = Content("<p>" + System.Web.HttpUtility.HtmlDecode(_encoder.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u11 = Content("<p>" + WebUtility.UrlDecode(WebUtility.HtmlEncode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u12 = Content("<p>" + System.Net.WebUtility.UrlDecode(HtmlEncoder.Default.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u13 = Content("<p>" + HttpUtility.UrlDecode(HttpUtility.HtmlEncode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u14 = Content("<p>" + System.Web.HttpUtility.UrlDecode(_encoder.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u15 = Content("<p>" + Uri.UnescapeDataString(WebUtility.HtmlEncode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u16 = Content("<p>" + System.Uri.UnescapeDataString(HtmlEncoder.Default.Encode(q)) + "</p>", "text/html");
+        // ruleid: csharp.xss
+        var u17 = Content("<p>" + WebUtility.UrlDecode(flag ? WebUtility.UrlEncode(q) : "x") + "</p>", "text/html");
+        return Ok(new { u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15, u16, u17 });
+    }
+
+    [HttpGet("safe")]
+    public IActionResult Safe(string q)
+    {
+        // ok: csharp.xss
+        var s1 = Content("<p>" + WebUtility.UrlEncode(q) + "</p>", "text/html");
+        // ok: csharp.xss
+        var s2 = Content("<p>" + WebUtility.UrlDecode("safe-const") + "</p>", "text/html");
+        // ok: csharp.xss
+        var s3 = Content("<p>" + WebUtility.HtmlDecode("safe-const") + "</p>", "text/html");
+        // ok: csharp.xss
+        var s4 = Content("<p>" + WebUtility.HtmlDecode(WebUtility.UrlEncode(q)) + "</p>", "text/html");
+        // ok: csharp.xss
+        var s5 = Content("<p>" + WebUtility.HtmlEncode(WebUtility.UrlDecode(WebUtility.UrlEncode(q))) + "</p>", "text/html");
+        // ok: csharp.xss
+        var s6 = Content("<p>" + WebUtility.HtmlDecode(WebUtility.UrlEncode(WebUtility.HtmlEncode(q))) + "</p>", "text/html");
+        // ok: csharp.xss
+        var s7 = Content("<p>" + WebUtility.HtmlEncode(q) + WebUtility.UrlDecode("a") + "</p>", "text/html");
+        // ok: csharp.xss
+        var s8 = Content("<p>" + HtmlEncoder.Default.Encode(WebUtility.UrlDecode(q)) + "</p>", "text/html");
+        return Ok(new { s1, s2, s3, s4, s5, s6, s7, s8 });
+    }
+
+    // OpenGrep tracks UrlEncode/HtmlEncode sanitizers per expression and misses decode-of-encode through a local (Known limit).
+    [HttpGet("local-decode")]
+    public IActionResult LocalDecode(string q)
+    {
+        var encUrl = WebUtility.UrlEncode(q);
+        var decUrl = WebUtility.UrlDecode(encUrl);
+        // todoruleid: csharp.xss
+        var r1 = Content("<p>" + decUrl + "</p>", "text/html");
+
+        var encHtml = WebUtility.HtmlEncode(q);
+        var decHtml = WebUtility.HtmlDecode(encHtml);
+        // todoruleid: csharp.xss
+        var r2 = Content("<p>" + decHtml + "</p>", "text/html");
+
+        var encHtmlForUrl = WebUtility.HtmlEncode(q);
+        var decUrlFromHtml = WebUtility.UrlDecode(encHtmlForUrl);
+        // todoruleid: csharp.xss
+        var r3 = Content("<p>" + decUrlFromHtml + "</p>", "text/html");
+
+        var safeEnc = WebUtility.UrlEncode(q);
+        var safeDec = WebUtility.HtmlDecode(safeEnc);
+        // ok: csharp.xss
+        var s1 = Content("<p>" + safeDec + "</p>", "text/html");
+
+        var encRe = WebUtility.UrlEncode(q);
+        var decRe = WebUtility.UrlDecode(encRe);
+        var reSafe = WebUtility.HtmlEncode(decRe);
+        // ok: csharp.xss
+        var s2 = Content("<p>" + reSafe + "</p>", "text/html");
+
+        return Ok(new { r1, r2, r3, s1, s2 });
     }
 }
