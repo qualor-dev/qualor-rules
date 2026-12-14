@@ -658,7 +658,7 @@ rules:
                   - pattern: $X
       # (End of the shared C# sanitizers; the items below are this rule's own.)
       # LDAP filter encoding: Encoder.LdapFilterEncode, the AntiXSS encoder the OWASP LDAP Injection
-      # Prevention Cheat Sheet names (its "Safe C Sharp .NET Example"), writes '*', '(', ')', '\'
+      # Prevention Cheat Sheet names (its "Safe C Sharp .NET TBA Example"), writes '*', '(', ')', '\'
       # and NUL as a backslash and two hex digits, as RFC 4515 section 3 requires. Exact: only the
       # value it returns is clean; a sink or a source written inside its argument is still checked.
       - patterns:
