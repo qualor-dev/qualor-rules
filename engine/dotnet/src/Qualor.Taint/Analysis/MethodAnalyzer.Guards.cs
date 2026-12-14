@@ -69,10 +69,10 @@ internal sealed partial class MethodAnalyzer
                 break;
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } equality:
             {
-                // `ModelState.IsValid == false` (Task 31): the check's own outcome.
-                if (ValidityOutcome(equality, outcome, out var check) is { } validity)
+                // Built-in `b == c` or `b != c` (`ModelState.IsValid == false`, `full.StartsWith(...) == false`): the check's own outcome.
+                if (BooleanEqualityOutcome(equality, outcome, out var operand) is { } boolOutcome)
                 {
-                    Facts(check!, validity, state, ref refined, depth + 1);
+                    Facts(operand!, boolOutcome, state, ref refined, depth + 1);
                     break;
                 }
                 // Only the built-in equality (or string's operator): a user-defined `==` may compare anything (ruling R-E13).
@@ -93,7 +93,10 @@ internal sealed partial class MethodAnalyzer
                 UriLengthComparison(relation, outcome, state, ref refined);
                 break;
             case IIsPatternOperation pattern:
-                Pattern(pattern.Value, pattern.Pattern, outcome, state, ref refined);
+                if (BooleanPatternOutcome(pattern.Value, pattern.Pattern, outcome) is { } matched)
+                    Facts(pattern.Value, matched, state, ref refined, depth + 1);
+                else
+                    Pattern(pattern.Value, pattern.Pattern, outcome, state, ref refined);
                 break;
             case IInvocationOperation call:
                 Call(call, outcome, state, ref refined);
@@ -109,6 +112,45 @@ internal sealed partial class MethodAnalyzer
                 StoredCondition(flag, use, outcome, state, ref refined, depth);
                 break;
         }
+    }
+
+    /// If `pattern` tests `bool` or `bool?` `value` against constant `true`/`false` (through `not` patterns), returns what
+    /// `value` must be when the `is` expression has `outcome`, or null when another value (such as `null` for `bool?`)
+    /// is possible.
+    private static bool? BooleanPatternOutcome(IOperation value, IPatternOperation pattern, bool outcome)
+    {
+        var type = value.Type;
+        if (type == null) return null;
+        var isBool = type.SpecialType == SpecialType.System_Boolean;
+        if (!isBool && SourceFinder.UnwrapNullable(type).SpecialType != SpecialType.System_Boolean) return null;
+        return Eval(pattern, outcome);
+
+        bool? Eval(IPatternOperation p, bool want) => p switch
+        {
+            INegatedPatternOperation neg => Eval(neg.Pattern, !want),
+            IConstantPatternOperation { Value.ConstantValue: { HasValue: true, Value: bool c } }
+                when want || isBool => want ? c : !c,
+            _ => null,
+        };
+    }
+
+    /// Built-in `b == c` or `b != c` where both operands are `bool` and one is constant `true` or `false`: what the other
+    /// operand must be when the comparison has `outcome`.
+    private static bool? BooleanEqualityOutcome(IBinaryOperation equality, bool outcome, out IOperation? operand)
+    {
+        operand = null;
+        if (equality.OperatorMethod != null
+            || equality.LeftOperand.Type?.SpecialType != SpecialType.System_Boolean
+            || equality.RightOperand.Type?.SpecialType != SpecialType.System_Boolean)
+            return null;
+        foreach (var (a, b) in new[] { (equality.LeftOperand, equality.RightOperand), (equality.RightOperand, equality.LeftOperand) })
+        {
+            if (IsConstant(a) || Unwrapped(b).ConstantValue is not { HasValue: true, Value: bool constant }) continue;
+            operand = a;
+            var equal = (equality.OperatorKind == BinaryOperatorKind.Equals) == outcome;
+            return equal ? constant : !constant;
+        }
+        return null;
     }
 
     /// `left == right` holds (equal) or does not. With `cleans` (a built-in equality, string's), a string, char, number,
@@ -598,6 +640,19 @@ internal sealed partial class MethodAnalyzer
             {
                 holds = !holds;
                 condition = not.Operand;
+                continue;
+            }
+            if (condition is IIsPatternOperation pat && BooleanPatternOutcome(pat.Value, pat.Pattern, holds) is { } patHolds)
+            {
+                holds = patHolds;
+                condition = pat.Value;
+                continue;
+            }
+            if (condition is IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } eq
+                && BooleanEqualityOutcome(eq, holds, out var nextOp) is { } eqHolds)
+            {
+                holds = eqHolds;
+                condition = nextOp!;
                 continue;
             }
             break;

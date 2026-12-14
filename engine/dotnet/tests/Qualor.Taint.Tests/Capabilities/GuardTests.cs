@@ -147,6 +147,74 @@ public sealed class GuardTests : ProbeModels
         }
         """);
 
+    [Fact]
+    public void Boolean_pattern_and_equality_guards_work_alone_and_with_or() => Expect(ContainmentModels(), """
+        public class FilesController : ControllerBase
+        {
+            private const string Root = "/srv/files";
+            public void Safe(string name, bool other)
+            {
+                var a = Path.GetFullPath(Path.Combine(Root, name));
+                if (a.StartsWith(Root + "/", StringComparison.Ordinal) is false) return;
+                System.IO.File.ReadAllText(a);
+                var b = Path.GetFullPath(Path.Combine(Root, name));
+                if (b.StartsWith(Root + "/", StringComparison.Ordinal) is false || other) return;
+                System.IO.File.ReadAllText(b);
+                var c = Path.GetFullPath(Path.Combine(Root, name));
+                if (other || c.StartsWith(Root + "/", StringComparison.Ordinal) is false) return;
+                System.IO.File.ReadAllText(c);
+                var d = Path.GetFullPath(Path.Combine(Root, name));
+                if (d.StartsWith(Root + "/", StringComparison.Ordinal) is not true || other) return;
+                System.IO.File.ReadAllText(d);
+                var e = Path.GetFullPath(Path.Combine(Root, name));
+                if (e.StartsWith(Root + "/", StringComparison.Ordinal) is true) System.IO.File.ReadAllText(e);
+                var f = Path.GetFullPath(Path.Combine(Root, name));
+                if (f.StartsWith(Root + "/", StringComparison.Ordinal) == false || other) return;
+                System.IO.File.ReadAllText(f);
+                var g = Path.GetFullPath(Path.Combine(Root, name));
+                if (g.StartsWith(Root + "/", StringComparison.Ordinal) != true) return;
+                System.IO.File.ReadAllText(g);
+                var h = Path.GetFullPath(Path.Combine(Root, name));
+                var bad = h.StartsWith(Root + "/", StringComparison.Ordinal) is false || other;
+                if (bad) return;
+                System.IO.File.ReadAllText(h);
+            }
+            public void Unsafe(string name, bool other, bool? nullableFlag)
+            {
+                var a = Path.GetFullPath(Path.Combine(Root, name));
+                if (a.StartsWith(Root + "/", StringComparison.Ordinal) is false && other) return;
+                System.IO.File.ReadAllText(a); /*sink*/
+                var b = Path.GetFullPath(Path.Combine(Root, name));
+                if (b.StartsWith(Root + "/", StringComparison.Ordinal) is false)
+                {
+                    System.IO.File.ReadAllText(b); /*sink*/
+                    return;
+                }
+                var c = Path.GetFullPath(Path.Combine(Root, name));
+                if (other && c.StartsWith(Root + "/", StringComparison.Ordinal) is false) return;
+                System.IO.File.ReadAllText(c); /*sink*/
+                var d = Path.GetFullPath(Path.Combine(Root, name));
+                bool? maybe = nullableFlag.HasValue ? d.StartsWith(Root + "/", StringComparison.Ordinal) : null;
+                if (maybe is false) return;
+                System.IO.File.ReadAllText(d); /*sink*/
+            }
+        }
+        """);
+
+    [Fact]
+    public void Boolean_pattern_also_unwraps_model_and_table_guards() => Expect(RedirectModels(), """
+        public class AccountController : ControllerBase
+        {
+            public IActionResult A(string u, string v, bool other)
+            {
+                if (Url.IsLocalUrl(u) is false || other) return BadRequest();
+                Redirect(u);
+                if (Url.IsLocalUrl(v) is not true && other) return BadRequest();
+                return Redirect(v); /*sink*/
+            }
+        }
+        """);
+
     private ModelSet ContextModels() => Probe("""
         sinks:
           - method: Microsoft.AspNetCore.Mvc.ControllerBase.Redirect

@@ -215,17 +215,4 @@ internal sealed partial class MethodAnalyzer
         return false;
     }
 
-    /// `check == c` or `check != c` with a bool constant c and a validity check: the check's outcome on this branch.
-    private bool? ValidityOutcome(IBinaryOperation equality, bool outcome, out IOperation? check)
-    {
-        check = null;
-        foreach (var (a, b) in new[] { (equality.LeftOperand, equality.RightOperand), (equality.RightOperand, equality.LeftOperand) })
-        {
-            if (!IsValidityCheck(a) || Unwrapped(b).ConstantValue is not { HasValue: true, Value: bool constant }) continue;
-            check = a;
-            var equal = (equality.OperatorKind == BinaryOperatorKind.Equals) == outcome;
-            return equal ? constant : !constant;
-        }
-        return null;
-    }
 }

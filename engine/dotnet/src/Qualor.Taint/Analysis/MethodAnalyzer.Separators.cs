@@ -410,8 +410,13 @@ internal sealed partial class MethodAnalyzer
                 ConditionPlatformChecks(both.LeftOperand, true, depth + 1) | ConditionPlatformChecks(both.RightOperand, true, depth + 1),
             IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } either when !outcome =>
                 ConditionPlatformChecks(either.LeftOperand, false, depth + 1) | ConditionPlatformChecks(either.RightOperand, false, depth + 1),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } eq
+                when BooleanEqualityOutcome(eq, outcome, out var operand) is { } eqOutcome =>
+                ConditionPlatformChecks(operand, eqOutcome, depth + 1),
             IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } eq =>
                 EqualityPlatformChecks(eq.LeftOperand, eq.RightOperand, (eq.OperatorKind == BinaryOperatorKind.Equals) == outcome),
+            IIsPatternOperation pat when BooleanPatternOutcome(pat.Value, pat.Pattern, outcome) is { } patOutcome =>
+                ConditionPlatformChecks(pat.Value, patOutcome, depth + 1),
             IInvocationOperation call => CallPlatformChecks(call, outcome),
             _ => PathChecks.None,
         };

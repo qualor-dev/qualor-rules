@@ -205,10 +205,11 @@ guards:
 The engine reads guards on the control-flow graph of each body: a block that ends in a condition gives each of its
 two successors the state as the condition leaves it on that branch.
 
-- A guard's call in the condition (alone, negated, either side of `&&` or `||`, a ternary's condition; the graph splits
-  `&&` and `||` into blocks) makes the checked value clean for the guard's rule on the branch where the call returns
-  `clean-when`. The value is a local or a parameter (or a flow capture that holds one), or a member read on one
-  (section "Guards on members"); a call's result is not refined.
+- A guard's call in the condition (alone, negated with `!`, `is false`, `is not true`, `== false`
+  or `!= true`, either side of `&&` or `||`, a ternary's condition; the graph splits `&&` and `||`
+  into blocks) makes the checked value clean for the guard's rule on the branch where the call
+  returns `clean-when`. The value is a local or a parameter (or a flow capture that holds one), or a
+  member read on one (section "Guards on members"); a call's result is not refined.
 - The value is clean only on that branch: inside the failing branch it is the value that failed; where a failing
   branch that does not leave the method (no return or throw on every path) rejoins, the join is the unchecked value
   again; a value assigned anew after the check is whatever it is assigned.
