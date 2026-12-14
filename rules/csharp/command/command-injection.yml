@@ -709,9 +709,10 @@ rules:
                   - focus-metavariable: $PROG
               # The command line of a shell given as one arguments string: in place, in an
               # initializer (either order, including Process { StartInfo = { ... } }), or assigned
-              # to Arguments of a ProcessStartInfo whose FileName is a shell (a literal, ternary,
-              # null-coalescing expression, or a local variable assigned in if/else/switch branches,
-              # even when only one branch is a shell).
+              # to Arguments of a ProcessStartInfo whose FileName is a shell (a literal, constant,
+              # top-level ternary/null-coalescing expression, or local variable assigned earlier in
+              # straight-line code or in if/else/else-if/switch branches, unless unconditionally
+              # overwritten with a non-shell literal before use).
               - patterns:
                   - pattern-either:
                       - patterns:
@@ -732,73 +733,76 @@ rules:
                                       - pattern-either: *shell-direct-calls
                                       - metavariable-regex:
                                           metavariable: $SHELL
-                                          regex: &shell-atom-rx '^(?:@?"(?:\\.|[^"\\])*"|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)$'
-                                      - metavariable-pattern: &shell-atom-pattern
-                                          metavariable: $SHELL
-                                          pattern: '"=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                          regex: &shell-val-rx '(?i)^(?(DEFINE)(?<atom>@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|\((?:(?&atom)|[^()\[\]{}"'']++)*\)|\[(?:(?&atom)|[^()\[\]{}"'']++)*\]|\{(?:(?&atom)|[^()\[\]{}"'']++)*\}))(?:\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)*(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*:(?:(?&atom)|[^()\[\]{}"'']++)++|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)+\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*|(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?\?\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*)$'
                                 - pattern-not:
                                     patterns:
                                       - pattern-either: *shell-direct-calls
+                                      - pattern-either: &shell-var-assign-blocks
+                                          - pattern-inside: |
+                                              $SHELL = $SHVAL;
+                                              ...
+                                          - pattern-inside: |
+                                              var $SHELL = $SHVAL;
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) $SHELL = $SHVAL;
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) { ... $SHELL = $SHVAL; ... }
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) ... else $SHELL = $SHVAL;
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) ... else { ... $SHELL = $SHVAL; ... }
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) ... else if (...) $SHELL = $SHVAL;
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) ... else if (...) { ... $SHELL = $SHVAL; ... }
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) ... else if (...) ... else $SHELL = $SHVAL;
+                                              ...
+                                          - pattern-inside: |
+                                              if (...) ... else if (...) ... else { ... $SHELL = $SHVAL; ... }
+                                              ...
+                                          - pattern-inside: |
+                                              switch ($SW) { case $C: ... $SHELL = $SHVAL; ... }
+                                              ...
+                                          - pattern-inside: |
+                                              switch ($SW) { default: ... $SHELL = $SHVAL; ... }
+                                              ...
                                       - metavariable-regex:
-                                          metavariable: $SHELL
-                                          regex: &shell-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"\s*$|(?!\s*[^{}?()]*[\({][^})?]*\?\?).*\?\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"\s*$)'
-                                - pattern-not-inside:
-                                    pattern-either: &shell-var-blocks
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            var $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $SHELL = $COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            var $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            var $SHELL = $COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            var $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
+                                          metavariable: $SHVAL
+                                          regex: *shell-val-rx
+                                      - pattern-not-inside: &shell-var-overwritten
+                                          patterns:
+                                            - pattern-inside: |
+                                                $SHELL = $NEWVAL;
+                                                ...
+                                            - metavariable-regex:
+                                                metavariable: $NEWVAL
+                                                regex: &non-shell-lit-rx '^(?:@"(?!(?:(?:""|[^"])*[\\/])?(?i)(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"$)(?:""|[^"])*"|"(?!(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?i)(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"$)(?:\\.|[^"\\])*")$'
+                                            - pattern-not-inside:
+                                                patterns:
+                                                  - pattern-inside: |
+                                                      $SHELL = $NEWVAL;
+                                                      ...
+                                                      $SHELL = $SHVAL2;
+                                                      ...
+                                                  - metavariable-regex:
+                                                      metavariable: $SHVAL2
+                                                      regex: *shell-val-rx
                       - patterns:
                           - pattern: $PSI.Arguments = $ARGS
                           - pattern-not:
                               patterns:
                                 - pattern: $PSI.Arguments = $ARGS
-                                - pattern-not-inside:
+                                - pattern-not:
                                     patterns:
+                                      - pattern: $PSI.Arguments = $ARGS
                                       - pattern-either: &shell-psi-bind
                                           - pattern-inside: |
                                               $PSI = new ProcessStartInfo($SHELL, ...) { ... };
@@ -807,7 +811,10 @@ rules:
                                               var $PSI = new ProcessStartInfo($SHELL, ...) { ... };
                                               ...
                                           - pattern-inside: |
-                                              var $PSI = new ProcessStartInfo { ..., FileName = $SHELL, ... };
+                                              $PSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
+                                              ...
+                                          - pattern-inside: |
+                                              var $PSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
                                               ...
                                           - pattern-inside: |
                                               $PSI.FileName = $SHELL;
@@ -818,18 +825,16 @@ rules:
                                               $PSI.FileName = $SHELL;
                                       - metavariable-regex:
                                           metavariable: $SHELL
-                                          regex: *shell-atom-rx
-                                      - metavariable-pattern: *shell-atom-pattern
-                                - pattern-not-inside:
+                                          regex: *shell-val-rx
+                                - pattern-not:
                                     patterns:
+                                      - pattern: $PSI.Arguments = $ARGS
                                       - pattern-either: *shell-psi-bind
+                                      - pattern-either: *shell-var-assign-blocks
                                       - metavariable-regex:
-                                          metavariable: $SHELL
-                                          regex: *shell-ternary-rx
-                                - pattern-not-inside:
-                                    patterns:
-                                      - pattern-either: *shell-psi-bind
-                                      - pattern-either: *shell-var-blocks
+                                          metavariable: $SHVAL
+                                          regex: *shell-val-rx
+                                      - pattern-not-inside: *shell-var-overwritten
                   # A command switch in the string, or no string literal at all (a variable); not an
                   # argument vector.
                   - metavariable-regex:
@@ -863,16 +868,15 @@ rules:
                                       - pattern-either: *posix-argv-calls
                                       - metavariable-regex:
                                           metavariable: $SHELL
-                                          regex: *shell-atom-rx
-                                      - metavariable-pattern:
-                                          metavariable: $SHELL
-                                          pattern: '"=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
-                                - pattern-not-inside: |
-                                    {
-                                      ...
-                                      $SHELL = "=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                      ...
-                                    }
+                                          regex: &posix-val-rx '(?i)^(?(DEFINE)(?<atom>@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|\((?:(?&atom)|[^()\[\]{}"'']++)*\)|\[(?:(?&atom)|[^()\[\]{}"'']++)*\]|\{(?:(?&atom)|[^()\[\]{}"'']++)*\}))(?:\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)*(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*:(?:(?&atom)|[^()\[\]{}"'']++)++|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)+\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*|(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?\?\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?")\s*)$'
+                                - pattern-not:
+                                    patterns:
+                                      - pattern-either: *posix-argv-calls
+                                      - pattern-either: *shell-var-assign-blocks
+                                      - metavariable-regex:
+                                          metavariable: $SHVAL
+                                          regex: *posix-val-rx
+                                      - pattern-not-inside: *shell-var-overwritten
                       - patterns:
                           - pattern-either: &cmd-argv-calls
                               - pattern: 'Process.Start($SHELL, new[] { ..., "=~/(?i)^(/[ck]|-c|-command)$/", ..., $SCRIPT, ... })'
@@ -892,16 +896,15 @@ rules:
                                       - pattern-either: *cmd-argv-calls
                                       - metavariable-regex:
                                           metavariable: $SHELL
-                                          regex: *shell-atom-rx
-                                      - metavariable-pattern:
-                                          metavariable: $SHELL
-                                          pattern: '"=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/"'
-                                - pattern-not-inside: |
-                                    {
-                                      ...
-                                      $SHELL = "=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/";
-                                      ...
-                                    }
+                                          regex: &cmd-pwsh-val-rx '(?i)^(?(DEFINE)(?<atom>@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|\((?:(?&atom)|[^()\[\]{}"'']++)*\)|\[(?:(?&atom)|[^()\[\]{}"'']++)*\]|\{(?:(?&atom)|[^()\[\]{}"'']++)*\}))(?:\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|pwsh|powershell)(?:\.exe)?")\s*|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)*(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|pwsh|powershell)(?:\.exe)?")\s*:(?:(?&atom)|[^()\[\]{}"'']++)++|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)+\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|pwsh|powershell)(?:\.exe)?")\s*|(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?\?\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:cmd|pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:cmd|pwsh|powershell)(?:\.exe)?")\s*)$'
+                                - pattern-not:
+                                    patterns:
+                                      - pattern-either: *cmd-argv-calls
+                                      - pattern-either: *shell-var-assign-blocks
+                                      - metavariable-regex:
+                                          metavariable: $SHVAL
+                                          regex: *cmd-pwsh-val-rx
+                                      - pattern-not-inside: *shell-var-overwritten
                   - focus-metavariable: $SCRIPT
               # ProcessStartInfo.ArgumentList of a shell (not outside its creation or a FileName
               # assignment): the element added right after -c (also -lc, -cwa, -EncodedCommand), or
@@ -918,8 +921,9 @@ rules:
                   - pattern-not:
                       patterns:
                         - pattern: $LPSI.ArgumentList.Add($SCRIPT)
-                        - pattern-not-inside:
+                        - pattern-not:
                             patterns:
+                              - pattern: $LPSI.ArgumentList.Add($SCRIPT)
                               - pattern-either: &shell-lpsi-bind
                                   - pattern-inside: |
                                       $LPSI = new ProcessStartInfo($SHELL, ...) { ... };
@@ -928,19 +932,26 @@ rules:
                                       var $LPSI = new ProcessStartInfo($SHELL, ...) { ... };
                                       ...
                                   - pattern-inside: |
-                                      var $LPSI = new ProcessStartInfo { ..., FileName = $SHELL, ... };
+                                      $LPSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
+                                      ...
+                                  - pattern-inside: |
+                                      var $LPSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
                                       ...
                                   - pattern-inside: |
                                       $LPSI.FileName = $SHELL;
                                       ...
                               - metavariable-regex:
                                   metavariable: $SHELL
-                                  regex: *shell-atom-rx
-                              - metavariable-pattern: *shell-atom-pattern
-                        - pattern-not-inside:
+                                  regex: *shell-val-rx
+                        - pattern-not:
                             patterns:
+                              - pattern: $LPSI.ArgumentList.Add($SCRIPT)
                               - pattern-either: *shell-lpsi-bind
-                              - pattern-either: *shell-var-blocks
+                              - pattern-either: *shell-var-assign-blocks
+                              - metavariable-regex:
+                                  metavariable: $SHVAL
+                                  regex: *shell-val-rx
+                              - pattern-not-inside: *shell-var-overwritten
                   - focus-metavariable: $SCRIPT
               # A shell's standard input: text written (Write, WriteLine, WriteAsync,
               # WriteLineAsync) to Process.StandardInput (directly or through a local StreamWriter)
@@ -996,6 +1007,12 @@ rules:
                                                       $P.StartInfo.FileName = $SHELL;
                                                       ...
                                                   - pattern-inside: |
+                                                      $P.StartInfo = new ProcessStartInfo($SHELL, ...) { ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      $P.StartInfo = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
+                                                      ...
+                                                  - pattern-inside: |
                                                       var $P = new Process { ..., StartInfo = { ..., FileName = $SHELL, ... }, ... };
                                                       ...
                                                   - pattern-inside: |
@@ -1026,26 +1043,26 @@ rules:
                                                       $P = Process.Start($SHELL);
                                                       ...
                                                   - pattern-inside: |
+                                                      $P = Process.Start($SHELL, $ANYARGS);
+                                                      ...
+                                                  - pattern-inside: |
+                                                      $P = Process.Start(new ProcessStartInfo($SHELL, ...) { ... });
+                                                      ...
+                                                  - pattern-inside: |
+                                                      $P = Process.Start(new ProcessStartInfo(...) { ..., FileName = $SHELL, ... });
+                                                      ...
+                                                  - pattern-inside: |
                                                       using (var $P = Process.Start($SHELL)) { ... }
                                               - metavariable-regex:
                                                   metavariable: $SHELL
-                                                  regex: *shell-atom-rx
-                                              - metavariable-pattern: &cmd-atom-pattern
-                                                  metavariable: $SHELL
-                                                  pattern: '"=~/(?i)^(.*[\\/])?cmd(\.exe)?$/"'
+                                                  regex: &cmd-val-rx '(?i)^(?(DEFINE)(?<atom>@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|\((?:(?&atom)|[^()\[\]{}"'']++)*\)|\[(?:(?&atom)|[^()\[\]{}"'']++)*\]|\{(?:(?&atom)|[^()\[\]{}"'']++)*\}))(?:\s*(?:@"(?:(?:""|[^"])*[\\/])?cmd(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?cmd(?:\.exe)?")\s*|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)*(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])\s*(?:@"(?:(?:""|[^"])*[\\/])?cmd(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?cmd(?:\.exe)?")\s*:(?:(?&atom)|[^()\[\]{}"'']++)++|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)+\s*(?:@"(?:(?:""|[^"])*[\\/])?cmd(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?cmd(?:\.exe)?")\s*|(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?\?\s*(?:@"(?:(?:""|[^"])*[\\/])?cmd(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?cmd(?:\.exe)?")\s*)$'
                                           - patterns:
                                               - pattern-either: *stdin-proc-direct-shell
+                                              - pattern-either: *shell-var-assign-blocks
                                               - metavariable-regex:
-                                                  metavariable: $SHELL
-                                                  regex: &cmd-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?cmd(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?cmd(?:\.exe)?"\s*$)'
-                                          - patterns:
-                                              - pattern-either: *stdin-proc-direct-shell
-                                              - pattern-inside: |
-                                                  {
-                                                    ...
-                                                    $SHELL = "=~/(?i)^(.*[\\/])?cmd(\.exe)?$/";
-                                                    ...
-                                                  }
+                                                  metavariable: $SHVAL
+                                                  regex: *cmd-val-rx
+                                              - pattern-not-inside: *shell-var-overwritten
                                       - pattern-not-inside: &stdin-cmd-proc-safe
                                           patterns:
                                             - pattern-either: &stdin-proc-args
@@ -1053,7 +1070,16 @@ rules:
                                                     $P.StartInfo.Arguments = $SHARGS;
                                                     ...
                                                 - pattern-inside: |
+                                                    $P.StartInfo = new ProcessStartInfo($ANYPROG, $SHARGS) { ... };
+                                                    ...
+                                                - pattern-inside: |
+                                                    $P.StartInfo = new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... };
+                                                    ...
+                                                - pattern-inside: |
                                                     var $P = Process.Start($ANYPROG, $SHARGS);
+                                                    ...
+                                                - pattern-inside: |
+                                                    $P = Process.Start($ANYPROG, $SHARGS);
                                                     ...
                                                 - pattern-inside: |
                                                     var $P = new Process { ..., StartInfo = { ..., Arguments = $SHARGS, ... }, ... };
@@ -1070,9 +1096,15 @@ rules:
                                                 - pattern-inside: |
                                                     var $P = Process.Start(new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... });
                                                     ...
+                                                - pattern-inside: |
+                                                    $P = Process.Start(new ProcessStartInfo($ANYPROG, $SHARGS) { ... });
+                                                    ...
+                                                - pattern-inside: |
+                                                    $P = Process.Start(new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... });
+                                                    ...
                                             - metavariable-regex:
                                                 metavariable: $SHARGS
-                                                regex: &cmd-safe-args '(?i)^(?:\$@?|@\$?)?"(?:(?:\\.|[^"\\])*\s)?/c(?:\s(?:\\.|[^"\\])*)?"$'
+                                                regex: &cmd-safe-args '(?i)^(?:\$?(@)\$?|\$?)"(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*\s)?/c(?:\s(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*)?"$'
                                   - patterns:
                                       - pattern-either: *stdin-sw-writes
                                       - pattern-either: &stdin-proc-psi-link
@@ -1085,6 +1117,8 @@ rules:
                                           - pattern-inside: |
                                               var $P = Process.Start($PSI);
                                               ...
+                                          - pattern-inside: |
+                                              using (var $P = Process.Start($PSI)) { ... }
                                       - pattern-either:
                                           - patterns:
                                               - pattern-either: &stdin-psi-shell
@@ -1098,17 +1132,21 @@ rules:
                                                       var $PSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
                                                       ...
                                                   - pattern-inside: |
+                                                      $PSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
+                                                      ...
+                                                  - pattern-inside: |
                                                       $PSI.FileName = $SHELL;
                                                       ...
                                               - metavariable-regex:
                                                   metavariable: $SHELL
-                                                  regex: *shell-atom-rx
-                                              - metavariable-pattern: *cmd-atom-pattern
+                                                  regex: *cmd-val-rx
                                           - patterns:
                                               - pattern-either: *stdin-psi-shell
+                                              - pattern-either: *shell-var-assign-blocks
                                               - metavariable-regex:
-                                                  metavariable: $SHELL
-                                                  regex: *cmd-ternary-rx
+                                                  metavariable: $SHVAL
+                                                  regex: *cmd-val-rx
+                                              - pattern-not-inside: *shell-var-overwritten
                                       - pattern-not-inside:
                                           patterns:
                                             - pattern-either: &stdin-psi-args
@@ -1119,7 +1157,13 @@ rules:
                                                     var $PSI = new ProcessStartInfo($ANYPROG, $SHARGS) { ... };
                                                     ...
                                                 - pattern-inside: |
+                                                    $PSI = new ProcessStartInfo($ANYPROG, $SHARGS) { ... };
+                                                    ...
+                                                - pattern-inside: |
                                                     var $PSI = new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... };
+                                                    ...
+                                                - pattern-inside: |
+                                                    $PSI = new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... };
                                                     ...
                                             - metavariable-regex:
                                                 metavariable: $SHARGS
@@ -1134,37 +1178,36 @@ rules:
                                               - pattern-either: *stdin-proc-direct-shell
                                               - metavariable-regex:
                                                   metavariable: $SHELL
-                                                  regex: *shell-atom-rx
-                                              - metavariable-pattern: &pwsh-atom-pattern
-                                                  metavariable: $SHELL
-                                                  pattern: '"=~/(?i)^(.*[\\/])?(pwsh|powershell)(\.exe)?$/"'
+                                                  regex: &pwsh-val-rx '(?i)^(?(DEFINE)(?<atom>@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|\((?:(?&atom)|[^()\[\]{}"'']++)*\)|\[(?:(?&atom)|[^()\[\]{}"'']++)*\]|\{(?:(?&atom)|[^()\[\]{}"'']++)*\}))(?:\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:pwsh|powershell)(?:\.exe)?")\s*|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)*(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:pwsh|powershell)(?:\.exe)?")\s*:(?:(?&atom)|[^()\[\]{}"'']++)++|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)+\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:pwsh|powershell)(?:\.exe)?")\s*|(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?\?\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:pwsh|powershell)(?:\.exe)?")\s*)$'
                                           - patterns:
                                               - pattern-either: *stdin-proc-direct-shell
+                                              - pattern-either: *shell-var-assign-blocks
                                               - metavariable-regex:
-                                                  metavariable: $SHELL
-                                                  regex: &pwsh-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"\s*$)'
-                                          - patterns:
-                                              - pattern-either: *stdin-proc-direct-shell
-                                              - pattern-inside: |
-                                                  {
-                                                    ...
-                                                    $SHELL = "=~/(?i)^(.*[\\/])?(pwsh|powershell)(\.exe)?$/";
-                                                    ...
-                                                  }
+                                                  metavariable: $SHVAL
+                                                  regex: *pwsh-val-rx
+                                              - pattern-not-inside: *shell-var-overwritten
                                       - pattern-not-inside: &stdin-pwsh-proc-safe
                                           patterns:
                                             - pattern-either: *stdin-proc-args
                                             - metavariable-regex:
                                                 metavariable: $SHARGS
-                                                regex: &pwsh-safe-args '(?i)^(?:\$@?|@\$?)?"(?!(?:(?:\\.|[^"\\])*\s)?[-/]noe(?:x(?:it?)?)?(?:\s|"))(?:(?:(?:\\.|[^"\\])*\s)?[-/](?:c(?:o(?:m(?:m(?:a(?:nd?)?)?)?)?)?|f(?:i(?:le?)?)?|cwa|commandw(?:i(?:t(?:h(?:a(?:r(?:gs?)?)?)?)?)?)?)\s+(?!-(?:\s|"))[^\s"](?:\\.|[^"\\])*|(?:(?:\\.|[^"\\])*\s)?[-/]e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:nd?)?)?)?)?)?)?)?)?)?)?)?)?(?:\s(?:\\.|[^"\\])*)?|\s*(?:(?:([-/](?:config(?:u(?:r(?:a(?:t(?:i(?:o(?:n(?:f(?:i(?:le?)?)?|n(?:a(?:me?)?)?)?)?)?)?)?)?)?)?|cu(?:s(?:t(?:o(?:m(?:p(?:i(?:p(?:e(?:n(?:a(?:me?)?)?)?)?)?)?)?)?)?)?)?|ea|encodeda(?:r(?:g(?:u(?:m(?:e(?:n(?:ts?)?)?)?)?)?)?)?|ep|ex(?:e(?:c(?:u(?:t(?:i(?:o(?:n(?:p(?:o(?:l(?:i(?:cy?)?)?)?)?)?)?)?)?)?)?)?)?|if|inp(?:u(?:t(?:f(?:o(?:r(?:m(?:at?)?)?)?)?)?)?)?|of|o(?:u(?:t(?:p(?:u(?:t(?:f(?:o(?:r(?:m(?:at?)?)?)?)?)?)?)?)?)?)?|ps(?:c(?:o(?:n(?:s(?:o(?:l(?:e(?:f(?:i(?:le?)?)?)?)?)?)?)?)?)?)?|se(?:t(?:t(?:i(?:n(?:g(?:s(?:f(?:i(?:le?)?)?)?)?)?)?)?)?)?|v(?:e(?:r(?:s(?:i(?:on?)?)?)?)?)?|wd|w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:le?)?)?)?)?)?)?)?)?|o(?:r(?:k(?:i(?:n(?:g(?:d(?:i(?:r(?:e(?:c(?:t(?:o(?:ry?)?)?)?)?)?)?)?)?)?)?)?)?)?)?))\s+(?:\\"(?:\\.|[^"\\])*\\"|""(?:""|[^"])*""|[^\s"]+)|(?!(?1)(?:\s|"))(?:-[^\s"]+|/[a-zA-Z]+))\s+)*(?:\\"(?:\\.|[^"\\])*\\"|""(?:""|[^"])*""|[^\s"/-]|/[^\s"]*[/.][^\s"]*)(?:\\.|[^"\\])*)"$'
+                                                regex: &pwsh-safe-args '(?i)^(?:\$?(@)\$?|\$?)"(?!(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*\s)?[-/]noe(?:x(?:it?)?)?(?:\s|"(?(1)(?!"))))(?:(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*\s)?[-/](?:c(?:om(?:m(?:a(?:nd?)?)?)?)?|f(?:i(?:le?)?)?|cwa|commandw(?:i(?:t(?:h(?:a(?:r(?:gs?)?)?)?)?)?)?)\s+(?!-(?:\s|"(?(1)(?!"))))(?(1)(?:""|[^\s"])|(?:\\.|[^\s"\\]))(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*|(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*\s)?[-/]e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:nd?)?)?)?)?)?)?)?)?)?)?)?)?(?:\s(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*)?|\s*(?:(?:([-/](?:config(?:u(?:r(?:a(?:t(?:i(?:o(?:n(?:f(?:i(?:le?)?)?|n(?:a(?:me?)?)?)?)?)?)?)?)?)?)?|cu(?:s(?:t(?:o(?:m(?:p(?:i(?:p(?:e(?:n(?:a(?:me?)?)?)?)?)?)?)?)?)?)?)?|ea|encodeda(?:r(?:g(?:u(?:m(?:e(?:n(?:ts?)?)?)?)?)?)?)?|ep|ex(?:e(?:c(?:u(?:t(?:i(?:o(?:n(?:p(?:o(?:l(?:i(?:cy?)?)?)?)?)?)?)?)?)?)?)?)?|if|inp(?:u(?:t(?:f(?:o(?:r(?:m(?:at?)?)?)?)?)?)?)?|of|o(?:u(?:t(?:p(?:u(?:t(?:f(?:o(?:r(?:m(?:at?)?)?)?)?)?)?)?)?)?)?|ps(?:c(?:o(?:n(?:s(?:o(?:l(?:e(?:f(?:i(?:le?)?)?)?)?)?)?)?)?)?)?|se(?:t(?:t(?:i(?:n(?:g(?:s(?:f(?:i(?:le?)?)?)?)?)?)?)?)?)?|v(?:e(?:r(?:s(?:i(?:on?)?)?)?)?)?|wd|w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:le?)?)?)?)?)?)?)?)?|o(?:r(?:k(?:i(?:n(?:g(?:d(?:i(?:r(?:e(?:c(?:t(?:o(?:ry?)?)?)?)?)?)?)?)?)?)?)?)?)?)?))\s+(?:(?(1)""(?:""""|[^"])*""|\\"(?:\\.|[^"\\])*\\")|[^\s"]+)|(?!(?2)(?:\s|"(?(1)(?!"))))(?:-[^\s"]+|/[a-zA-Z]+))\s+)*(?:(?(1)""(?:""""|[^"])*""|\\"(?:\\.|[^"\\])*\\")|[^\s"/-]|/[^\s"]*[/.][^\s"]*)(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\])))*)"$'
                                   - patterns:
                                       - pattern-either: *stdin-sw-writes
                                       - pattern-either: *stdin-proc-psi-link
-                                      - pattern-either: *stdin-psi-shell
-                                      - metavariable-regex:
-                                          metavariable: $SHELL
-                                          regex: *shell-atom-rx
-                                      - metavariable-pattern: *pwsh-atom-pattern
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern-either: *stdin-psi-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *pwsh-val-rx
+                                          - patterns:
+                                              - pattern-either: *stdin-psi-shell
+                                              - pattern-either: *shell-var-assign-blocks
+                                              - metavariable-regex:
+                                                  metavariable: $SHVAL
+                                                  regex: *pwsh-val-rx
+                                              - pattern-not-inside: *shell-var-overwritten
                                       - pattern-not-inside:
                                           patterns:
                                             - pattern-either: *stdin-psi-args
@@ -1181,37 +1224,36 @@ rules:
                                               - pattern-either: *stdin-proc-direct-shell
                                               - metavariable-regex:
                                                   metavariable: $SHELL
-                                                  regex: *shell-atom-rx
-                                              - metavariable-pattern: &sh-atom-pattern
-                                                  metavariable: $SHELL
-                                                  pattern: '"=~/(?i)^(.*[\\/])?(sh|bash)(\.exe)?$/"'
+                                                  regex: &sh-val-rx '(?i)^(?(DEFINE)(?<atom>@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|\((?:(?&atom)|[^()\[\]{}"'']++)*\)|\[(?:(?&atom)|[^()\[\]{}"'']++)*\]|\{(?:(?&atom)|[^()\[\]{}"'']++)*\}))(?:\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash)(?:\.exe)?")\s*|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)*(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash)(?:\.exe)?")\s*:(?:(?&atom)|[^()\[\]{}"'']++)++|(?:(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?(?![.?\[])(?:(?&atom)|[^()\[\]{}"'':]++)*:)+\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash)(?:\.exe)?")\s*|(?:(?&atom)|\?\.|\?(?=\[)|[^()\[\]{}"''?:]++)++\?\?\s*(?:@"(?:(?:""|[^"])*[\\/])?(?:sh|bash)(?:\.exe)?"|"(?:(?:\\.|[^"\\])*(?:\\\\|/))?(?:sh|bash)(?:\.exe)?")\s*)$'
                                           - patterns:
                                               - pattern-either: *stdin-proc-direct-shell
+                                              - pattern-either: *shell-var-assign-blocks
                                               - metavariable-regex:
-                                                  metavariable: $SHELL
-                                                  regex: &sh-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:sh|bash)(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:sh|bash)(?:\.exe)?"\s*$)'
-                                          - patterns:
-                                              - pattern-either: *stdin-proc-direct-shell
-                                              - pattern-inside: |
-                                                  {
-                                                    ...
-                                                    $SHELL = "=~/(?i)^(.*[\\/])?(sh|bash)(\.exe)?$/";
-                                                    ...
-                                                  }
+                                                  metavariable: $SHVAL
+                                                  regex: *sh-val-rx
+                                              - pattern-not-inside: *shell-var-overwritten
                                       - pattern-not-inside: &stdin-sh-proc-safe
                                           patterns:
                                             - pattern-either: *stdin-proc-args
                                             - metavariable-regex:
                                                 metavariable: $SHARGS
-                                                regex: &sh-safe-args '^(?:\$@?|@\$?)?"(?:(?:(?:\\.|[^"\\])*\s)?-[a-zA-Z]*c[a-zA-Z]*(?:\s(?:\\.|[^"\\])*)?|(?!(?:(?:\\.|[^"\\])*\s)?-[a-zA-Z]*s[a-zA-Z]*(?:\s|"))\s*(?:(?:(?:[-+][oO]|--rcfile|--init-file)\s+(?:\\"(?:\\.|[^"\\])*\\"|""(?:""|[^"])*""|[^\s"]+)|(?!(?:[-+][oO]|--rcfile|--init-file)(?:\s|"))[-+][^\s"]*)\s+)*[^\s"+-](?:\\.|[^"\\])*)"$'
+                                                regex: &sh-safe-args '^(?:\$?(@)\$?|\$?)"(?:(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*\s)?-[a-zA-Z]*c[a-zA-Z]*(?:\s(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*)?|(?!(?:(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*\s)?-[a-zA-Z]*s[a-zA-Z]*(?:\s|"(?(1)(?!"))))\s*(?:(?:(?:[-+][oO]|--rcfile|--init-file)\s+(?:(?(1)""(?:""""|[^"])*""|\\"(?:\\.|[^"\\])*\\")|[^\s"]+)|(?!(?:[-+][oO]|--rcfile|--init-file)(?:\s|"(?(1)(?!"))))[-+][^\s"]*)\s+)*(?:(?(1)""(?:""""|[^"])*""|\\"(?:\\.|[^"\\])*\\")|[^\s"+-])(?(1)(?:""|[^"])|(?:\\.|[^"\\]))*)"$'
                                   - patterns:
                                       - pattern-either: *stdin-sw-writes
                                       - pattern-either: *stdin-proc-psi-link
-                                      - pattern-either: *stdin-psi-shell
-                                      - metavariable-regex:
-                                          metavariable: $SHELL
-                                          regex: *shell-atom-rx
-                                      - metavariable-pattern: *sh-atom-pattern
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern-either: *stdin-psi-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *sh-val-rx
+                                          - patterns:
+                                              - pattern-either: *stdin-psi-shell
+                                              - pattern-either: *shell-var-assign-blocks
+                                              - metavariable-regex:
+                                                  metavariable: $SHVAL
+                                                  regex: *sh-val-rx
+                                              - pattern-not-inside: *shell-var-overwritten
                                       - pattern-not-inside:
                                           patterns:
                                             - pattern-either: *stdin-psi-args

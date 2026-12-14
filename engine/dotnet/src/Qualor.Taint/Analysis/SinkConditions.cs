@@ -512,10 +512,71 @@ internal sealed class BodyFacts
                 foreach (var v in Constants(c.WhenNull, depth + 1)) yield return v;
                 break;
             case ILocalReferenceOperation l when _locals.TryGetValue(l.Local, out var values):
-                foreach (var value in values)
-                    foreach (var v in Constants(value, depth + 1)) yield return v;
+                if (LocalConstantsBefore(l, values, depth) is { } narrowed)
+                {
+                    foreach (var v in narrowed) yield return v;
+                }
+                else
+                {
+                    foreach (var value in values)
+                        foreach (var v in Constants(value, depth + 1)) yield return v;
+                }
                 break;
         }
+    }
+
+    /// When an unconditional declaration or simple assignment to `l.Local` in an enclosing block directly precedes
+    /// `l.Syntax` (with no intervening branch, loop or try block writing the same local, and no enclosing loop that
+    /// writes it on a later iteration), returns the constants of that nearest write; when a branch precedes `l.Syntax`
+    /// without an enclosing loop write, returns constants only from writes that precede `l.Syntax`. Otherwise null.
+    private IEnumerable<string>? LocalConstantsBefore(ILocalReferenceOperation l, List<IOperation> values, int depth)
+    {
+        if (_otherWrites.Contains(l.Local)) return null;
+        var site = l.Syntax;
+        for (var loop = site; loop != null; loop = loop.Parent)
+        {
+            if (loop is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax) break;
+            if (loop is Microsoft.CodeAnalysis.CSharp.Syntax.ForStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachVariableStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.WhileStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.DoStatementSyntax
+                && values.Any(v => v.Syntax.SyntaxTree == loop.SyntaxTree && loop.Span.Contains(v.Syntax.Span)))
+            {
+                return null;
+            }
+        }
+        for (var node = site; node != null; node = node.Parent)
+        {
+            if (node is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax) break;
+            if (node is not Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax statement
+                || statement.Parent is not Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax block) continue;
+            for (var k = block.Statements.IndexOf(statement) - 1; k >= 0; k--)
+            {
+                var prior = block.Statements[k];
+                if (prior is Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax
+                    or Microsoft.CodeAnalysis.CSharp.Syntax.LocalDeclarationStatementSyntax)
+                {
+                    var direct = values.FirstOrDefault(v =>
+                        (v.Parent is ISimpleAssignmentOperation a && a.Syntax.Parent == prior)
+                        || (v.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation d } && d.Syntax.Parent?.Parent == prior));
+                    if (direct != null) return Constants(direct, depth + 1);
+                }
+                else if (values.Any(v => v.Syntax.SyntaxTree == prior.SyntaxTree && prior.Span.Contains(v.Syntax.Span)))
+                {
+                    return values
+                        .Where(v => v.Syntax.SyntaxTree != site.SyntaxTree || v.Syntax.SpanStart < site.SpanStart)
+                        .SelectMany(v => Constants(v, depth + 1));
+                }
+            }
+        }
+        return null;
     }
 
     /// The constants property `property` (or a constructor parameter of that name, ignoring case) of the object `key`
