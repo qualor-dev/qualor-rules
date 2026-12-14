@@ -133,7 +133,8 @@ sinks:
   # Not followed (FN): bytes written to `StandardInput.BaseStream`; a shell started through a launcher (`env bash`,
   # `busybox sh`: FileName env or busybox); other shells (dash, zsh, ksh, fish, csh, ...: not in the cited documents);
   # arguments given through ArgumentList (not read: the shell counts as reading its input).
-  # Difference: the OpenGrep rule has no stdin sink (BACKLOG row kept open for it).
+  # Difference: the OpenGrep rule models the same shell stdin sinks, except that safe Arguments held in a local
+  # variable are still reported in OpenGrep (the engine resolves the constant).
   - method: System.IO.TextWriter.Write*
     args: [0]
     when:

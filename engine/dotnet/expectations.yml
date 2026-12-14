@@ -250,6 +250,8 @@ must-stay-quiet:
   # Unsafe reflection: equality guard and static Enumerable.Contains (OpenGrep Known limits; engine handles both on the CFG).
   - { rule: csharp.unsafe-reflection, line: 281, why: "after if (region != \"MyApp.Eu\" && region != \"MyApp.Us\") return" }
   - { rule: csharp.unsafe-reflection, line: 284, why: "Enumerable.Contains(AllowedTypeNames.Keys, other) ? other : \"csv\"" }
+  # Shell stdin: safe Arguments held in a local variable (OpenGrep only suppresses literal safe Arguments; engine resolves the constant).
+  - { rule: csharp.command-injection, line: 1729, why: "safeArgs = \"/c more > notes.txt\" assigned to StartInfo.Arguments: engine resolves the constant" }
 # todook lines the engine reports, as the OpenGrep rule does: false positives both share (a test pins the list exactly,
 # so a line that becomes quiet, or a new one, is seen).
 reported-todook:

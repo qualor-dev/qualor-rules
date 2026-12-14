@@ -1031,10 +1031,12 @@ public class ShellNameVariableController : ControllerBase
         // ok: csharp.command-injection
         av7.ArgumentList.Add(host);
 
-        // Ternary with a shell name only in the condition, or two non-shells.
+        // Ternary with a shell name only in the condition (in a local and in place), or two non-shells.
         var condOnly = _mode == "sh" ? "ping.exe" : "/usr/bin/ping";
         // ok: csharp.command-injection
         Process.Start(condOnly, "-c 1 " + host);
+        // ok: csharp.command-injection
+        Process.Start(_mode == "sh" ? "ping.exe" : "/usr/bin/ping", "-c 1 " + host);
         // ok: csharp.command-injection
         Process.Start(win ? "ping.exe" : "/usr/bin/ping", "-c 1 " + host);
 
@@ -1093,5 +1095,668 @@ public class ShellNameVariableService
         proc.StartInfo.FileName = shell;
         // ok: csharp.command-injection
         proc.StartInfo.Arguments = "-c \"" + host + "\"";
+    }
+}
+
+[ApiController]
+[Route("api/shell-stdin")]
+public class ShellStdinController : ControllerBase
+{
+    // Direct StandardInput Write* methods (plain, null-forgiving, null-conditional) and local StreamWriter forms.
+    [HttpPost("write-forms")]
+    public async Task<IActionResult> WriteForms([FromForm] string cmd)
+    {
+        var p1 = new Process();
+        p1.StartInfo.FileName = "cmd.exe";
+        p1.StartInfo.RedirectStandardInput = true;
+        p1.Start();
+        // ruleid: csharp.command-injection
+        p1.StandardInput.Write(cmd);
+
+        var p2 = new Process();
+        p2.StartInfo.FileName = "sh";
+        p2.StartInfo.RedirectStandardInput = true;
+        p2.Start();
+        // ruleid: csharp.command-injection
+        p2.StandardInput.WriteLine("nslookup " + cmd);
+
+        var p3 = new Process();
+        p3.StartInfo.FileName = "bash";
+        p3.StartInfo.RedirectStandardInput = true;
+        p3.Start();
+        // ruleid: csharp.command-injection
+        await p3.StandardInput.WriteAsync(cmd);
+
+        var p4 = new Process();
+        p4.StartInfo.FileName = "pwsh";
+        p4.StartInfo.RedirectStandardInput = true;
+        p4.Start();
+        // ruleid: csharp.command-injection
+        await p4.StandardInput.WriteLineAsync(cmd);
+
+        using var b1 = Process.Start("bash");
+        // ruleid: csharp.command-injection
+        b1!.StandardInput.Write(cmd);
+        using var b2 = Process.Start("sh");
+        // ruleid: csharp.command-injection
+        b2!.StandardInput.WriteLine(cmd);
+        using var b3 = Process.Start("cmd.exe");
+        // ruleid: csharp.command-injection
+        await b3!.StandardInput.WriteAsync(cmd);
+        using var b4 = Process.Start("pwsh");
+        // ruleid: csharp.command-injection
+        await b4!.StandardInput.WriteLineAsync(cmd);
+
+        using var q1 = Process.Start("bash");
+        // ruleid: csharp.command-injection
+        q1?.StandardInput.Write(cmd);
+        using var q2 = Process.Start("sh");
+        // ruleid: csharp.command-injection
+        q2?.StandardInput.WriteLine(cmd);
+        using var q3 = Process.Start("cmd.exe");
+        // ruleid: csharp.command-injection
+        _ = q3?.StandardInput.WriteAsync(cmd);
+        using var q4 = Process.Start("pwsh");
+        // ruleid: csharp.command-injection
+        _ = q4?.StandardInput.WriteLineAsync(cmd);
+
+        // Local StreamWriter variables bound to Process.StandardInput.
+        var w1 = new Process();
+        w1.StartInfo.FileName = "cmd";
+        w1.StartInfo.RedirectStandardInput = true;
+        w1.Start();
+        var sw1 = w1.StandardInput;
+        // ruleid: csharp.command-injection
+        sw1.Write(cmd);
+
+        var w2 = new Process();
+        w2.StartInfo.FileName = "sh";
+        w2.StartInfo.RedirectStandardInput = true;
+        w2.Start();
+        using var sw2 = w2.StandardInput;
+        // ruleid: csharp.command-injection
+        sw2.WriteLine(cmd);
+
+        var w3 = new Process();
+        w3.StartInfo.FileName = "bash";
+        w3.StartInfo.RedirectStandardInput = true;
+        w3.Start();
+        StreamWriter sw3 = w3.StandardInput;
+        // ruleid: csharp.command-injection
+        await sw3.WriteAsync(cmd);
+
+        var w4 = new Process();
+        w4.StartInfo.FileName = "pwsh";
+        w4.StartInfo.RedirectStandardInput = true;
+        w4.Start();
+        using (var sw4 = w4.StandardInput)
+        {
+            // ruleid: csharp.command-injection
+            await sw4.WriteLineAsync(cmd);
+        }
+
+        var w5 = new Process();
+        w5.StartInfo.FileName = "/bin/sh";
+        w5.StartInfo.RedirectStandardInput = true;
+        w5.Start();
+        using (StreamWriter sw5 = w5.StandardInput)
+        {
+            // ruleid: csharp.command-injection
+            sw5.WriteLine(cmd);
+        }
+
+        using var w6 = Process.Start("bash");
+        using var sw6 = w6!.StandardInput;
+        // ruleid: csharp.command-injection
+        sw6.WriteLine(cmd);
+
+        using var w7 = Process.Start("sh");
+        using (var sw7 = w7!.StandardInput)
+        {
+            // ruleid: csharp.command-injection
+            sw7.WriteLine(cmd);
+        }
+
+        return Ok();
+    }
+
+    // Process-creation shapes for shell stdin.
+    [HttpPost("process-shapes")]
+    public IActionResult ProcessShapes([FromBody] string line)
+    {
+        var p1 = new Process { StartInfo = new ProcessStartInfo { FileName = "bash", RedirectStandardInput = true } };
+        p1.Start();
+        // ruleid: csharp.command-injection
+        p1.StandardInput.WriteLine(line);
+
+        var p2 = new Process { StartInfo = new ProcessStartInfo("cmd.exe") { RedirectStandardInput = true } };
+        p2.Start();
+        // ruleid: csharp.command-injection
+        p2.StandardInput.WriteLine(line);
+
+        var p3 = new Process { StartInfo = { FileName = "/bin/sh", RedirectStandardInput = true } };
+        p3.Start();
+        // ruleid: csharp.command-injection
+        p3.StandardInput.WriteLine(line);
+
+        var psi4 = new ProcessStartInfo("pwsh") { RedirectStandardInput = true };
+        var p4 = new Process();
+        p4.StartInfo = psi4;
+        p4.Start();
+        // ruleid: csharp.command-injection
+        p4.StandardInput.WriteLine(line);
+
+        var psi5 = new ProcessStartInfo { FileName = "/usr/bin/bash", RedirectStandardInput = true };
+        using var p5 = new Process { StartInfo = psi5 };
+        p5.Start();
+        // ruleid: csharp.command-injection
+        p5.StandardInput.WriteLine(line);
+
+        var psi6 = new ProcessStartInfo();
+        psi6.FileName = "cmd";
+        psi6.RedirectStandardInput = true;
+        var p6 = Process.Start(psi6);
+        // ruleid: csharp.command-injection
+        p6!.StandardInput.WriteLine(line);
+
+        ProcessStartInfo psi7;
+        psi7 = new ProcessStartInfo("sh") { RedirectStandardInput = true };
+        var p7 = Process.Start(psi7);
+        // ruleid: csharp.command-injection
+        p7!.StandardInput.WriteLine(line);
+
+        using var p8 = Process.Start(new ProcessStartInfo("powershell.exe") { RedirectStandardInput = true });
+        // ruleid: csharp.command-injection
+        p8!.StandardInput.WriteLine(line);
+
+        using var p9 = Process.Start(new ProcessStartInfo { FileName = "cmd.exe", RedirectStandardInput = true });
+        // ruleid: csharp.command-injection
+        p9!.StandardInput.WriteLine(line);
+
+        Process? p10 = Process.Start("bash");
+        // ruleid: csharp.command-injection
+        p10!.StandardInput.WriteLine(line);
+
+        Process? p11;
+        p11 = Process.Start("sh");
+        // ruleid: csharp.command-injection
+        p11!.StandardInput.WriteLine(line);
+
+        using (var p12 = Process.Start("bash"))
+        {
+            // ruleid: csharp.command-injection
+            p12!.StandardInput.WriteLine(line);
+        }
+
+        using var p13 = System.Diagnostics.Process.Start("sh");
+        // ruleid: csharp.command-injection
+        p13!.StandardInput.WriteLine(line);
+
+        using var p14 = Process.Start("bash", "-i");
+        // ruleid: csharp.command-injection
+        p14!.StandardInput.WriteLine(line);
+
+        using var p15 = System.Diagnostics.Process.Start("bash", "--norc");
+        // ruleid: csharp.command-injection
+        p15!.StandardInput.WriteLine(line);
+
+        // Ternary and branched shell variables feeding stdin (one per shell family).
+        var psi16 = new ProcessStartInfo
+        {
+            FileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "cmd.exe" : "sort",
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+        };
+        using var p16 = new Process { StartInfo = psi16 };
+        p16.Start();
+        // ruleid: csharp.command-injection
+        p16.StandardInput.WriteLine("ping -c 1 " + line);
+
+        var p16a = new Process();
+        p16a.StartInfo.FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "sort";
+        p16a.Start();
+        // ruleid: csharp.command-injection
+        p16a.StandardInput.WriteLine(line);
+
+        var p16b = new Process();
+        p16b.StartInfo.FileName = OperatingSystem.IsWindows() ? "sort" : "pwsh";
+        p16b.Start();
+        // ruleid: csharp.command-injection
+        p16b.StandardInput.WriteLine(line);
+
+        var p16c = new Process();
+        p16c.StartInfo.FileName = OperatingSystem.IsWindows() ? "sort" : "/bin/sh";
+        p16c.Start();
+        // ruleid: csharp.command-injection
+        p16c.StandardInput.WriteLine(line);
+
+        string cmdVar;
+        if (OperatingSystem.IsWindows()) cmdVar = "cmd.exe";
+        else cmdVar = "sort";
+        var p17a = new Process();
+        p17a.StartInfo.FileName = cmdVar;
+        p17a.Start();
+        // ruleid: csharp.command-injection
+        p17a.StandardInput.WriteLine(line);
+
+        string pwshVar;
+        if (OperatingSystem.IsWindows()) pwshVar = "powershell";
+        else pwshVar = "sort";
+        var p17b = new Process();
+        p17b.StartInfo.FileName = pwshVar;
+        p17b.Start();
+        // ruleid: csharp.command-injection
+        p17b.StandardInput.WriteLine(line);
+
+        string shVar;
+        if (OperatingSystem.IsWindows()) shVar = "sort";
+        else shVar = "sh";
+        var p17c = new Process();
+        p17c.StartInfo.FileName = shVar;
+        p17c.Start();
+        // ruleid: csharp.command-injection
+        p17c.StandardInput.WriteLine(line);
+
+        return Ok();
+    }
+
+    // Shell argument semantics: arguments that still leave the shell reading commands from stdin.
+    [HttpPost("stdin-args-unsafe")]
+    public IActionResult StdinArgsUnsafe([FromForm] string line)
+    {
+        var c1 = new Process();
+        c1.StartInfo.FileName = "cmd";
+        c1.StartInfo.Arguments = "/k title agent";
+        c1.Start();
+        // ruleid: csharp.command-injection
+        c1.StandardInput.WriteLine(line);
+
+        var c2 = new Process();
+        c2.StartInfo.FileName = "cmd.exe";
+        c2.StartInfo.Arguments = "";
+        c2.Start();
+        // ruleid: csharp.command-injection
+        c2.StandardInput.WriteLine(line);
+
+        var ps1 = new Process();
+        ps1.StartInfo.FileName = "pwsh";
+        ps1.StartInfo.Arguments = "-NoLogo -NoProfile -Command -";
+        ps1.Start();
+        // ruleid: csharp.command-injection
+        ps1.StandardInput.WriteLine(line);
+
+        var ps2 = new Process();
+        ps2.StartInfo.FileName = "powershell";
+        ps2.StartInfo.Arguments = "-ExecutionPolicy RemoteSigned -WindowStyle Hidden -File -";
+        ps2.Start();
+        // ruleid: csharp.command-injection
+        ps2.StandardInput.WriteLine(line);
+
+        var ps3 = new Process();
+        ps3.StartInfo.FileName = "pwsh";
+        ps3.StartInfo.Arguments = "-NoExit -Command Set-Location /srv";
+        ps3.Start();
+        // ruleid: csharp.command-injection
+        ps3.StandardInput.WriteLine(line);
+
+        var ps4 = new Process();
+        ps4.StartInfo.FileName = "powershell.exe";
+        ps4.StartInfo.Arguments = "-NoLogo -PSConsoleFile agent.psc1";
+        ps4.Start();
+        // ruleid: csharp.command-injection
+        ps4.StandardInput.WriteLine(line);
+
+        var ps5 = new Process();
+        ps5.StartInfo.FileName = "powershell.exe";
+        ps5.StartInfo.Arguments = "-EncodedArguments YQBnAGUAbgB0AA==";
+        ps5.Start();
+        // ruleid: csharp.command-injection
+        ps5.StandardInput.WriteLine(line);
+
+        var ps6 = new Process();
+        ps6.StartInfo.FileName = "pwsh";
+        ps6.StartInfo.Arguments = "-nop -execution RemoteSigned -windows Minimized";
+        ps6.Start();
+        // ruleid: csharp.command-injection
+        ps6.StandardInput.WriteLine(line);
+
+        var ps7 = new Process();
+        ps7.StartInfo.FileName = "pwsh";
+        ps7.StartInfo.Arguments = "-WorkingDirectory \"C:/Agent Jobs/build 7\" -NoProfile";
+        ps7.Start();
+        // ruleid: csharp.command-injection
+        ps7.StandardInput.WriteLine(line);
+
+        var ps8 = new Process();
+        ps8.StartInfo.FileName = "powershell";
+        ps8.StartInfo.Arguments = "/NoLogo /NoProfile /InputFormat Text";
+        ps8.Start();
+        // ruleid: csharp.command-injection
+        ps8.StandardInput.WriteLine(line);
+
+        var sh1 = new Process();
+        sh1.StartInfo.FileName = "bash";
+        sh1.StartInfo.Arguments = "-o errexit -s ready";
+        sh1.Start();
+        // ruleid: csharp.command-injection
+        sh1.StandardInput.WriteLine(line);
+
+        var sh2 = new Process();
+        sh2.StartInfo.FileName = "/bin/bash";
+        sh2.StartInfo.Arguments = "--norc -o pipefail";
+        sh2.Start();
+        // ruleid: csharp.command-injection
+        sh2.StandardInput.WriteLine(line);
+
+        var sh3 = new Process();
+        sh3.StartInfo.FileName = "bash";
+        sh3.StartInfo.Arguments = "--rcfile /etc/agent.rc";
+        sh3.Start();
+        // ruleid: csharp.command-injection
+        sh3.StandardInput.WriteLine(line);
+
+        var sh4 = new Process();
+        sh4.StartInfo.FileName = "bash";
+        sh4.StartInfo.Arguments = "--init-file /etc/init.sh";
+        sh4.Start();
+        // ruleid: csharp.command-injection
+        sh4.StandardInput.WriteLine(line);
+
+        var sh5 = new Process();
+        sh5.StartInfo.FileName = @"D:\Tools\Git\bin\BASH.EXE";
+        sh5.Start();
+        // ruleid: csharp.command-injection
+        sh5.StandardInput.WriteLine(line);
+
+        return Ok();
+    }
+
+    // Safe stdin: shells running a fixed command/script, non-shell programs, constants, sanitized data, unrelated writers.
+    [HttpPost("stdin-safe")]
+    public IActionResult StdinSafe([FromForm] string line, string count, bool win)
+    {
+        // cmd /c executes one command and exits (does not read stdin as commands).
+        var c1 = new Process();
+        c1.StartInfo.FileName = "cmd.exe";
+        c1.StartInfo.Arguments = "/c more > notes.txt";
+        c1.Start();
+        // ok: csharp.command-injection
+        c1.StandardInput.WriteLine(line);
+
+        var psiC2 = new ProcessStartInfo("cmd.exe", "/c dir") { RedirectStandardInput = true };
+        var c2 = Process.Start(psiC2);
+        // ok: csharp.command-injection
+        c2!.StandardInput.WriteLine(line);
+
+        var c3 = Process.Start("cmd.exe", "/C sort");
+        // ok: csharp.command-injection
+        c3!.StandardInput.WriteLine(line);
+
+        var c4 = new Process { StartInfo = new ProcessStartInfo { FileName = "cmd", Arguments = "/c findstr foo", RedirectStandardInput = true } };
+        c4.Start();
+        // ok: csharp.command-injection
+        c4.StandardInput.WriteLine(line);
+
+        var c5 = new Process { StartInfo = { FileName = "cmd", Arguments = "/c more", RedirectStandardInput = true } };
+        c5.Start();
+        // ok: csharp.command-injection
+        c5.StandardInput.WriteLine(line);
+
+        var psiC6 = new ProcessStartInfo("cmd.exe") { RedirectStandardInput = true };
+        psiC6.Arguments = "/c type nul";
+        var c6 = new Process { StartInfo = psiC6 };
+        c6.Start();
+        // ok: csharp.command-injection
+        c6.StandardInput.WriteLine(line);
+
+        var c7 = new Process { StartInfo = new ProcessStartInfo("cmd.exe", "/c dir") { RedirectStandardInput = true } };
+        c7.Start();
+        // ok: csharp.command-injection
+        c7.StandardInput.WriteLine(line);
+
+        using var c8 = Process.Start(new ProcessStartInfo("cmd.exe", "/c dir") { RedirectStandardInput = true });
+        // ok: csharp.command-injection
+        c8!.StandardInput.WriteLine(line);
+
+        using var c9 = Process.Start(new ProcessStartInfo("cmd.exe") { Arguments = "/c dir", RedirectStandardInput = true });
+        // ok: csharp.command-injection
+        c9!.StandardInput.WriteLine(line);
+
+        var psiC10 = new ProcessStartInfo("cmd.exe") { RedirectStandardInput = true };
+        var c10 = new Process { StartInfo = psiC10 };
+        c10.StartInfo.Arguments = "/c dir";
+        c10.Start();
+        // ok: csharp.command-injection
+        c10.StandardInput.WriteLine(line);
+
+        string safeCmdVar;
+        if (win) safeCmdVar = "cmd.exe"; else safeCmdVar = "sort";
+        var c11 = new Process();
+        c11.StartInfo.FileName = safeCmdVar;
+        c11.StartInfo.Arguments = "/c dir";
+        c11.Start();
+        // ok: csharp.command-injection
+        c11.StandardInput.WriteLine(line);
+
+        // PowerShell with fixed -Command / -File / -EncodedCommand / script file (no -NoExit).
+        var ps1 = new Process();
+        ps1.StartInfo.FileName = "pwsh";
+        ps1.StartInfo.Arguments = "-NonInteractive -Command Out-File notes.txt";
+        ps1.Start();
+        // ok: csharp.command-injection
+        ps1.StandardInput.WriteLine(line);
+
+        var ps2 = new Process();
+        ps2.StartInfo.FileName = "powershell.exe";
+        ps2.StartInfo.Arguments = "/NoProfile /Command Get-ChildItem";
+        ps2.Start();
+        // ok: csharp.command-injection
+        ps2.StandardInput.WriteLine(line);
+
+        var ps3 = new Process();
+        ps3.StartInfo.FileName = "powershell";
+        ps3.StartInfo.Arguments = "-ExecutionPolicy Bypass ./collect.ps1";
+        ps3.Start();
+        // ok: csharp.command-injection
+        ps3.StandardInput.WriteLine(line);
+
+        var ps4 = new Process();
+        ps4.StartInfo.FileName = "pwsh";
+        ps4.StartInfo.Arguments = "-NoProfile \"C:/Agent Jobs/collect.ps1\"";
+        ps4.Start();
+        // ok: csharp.command-injection
+        ps4.StandardInput.WriteLine(line);
+
+        var ps5 = new Process();
+        ps5.StartInfo.FileName = "pwsh";
+        ps5.StartInfo.Arguments = "/opt/agent/collect.ps1 -Verbose";
+        ps5.Start();
+        // ok: csharp.command-injection
+        ps5.StandardInput.WriteLine(line);
+
+        var ps6 = new Process();
+        ps6.StartInfo.FileName = "pwsh";
+        ps6.StartInfo.Arguments = "-EncodedCommand SQBFAFgA";
+        ps6.Start();
+        // ok: csharp.command-injection
+        ps6.StandardInput.WriteLine(line);
+
+        var ps7 = new Process();
+        ps7.StartInfo.FileName = "pwsh";
+        ps7.StartInfo.Arguments = "-NoProfile -File ./report.ps1";
+        ps7.Start();
+        // ok: csharp.command-injection
+        ps7.StandardInput.WriteLine(line);
+
+        var psiPs8 = new ProcessStartInfo("pwsh", "-Command Get-Date") { RedirectStandardInput = true };
+        var ps8 = Process.Start(psiPs8);
+        // ok: csharp.command-injection
+        ps8!.StandardInput.WriteLine(line);
+
+        var psiPs9 = new ProcessStartInfo("pwsh") { RedirectStandardInput = true };
+        var ps9 = new Process { StartInfo = psiPs9 };
+        ps9.StartInfo.Arguments = "-Command Get-Date";
+        ps9.Start();
+        // ok: csharp.command-injection
+        ps9.StandardInput.WriteLine(line);
+
+        string safePwshVar;
+        if (win) safePwshVar = "pwsh"; else safePwshVar = "sort";
+        var ps10 = new Process();
+        ps10.StartInfo.FileName = safePwshVar;
+        ps10.StartInfo.Arguments = "-Command Get-Date";
+        ps10.Start();
+        // ok: csharp.command-injection
+        ps10.StandardInput.WriteLine(line);
+
+        // sh/bash with -c (including bundled) or script operand (no -s).
+        var sh1 = Process.Start("bash", "-c \"gzip > /var/archive/note.gz\"");
+        // ok: csharp.command-injection
+        sh1!.StandardInput.WriteLine(line);
+
+        var sh2 = new Process();
+        sh2.StartInfo.FileName = "bash";
+        sh2.StartInfo.Arguments = "-eu -c 'tee -a /var/log/agent.log'";
+        sh2.Start();
+        // ok: csharp.command-injection
+        sh2.StandardInput.WriteLine(line);
+
+        var sh3 = new Process();
+        sh3.StartInfo.FileName = @"C:\Program Files\Git\usr\bin\sh.exe";
+        sh3.StartInfo.Arguments = "-ec \"cat > out.txt\"";
+        sh3.Start();
+        // ok: csharp.command-injection
+        sh3.StandardInput.WriteLine(line);
+
+        var sh4 = new Process();
+        sh4.StartInfo.FileName = "sh";
+        sh4.StartInfo.Arguments = "-x ./collect.sh";
+        sh4.Start();
+        // ok: csharp.command-injection
+        sh4.StandardInput.WriteLine(line);
+
+        var sh5 = new Process();
+        sh5.StartInfo.FileName = "bash";
+        sh5.StartInfo.Arguments = "-o errexit /opt/agent/run.sh";
+        sh5.Start();
+        // ok: csharp.command-injection
+        sh5.StandardInput.WriteLine(line);
+
+        var psiSh6 = new ProcessStartInfo("bash") { Arguments = "-c \"cat > out.txt\"", RedirectStandardInput = true };
+        var sh6 = new Process { StartInfo = psiSh6 };
+        sh6.Start();
+        // ok: csharp.command-injection
+        sh6.StandardInput.WriteLine(line);
+
+        var psiSh7 = new ProcessStartInfo("bash") { RedirectStandardInput = true };
+        var sh7 = new Process { StartInfo = psiSh7 };
+        sh7.StartInfo.Arguments = "-c \"cat > out.txt\"";
+        sh7.Start();
+        // ok: csharp.command-injection
+        sh7.StandardInput.WriteLine(line);
+
+        string safeShVar;
+        if (win) safeShVar = "sort"; else safeShVar = "bash";
+        var sh8 = new Process();
+        sh8.StartInfo.FileName = safeShVar;
+        sh8.StartInfo.Arguments = "-c \"cat > out.txt\"";
+        sh8.Start();
+        // ok: csharp.command-injection
+        sh8.StandardInput.WriteLine(line);
+
+        // Non-shell ProcessStartInfo whose other property happens to hold a shell-like string.
+        using var nsSub = Process.Start(new ProcessStartInfo("git") { WorkingDirectory = "/bin/sh", RedirectStandardInput = true });
+        // ok: csharp.command-injection
+        nsSub!.StandardInput.WriteLine(line);
+
+        // Non-shell programs read stdin as data, never as commands.
+        var ns1 = new Process();
+        ns1.StartInfo.FileName = "grep";
+        ns1.StartInfo.Arguments = "error";
+        ns1.StartInfo.RedirectStandardInput = true;
+        ns1.Start();
+        // ok: csharp.command-injection
+        ns1.StandardInput.WriteLine(line);
+
+        var psiNs2 = new ProcessStartInfo("sort") { RedirectStandardInput = true };
+        var ns2 = new Process { StartInfo = psiNs2 };
+        ns2.Start();
+        // ok: csharp.command-injection
+        ns2.StandardInput.WriteLine(line);
+
+        using var ns3 = Process.Start("cat");
+        // ok: csharp.command-injection
+        ns3!.StandardInput.WriteLine(line);
+
+        var ns4 = new Process();
+        ns4.StartInfo.FileName = "git";
+        ns4.StartInfo.Arguments = "hash-object --stdin";
+        ns4.Start();
+        using var swNs4 = ns4.StandardInput;
+        // ok: csharp.command-injection
+        swNs4.WriteLine(line);
+
+        string tool;
+        if (win) tool = "sort.exe"; else tool = "/usr/bin/sort";
+        var ns5 = new Process();
+        ns5.StartInfo.FileName = tool;
+        ns5.Start();
+        // ok: csharp.command-injection
+        ns5.StandardInput.WriteLine(line);
+
+        // Constant and sanitized input to a shell's stdin.
+        var safeSh = new Process();
+        safeSh.StartInfo.FileName = "bash";
+        safeSh.Start();
+        // ok: csharp.command-injection
+        safeSh.StandardInput.WriteLine("exit");
+        // ok: csharp.command-injection
+        safeSh.StandardInput.WriteLine("echo " + int.Parse(count));
+
+        // Unrelated StreamWriter (not Process.StandardInput).
+        using var plainWriter = new StreamWriter(Stream.Null);
+        // ok: csharp.command-injection
+        plainWriter.WriteLine(line);
+
+        // Known limit: safe shell Arguments held in a variable are not evaluated by OpenGrep's
+        // stdin-suppression regex (the Roslyn engine resolves the constant and stays quiet).
+        var safeArgs = "/c more > notes.txt";
+        var varArgsProc = new Process();
+        varArgsProc.StartInfo.FileName = "cmd.exe";
+        varArgsProc.StartInfo.Arguments = safeArgs;
+        varArgsProc.Start();
+        // todook: csharp.command-injection
+        varArgsProc.StandardInput.WriteLine(line);
+
+        return Ok();
+    }
+}
+
+public static class ShellStdinEndpoints
+{
+    public static IEndpointRouteBuilder MapShellStdinEndpoints(this IEndpointRouteBuilder routes)
+    {
+        routes.MapPost("/shell-stdin/exec", async (string host) =>
+        {
+            var info = new ProcessStartInfo("sh") { RedirectStandardInput = true, UseShellExecute = false };
+            using var proc = new Process { StartInfo = info };
+            proc.Start();
+            // ruleid: csharp.command-injection
+            await proc.StandardInput.WriteLineAsync("nslookup " + host);
+            return Results.Ok();
+        });
+        return routes;
+    }
+}
+
+public class ShellStdinService
+{
+    public void Feed(string line)
+    {
+        var proc = new Process();
+        proc.StartInfo.FileName = "bash";
+        proc.Start();
+        // ok: csharp.command-injection
+        proc.StandardInput.WriteLine(line);
     }
 }

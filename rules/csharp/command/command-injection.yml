@@ -4,10 +4,11 @@ rules:
     languages: [csharp]
     severity: ERROR
     message: >-
-      Data from the HTTP request chooses the program that Process.Start runs, or reaches the
-      command line of a shell (cmd /c, sh -c, bash -c, PowerShell -Command). Run a fixed program
-      without a shell and pass the values as separate arguments (ProcessStartInfo.ArgumentList),
-      or choose the command from a fixed allow-list.
+      Data from the HTTP request chooses the program that Process.Start runs, reaches the
+      command line of a shell (cmd /c, sh -c, bash -c, PowerShell -Command), or is written to the
+      standard input of a shell that reads commands from it. Run a fixed program without a shell
+      and pass the values as separate arguments (ProcessStartInfo.ArgumentList), or choose the
+      command from a fixed allow-list.
     metadata:
       title: OS command built from HTTP request data (C#)
       quality: security
@@ -31,12 +32,15 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller
         - https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.start
+        - https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.standardinput
         - https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo
         - https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.argumentlist
+        - https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.redirectstandardinput
         - https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd
         - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pwsh
         - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe
         - https://www.gnu.org/software/bash/manual/bash.html#Invoking-Bash
+        - https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html
         - https://learn.microsoft.com/en-us/dotnet/api/system.version
       since: 2026.10.5
     # Known limits (each has a `todo` line in the test file, unless it says otherwise):
@@ -66,6 +70,13 @@ rules:
     #   POSIX shell, data after the script (a positional parameter) is reported too. An argument
     #   vector (array, list) written in place is checked element by element; one held in a
     #   variable is taken as a whole, so request data in a positional parameter there is reported.
+    # - StandardInput writes (Write, WriteLine, WriteAsync, WriteLineAsync, directly or via a local
+    #   StreamWriter) are reported for cmd, pwsh/powershell, sh and bash when their arguments leave
+    #   them reading commands from stdin. Safe shell arguments held in a variable rather than a
+    #   string literal are still reported in OpenGrep (the Roslyn engine resolves the constant).
+    #   Bytes written to StandardInput.BaseStream, launcher wrappers (env bash, busybox sh), other
+    #   shells (zsh, dash, ksh, fish), and commands passed only via ArgumentList are not modelled
+    #   for stdin (no test line, same as the Roslyn engine).
     # - A throw expression outside a ternary arm (`x ?? throw ...`, `x?.Y ?? throw ...`, a throw
     #   in an if condition, call argument, or switch-expression arm) stops all later taint on the
     #   same path in OpenGrep 1.30 (request reads after it included; the Roslyn engine continues on
@@ -719,25 +730,24 @@ rules:
                                 - pattern-not:
                                     patterns:
                                       - pattern-either: *shell-direct-calls
-                                      - metavariable-pattern: &shell-expr
+                                      - metavariable-regex:
                                           metavariable: $SHELL
-                                          pattern-either:
-                                            - pattern: '"=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
-                                            - pattern: '$COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER'
-                                            - pattern: '$COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
-                                            - pattern: '$OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                          regex: &shell-atom-rx '^(?:@?"(?:\\.|[^"\\])*"|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)$'
+                                      - metavariable-pattern: &shell-atom-pattern
+                                          metavariable: $SHELL
+                                          pattern: '"=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
+                                - pattern-not:
+                                    patterns:
+                                      - pattern-either: *shell-direct-calls
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: &shell-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"\s*$|(?!\s*[^{}?()]*[\({][^})?]*\?\?).*\?\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(?:\.exe)?"\s*$)'
                                 - pattern-not-inside:
                                     pattern-either: &shell-var-blocks
                                       - pattern-inside: |
                                           {
                                             ...
                                             $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $STYPE $SHELL = "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
                                             ...
                                           }
                                       - pattern-inside: |
@@ -761,18 +771,6 @@ rules:
                                       - pattern-inside: |
                                           {
                                             ...
-                                            $STYPE $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $STYPE $SHELL = $COND ? $OTHER : "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
                                             var $SHELL = $COND ? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/" : $OTHER;
                                             ...
                                           }
@@ -786,12 +784,6 @@ rules:
                                           {
                                             ...
                                             $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
-                                            ...
-                                          }
-                                      - pattern-inside: |
-                                          {
-                                            ...
-                                            $STYPE $SHELL = $OTHER ?? "=~/(?i)^(.*[\\/])?(cmd|sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/";
                                             ...
                                           }
                                       - pattern-inside: |
@@ -824,7 +816,16 @@ rules:
                                               $PSI.Arguments = $ARGS;
                                               ...
                                               $PSI.FileName = $SHELL;
-                                      - metavariable-pattern: *shell-expr
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: *shell-atom-rx
+                                      - metavariable-pattern: *shell-atom-pattern
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern-either: *shell-psi-bind
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: *shell-ternary-rx
                                 - pattern-not-inside:
                                     patterns:
                                       - pattern-either: *shell-psi-bind
@@ -860,6 +861,9 @@ rules:
                                 - pattern-not:
                                     patterns:
                                       - pattern-either: *posix-argv-calls
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: *shell-atom-rx
                                       - metavariable-pattern:
                                           metavariable: $SHELL
                                           pattern: '"=~/(?i)^(.*[\\/])?(sh|bash|dash|zsh|ksh|mksh|ash|pwsh|powershell)(\.exe)?$/"'
@@ -886,6 +890,9 @@ rules:
                                 - pattern-not:
                                     patterns:
                                       - pattern-either: *cmd-argv-calls
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: *shell-atom-rx
                                       - metavariable-pattern:
                                           metavariable: $SHELL
                                           pattern: '"=~/(?i)^(.*[\\/])?(cmd|pwsh|powershell)(\.exe)?$/"'
@@ -926,9 +933,290 @@ rules:
                                   - pattern-inside: |
                                       $LPSI.FileName = $SHELL;
                                       ...
-                              - metavariable-pattern: *shell-expr
+                              - metavariable-regex:
+                                  metavariable: $SHELL
+                                  regex: *shell-atom-rx
+                              - metavariable-pattern: *shell-atom-pattern
                         - pattern-not-inside:
                             patterns:
                               - pattern-either: *shell-lpsi-bind
                               - pattern-either: *shell-var-blocks
                   - focus-metavariable: $SCRIPT
+              # A shell's standard input: text written (Write, WriteLine, WriteAsync,
+              # WriteLineAsync) to Process.StandardInput (directly or through a local StreamWriter)
+              # of a process starting cmd, pwsh/powershell, sh or bash so that it reads stdin as
+              # commands (cmd without /c; pwsh/powershell without fixed -Command/-File/-EncodedCommand/
+              # script or with -NoExit; sh/bash without -c and without a script operand, or with -s).
+              # Keeping only the Write* calls positive avoids multiplying the rule's prefilter CNF.
+              - patterns:
+                  - pattern-either: &stdin-sw-writes
+                      - pattern: $SW.Write($DATA, ...)
+                      - pattern: $SW.WriteLine($DATA, ...)
+                      - pattern: $SW.WriteAsync($DATA, ...)
+                      - pattern: $SW.WriteLineAsync($DATA, ...)
+                  - pattern-not:
+                      patterns:
+                        - pattern-either: *stdin-sw-writes
+                        - pattern-not:
+                            patterns:
+                              - pattern-either: &stdin-bind-p
+                                  - pattern: $P.StandardInput.Write($DATA, ...)
+                                  - pattern: $P.StandardInput.WriteLine($DATA, ...)
+                                  - pattern: $P.StandardInput.WriteAsync($DATA, ...)
+                                  - pattern: $P.StandardInput.WriteLineAsync($DATA, ...)
+                                  - pattern: $P!.StandardInput.Write($DATA, ...)
+                                  - pattern: $P!.StandardInput.WriteLine($DATA, ...)
+                                  - pattern: $P!.StandardInput.WriteAsync($DATA, ...)
+                                  - pattern: $P!.StandardInput.WriteLineAsync($DATA, ...)
+                                  - pattern: $P?.StandardInput.Write($DATA, ...)
+                                  - pattern: $P?.StandardInput.WriteLine($DATA, ...)
+                                  - pattern: $P?.StandardInput.WriteAsync($DATA, ...)
+                                  - pattern: $P?.StandardInput.WriteLineAsync($DATA, ...)
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either:
+                                          - pattern-inside: |
+                                              var $SW = $P.StandardInput;
+                                              ...
+                                          - pattern-inside: |
+                                              using (var $SW = $P.StandardInput) { ... }
+                                          - pattern-inside: |
+                                              var $SW = $P!.StandardInput;
+                                              ...
+                                          - pattern-inside: |
+                                              using (var $SW = $P!.StandardInput) { ... }
+                              - pattern-either:
+                                  # 1) cmd(.exe): reads stdin unless Arguments holds /c.
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern-either: &stdin-proc-direct-shell
+                                                  - pattern-inside: |
+                                                      $P.StartInfo.FileName = $SHELL;
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = new Process { ..., StartInfo = { ..., FileName = $SHELL, ... }, ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = new Process { ..., StartInfo = new ProcessStartInfo($SHELL, ...) { ... }, ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = new Process { ..., StartInfo = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... }, ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = Process.Start($SHELL);
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = Process.Start($SHELL, $ANYARGS);
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = System.Diagnostics.Process.Start($SHELL);
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = System.Diagnostics.Process.Start($SHELL, $ANYARGS);
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = Process.Start(new ProcessStartInfo($SHELL, ...) { ... });
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $P = Process.Start(new ProcessStartInfo(...) { ..., FileName = $SHELL, ... });
+                                                      ...
+                                                  - pattern-inside: |
+                                                      $P = Process.Start($SHELL);
+                                                      ...
+                                                  - pattern-inside: |
+                                                      using (var $P = Process.Start($SHELL)) { ... }
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *shell-atom-rx
+                                              - metavariable-pattern: &cmd-atom-pattern
+                                                  metavariable: $SHELL
+                                                  pattern: '"=~/(?i)^(.*[\\/])?cmd(\.exe)?$/"'
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: &cmd-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?cmd(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?cmd(?:\.exe)?"\s*$)'
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - pattern-inside: |
+                                                  {
+                                                    ...
+                                                    $SHELL = "=~/(?i)^(.*[\\/])?cmd(\.exe)?$/";
+                                                    ...
+                                                  }
+                                      - pattern-not-inside: &stdin-cmd-proc-safe
+                                          patterns:
+                                            - pattern-either: &stdin-proc-args
+                                                - pattern-inside: |
+                                                    $P.StartInfo.Arguments = $SHARGS;
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $P = Process.Start($ANYPROG, $SHARGS);
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $P = new Process { ..., StartInfo = { ..., Arguments = $SHARGS, ... }, ... };
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $P = new Process { ..., StartInfo = new ProcessStartInfo($ANYPROG, $SHARGS) { ... }, ... };
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $P = new Process { ..., StartInfo = new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... }, ... };
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $P = Process.Start(new ProcessStartInfo($ANYPROG, $SHARGS) { ... });
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $P = Process.Start(new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... });
+                                                    ...
+                                            - metavariable-regex:
+                                                metavariable: $SHARGS
+                                                regex: &cmd-safe-args '(?i)^(?:\$@?|@\$?)?"(?:(?:\\.|[^"\\])*\s)?/c(?:\s(?:\\.|[^"\\])*)?"$'
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either: &stdin-proc-psi-link
+                                          - pattern-inside: |
+                                              var $P = new Process { ..., StartInfo = $PSI, ... };
+                                              ...
+                                          - pattern-inside: |
+                                              $P.StartInfo = $PSI;
+                                              ...
+                                          - pattern-inside: |
+                                              var $P = Process.Start($PSI);
+                                              ...
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern-either: &stdin-psi-shell
+                                                  - pattern-inside: |
+                                                      var $PSI = new ProcessStartInfo($SHELL, ...) { ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      $PSI = new ProcessStartInfo($SHELL, ...) { ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      var $PSI = new ProcessStartInfo(...) { ..., FileName = $SHELL, ... };
+                                                      ...
+                                                  - pattern-inside: |
+                                                      $PSI.FileName = $SHELL;
+                                                      ...
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *shell-atom-rx
+                                              - metavariable-pattern: *cmd-atom-pattern
+                                          - patterns:
+                                              - pattern-either: *stdin-psi-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *cmd-ternary-rx
+                                      - pattern-not-inside:
+                                          patterns:
+                                            - pattern-either: &stdin-psi-args
+                                                - pattern-inside: |
+                                                    $PSI.Arguments = $SHARGS;
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $PSI = new ProcessStartInfo($ANYPROG, $SHARGS) { ... };
+                                                    ...
+                                                - pattern-inside: |
+                                                    var $PSI = new ProcessStartInfo(...) { ..., Arguments = $SHARGS, ... };
+                                                    ...
+                                            - metavariable-regex:
+                                                metavariable: $SHARGS
+                                                regex: *cmd-safe-args
+                                      - pattern-not-inside: *stdin-cmd-proc-safe
+                                  # 2) pwsh/powershell(.exe): reads stdin unless a fixed -Command/-File/
+                                  # -EncodedCommand/script operand is given without -NoExit.
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *shell-atom-rx
+                                              - metavariable-pattern: &pwsh-atom-pattern
+                                                  metavariable: $SHELL
+                                                  pattern: '"=~/(?i)^(.*[\\/])?(pwsh|powershell)(\.exe)?$/"'
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: &pwsh-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:pwsh|powershell)(?:\.exe)?"\s*$)'
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - pattern-inside: |
+                                                  {
+                                                    ...
+                                                    $SHELL = "=~/(?i)^(.*[\\/])?(pwsh|powershell)(\.exe)?$/";
+                                                    ...
+                                                  }
+                                      - pattern-not-inside: &stdin-pwsh-proc-safe
+                                          patterns:
+                                            - pattern-either: *stdin-proc-args
+                                            - metavariable-regex:
+                                                metavariable: $SHARGS
+                                                regex: &pwsh-safe-args '(?i)^(?:\$@?|@\$?)?"(?!(?:(?:\\.|[^"\\])*\s)?[-/]noe(?:x(?:it?)?)?(?:\s|"))(?:(?:(?:\\.|[^"\\])*\s)?[-/](?:c(?:o(?:m(?:m(?:a(?:nd?)?)?)?)?)?|f(?:i(?:le?)?)?|cwa|commandw(?:i(?:t(?:h(?:a(?:r(?:gs?)?)?)?)?)?)?)\s+(?!-(?:\s|"))[^\s"](?:\\.|[^"\\])*|(?:(?:\\.|[^"\\])*\s)?[-/]e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:nd?)?)?)?)?)?)?)?)?)?)?)?)?(?:\s(?:\\.|[^"\\])*)?|\s*(?:(?:([-/](?:config(?:u(?:r(?:a(?:t(?:i(?:o(?:n(?:f(?:i(?:le?)?)?|n(?:a(?:me?)?)?)?)?)?)?)?)?)?)?|cu(?:s(?:t(?:o(?:m(?:p(?:i(?:p(?:e(?:n(?:a(?:me?)?)?)?)?)?)?)?)?)?)?)?|ea|encodeda(?:r(?:g(?:u(?:m(?:e(?:n(?:ts?)?)?)?)?)?)?)?|ep|ex(?:e(?:c(?:u(?:t(?:i(?:o(?:n(?:p(?:o(?:l(?:i(?:cy?)?)?)?)?)?)?)?)?)?)?)?)?|if|inp(?:u(?:t(?:f(?:o(?:r(?:m(?:at?)?)?)?)?)?)?)?|of|o(?:u(?:t(?:p(?:u(?:t(?:f(?:o(?:r(?:m(?:at?)?)?)?)?)?)?)?)?)?)?|ps(?:c(?:o(?:n(?:s(?:o(?:l(?:e(?:f(?:i(?:le?)?)?)?)?)?)?)?)?)?)?|se(?:t(?:t(?:i(?:n(?:g(?:s(?:f(?:i(?:le?)?)?)?)?)?)?)?)?)?|v(?:e(?:r(?:s(?:i(?:on?)?)?)?)?)?|wd|w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:le?)?)?)?)?)?)?)?)?|o(?:r(?:k(?:i(?:n(?:g(?:d(?:i(?:r(?:e(?:c(?:t(?:o(?:ry?)?)?)?)?)?)?)?)?)?)?)?)?)?)?))\s+(?:\\"(?:\\.|[^"\\])*\\"|""(?:""|[^"])*""|[^\s"]+)|(?!(?1)(?:\s|"))(?:-[^\s"]+|/[a-zA-Z]+))\s+)*(?:\\"(?:\\.|[^"\\])*\\"|""(?:""|[^"])*""|[^\s"/-]|/[^\s"]*[/.][^\s"]*)(?:\\.|[^"\\])*)"$'
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either: *stdin-proc-psi-link
+                                      - pattern-either: *stdin-psi-shell
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: *shell-atom-rx
+                                      - metavariable-pattern: *pwsh-atom-pattern
+                                      - pattern-not-inside:
+                                          patterns:
+                                            - pattern-either: *stdin-psi-args
+                                            - metavariable-regex:
+                                                metavariable: $SHARGS
+                                                regex: *pwsh-safe-args
+                                      - pattern-not-inside: *stdin-pwsh-proc-safe
+                                  # 3) sh/bash(.exe): reads stdin unless -c (incl. bundled) or a script
+                                  # operand without -s is given.
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either:
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: *shell-atom-rx
+                                              - metavariable-pattern: &sh-atom-pattern
+                                                  metavariable: $SHELL
+                                                  pattern: '"=~/(?i)^(.*[\\/])?(sh|bash)(\.exe)?$/"'
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - metavariable-regex:
+                                                  metavariable: $SHELL
+                                                  regex: &sh-ternary-rx '(?i)^(?:(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:sh|bash)(?:\.exe)?"\s*:|(?!\s*[^{}?()]*[\({][^})?]*\?)[^?]+\?.*:\s*@?"(?:(?:\\.|[^"\\])*[\\/])?(?:sh|bash)(?:\.exe)?"\s*$)'
+                                          - patterns:
+                                              - pattern-either: *stdin-proc-direct-shell
+                                              - pattern-inside: |
+                                                  {
+                                                    ...
+                                                    $SHELL = "=~/(?i)^(.*[\\/])?(sh|bash)(\.exe)?$/";
+                                                    ...
+                                                  }
+                                      - pattern-not-inside: &stdin-sh-proc-safe
+                                          patterns:
+                                            - pattern-either: *stdin-proc-args
+                                            - metavariable-regex:
+                                                metavariable: $SHARGS
+                                                regex: &sh-safe-args '^(?:\$@?|@\$?)?"(?:(?:(?:\\.|[^"\\])*\s)?-[a-zA-Z]*c[a-zA-Z]*(?:\s(?:\\.|[^"\\])*)?|(?!(?:(?:\\.|[^"\\])*\s)?-[a-zA-Z]*s[a-zA-Z]*(?:\s|"))\s*(?:(?:(?:[-+][oO]|--rcfile|--init-file)\s+(?:\\"(?:\\.|[^"\\])*\\"|""(?:""|[^"])*""|[^\s"]+)|(?!(?:[-+][oO]|--rcfile|--init-file)(?:\s|"))[-+][^\s"]*)\s+)*[^\s"+-](?:\\.|[^"\\])*)"$'
+                                  - patterns:
+                                      - pattern-either: *stdin-sw-writes
+                                      - pattern-either: *stdin-proc-psi-link
+                                      - pattern-either: *stdin-psi-shell
+                                      - metavariable-regex:
+                                          metavariable: $SHELL
+                                          regex: *shell-atom-rx
+                                      - metavariable-pattern: *sh-atom-pattern
+                                      - pattern-not-inside:
+                                          patterns:
+                                            - pattern-either: *stdin-psi-args
+                                            - metavariable-regex:
+                                                metavariable: $SHARGS
+                                                regex: *sh-safe-args
+                                      - pattern-not-inside: *stdin-sh-proc-safe
+                  - focus-metavariable: $DATA

@@ -17,7 +17,10 @@ starts with `System.Diagnostics.Process`:
 - in the command line of a shell (`cmd`, `sh`, `bash`, `zsh` and other POSIX shells, `pwsh`,
   `powershell`): an arguments string that holds a command switch (`/c`, `/k`, `-c`, `-Command`,
   `-EncodedCommand`) or is built elsewhere, and in an argument vector or `ArgumentList` the element
-  that the shell runs as code (the script after `-c`, everything after `/c` or `-Command`).
+  that the shell runs as code (the script after `-c`, everything after `/c` or `-Command`);
+- written to the standard input (`Process.StandardInput`, via `Write`, `WriteLine`, `WriteAsync`
+  or `WriteLineAsync`) of a shell (`cmd`, `pwsh`, `powershell`, `sh`, `bash`) whose arguments leave
+  it reading commands from standard input.
 
 Request data means the parameters of controller actions (ASP.NET Core, classic MVC 5
 `Controller`/`AsyncController`, Web API 2 `ApiController`; `[NonAction]` and `[ChildActionOnly]`
@@ -147,6 +150,10 @@ cannot finish.
 - An arguments string given to a POSIX shell is reported as a whole, so request data placed after
   the script (a positional parameter) is reported too; so is request data anywhere in an argument
   list that is built in a variable before it is passed.
+- `StandardInput` writes are checked for `cmd`, `pwsh`/`powershell`, `sh` and `bash`; safe shell
+  arguments held in a variable instead of a string literal are still reported. Bytes written to
+  `StandardInput.BaseStream`, shells started through launchers (`env bash`, `busybox sh`), other
+  shells, and commands passed only through `ArgumentList` are not modelled for stdin.
 - A `throw` expression outside a ternary branch (`x ?? throw ...`, `x?.Y ?? throw ...`, or a
   `throw` in a call argument, condition or switch-expression arm) stops later taint on the same
   path in OpenGrep (the Roslyn engine follows the non-throwing path).
@@ -170,12 +177,15 @@ cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.mvc.controller>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.http.apicontroller>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.start>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.standardinput>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.argumentlist>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.redirectstandardinput>
 - <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd>
 - <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pwsh>
 - <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe>
 - <https://www.gnu.org/software/bash/manual/bash.html#Invoking-Bash>
+- <https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.version>
 
 ## Tests
