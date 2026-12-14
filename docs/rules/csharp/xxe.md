@@ -88,10 +88,17 @@ cannot finish.
 - Only `new XmlUrlResolver()` (with or without parentheses or an object initializer) counts as a
   resolver. One kept in a variable, returned by a helper or written as a custom `XmlResolver` class
   is missed.
-- For `XmlReaderSettings`, `DtdProcessing.Parse` and the resolver must be set in the same block or the same initializer, as literals; set in different methods they are missed.
-- `DtdProcessing.Parse` without a resolver is not reported: external references are not fetched with the defaults of .NET Framework 4.5.2 and later, .NET Core and .NET 5+. Such a parser still expands internal entities without a limit unless `MaxCharactersFromEntities` is set. Before .NET Framework 4.5.2 the default resolver fetched, so a bare `XmlTextReader`, `XmlDocument` or a `Parse` setting was unsafe there; the rule does not know the target framework.
-- An `XmlDocument` with an `XmlUrlResolver` is reported even when it is loaded through an `XmlReader` that refuses DTDs.
-- Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings, `class X : Y;`, some multi-line collection expressions) is not checked.
+- For `XmlReaderSettings`, `DtdProcessing.Parse` and the resolver must be set in the same block or
+  the same initializer, as literals; set in different methods they are missed.
+- `DtdProcessing.Parse` without a resolver is not reported: external references are not fetched
+  with the defaults of .NET Framework 4.5.2 and later, .NET Core and .NET 5+. Such a parser still
+  expands internal entities without a limit unless `MaxCharactersFromEntities` is set. Before .NET
+  Framework 4.5.2 the default resolver fetched, so a bare `XmlTextReader`, `XmlDocument` or a
+  `Parse` setting was unsafe there; the rule does not know the target framework.
+- An `XmlDocument` with an `XmlUrlResolver` is reported even when it is loaded through an
+  `XmlReader` that refuses DTDs.
+- Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings,
+  `class X : Y;`, some multi-line collection expressions) is not checked.
 - Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
   `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
   `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or
