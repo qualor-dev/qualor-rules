@@ -197,89 +197,91 @@ What each language's block holds today (2026-10-11 run):
   the 7 rules. go.xss carries a verbatim copy of go.command-injection's sinks as sanitizers;
   python.xss carries one of python.command-injection's sinks (python-3): a sink change there must
   be copied in the same commit.
-- **csharp** (12 rules: sql, command, path, ssrf, xss, open-redirect, ldap, xpath and regex carry
-  the block; unsafe-deserialization, xxe and tls-verification-disabled are misuse rules and carry
-  none; 2026-10-13; spec 2026-10-13 §5.1). **Three shared regions**, each copied byte for byte and each ended by its own comment:
-  `pattern-sources` up to `# (End of the shared C# source block; the items below are this rule's
-  own.)`, `pattern-propagators` up to `# (End of the shared C# propagators; the items below are
-  this rule's own.)`, and `pattern-sanitizers` up to `# (End of the shared C# sanitizers; the
-  items below are this rule's own.)`; a rule's own items follow each marker. Sources:
-  (1) **controller actions**: the parameters of public methods of a class whose (first) base
-  class's name ends in `Controller` or `ControllerBase` (generic bases too: `CrudController<T>`), of a class without a base list whose own
-  name ends in `Controller`, or of a class marked `[ApiController]`/`[Controller]` (the documented
-  controller conditions; `[NonController]` excepted; a `*Controller` class with another base, such
-  as a game engine's script, is not one), except `[FromServices]`/`[FromKeyedServices]`
-  parameters and `[NonAction]` methods; (2) **Razor Pages handlers**: parameters of
-  `On<Verb>...` methods of a class whose base class's name ends in `PageModel`, `[FromServices]`
-  excepted; (3) **`[BindProperty]` properties** (with or without arguments or an initializer) in
-  any class, and every public property of a `[BindProperties]` class, used as `P` or `this.P` (no
-  PageModel base is required: the attribute is MVC's own and binds in controllers too);
-  (4) **Minimal API handlers** given to `MapGet/Post/Put/Delete/Patch/Methods`: a lambda with an
-  expression or a block body (`async` is transparent), or a method group that is a local function
-  of the top-level program mapped before it, or a method of the class whose extension method
-  (`MapXxx(this IEndpointRouteBuilder b)`) maps it; only the types `string`, `string?`,
-  `string[]`, `StringValues`, `IFormFile`, `IFormFileCollection`, `IFormCollection`, `Stream`,
-  `PipeReader` count (a DTO bound implicitly from the body cannot be told from a DI service: Known
-  limit); (5) **attribute-bound parameters** (`[FromQuery]`, `[FromRoute]`, `[FromForm]`,
-  `[FromHeader]`, `[FromBody]`, `[AsParameters]`, also qualified or with `Attribute`) of any method
-  or lambda; (6) **the request**: `Request.X`, `ctx.Request.X`, `(HttpRequest r).X`, and `r.X`
-  after `var r = ctx.Request;` or `var r = Request;`, for X in `Query`, `Form`, `Headers`,
-  `Cookies`, `RouteValues`, `Path`, `PathBase`, `QueryString`, `Body`, `BodyReader`,
-  `ReadFormAsync`, `ReadFromJsonAsync(<T>)` (a field-access pattern on the method name also taints
-  the call's value). **Scalar types** (not sources in (1), (2), (3), (5)): `byte`, `sbyte`,
-  `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `decimal`, `double`, `float`, `bool`, `char`,
-  `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan` and the
-  `System.Int32`-style names, nullable, as arrays, and as
-  `List`/`IList`/`IEnumerable`/`ICollection`/`IReadOnlyList`/`IReadOnlyCollection`/`HashSet`/`ISet`
+- **csharp** (14 request-taint carriers: `sql-injection`, `command-injection`, `path-traversal`,
+  `ssrf`, `xss`, `open-redirect`, `ldap-injection`, `xpath-injection`, `regex-injection`,
+  `code-injection`, `log-injection`, `nosql-injection`, `template-injection`, `unsafe-reflection`;
+  `zip-slip` is archive-taint; 12 misuse/hotspot rules carry no shared source block; updated
+  2026-12-13..2026-12-15; spec 2026-10-13 §5.1). **Three shared regions**, each copied byte for byte
+  and each ended by its own comment: `pattern-sources` up to `# (End of the shared C# source block;
+  the items below are this rule's own.)`, `pattern-propagators` up to `# (End of the shared C#
+  propagators; the items below are this rule's own.)`, and `pattern-sanitizers` up to `# (End of
+  the shared C# sanitizers; the items below are this rule's own.)`; a rule's own items follow each
+  marker (`csharp.ssrf` adds `Request.Host` as its own source). Sources:
+  (1) **controller actions, Razor Pages handlers and attribute-bound parameters** (merged into one
+  shared item in 2026-12-13 to cut large-file cost): parameters of public methods of a class whose
+  (first) base class's name ends in `Controller` or `ControllerBase` (generic bases too:
+  `CrudController<T>`), of a class without a base list whose own name ends in `Controller`, or of a
+  class marked `[ApiController]`/`[Controller]` (`[NonController]` excepted; a `*Controller` class
+  with another base is not one), excluding `[FromServices]`/`[FromKeyedServices]` parameters and
+  `[NonAction]`/`[ChildActionOnly]` methods; Razor Pages `On<Verb>...` handlers of `*PageModel`
+  (`FromServices` excepted); and attribute-bound parameters (`[FromQuery]`, `[FromRoute]`,
+  `[FromForm]`, `[FromHeader]`, `[FromBody]`, `[FromUri]`, `[AsParameters]`, also qualified or with
+  `Attribute`) of any method or lambda; (2) **`[BindProperty]` properties** (with or without
+  arguments or an initializer) in any class, and every public property of a `[BindProperties]`
+  class, used as `P` or `this.P`; (3) **Minimal API handlers** given to
+  `MapGet/Post/Put/Delete/Patch/Methods`: a lambda with an expression or a block body (`async` is
+  transparent), or a method group that is a local function of the top-level program mapped before
+  it, a method of the class whose extension method (`MapXxx(this IEndpointRouteBuilder b)`) maps it,
+  or a static method of another class in the same file (`csharp.sql-injection#method-group-other-class`);
+  only the types `string`, `string?`, `string[]`, `StringValues`, `IFormFile`, `IFormFileCollection`,
+  `IFormCollection`, `Stream`, `PipeReader` count (a DTO bound implicitly from the body cannot be
+  told from a DI service: Known limit); (4) **the request**: `Request.X`, `ctx.Request.X`,
+  null-conditional `HttpContext?.Request.X` / `Request?.X` (`csharp.sql-injection#null-conditional-request`),
+  `(HttpRequest r).X`, and `r.X` after `var r = ctx.Request;` or `var r = Request;`, plus Classic
+  ASP.NET (`System.Web`) equivalents, for X in `Query`, `Form`, `Headers`, `Cookies`, `RouteValues`,
+  `Path`, `PathBase`, `QueryString`, `Body`, `BodyReader`, `ReadFormAsync`, `ReadFromJsonAsync(<T>)`.
+  **Scalar types** (not sources in (1)–(2)): `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`,
+  `long`, `ulong`, `decimal`, `double`, `float`, `bool`, `char`, `Guid`, `DateTime`,
+  `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Version` / `System.Version`
+  (`csharp.sql-injection#version-scalar`) and the `System.Int32`-style names, nullable, as arrays,
+  and as `List`/`IList`/`IEnumerable`/`ICollection`/`IReadOnlyList`/`IReadOnlyCollection`/`HashSet`/`ISet`
   of them; also `CancellationToken` and interfaces (DI services), except the `IForm*` types and
-  the collection interfaces; and in (1), (2), (5) an enum declared earlier in the file
-  (`pattern-not-inside: enum $T { ... }` + `...`). **Propagators**: `StringBuilder` `Append` (also
-  later in an `Append` chain), `AppendLine`, `AppendFormat`, and the out value of `TryGetValue` on
-  a request collection (`Insert(i, x)` needs none: intrafile mode takes it for a container write).
-  **Sanitizers**: `int`/`long`/`Guid`/`DateTime.Parse`, `Convert.ToInt32/64`,
-  `Enum.Parse<T>`/`Enum.Parse`, and **allow-lists**: a `static readonly` `Dictionary`, `HashSet`,
-  list or array of string/number literals (target-typed or not, a `StringComparer` argument
-  allowed) that no method after it in the class changes (indexer write, `Add`, `TryAdd`,
-  `AddRange`, `Insert`, `InsertRange`, `UnionWith`, `SymmetricExceptWith`); clean are its indexer
-  lookups, `GetValueOrDefault(k, <literal>)`, `T.Contains(x) ? x : <literal>` (`ContainsKey` too),
-  and `x` after `if (!T.Contains(x))` whose body always leaves the method: a single `return`/`throw`,
-  or one ending in it after at most two other top-level statements (`{ ... return ...; }` would
-  also take a conditional return, one in a loop or in a lambda); never inside the guard itself
-  (its statements and its return/throw expression), where the value failed the check. `TryParse`
-  out values, ternaries and switch expressions of constants need none. (C# has no `const`
-  collections, so spec §5.1's "or a const" has no form.) **OpenGrep facts** (2026-10-13): a
-  method-name metavariable binds the generic arguments too
-  (`Query<User>`), so name regexes end in `(<.*>)?`, and a literal method name does not match a
-  generic call; `[$A(...)]` matches an attribute with or without arguments; `=> $BODY` matches
-  expression bodies only and `=> { ... }` block bodies; `class $C { ... }` also matches a class
-  with a base list (add `pattern-not-inside: class $C : $B { ... }` for base-less classes); a `var`
-  local needs its own `var $R = ...; ...` form; **no taint leaves an expression-bodied method
-  (`=> expr`, also a pass-through `F(q) => "..." + q`) or any property getter (block body too)**,
-  while block-bodied methods work; a one-argument `GetValueOrDefault(key)` is a container read that
-  drops the key's taint. **Prefilter**: the source block gives no words, so a C# taint rule's
-  prefilter is its sinks' alone and every sink item needs a word (seed: Some, 1.5 kB). **Cost**:
-  the class-wide method-group form and the allow-list exclusions dominate; both are anchored (an
-  extension method; the table's field first); 0.11 s on the largest real reference files with sink
-  words. **Limits to copy into each new rule as todo lines**: a Minimal API DTO bound from the
-  body without `[FromBody]`, a method-group handler of another class, a `*Controller` class whose
-  base class is named otherwise, a helper written as an expression-bodied method, a pass-through
-  expression-bodied helper, a property getter (expression and block body) that reads the request,
-  a value assigned again after an allow-list guard (`todoruleid:`); an enum declared after its
-  use, an equality guard, a static `Enumerable.Contains` check (`todook:`); and as comments
-  without lines: other files (intrafile), `$$"""` raw strings, body-less types (`class X : Y;`)
-  and some multi-line collection expressions, which OpenGrep 1.30 parses only partly (a finding
-  there comes from error recovery, never counted).
+  the collection interfaces; and in (1) an enum declared earlier in the file. **Propagators**:
+  `StringBuilder` `Append` (also later in an `Append` chain), `AppendLine`, `AppendFormat`, and the
+  out value of `TryGetValue` on a request collection. **Sanitizers**: `int`/`long`/`Guid`/`DateTime`/`Version.Parse`,
+  `Convert.ToInt32/64`, `Enum.Parse<T>`/`Enum.Parse`, and **allow-lists**: a `static readonly`
+  `Dictionary`, `HashSet`, list or array of regular or verbatim (`@"..."`) string/number literals
+  (`csharp.sql-injection#verbatim-allow-list`), or a top-level local `HashSet` of literals in a
+  Minimal API `Program.cs` (`csharp.sql-injection#local-hashset-allow-list`), that no code mutates
+  (`Add`, `TryAdd`, `AddRange`, `Insert`, `InsertRange`, `UnionWith`, `SymmetricExceptWith`,
+  indexer write or reassignment); clean are its indexer lookups, `GetValueOrDefault(k, <literal>)`,
+  `T.Contains(x) ? x : <literal>` (`ContainsKey` too), and `x` after `if (!T.Contains(x))` whose
+  body always leaves the method (`return`/`throw` after at most two top-level statements).
+  **OpenGrep facts** (2026-10-13..2026-12-15): a method-name metavariable binds generic arguments
+  too (`Query<User>`), so name regexes end in `(<.*>)?`; `[$A(...)]` matches an attribute with or
+  without arguments; `=> $BODY` matches expression bodies only and `=> { ... }` block bodies;
+  `class $C { ... }` also matches a class with a base list; **no taint leaves an expression-bodied
+  method (`=> expr`) or any property getter**, while block-bodied methods work; a throw expression
+  outside a ternary arm (`?? throw`, `?.X ?? throw`, switch-expression `_ => throw`) stops all
+  later taint on the same path in OpenGrep 1.30 (`csharp.sql-injection#null-coalescing-throw`,
+  recorded as `todoruleid:` across all 14 carriers); `mode: taint` skips C# class/property
+  declaration attributes (`[JsonProperty(...)]`), so `csharp.unsafe-deserialization` stays
+  `mode: search` with an HTTP-request-scoped search check for `XmlSerializer`/`DataContractSerializer`
+  `GetType`. **Prefilter**: the source block gives no words, so a C# taint rule's prefilter is its
+  sinks' alone and every sink item needs a word. **Limits to copy into each new rule as todo
+  lines**: a Minimal API DTO bound from the body without `[FromBody]`, a `*Controller` class whose
+  base class is named otherwise, a helper written as an expression-bodied method, a property getter
+  that reads the request, a value assigned again after an allow-list guard, a `?? throw` expression
+  before the sink (`todoruleid:`); an enum declared after its use, an equality guard, a static
+  `Enumerable.Contains` check (`todook:`); and as comments without lines: other files (intrafile),
+  `$$"""` raw strings, body-less types (`class X : Y;`) and some multi-line collection expressions.
 - **csharp, the Roslyn engine** (`engine/dotnet`, models in `models/csharp`, spec 2026-10-13 of
-  the engine plan): under `qualor dotnet end` the engine runs all 12 C# rules in OpenGrep's place
-  on the projects the build compiled (the OpenGrep rules stay for other C# files and as the
+  the engine plan): under `qualor dotnet end` the engine runs all 27 C# security rules in OpenGrep's
+  place on the projects the build compiled (the OpenGrep rules stay for other C# files and as the
   fallback). It follows request data across methods, files and projects, through properties,
-  expression-bodied members and DI-registered services, and into compiled Razor views and pages
-  (`.cshtml`), with request-scoped heap data and high or medium confidence. Its models mirror each
-  rule's sources, sinks and sanitizers, and every difference is commented in the model file
+  expression-bodied members, local-variable lambdas (`csharp.sql-injection#lambda-in-local`), and
+  DI-registered services, and into compiled Razor views and pages (`.cshtml`), with request-scoped
+  heap data and high or medium confidence. Updated in 2026-12-13..2026-12-15: path-segment guards
+  reject `.`/`..` on directory sinks and require Windows volume checks (`:` or `IsPathRooted`),
+  containment checks refuse unguarded `OrdinalIgnoreCase` on case-sensitive filesystems and accept
+  `is false` / `||` guards, `Uri` membership guards clean only compared components, XSS models
+  track residual encodings (`html`, `url`, `js` including `JavaScriptEncoder`) undone by decoders,
+  and `LocalConstantsBefore`/`PropertyConstantsBefore` narrow conditional sink constants soundly
+  across closures, `try`/`catch`/`finally`, `switch` sections, headers and `goto`. Its models mirror
+  each rule's sources, sinks and sanitizers, and every difference is commented in the model file
   (`models/README.md`); a change to a C# rule's sources, sinks, sanitizers or fixture lines goes
   into the model and `engine/dotnet/expectations.yml` in the same commit, checked by
-  `npm run test:engine` (not part of `npm test`). Its limits are in `models/README.md` "Known
-  limits"; several `todoruleid:` lines above are found by the engine (pinned as `must-find`).
+  `npm run test:engine` (not part of `npm test`).
 
 ### Test code
 
@@ -295,7 +297,11 @@ see above). The globs in use, the same in every rule of a language:
   Gradle layouts), `*Test.java`, `*Tests.java`, `*TestCase.java`, `*IT.java`, `*ITCase.java`
   (Surefire and Failsafe defaults). Their `Test*.java` and `IT*.java` defaults are left out: they
   also hit production names (`TestimonialService`, `ITunesClient`).
-- **csharp:** `test/`, `tests/`, `*.Tests/`, `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/`, `*.Specs/`, `*Tests.cs`, `*Test.cs`.
+- **csharp:** `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
+  `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
+  `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/`, `*.Specs/`, `*Tests.cs`, `*Test.cs` (18 globs,
+  synced across all 13 C# misuse/hotspot rules and Roslyn models; `TestCode.cs` matches directory
+  globs case-insensitively while keeping `*Tests.cs`/`*Test.cs` case-sensitive).
 
 A new misuse or hotspot rule copies its language's list; the page says that test code is skipped.
 Rules that skip it today: the five TLS rules, csharp.xxe, csharp.unsafe-deserialization, java.weak-cipher, go.weak-cipher, go.weak-hash,
