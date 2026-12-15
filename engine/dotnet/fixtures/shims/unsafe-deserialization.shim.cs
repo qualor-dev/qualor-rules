@@ -80,6 +80,11 @@ public class CustomTypeCatalog
     public System.Type GetType(string name) => typeof(Order);
 }
 
+public class CustomSerializerFactory
+{
+    public System.Xml.Serialization.XmlSerializer CreateSerializer(System.Type type) => null;
+}
+
 public class MyBinder : System.Runtime.Serialization.SerializationBinder
 {
     public override System.Type BindToType(string assemblyName, string typeName) => null;

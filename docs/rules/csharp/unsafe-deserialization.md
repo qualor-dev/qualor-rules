@@ -24,10 +24,11 @@ types to create:
   `knownTypes` collection) resolved via `Type.GetType` or `Assembly.GetType` from HTTP request
   data.
 
-The misuse checks report the dangerous formatter or setting whatever the data is. `System.Text.Json`,
-Json.NET with `TypeNameHandling.None` (the default), and `XmlSerializer`, `DataContractSerializer`
-or `DataContractJsonSerializer` bound to a fixed `typeof(...)` type, a constant type name, a
-non-HTTP helper parameter, or a static literal allow-list are not reported. Test code is skipped.
+The misuse checks report the dangerous formatter or setting whatever the data is.
+`System.Text.Json`, Json.NET with `TypeNameHandling.None` (the default), and `XmlSerializer`,
+`DataContractSerializer` or `DataContractJsonSerializer` bound to a fixed `typeof(...)` type, a
+constant type name, a non-HTTP helper parameter, or a static literal allow-list are not reported.
+Test code is skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -129,7 +130,8 @@ covers, and as the fallback when the engine cannot finish.
   local hop, XML or `StreamReader` body reads, `foreach` loops over request XML, and local `Type` /
   `Type[]` variables). Flows through same-file helper methods, three or more local string hops,
   Minimal API complex DTO parameters without `[FromBody]`, and
-  `DataContractSerializerSettings.KnownTypes` (also unmodelled in Roslyn) are missed.
+  `DataContractSerializerSettings.KnownTypes` or `DataContractJsonSerializerSettings.KnownTypes`
+  (also unmodelled in Roslyn) are missed.
 - Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings,
   `class X : Y;`, some multi-line collection expressions) is not checked.
 - Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,

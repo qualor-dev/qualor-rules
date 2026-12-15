@@ -187,10 +187,10 @@ must-find:
   - { rule: csharp.sql-injection, line: 1881, why: "helperDt.Select(...) where helperDt is var assigned from DataTable LoadUsersTable()" }
   - { rule: csharp.sql-injection, line: 1959, why: "helperDv.RowFilter = ... where helperDv is var assigned from DataView LoadUsersView()" }
   # Request-chosen types for XmlSerializer/DataContractSerializer beyond OpenGrep's mode: search check (engine resolves via interprocedural taint and compiler types).
-  - { rule: csharp.unsafe-deserialization, line: 602, why: "ResolveType(payloadType): same-file helper returning Type.GetType(name)" }
-  - { rule: csharp.unsafe-deserialization, line: 610, why: "3-hop local string chain (hop1 -> hop2 -> hop3 -> hopType) into XmlSerializer" }
-  - { rule: csharp.unsafe-deserialization, line: 622, why: "BuildViaHelper(payloadType): private helper calling new XmlSerializer(Type.GetType(name)!)" }
-  - { rule: csharp.unsafe-deserialization, line: 705, why: "Minimal API complex DTO parameter without [FromBody] into XmlSerializer(Type.GetType(dto.TypeName)!)" }
+  - { rule: csharp.unsafe-deserialization, line: 807, why: "ResolveType(payloadType): same-file helper returning Type.GetType(name)" }
+  - { rule: csharp.unsafe-deserialization, line: 815, why: "3-hop local string chain (hop1 -> hop2 -> hop3 -> hopType) into XmlSerializer" }
+  - { rule: csharp.unsafe-deserialization, line: 829, why: "BuildViaHelper(payloadType): private helper calling new XmlSerializer(Type.GetType(name)!)" }
+  - { rule: csharp.unsafe-deserialization, line: 968, why: "Minimal API complex DTO parameter without [FromBody] into XmlSerializer(Type.GetType(dto.TypeName)!)" }
   # TLS receiver binding: untyped `var` receiver returned from a factory helper (OpenGrep requires a visible receiver type; engine resolves return types).
   - { rule: csharp.tls-verification-disabled, line: 642, why: "handlerFromFactory.ServerCertificateCustomValidationCallback where handlerFromFactory is var assigned from CreateHttpHandler()" }
   - { rule: csharp.tls-verification-disabled, line: 647, why: "sslFromFactory.RemoteCertificateValidationCallback where sslFromFactory is var assigned from CreateSslOptions()" }
