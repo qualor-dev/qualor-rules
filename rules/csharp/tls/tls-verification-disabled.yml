@@ -88,6 +88,7 @@ rules:
       - patterns:
           - pattern-either: &tls-prop-q
               - pattern: ServerCertificateCustomValidationCallback = $L1
+              - pattern: ServerCertificateCustomValidationCallback += $L1
               - pattern: $X1.ServerCertificateCustomValidationCallback = $L1
               - pattern: $X1.ServerCertificateCustomValidationCallback += $L1
               - pattern: $X1.ServerCertificateValidationCallback = $L1
@@ -137,9 +138,13 @@ rules:
                           - metavariable-regex:
                               metavariable: $HBASE
                               regex: ^(System\.Net\.Http\.)?HttpClientHandler$
+                          - pattern-not-inside: 'new $OTHER { ... }'
+                          - pattern-not-inside: '$OTHER $OV = new(...) { ... };'
                           - pattern-either:
                               - pattern: ServerCertificateCustomValidationCallback = $L1
+                              - pattern: ServerCertificateCustomValidationCallback += $L1
                               - pattern: this.ServerCertificateCustomValidationCallback = $L1
+                              - pattern: this.ServerCertificateCustomValidationCallback += $L1
                       - patterns:
                           - pattern-inside: |
                               class $SUB : $HBASE { ... }
@@ -149,8 +154,12 @@ rules:
                               regex: ^(System\.Net\.Http\.)?HttpClientHandler$
                           - pattern-either:
                               - pattern: ($SUB $H).ServerCertificateCustomValidationCallback = $L1
+                              - pattern: ($SUB $H).ServerCertificateCustomValidationCallback += $L1
                               - patterns:
                                   - pattern-inside: 'new $SUB { ... }'
+                                  - pattern: ServerCertificateCustomValidationCallback = $L1
+                              - patterns:
+                                  - pattern-inside: '$SUB $H = new(...) { ... };'
                                   - pattern: ServerCertificateCustomValidationCallback = $L1
                       # ServicePointManager (qualified or unqualified, with or without using System.Net)
                       - patterns:

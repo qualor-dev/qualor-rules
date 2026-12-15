@@ -456,7 +456,17 @@ public class CustomSubHandler : HttpClientHandler
         // ruleid: csharp.tls-verification-disabled
         this.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
         // ruleid: csharp.tls-verification-disabled
+        this.ServerCertificateCustomValidationCallback += (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
         ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        ServerCertificateCustomValidationCallback += (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        var innerReal = new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        // ok: csharp.tls-verification-disabled
+        var lookAlikeInsideSub = new CustomHttpOptions { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        // ok: csharp.tls-verification-disabled
+        CustomHttpOptions targetTypedLookAlike = new() { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
     }
 }
 
@@ -522,9 +532,13 @@ public class ReceiverBindingTests
 
         // ruleid: csharp.tls-verification-disabled
         var subInit = new CustomSubHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        // ruleid: csharp.tls-verification-disabled
+        CustomSubHandler subTargetTyped = new() { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
         var subLocal = new CustomSubHandler();
         // ruleid: csharp.tls-verification-disabled
         subLocal.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        subLocal.ServerCertificateCustomValidationCallback += (_, _, _, _) => true;
 
         // ruleid: csharp.tls-verification-disabled
         webReq.ServerCertificateValidationCallback = (s, c, ch, e) => true;

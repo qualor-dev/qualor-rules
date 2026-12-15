@@ -192,8 +192,8 @@ must-find:
   - { rule: csharp.unsafe-deserialization, line: 829, why: "BuildViaHelper(payloadType): private helper calling new XmlSerializer(Type.GetType(name)!)" }
   - { rule: csharp.unsafe-deserialization, line: 968, why: "Minimal API complex DTO parameter without [FromBody] into XmlSerializer(Type.GetType(dto.TypeName)!)" }
   # TLS receiver binding: untyped `var` receiver returned from a factory helper (OpenGrep requires a visible receiver type; engine resolves return types).
-  - { rule: csharp.tls-verification-disabled, line: 642, why: "handlerFromFactory.ServerCertificateCustomValidationCallback where handlerFromFactory is var assigned from CreateHttpHandler()" }
-  - { rule: csharp.tls-verification-disabled, line: 647, why: "sslFromFactory.RemoteCertificateValidationCallback where sslFromFactory is var assigned from CreateSslOptions()" }
+  - { rule: csharp.tls-verification-disabled, line: 656, why: "handlerFromFactory.ServerCertificateCustomValidationCallback where handlerFromFactory is var assigned from CreateHttpHandler()" }
+  - { rule: csharp.tls-verification-disabled, line: 661, why: "sslFromFactory.RemoteCertificateValidationCallback where sslFromFactory is var assigned from CreateSslOptions()" }
 must-stay-quiet:
   # Results.File given a stream is no path: the engine goes by the overload (`param-types`), OpenGrep cannot (Known limit).
   - { rule: csharp.path-traversal, line: 367, why: "Results.File(Request.Body, ...): the Stream overload is no sink" }
