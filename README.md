@@ -1,6 +1,17 @@
 # Qualor rules
 
-The rules of [Qualor](https://qualor.dev)'s `qualor` engine, of two kinds:
+These are the source-available rules that ship with
+[Qualor](https://qualor.dev/?utm_source=github&utm_medium=referral&utm_campaign=rules), a self-hosted
+SonarQube alternative for GitHub, GitLab and Azure DevOps. They're included in every edition.
+Community checks branches and pull requests for free, with no limit on lines of code.
+
+To run them on your project, use the scanner in the
+[quick start](https://qualor.dev/docs/quick-start?utm_source=github&utm_medium=referral&utm_campaign=rules).
+You don't need to build this repository.
+
+[Browse the rule documentation](docs/rules/README.md) ·
+[Preview your SonarQube rule mappings](https://qualor.dev/docs/migrate-from-sonarqube?utm_source=github&utm_medium=referral&utm_campaign=rules#how-rules-map) ·
+[See a sample review](https://github.com/qualor-dev/invoices-demo/pull/2#discussion_r4400363157)
 
 | kind | engine | where |
 |---|---|---|
