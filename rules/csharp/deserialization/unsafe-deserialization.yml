@@ -3,15 +3,18 @@ rules:
     languages: [csharp]
     severity: ERROR
     message: >-
-      This code deserializes with a serializer that lets the data choose which .NET types to
-      create: BinaryFormatter, SoapFormatter, NetDataContractSerializer, LosFormatter and
-      ObjectStateFormatter always do, Json.NET does once TypeNameHandling is anything but None,
-      and JavaScriptSerializer does with a SimpleTypeResolver. A crafted payload can then build
-      objects whose constructors, setters or finalizers run attacker-chosen code. Use
-      System.Text.Json, DataContractSerializer or XmlSerializer bound to a fixed type; for Json.NET
-      leave TypeNameHandling at None, or set a SerializationBinder that allows only the expected
-      types. Microsoft says BinaryFormatter cannot be made safe, and .NET 9 no longer ships a working
-      implementation of it.
+      This code deserializes with a serializer that lets the data or the HTTP request choose which
+      .NET types to create: BinaryFormatter, SoapFormatter, NetDataContractSerializer, LosFormatter
+      and ObjectStateFormatter always do, Json.NET does once TypeNameHandling is anything but None,
+      JavaScriptSerializer does with a SimpleTypeResolver, and XmlSerializer,
+      XmlSerializerFactory.CreateSerializer, XmlSerializer.FromTypes, DataContractSerializer and
+      DataContractJsonSerializer do when given a Type resolved via Type.GetType or Assembly.GetType
+      from request data. A crafted payload or type name can then build objects whose constructors,
+      setters or finalizers run attacker-chosen code. Use System.Text.Json, DataContractSerializer
+      or XmlSerializer bound to a fixed typeof(...) type or a static allow-list of expected type
+      names; for Json.NET leave TypeNameHandling at None, or set a SerializationBinder that allows
+      only the expected types. Microsoft says BinaryFormatter cannot be made safe, and .NET 9 no
+      longer ships a working implementation of it.
     metadata:
       title: Deserialization that lets the data choose the types (C#)
       quality: security
@@ -20,7 +23,7 @@ rules:
       kind: issue
       severity: high
       confidence: high
-      frameworks: [binaryformatter, json-net, javascriptserializer]
+      frameworks: [binaryformatter, json-net, javascriptserializer, system-xml, aspnetcore-mvc, minimal-apis, razor-pages]
       sources:
         - https://cwe.mitre.org/data/definitions/502.html
         - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
@@ -29,9 +32,20 @@ rules:
         - https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide
         - https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/
         - https://learn.microsoft.com/en-us/dotnet/api/system.web.script.serialization.javascriptserializer.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.xml.serialization.xmlserializer.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.xml.serialization.xmlserializerfactory.createserializer
+        - https://learn.microsoft.com/en-us/dotnet/api/system.xml.serialization.xmlserializer.fromtypes
+        - https://learn.microsoft.com/en-us/dotnet/api/system.runtime.serialization.datacontractserializer.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.runtime.serialization.json.datacontractjsonserializer.-ctor
+        - https://learn.microsoft.com/en-us/dotnet/api/system.type.gettype
+        - https://learn.microsoft.com/en-us/dotnet/api/system.reflection.assembly.gettype
         - https://www.newtonsoft.com/json/help/html/SerializeTypeNameHandling.htm
       since: 2026.10.5
-    # A misuse rule: it reports the dangerous type or setting wherever it is, whatever the data is.
+    # A misuse rule for unsafe formatters/settings, plus an HTTP-request-scoped search check for
+    # XmlSerializer, XmlSerializerFactory.CreateSerializer, XmlSerializer.FromTypes,
+    # DataContractSerializer and DataContractJsonSerializer receiving a Type resolved from request
+    # data via Type.GetType or Assembly.GetType. Kept in mode: search because OpenGrep 1.30 taint
+    # mode skips class/property declaration attributes such as [JsonProperty(TypeNameHandling = ...)].
     # Test code is skipped (COVERAGE.md "Test code").
     # BinaryFormatter on .NET 9 and later throws unless the unsupported compatibility package
     # (System.Runtime.Serialization.Formatters) is installed; the code is still reported, since it
@@ -51,6 +65,12 @@ rules:
     #   back (no test line).
     # - JavaScriptSerializer is reported when SimpleTypeResolver is created in its constructor call;
     #   a resolver kept in a variable, and custom JavaScriptTypeResolver classes, are missed.
+    # - Request-chosen types for XmlSerializer, XmlSerializerFactory, DataContractSerializer and
+    #   DataContractJsonSerializer are matched in mode: search within the same handler (directly or
+    #   through up to one general local hop, XML/StreamReader body reads, and local Type/Type[]
+    #   variables). Flows through same-file helper methods, three or more local string hops, Minimal
+    #   API complex DTO parameters without [FromBody], and DataContractSerializerSettings.KnownTypes
+    #   (also unmodelled in Roslyn) are missed.
     # - OpenGrep 1.30 does not parse some C# 11/12 syntax (a raw string literal with two or more
     #   dollar signs, a type declared without a body such as `class X : Y;`, some multi-line
     #   collection expressions with a trailing comma): a finding in the skipped part is lost.
@@ -95,3 +115,369 @@ rules:
               regex: ^(Newtonsoft\.Json\.)?TypeNameHandling\.(Auto|All|Objects|Arrays)$
       - pattern-regex: '\[\s*(Newtonsoft\.Json\.)?Json(Property|Object|Array|Dictionary|Container)\s*\([^\]]*?\b(Item)?TypeNameHandling\s*=\s*(Newtonsoft\.Json\.)?TypeNameHandling\.(Auto|All|Objects|Arrays)\b'
       - pattern: new JavaScriptSerializer(new SimpleTypeResolver(...))
+      # Request-chosen types passed to XmlSerializer, XmlSerializerFactory.CreateSerializer,
+      # XmlSerializer.FromTypes, DataContractSerializer or DataContractJsonSerializer through
+      # Type.GetType or Assembly.GetType. Kept behind a cheap positive Q (serializer call + GetType)
+      # minus non-matching forms so the prefilter stays small and fast.
+      - patterns:
+          - pattern-regex: (?s)\A.*\bGetType\b.*\z
+          - pattern-either: &req-deser-q
+              - pattern: new XmlSerializer(...)
+              - pattern: new System.Xml.Serialization.XmlSerializer(...)
+              - pattern: XmlSerializer $QS = new(...);
+              - pattern: XmlSerializer.FromTypes(...)
+              - pattern: ($QXSF $QFAC).CreateSerializer(...)
+              - pattern: new DataContractSerializer(...)
+              - pattern: new DataContractJsonSerializer(...)
+          - pattern-not:
+              patterns:
+                - pattern-either: *req-deser-q
+                - pattern-not:
+                    pattern-either:
+                      # Case 1a: direct Request.* / HttpContext.Request.* / HttpContext?.Request.* inside GetType(...)
+                      - patterns:
+                          - pattern-either:
+                              - pattern: new XmlSerializer(<... $GRECV.GetType(<... $REQOBJ.$REQPART ...>, ...) ...>, ...)
+                              - pattern: new XmlSerializer($A0, <... $GRECV.GetType(<... $REQOBJ.$REQPART ...>, ...) ...>, ...)
+                              - pattern: new DataContractSerializer(<... $GRECV.GetType(<... $REQOBJ.$REQPART ...>, ...) ...>, ...)
+                              - pattern: new DataContractJsonSerializer(<... $GRECV.GetType(<... $REQOBJ.$REQPART ...>, ...) ...>, ...)
+                              - pattern: ($QXSF $QFAC).CreateSerializer(<... $GRECV.GetType(<... $REQOBJ.$REQPART ...>, ...) ...>, ...)
+                              - pattern: XmlSerializer.FromTypes(<... $GRECV.GetType(<... $REQOBJ.$REQPART ...>, ...) ...>)
+                          - metavariable-regex: &reqobj-re
+                              metavariable: $REQOBJ
+                              regex: ^(Request|(\w+\??\.)*Request)$
+                          - metavariable-regex: &reqpart-re
+                              metavariable: $REQPART
+                              regex: ^(Query|Form|Headers|Cookies|RouteValues|Path|PathBase|QueryString|Body|BodyReader|ReadFormAsync|ReadFromJsonAsync(<.*>)?|Params|RawUrl|Url|PathInfo|FilePath|UserAgent|UserHostAddress|UserHostName|UrlReferrer|InputStream|Files|Unvalidated|RequestUri|Content)$
+                          - pattern-not:
+                              patterns:
+                                - pattern-either: *req-deser-q
+                                - pattern-not-inside:
+                                    pattern-either: &valid-grecv-inline
+                                      - patterns:
+                                          - pattern: <... $GTY.GetType(...) ...>
+                                          - metavariable-regex:
+                                              metavariable: $GTY
+                                              regex: ^(System\.)?Type$
+                                      - pattern: <... Assembly.$GA(...).GetType(...) ...>
+                                      - pattern: <... (Assembly $GASM).GetType(...) ...>
+                                      - pattern: XmlSerializer $QS = new(<... Type.GetType(...) ...>, ...);
+                                      - patterns:
+                                          - pattern-inside: |
+                                              var $GASM = typeof($TT).Assembly;
+                                              ...
+                                          - pattern: <... $GASM.GetType(...) ...>
+                                      - patterns:
+                                          - pattern-inside: |
+                                              var $TV = <... Type.GetType(...) ...>;
+                                              ...
+                                          - pattern: <... $TV ...>
+                                      - patterns:
+                                          - pattern-inside: |
+                                              var $TS1 = <... Type.GetType(...) ...>;
+                                              ...
+                                              var $TV = <... $TS1 ...>;
+                                              ...
+                                          - pattern: <... $TV ...>
+                      # Case 1b: direct (HttpRequest req).* inside GetType(...)
+                      - patterns:
+                          - pattern-either:
+                              - pattern: new XmlSerializer(<... $GRECV.GetType(<... ($REQT $REQ).$REQPART ...>, ...) ...>, ...)
+                              - pattern: new DataContractSerializer(<... $GRECV.GetType(<... ($REQT $REQ).$REQPART ...>, ...) ...>, ...)
+                              - pattern: new DataContractJsonSerializer(<... $GRECV.GetType(<... ($REQT $REQ).$REQPART ...>, ...) ...>, ...)
+                          - metavariable-regex: &reqtype-re
+                              metavariable: $REQT
+                              regex: ^(Microsoft\.AspNetCore\.Http\.|System\.Web\.)?HttpRequest(Base)?\??$
+                          - metavariable-regex: *reqpart-re
+                          - pattern-not:
+                              patterns:
+                                - pattern-either: *req-deser-q
+                                - pattern-not-inside:
+                                    pattern-either: *valid-grecv-inline
+                      # Case 2: HTTP request source identifier $SRC (controller/Razor/Minimal API/[From*]/[BindProperty] or local from Request)
+                      - patterns:
+                          - pattern-either:
+                              # Direct controller / Razor Pages / [From*] parameter
+                              - patterns:
+                                  - pattern-either:
+                                      - patterns:
+                                          - pattern-either:
+                                              - pattern-inside: |
+                                                  class $CTRL : $CTRLBASE { ... }
+                                              - patterns:
+                                                  - pattern-inside: |
+                                                      class $CTRLBASE { ... }
+                                                  - metavariable-regex:
+                                                      metavariable: $CTRLBASE
+                                                      regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                                                  - pattern-not-inside: |
+                                                      class $CTRLBASE : $OTHERBASE { ... }
+                                              - patterns:
+                                                  - pattern-inside: |
+                                                      [$CTRLBASE]
+                                                      class $CTRL { ... }
+                                                  - metavariable-regex:
+                                                      metavariable: $CTRLBASE
+                                                      regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                                          - metavariable-regex:
+                                              metavariable: $CTRLBASE
+                                              regex: ^(\w+\.)*\w*(Controller|ControllerBase)(<.*>)?$
+                                          - pattern-not-inside: |
+                                              [NonController]
+                                              class $NOTCTRL { ... }
+                                          - pattern-inside: |
+                                              public $RET $ACTION(..., $T $SRC, ...) { ... }
+                                          - pattern-not-inside: |
+                                              $RET $ACTION(..., [FromServices(...)] $T $SRC, ...) { ... }
+                                          - pattern-not-inside: |
+                                              $RET $ACTION(..., [FromKeyedServices(...)] $T $SRC, ...) { ... }
+                                          - pattern-not-inside: |
+                                              [NonAction(...)]
+                                              $RET $ACTION(...) { ... }
+                                          - pattern-not-inside: |
+                                              [ChildActionOnly(...)]
+                                              $RET $ACTION(...) { ... }
+                                      - patterns:
+                                          - pattern-inside: |
+                                              class $PAGE : $PAGEBASE { ... }
+                                          - metavariable-regex:
+                                              metavariable: $PAGEBASE
+                                              regex: ^(\w+\.)*\w*PageModel$
+                                          - pattern-inside: |
+                                              public $RET $HANDLER(..., $T $SRC, ...) { ... }
+                                          - metavariable-regex:
+                                              metavariable: $HANDLER
+                                              regex: ^On(Get|Post|Put|Delete|Patch|Head|Options)\w*$
+                                          - pattern-not-inside: |
+                                              $RET $HANDLER(..., [FromServices(...)] $T $SRC, ...) { ... }
+                                      - patterns:
+                                          - pattern-inside: |
+                                              $RET $BOUNDM(..., [$FROM(...)] $T $SRC, ...) { ... }
+                                          - metavariable-regex:
+                                              metavariable: $FROM
+                                              regex: ^(\w+\.)*(FromQuery|FromRoute|FromForm|FromHeader|FromBody|FromUri|AsParameters)(Attribute)?$
+                                  - pattern-not-inside: |
+                                      enum $T { ... }
+                                      ...
+                                  - metavariable-regex: &scalar-type-re
+                                      metavariable: $T
+                                      regex: ^(?!((s?byte|u?short|u?int|u?long|decimal|double|float|bool|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?(S?Byte|U?Int16|U?Int32|U?Int64|Decimal|Double|Single|Boolean|Char|Version))\??(\[\])?|(I?List|IEnumerable|ICollection|IReadOnlyList|IReadOnlyCollection|HashSet|ISet)<(s?byte|u?short|u?int|u?long|decimal|double|float|bool|Guid|DateTime|DateTimeOffset|DateOnly|TimeOnly|TimeSpan|(System\.)?Version)\??>|CancellationToken|I(?!Form|Enumerable<|List<|Collection<|ReadOnly|Dictionary<|Set<)[A-Z]\w*(<.*>)?)$)
+                              # [BindProperty] property (with or without initializer)
+                              - patterns:
+                                  - pattern-inside: |
+                                      class $BOUND {
+                                        ...
+                                        [BindProperty(...)] public $T $SRC { get; set; } = $INIT;
+                                        ...
+                                      }
+                                  - metavariable-regex: *scalar-type-re
+                              - patterns:
+                                  - pattern-inside: |
+                                      class $BOUND {
+                                        ...
+                                        [BindProperty(...)] public $T $SRC { get; set; }
+                                        ...
+                                      }
+                                  - metavariable-regex: *scalar-type-re
+                              # Minimal API handler parameters (lambda or method group)
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: $APP.$MAPVERB($ROUTE, ..., (..., $T $SRC, ...) => $BODY)
+                                      - pattern-inside: $APP.$MAPVERB($ROUTE, ..., (..., $T $SRC, ...) => { ... })
+                                      - patterns:
+                                          - pattern-inside: |
+                                              $RET $HANDLER(..., $T $SRC, ...) { ... }
+                                          - pattern-inside: |
+                                              class $ENDPOINTS { ... $R2 $MAPPER(this $BUILDERTYPE $BUILDER, ...) { ... <... $APP.$MAPVERB($ROUTE, ..., $HANDLER) ...>; ... } ... }
+                                  - metavariable-regex:
+                                      metavariable: $MAPVERB
+                                      regex: ^Map(Get|Post|Put|Delete|Patch|Methods)$
+                                  - metavariable-regex:
+                                      metavariable: $T
+                                      regex: ^(string\??|string\[\]\??|StringValues\??|IFormFile\??|IFormFileCollection\??|IFormCollection\??|Stream\??|PipeReader\??)$
+                              # Local variable assigned from Request.* / HttpContext.Request.* / XmlReader / XmlDocument / StreamReader / TryGetValue
+                              # (In OpenGrep C#, `var $SRC = ...;` also matches typed locals and `using var` / `using T`.)
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: |
+                                          var $SRC = <... $REQOBJ.$REQPART ...>;
+                                          ...
+                                      - pattern-inside: |
+                                          $SRC.Load(<... $REQOBJ.$REQPART ...>);
+                                          ...
+                                      - pattern-inside: |
+                                          using (var $SR = new StreamReader(<... $REQOBJ.$REQPART ...>)) {
+                                            ...
+                                            var $BODY = $SR.$READ(...);
+                                            ...
+                                            $SRC.LoadXml(<... $BODY ...>);
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          if ($REQOBJ.$REQPART.TryGetValue($TK, out $SRC)) { ... }
+                                  - metavariable-regex: *reqobj-re
+                                  - metavariable-regex: *reqpart-re
+                          # Serializer call using $GRECV.GetType(<... $SRC ...>, ...) inline, via 1 local/foreach hop, or via local Type/Type[]
+                          - pattern-either:
+                              - pattern: new XmlSerializer(<... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: new XmlSerializer($A0, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: new XmlSerializer($A0, $A1, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: 'new XmlSerializer(type: <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)'
+                              - pattern: 'new XmlSerializer(..., extraTypes: <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)'
+                              - pattern: new System.Xml.Serialization.XmlSerializer(<... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: XmlSerializer $QS = new(<... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...);
+                              - pattern: XmlSerializer.FromTypes(<... $GRECV.GetType(<... $SRC ...>, ...) ...>)
+                              - pattern: ($QXSF $QFAC).CreateSerializer(<... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: ($QXSF $QFAC).CreateSerializer($A0, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: ($QXSF $QFAC).CreateSerializer($A0, $A1, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: new DataContractSerializer(<... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: new DataContractSerializer(<... $GRECV.GetType(<... this.$SRC ...>, ...) ...>, ...)
+                              - patterns:
+                                  - pattern: new DataContractSerializer($A0, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                                  - pattern-not: new DataContractSerializer($A0, new DataContractSerializerSettings { ... }, ...)
+                              - pattern: new DataContractSerializer($A0, $A1, $A2, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: 'new DataContractSerializer(..., knownTypes: <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)'
+                              - pattern: new DataContractJsonSerializer(<... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - patterns:
+                                  - pattern: new DataContractJsonSerializer($A0, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                                  - pattern-not: new DataContractJsonSerializer($A0, new DataContractJsonSerializerSettings { ... }, ...)
+                              - pattern: new DataContractJsonSerializer($A0, $A1, <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)
+                              - pattern: 'new DataContractJsonSerializer(..., knownTypes: <... $GRECV.GetType(<... $SRC ...>, ...) ...>, ...)'
+                              # 1-hop local string or foreach loop variable derived from $SRC (excluding safe allow-list/ternary/switch initializers)
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: |
+                                          var $HOP = <... $SRC ...>;
+                                          ...
+                                      - pattern-inside: |
+                                          foreach (var $ITEM in <... $SRC ...>) {
+                                            ...
+                                            var $HOP = <... $ITEM ...>;
+                                            ...
+                                          }
+                                      - pattern-inside: |
+                                          foreach ($ITEMT $ITEM in <... $SRC ...>) {
+                                            ...
+                                            var $HOP = <... $ITEM ...>;
+                                            ...
+                                          }
+                                  # Exclude safe local assignments (allow-list table lookup, literal ternary, literal switch)
+                                  - pattern-not-inside:
+                                      patterns:
+                                        - pattern-inside: |
+                                            class $HHOLDER { ... static readonly $HDT $HTABLE = $HTABLEINIT; ... }
+                                        - metavariable-regex:
+                                            metavariable: $HTABLEINIT
+                                            regex: ^(new\s*((\w+\.)*(Dictionary|SortedDictionary)\s*<[^>]*>)?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*\{\s*(\[\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\]\s*=\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)|\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\})(\s*,\s*(\[\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\]\s*=\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)|\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\}))*\s*,?\s*\}|(new\s*((\w+\.)*(HashSet|SortedSet)\s*<[^>]*>|(\w+\.)*\w*\s*\[\s*\])?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*)?\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)(\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+))*\s*,?\s*\})$
+                                        - pattern-not-inside: |
+                                            class $HHOLDER { ... $HRM $HMM(...) { ... $HTABLE[$HMA] = $HMB; ... } ... }
+                                        - pattern-not-inside:
+                                            patterns:
+                                              - pattern-inside: |
+                                                  class $HHOLDER { ... $HRM $HMM(...) { ... $HTABLE.$HMUT(...); ... } ... }
+                                              - metavariable-regex:
+                                                  metavariable: $HMUT
+                                                  regex: ^(Add|TryAdd|AddRange|Insert|InsertRange|UnionWith|SymmetricExceptWith)$
+                                        - pattern-inside: |
+                                            var $HOP = $HTABLE[$SRC];
+                                            ...
+                                  - pattern-not-inside:
+                                      patterns:
+                                        - pattern-inside: |
+                                            var $HOP = $HCOND ? $HTVAL : $HFVAL;
+                                            ...
+                                        - metavariable-regex:
+                                            metavariable: $HTVAL
+                                            regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
+                                        - metavariable-regex:
+                                            metavariable: $HFVAL
+                                            regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
+                                  - pattern-not-inside:
+                                      patterns:
+                                        - pattern-inside: |
+                                            var $HOP = $HSW;
+                                            ...
+                                        - metavariable-regex:
+                                            metavariable: $HSW
+                                            regex: (?s)^.+\bswitch\s*\{\s*([^=>]+\s*=>\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|null|throw\b[^,}]*)\s*,?\s*)+\}?$
+                                  - pattern-either:
+                                      - pattern: new XmlSerializer(<... $GRECV.GetType(<... $HOP ...>, ...) ...>, ...)
+                                      - pattern: new DataContractSerializer(<... $GRECV.GetType(<... $HOP ...>, ...) ...>, ...)
+                              # Local Type or Type[] holding GetType(<... $SRC ...>) (1 or 2 Type hops)
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: |
+                                          var $TVAR = <... $GRECV.GetType(<... $SRC ...>, ...) ...>;
+                                          ...
+                                      - pattern-inside: |
+                                          var $TSINGLE = <... $GRECV.GetType(<... $SRC ...>, ...) ...>;
+                                          ...
+                                          var $TVAR = <... $TSINGLE ...>;
+                                          ...
+                                  - pattern-either:
+                                      - pattern: new XmlSerializer(<... $TVAR ...>, ...)
+                                      - pattern: new XmlSerializer($A0, <... $TVAR ...>, ...)
+                                      - pattern: new DataContractSerializer(<... $TVAR ...>, ...)
+                                      - patterns:
+                                          - pattern: new DataContractSerializer($A0, <... $TVAR ...>, ...)
+                                          - pattern-not: new DataContractSerializer($A0, new DataContractSerializerSettings { ... }, ...)
+                                      - pattern: new DataContractJsonSerializer(<... $TVAR ...>, ...)
+                          # Verify $GRECV is Type / System.Type / Assembly (not a look-alike custom class)
+                          - pattern-not:
+                              patterns:
+                                - pattern-either: *req-deser-q
+                                - pattern-not-inside:
+                                    pattern-either: *valid-grecv-inline
+                          # Exclude literal-table allow-list lookups, early-exit guards, and literal ternaries
+                          - pattern-not:
+                              patterns:
+                                - pattern-inside: |
+                                    class $HOLDER { ... static readonly $DT $TABLE = $TABLEINIT; ... }
+                                - metavariable-regex: &table-init-re
+                                    metavariable: $TABLEINIT
+                                    regex: ^(new\s*((\w+\.)*(Dictionary|SortedDictionary)\s*<[^>]*>)?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*\{\s*(\[\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\]\s*=\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)|\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\})(\s*,\s*(\[\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\]\s*=\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)|\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)\s*\}))*\s*,?\s*\}|(new\s*((\w+\.)*(HashSet|SortedSet)\s*<[^>]*>|(\w+\.)*\w*\s*\[\s*\])?\s*(\(\s*(StringComparer\.\w+)?\s*\))?\s*)?\{\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+)(\s*,\s*(?:@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+))*\s*,?\s*\})$
+                                - pattern-not-inside: |
+                                    class $HOLDER { ... $RM $MM(...) { ... $TABLE[$MA] = $MB; ... } ... }
+                                - pattern-not-inside:
+                                    patterns:
+                                      - pattern-inside: |
+                                          class $HOLDER { ... $RM $MM(...) { ... $TABLE.$MUT(...); ... } ... }
+                                      - metavariable-regex:
+                                          metavariable: $MUT
+                                          regex: ^(Add|TryAdd|AddRange|Insert|InsertRange|UnionWith|SymmetricExceptWith)$
+                                - pattern-either:
+                                    - pattern: <... $GRECV.GetType($TABLE[$SRC], ...) ...>
+                                    - patterns:
+                                        - pattern: <... $GRECV.GetType($TABLE.GetValueOrDefault($SRC, $FALLBACK), ...) ...>
+                                        - metavariable-regex: &lit-re
+                                            metavariable: $FALLBACK
+                                            regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
+                                    - patterns:
+                                        - pattern: '<... $GRECV.GetType($TABLE.$CONTAINS($SRC) ? $SRC : $FALLBACK, ...) ...>'
+                                        - metavariable-regex:
+                                            metavariable: $CONTAINS
+                                            regex: ^Contains(Key)?$
+                                        - metavariable-regex: *lit-re
+                                    - patterns:
+                                        - pattern-either:
+                                            - pattern-inside: |
+                                                if (!$TABLE.$CONTAINS($SRC)) return ...;
+                                                ...
+                                            - pattern-inside: |
+                                                if (!$TABLE.$CONTAINS($SRC)) throw $EX;
+                                                ...
+                                        - metavariable-regex:
+                                            metavariable: $CONTAINS
+                                            regex: ^Contains(Key)?$
+                                        - pattern-not-inside: |
+                                            if (!$TABLE.$CONTAINS($SRC)) { ... }
+                                        - pattern-either: *req-deser-q
+                          - pattern-not:
+                              patterns:
+                                - pattern: '<... $GRECV.GetType($COND ? $TVAL : $FVAL, ...) ...>'
+                                - metavariable-regex:
+                                    metavariable: $TVAL
+                                    regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$
+                                - metavariable-regex:
+                                    metavariable: $FVAL
+                                    regex: ^(@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|-?\d+|null)$

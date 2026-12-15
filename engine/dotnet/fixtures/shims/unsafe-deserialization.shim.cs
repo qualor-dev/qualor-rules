@@ -63,6 +63,23 @@ namespace System.Web.UI
 
 public class Order { }
 
+public class SubOrder : Order { }
+
+public class ImportRequest
+{
+    public string TypeName { get; set; } = "";
+}
+
+public interface ITypeNameProvider
+{
+    string DefaultName { get; }
+}
+
+public class CustomTypeCatalog
+{
+    public System.Type GetType(string name) => typeof(Order);
+}
+
 public class MyBinder : System.Runtime.Serialization.SerializationBinder
 {
     public override System.Type BindToType(string assemblyName, string typeName) => null;

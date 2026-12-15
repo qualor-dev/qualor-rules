@@ -8,13 +8,26 @@
 ## What it finds
 
 <!-- begin: what-it-finds -->
-Code that reads data with a .NET serializer that lets the data pick which types to create:
+Code that reads data with a .NET serializer that lets the data or the HTTP request pick which
+types to create:
 
-- `BinaryFormatter`, `SoapFormatter`, `NetDataContractSerializer`, `LosFormatter` and `ObjectStateFormatter`, reported where `Deserialize` (for `NetDataContractSerializer` also `ReadObject`) is called on a variable, field, parameter or new object of that type;
-- Json.NET (Newtonsoft.Json) with `TypeNameHandling` set to `Auto`, `All`, `Objects` or `Arrays`: in a `JsonSerializerSettings` or `JsonSerializer`, on an MVC or Web API formatter's settings, or in a `[JsonProperty]`, `[JsonObject]`, `[JsonArray]` or `[JsonDictionary]` attribute (also `ItemTypeNameHandling`);
-- `JavaScriptSerializer` created with a `SimpleTypeResolver`.
+- `BinaryFormatter`, `SoapFormatter`, `NetDataContractSerializer`, `LosFormatter` and
+  `ObjectStateFormatter`, reported where `Deserialize` (for `NetDataContractSerializer` also
+  `ReadObject`) is called on a variable, field, parameter or new object of that type;
+- Json.NET (Newtonsoft.Json) with `TypeNameHandling` set to `Auto`, `All`, `Objects` or `Arrays`:
+  in a `JsonSerializerSettings` or `JsonSerializer`, on an MVC or Web API formatter's settings, or
+  in a `[JsonProperty]`, `[JsonObject]`, `[JsonArray]` or `[JsonDictionary]` attribute (also
+  `ItemTypeNameHandling`);
+- `JavaScriptSerializer` created with a `SimpleTypeResolver`;
+- `XmlSerializer`, `XmlSerializerFactory.CreateSerializer`, `XmlSerializer.FromTypes`,
+  `DataContractSerializer` and `DataContractJsonSerializer` when given a `Type` (or `extraTypes` /
+  `knownTypes` collection) resolved via `Type.GetType` or `Assembly.GetType` from HTTP request
+  data.
 
-The rule looks at the API, whatever the data is; it does not need a request. `System.Text.Json`, `DataContractSerializer`, `XmlSerializer` and Json.NET with `TypeNameHandling.None` (the default) are not reported. Test code is skipped.
+The misuse checks report the dangerous formatter or setting whatever the data is. `System.Text.Json`,
+Json.NET with `TypeNameHandling.None` (the default), and `XmlSerializer`, `DataContractSerializer`
+or `DataContractJsonSerializer` bound to a fixed `typeof(...)` type, a constant type name, a
+non-HTTP helper parameter, or a static literal allow-list are not reported. Test code is skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -63,10 +76,19 @@ public record Message(string Text);
 ## How to fix
 
 <!-- begin: how-to-fix -->
-- Read the data with a serializer bound to a fixed type: `System.Text.Json`, `DataContractSerializer` or `XmlSerializer`. Microsoft's migration guide for `BinaryFormatter` lists the options, including MessagePack and protobuf-net for binary data.
-- With Json.NET leave `TypeNameHandling` at `None`. If you need polymorphic data, use `TypeNameHandling.Auto` only together with a `SerializationBinder` that allows an explicit list of types, or a custom converter that maps a discriminator field to known types.
-- Never use `JavaScriptSerializer` with a `SimpleTypeResolver` or another type resolver on data you did not produce.
-- If old `BinaryFormatter` payloads must still be read, use the safe reader for NRBF payloads described in Microsoft's migration guide, which does not create the types in the data.
+- Read the data with a serializer bound to a fixed `typeof(...)` type: `System.Text.Json`,
+  `DataContractSerializer` or `XmlSerializer`. Microsoft's migration guide for `BinaryFormatter`
+  lists the options, including MessagePack and protobuf-net for binary data.
+- Never pass a type name from an HTTP request directly to `Type.GetType` or `Assembly.GetType`
+  for `XmlSerializer`, `DataContractSerializer` or `DataContractJsonSerializer`; map request keys
+  through a static allow-list table of expected type names or `typeof(...)` values instead.
+- With Json.NET leave `TypeNameHandling` at `None`. If you need polymorphic data, use
+  `TypeNameHandling.Auto` only together with a `SerializationBinder` that allows an explicit list
+  of types, or a custom converter that maps a discriminator field to known types.
+- Never use `JavaScriptSerializer` with a `SimpleTypeResolver` or another type resolver on data
+  you did not produce.
+- If old `BinaryFormatter` payloads must still be read, use the safe reader for NRBF payloads
+  described in Microsoft's migration guide, which does not create the types in the data.
 <!-- end: how-to-fix -->
 
 ## Frameworks and APIs covered
@@ -74,22 +96,42 @@ public record Message(string Text);
 - BinaryFormatter and other .NET formatters
 - Json.NET (Newtonsoft.Json)
 - JavaScriptSerializer (System.Web.Script.Serialization)
+- System.Xml
+- ASP.NET Core MVC and Web API
+- ASP.NET Core Minimal APIs
+- ASP.NET Core Razor Pages
 
 ## Known limits
 
 <!-- begin: known-limits -->
 Under `qualor dotnet end`, Qualor's Roslyn engine checks this rule in OpenGrep's place, on the
 projects the build compiled, with the compiler's types: a formatter is found by its type wherever
-the object comes from (a helper's result, a field declared in another file), and it reads all C# the
-compiler accepts. The engine's own limits are listed in the
+the object comes from (a helper's result, a field declared in another file), request-chosen types
+for `XmlSerializer`, `XmlSerializerFactory`, `DataContractSerializer` and
+`DataContractJsonSerializer` are followed across helpers, arbitrary local hops, files and Minimal
+API DTOs, and it reads all C# the compiler accepts. The engine's own limits are listed in the
 [models' README](../../../models/README.md), sections "Misuse rules" and "Known limits". The bullets
 below are the OpenGrep rule's: it runs outside `qualor dotnet end`, on C# files no compiled project
 covers, and as the fallback when the engine cannot finish.
 
-- OpenGrep finds a formatter when its type is written in the same file: a variable, field or parameter declared with it (also `var x = new BinaryFormatter()`), with or without a namespace. One returned by a helper, or kept in a member of another file, is missed.
-- `TypeNameHandling` is reported where it is set to `Auto`, `All`, `Objects` or `Arrays` in the code. A value kept in a variable or constant is missed. A `SerializationBinder` that allows only expected types is not looked at: the setting is still reported. Settings used only to write JSON are reported too. The attribute form is matched as text, so it can also fire inside a comment or string.
-- A `SimpleTypeResolver` kept in a variable before it is given to `JavaScriptSerializer`, and custom type resolvers, are missed.
-- Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings, `class X : Y;`, some multi-line collection expressions) is not checked.
+- OpenGrep finds a formatter when its type is written in the same file: a variable, field or
+  parameter declared with it (also `var x = new BinaryFormatter()`), with or without a namespace.
+  One returned by a helper, or kept in a member of another file, is missed.
+- `TypeNameHandling` is reported where it is set to `Auto`, `All`, `Objects` or `Arrays` in the
+  code. A value kept in a variable or constant is missed. A `SerializationBinder` that allows only
+  expected types is not looked at: the setting is still reported. Settings used only to write JSON
+  are reported too. The attribute form is matched as text, so it can also fire inside a comment or
+  string.
+- A `SimpleTypeResolver` kept in a variable before it is given to `JavaScriptSerializer`, and
+  custom type resolvers, are missed.
+- Request-chosen types for `XmlSerializer`, `XmlSerializerFactory`, `DataContractSerializer` and
+  `DataContractJsonSerializer` are matched within the same handler (directly or through one general
+  local hop, XML or `StreamReader` body reads, `foreach` loops over request XML, and local `Type` /
+  `Type[]` variables). Flows through same-file helper methods, three or more local string hops,
+  Minimal API complex DTO parameters without `[FromBody]`, and
+  `DataContractSerializerSettings.KnownTypes` (also unmodelled in Roslyn) are missed.
+- Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings,
+  `class X : Y;`, some multi-line collection expressions) is not checked.
 - Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
   `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
   `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or
@@ -105,6 +147,13 @@ covers, and as the fallback when the engine cannot finish.
 - <https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide>
 - <https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.web.script.serialization.javascriptserializer.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.xml.serialization.xmlserializer.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.xml.serialization.xmlserializerfactory.createserializer>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.xml.serialization.xmlserializer.fromtypes>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.runtime.serialization.datacontractserializer.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.runtime.serialization.json.datacontractjsonserializer.-ctor>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.type.gettype>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.reflection.assembly.gettype>
 - <https://www.newtonsoft.com/json/help/html/SerializeTypeNameHandling.htm>
 
 ## Tests

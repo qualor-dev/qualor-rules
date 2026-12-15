@@ -16,8 +16,12 @@ kind: misuse
 # XmlSerializer, XmlSerializerFactory, DataContractSerializer or DataContractJsonSerializer (below) is a finding under
 # this rule's id; a Type carries request data only from Type.GetType or Assembly.GetType of a request value (propagators.yml,
 # `only-for:` this rule). Sources and propagators: sources.yml and propagators.yml (shared). Like the taint rules, the
-# taint form skips no test code. Difference: the OpenGrep rule treats these serializers as safe (BACKLOG row kept open
-# for it).
+# taint form skips no test code. Difference: the OpenGrep rule stays in mode: search (OpenGrep 1.30 taint mode skips
+# class and property declaration attributes such as [JsonProperty(TypeNameHandling = ...)]) and matches request-chosen
+# types within the same handler (directly or through one general local hop, XML/StreamReader body reads, foreach loops
+# over request XML, and local Type/Type[] variables) while skipping test code via rule-level paths: exclude; flows
+# through same-file helpers, three or more local string hops, or Minimal API complex DTO parameters without [FromBody]
+# are OpenGrep Known limits that the engine resolves (pinned in engine/dotnet/expectations.yml must-find).
 sinks:
   # The type to create (`type`), and the other types the serializer may create from the data: XmlSerializer's
   # `extraTypes`, DataContractSerializer's and DataContractJsonSerializer's `knownTypes`, XmlSerializerFactory's
