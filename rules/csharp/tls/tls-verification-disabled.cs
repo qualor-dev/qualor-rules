@@ -448,3 +448,205 @@ public class Limits
         return new HttpClient(handler);
     }
 }
+
+public class CustomSubHandler : HttpClientHandler
+{
+    public void DisableValidation()
+    {
+        // ruleid: csharp.tls-verification-disabled
+        this.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+    }
+}
+
+public class CustomLookAlikeClient
+{
+    public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? ServerCertificateCustomValidationCallback { get; set; }
+    public RemoteCertificateValidationCallback? ServerCertificateValidationCallback { get; set; }
+    public RemoteCertificateValidationCallback? RemoteCertificateValidationCallback { get; set; }
+
+    public void ConfigureOwnProperties()
+    {
+        // ok: csharp.tls-verification-disabled
+        this.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ok: csharp.tls-verification-disabled
+        ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ok: csharp.tls-verification-disabled
+        this.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        this.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+    }
+}
+
+public class ReceiverBindingTests
+{
+    private readonly HttpClientHandler _handlerField = new();
+    private readonly HttpClientHandler? _nullableHandlerField;
+    private readonly SocketsHttpHandler _socketsField = new();
+    private readonly ClientWebSocket _wsField = new();
+
+    public void RealDotNetReceivers(
+        HttpClientHandler handlerParam,
+        HttpClientHandler? nullableParam,
+        HttpWebRequest webReq,
+        SocketsHttpHandler socketsHandler,
+        SslClientAuthenticationOptions clientOpts,
+        SslServerAuthenticationOptions serverOpts,
+        ClientWebSocket ws,
+        ClientWebSocketOptions wsOpts)
+    {
+        var h1 = new System.Net.Http.HttpClientHandler();
+        // ruleid: csharp.tls-verification-disabled
+        h1.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+
+        HttpClientHandler h2 = new();
+        // ruleid: csharp.tls-verification-disabled
+        h2.ServerCertificateCustomValidationCallback += (_, _, _, _) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        _handlerField.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        _nullableHandlerField!.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        handlerParam.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ruleid: csharp.tls-verification-disabled
+        nullableParam!.ServerCertificateCustomValidationCallback += (_, _, _, _) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        var init1 = new HttpClientHandler() { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        // ruleid: csharp.tls-verification-disabled
+        var init2 = new System.Net.Http.HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        // ruleid: csharp.tls-verification-disabled
+        HttpClientHandler init3 = new() { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+
+        // ruleid: csharp.tls-verification-disabled
+        var subInit = new CustomSubHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        var subLocal = new CustomSubHandler();
+        // ruleid: csharp.tls-verification-disabled
+        subLocal.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        webReq.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        webReq.ServerCertificateValidationCallback += (s, c, ch, e) => true;
+        var castReq = (HttpWebRequest)WebRequest.Create("https://example.com");
+        // ruleid: csharp.tls-verification-disabled
+        castReq.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        var httpReq = WebRequest.CreateHttp("https://example.com");
+        // ruleid: csharp.tls-verification-disabled
+        httpReq.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        WebRequest.CreateHttp("https://example.com").ServerCertificateValidationCallback = (s, c, ch, e) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        var sh1 = new SocketsHttpHandler { SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (s, c, ch, e) => true } };
+        // ruleid: csharp.tls-verification-disabled
+        var sh2 = new System.Net.Http.SocketsHttpHandler { SslOptions = { RemoteCertificateValidationCallback = (s, c, ch, e) => true } };
+        // ruleid: csharp.tls-verification-disabled
+        socketsHandler.SslOptions.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        socketsHandler.SslOptions.RemoteCertificateValidationCallback += (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        _socketsField.SslOptions.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        var shLocal = new SocketsHttpHandler();
+        // ruleid: csharp.tls-verification-disabled
+        shLocal.SslOptions.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        var sslFromSh = socketsHandler.SslOptions;
+        // ruleid: csharp.tls-verification-disabled
+        sslFromSh.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        var co1 = new System.Net.Security.SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (s, c, ch, e) => true };
+        // ruleid: csharp.tls-verification-disabled
+        SslClientAuthenticationOptions co2 = new() { RemoteCertificateValidationCallback = (s, c, ch, e) => true };
+        // ruleid: csharp.tls-verification-disabled
+        clientOpts.RemoteCertificateValidationCallback += (s, c, ch, e) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        var so1 = new SslServerAuthenticationOptions { RemoteCertificateValidationCallback = (s, c, ch, e) => true };
+        // ruleid: csharp.tls-verification-disabled
+        SslServerAuthenticationOptions so2 = new() { RemoteCertificateValidationCallback = (s, c, ch, e) => true };
+        // ruleid: csharp.tls-verification-disabled
+        serverOpts.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        serverOpts.RemoteCertificateValidationCallback += (s, c, ch, e) => true;
+
+        // ruleid: csharp.tls-verification-disabled
+        ws.Options.RemoteCertificateValidationCallback += (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        _wsField.Options.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        var wsLocal = new ClientWebSocket();
+        // ruleid: csharp.tls-verification-disabled
+        wsLocal.Options.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        var wsOptsLocal = ws.Options;
+        // ruleid: csharp.tls-verification-disabled
+        wsOptsLocal.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        wsOpts.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ruleid: csharp.tls-verification-disabled
+        wsOpts.RemoteCertificateValidationCallback += (s, c, ch, e) => true;
+    }
+
+    public void LookAlikeTypes(CustomHttpOptions customParam, CustomSslOptions customSslParam)
+    {
+        // ok: csharp.tls-verification-disabled
+        var la1 = new CustomHttpOptions { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        var la2 = new CustomHttpOptions();
+        // ok: csharp.tls-verification-disabled
+        la2.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ok: csharp.tls-verification-disabled
+        customParam.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // ok: csharp.tls-verification-disabled
+        customParam.ServerCertificateCustomValidationCallback += (_, _, _, _) => true;
+        // ok: csharp.tls-verification-disabled
+        var la3 = new CustomHttpOptions { ServerCertificateCustomValidationCallback = delegate { return true; } };
+        var la4 = new CustomHttpOptions();
+        // ok: csharp.tls-verification-disabled
+        la4.ServerCertificateCustomValidationCallback = (m, c, ch, e) =>
+        {
+            Console.WriteLine(e);
+            return true;
+        };
+
+        // ok: csharp.tls-verification-disabled
+        CustomServicePoint.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        CustomServicePoint.ServerCertificateValidationCallback += (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        customParam.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        customParam.ServerCertificateValidationCallback += (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        var la5 = new CustomHttpOptions { ServerCertificateValidationCallback = (s, c, ch, e) => true };
+
+        // ok: csharp.tls-verification-disabled
+        var la6 = new CustomSslOptions { RemoteCertificateValidationCallback = (s, c, ch, e) => true };
+        // ok: csharp.tls-verification-disabled
+        customSslParam.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        customSslParam.RemoteCertificateValidationCallback += (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        customParam.SslOptions.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        customParam.Options.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+        // ok: csharp.tls-verification-disabled
+        var la7 = new CustomHttpOptions { SslOptions = { RemoteCertificateValidationCallback = (s, c, ch, e) => true } };
+    }
+
+    public void FactoryLimits()
+    {
+        var handlerFromFactory = CreateHttpHandler();
+        // The handler comes from a factory helper; OpenGrep cannot resolve its return type on var (Roslyn resolves it).
+        // todoruleid: csharp.tls-verification-disabled
+        handlerFromFactory.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+
+        var sslFromFactory = CreateSslOptions();
+        // The options object comes from a factory helper; OpenGrep cannot resolve its return type on var (Roslyn resolves it).
+        // todoruleid: csharp.tls-verification-disabled
+        sslFromFactory.RemoteCertificateValidationCallback = (s, c, ch, e) => true;
+    }
+
+    private static HttpClientHandler CreateHttpHandler() => new HttpClientHandler();
+    private static SslClientAuthenticationOptions CreateSslOptions() => new SslClientAuthenticationOptions();
+}

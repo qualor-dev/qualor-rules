@@ -10,11 +10,20 @@
 <!-- begin: what-it-finds -->
 Certificate validation that is switched off in .NET clients:
 
-- a lambda, anonymous method or method that returns `true` whatever it is given, used as the validation callback of `HttpClientHandler` or `SocketsHttpHandler` (`ServerCertificateCustomValidationCallback`, `SslOptions.RemoteCertificateValidationCallback`), of `ServicePointManager.ServerCertificateValidationCallback`, of `SslClientAuthenticationOptions` or `ClientWebSocketOptions` (`RemoteCertificateValidationCallback`), or passed to `new SslStream(...)` or `new RemoteCertificateValidationCallback(...)`;
-- a method with an `SslPolicyErrors` parameter whose body only returns `true` (reported at the method);
+- a lambda, anonymous method or method that returns `true` whatever it is given, assigned to the
+  validation callback of `HttpClientHandler` (or a same-file subclass,
+  `ServerCertificateCustomValidationCallback`), `ServicePointManager` or `HttpWebRequest`
+  (`ServerCertificateValidationCallback`), `SocketsHttpHandler.SslOptions`,
+  `SslClientAuthenticationOptions`, `SslServerAuthenticationOptions`, or
+  `ClientWebSocket.Options` / `ClientWebSocketOptions` (`RemoteCertificateValidationCallback`), or
+  passed to `new SslStream(...)` or `new RemoteCertificateValidationCallback(...)`;
+- a method with an `SslPolicyErrors` parameter whose body only returns `true` (reported at the
+  method);
 - `HttpClientHandler.DangerousAcceptAnyServerCertificateValidator`.
 
-Callbacks that look at `sslPolicyErrors`, compare a pinned thumbprint, return `false` or throw on a problem are not reported. Test code is skipped.
+Callbacks that look at `sslPolicyErrors`, compare a pinned thumbprint, return `false` or throw on
+a problem, and unrelated look-alike types with properties of the same names are not reported. Test
+code is skipped.
 <!-- end: what-it-finds -->
 
 ## Why it matters
@@ -77,16 +86,25 @@ public class ApiClient
 <!-- begin: known-limits -->
 Under `qualor dotnet end`, Qualor's Roslyn engine checks this rule in OpenGrep's place, on the
 projects the build compiled, with the compiler's types: a handler, a stream and a callback are
-matched by their types rather than by name, and it reads all C# the compiler accepts. The engine's
+matched by their types rather than by name (including untyped `var` receivers returned by helpers
+and callbacks stored in local variables), and it reads all C# the compiler accepts. The engine's
 own limits are listed in the [models' README](../../../models/README.md), sections "Misuse rules"
 and "Known limits". The bullets below are the OpenGrep rule's: it runs outside `qualor dotnet end`,
 on C# files no compiled project covers, and as the fallback when the engine cannot finish.
 
-- A lambda is checked where it is given directly to one of the properties or constructors above. A callback kept in a variable first is missed.
-- A method is reported where it is declared, not where it is used; a method that returns `true` after a check that neither returns nor throws (a log line, an `if` that only logs) is reported too.
-- A block-bodied callback counts as accepting everything only when it returns `true` and has no other `return` and no `throw`. Callbacks that accept only some errors (a host name mismatch, say) are not reported.
+- A lambda is checked where it is given directly to one of the .NET TLS types or constructors above
+  (when the receiver's type is visible in the file: typed parameters, fields or locals, `new`,
+  casts, `WebRequest.CreateHttp`, or a same-file `HttpClientHandler` subclass). A callback kept in
+  a variable first, and an untyped `var` receiver returned from a factory helper, are missed.
+- A method is reported where it is declared, not where it is used; a method that returns `true`
+  after a check that neither returns nor throws (a log line, an `if` that only logs) is reported
+  too.
+- A block-bodied callback counts as accepting everything only when it returns `true` and has no
+  other `return` and no `throw`. Callbacks that accept only some errors (a host name mismatch, say)
+  are not reported.
 - A callback that is only installed under a condition (a development flag) is still reported.
-- Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings, `class X : Y;`, some multi-line collection expressions) is not checked.
+- Code in a file OpenGrep cannot parse (some C# 11 and 12 syntax: `$$"""` raw strings,
+  `class X : Y;`, some multi-line collection expressions) is not checked.
 - Files under `test/`, `tests/`, `Test/`, `Tests/`, `UnitTests/`, `unitTests/`, `unittests/`,
   `IntegrationTests/`, `integrationTests/`, `integrationtests/`, `*.Tests/`, `*.tests/`,
   `*.UnitTests/`, `*.IntegrationTests/`, `*.Test/` and `*.Specs/` and named `*Tests.cs` or
@@ -101,9 +119,14 @@ on C# files no compiled project covers, and as the fallback when the engine cann
 - <https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.servercertificatecustomvalidationcallback>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.dangerousacceptanyservercertificatevalidator>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.ssloptions>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.servicepointmanager.servercertificatevalidationcallback>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.net.httpwebrequest.servercertificatevalidationcallback>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.security.remotecertificatevalidationcallback>
 - <https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslclientauthenticationoptions.remotecertificatevalidationcallback>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslserverauthenticationoptions.remotecertificatevalidationcallback>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.net.websockets.clientwebsocketoptions.remotecertificatevalidationcallback>
+- <https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.-ctor>
 
 ## Tests
 

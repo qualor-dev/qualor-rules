@@ -27,9 +27,14 @@ rules:
         - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
         - https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.servercertificatecustomvalidationcallback
         - https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.dangerousacceptanyservercertificatevalidator
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.ssloptions
         - https://learn.microsoft.com/en-us/dotnet/api/system.net.servicepointmanager.servercertificatevalidationcallback
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.httpwebrequest.servercertificatevalidationcallback
         - https://learn.microsoft.com/en-us/dotnet/api/system.net.security.remotecertificatevalidationcallback
         - https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslclientauthenticationoptions.remotecertificatevalidationcallback
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslserverauthenticationoptions.remotecertificatevalidationcallback
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.websockets.clientwebsocketoptions.remotecertificatevalidationcallback
+        - https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.-ctor
       since: 2026.10.5
     # A misuse rule: it reports the setting wherever it is. Test code is skipped (COVERAGE.md
     # "Test code"): tests often talk to a local server with a self-signed certificate.
@@ -38,10 +43,14 @@ rules:
     # return and no throw (so a log line or an `if` that only logs does not hide it, and a
     # callback that returns false on errors, throws, or returns an expression is quiet).
     # Known limits (each has a `todo` line in the test file unless it says otherwise):
-    # - A lambda is reported where it is given to ServerCertificateCustomValidationCallback,
-    #   ServerCertificateValidationCallback or RemoteCertificateValidationCallback (assigned, +=,
-    #   in an object initializer), to `new RemoteCertificateValidationCallback(...)` or as the
-    #   third argument of `new SslStream(...)`. A callback kept in a variable first is missed.
+    # - A lambda is reported where it is given to ServerCertificateCustomValidationCallback on
+    #   HttpClientHandler (or a subclass declared in the same file), ServerCertificateValidationCallback
+    #   on ServicePointManager or HttpWebRequest, RemoteCertificateValidationCallback on
+    #   SocketsHttpHandler.SslOptions, SslClientAuthenticationOptions, SslServerAuthenticationOptions,
+    #   or ClientWebSocket.Options / ClientWebSocketOptions (assigned, +=, or in an object
+    #   initializer), to `new RemoteCertificateValidationCallback(...)`, or as the third argument of
+    #   `new SslStream(...)`. A callback kept in a variable first is missed, and an untyped `var`
+    #   receiver returned from a factory helper (whose type OpenGrep cannot see) is missed.
     # - A method is reported by its declaration when it has a parameter of type SslPolicyErrors
     #   and returns true; the place that wires it in is not reported. A method that returns true
     #   after a check that does not end in a return or throw is reported, and so is one that does
@@ -77,13 +86,15 @@ rules:
         - '*Test.cs'
     pattern-either:
       - patterns:
-          - pattern-either:
-              - pattern: $P1 = $L1
-              - pattern: $X1.$P1 = $L1
-              - pattern: $X1.$P1 += $L1
-          - metavariable-regex:
-              metavariable: $P1
-              regex: ^(ServerCertificateCustomValidationCallback|ServerCertificateValidationCallback|RemoteCertificateValidationCallback)$
+          - pattern-either: &tls-prop-q
+              - pattern: ServerCertificateCustomValidationCallback = $L1
+              - pattern: $X1.ServerCertificateCustomValidationCallback = $L1
+              - pattern: $X1.ServerCertificateCustomValidationCallback += $L1
+              - pattern: $X1.ServerCertificateValidationCallback = $L1
+              - pattern: $X1.ServerCertificateValidationCallback += $L1
+              - pattern: RemoteCertificateValidationCallback = $L1
+              - pattern: $X1.RemoteCertificateValidationCallback = $L1
+              - pattern: $X1.RemoteCertificateValidationCallback += $L1
           - metavariable-regex:
               metavariable: $L1
               regex: ^(?!(?s).*(\bthrow\b|\breturn\b.*\breturn\b))
@@ -96,6 +107,132 @@ rules:
                 - pattern-either:
                     - pattern: (...) => true
                     - pattern: (...) => { ... return true; }
+          # Bind the receiver to the real .NET TLS handler/options types so look-alike classes with
+          # the same property names stay quiet without growing the prefilter.
+          - pattern-not:
+              patterns:
+                - pattern-either: *tls-prop-q
+                - pattern-not:
+                    pattern-either:
+                      # HttpClientHandler: typed/inferred receiver, nullable!, object initializer, target-typed new(), and same-file subclasses
+                      - patterns:
+                          - pattern-either:
+                              - pattern: ($HT $H).ServerCertificateCustomValidationCallback = $L1
+                              - pattern: ($HT $H).ServerCertificateCustomValidationCallback += $L1
+                              - pattern: ($HT $H)!.ServerCertificateCustomValidationCallback = $L1
+                              - pattern: ($HT $H)!.ServerCertificateCustomValidationCallback += $L1
+                          - metavariable-regex:
+                              metavariable: $HT
+                              regex: ^(System\.Net\.Http\.)?HttpClientHandler\??$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: 'new $HT { ... }'
+                              - pattern-inside: '$HT $H = new(...) { ... };'
+                          - metavariable-regex:
+                              metavariable: $HT
+                              regex: ^(System\.Net\.Http\.)?HttpClientHandler$
+                          - pattern: ServerCertificateCustomValidationCallback = $L1
+                      - patterns:
+                          - pattern-inside: 'class $SUB : $HBASE { ... }'
+                          - metavariable-regex:
+                              metavariable: $HBASE
+                              regex: ^(System\.Net\.Http\.)?HttpClientHandler$
+                          - pattern-either:
+                              - pattern: ServerCertificateCustomValidationCallback = $L1
+                              - pattern: this.ServerCertificateCustomValidationCallback = $L1
+                      - patterns:
+                          - pattern-inside: |
+                              class $SUB : $HBASE { ... }
+                              ...
+                          - metavariable-regex:
+                              metavariable: $HBASE
+                              regex: ^(System\.Net\.Http\.)?HttpClientHandler$
+                          - pattern-either:
+                              - pattern: ($SUB $H).ServerCertificateCustomValidationCallback = $L1
+                              - patterns:
+                                  - pattern-inside: 'new $SUB { ... }'
+                                  - pattern: ServerCertificateCustomValidationCallback = $L1
+                      # ServicePointManager (qualified or unqualified, with or without using System.Net)
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $SPM.ServerCertificateValidationCallback = $L1
+                              - pattern: $SPM.ServerCertificateValidationCallback += $L1
+                          - metavariable-regex:
+                              metavariable: $SPM
+                              regex: ^(System\.Net\.)?ServicePointManager$
+                      # HttpWebRequest: typed/inferred receiver, cast local, and WebRequest.CreateHttp
+                      - patterns:
+                          - pattern-either:
+                              - pattern: ($RT $R).ServerCertificateValidationCallback = $L1
+                              - pattern: ($RT $R).ServerCertificateValidationCallback += $L1
+                          - metavariable-regex:
+                              metavariable: $RT
+                              regex: ^(System\.Net\.)?HttpWebRequest\??$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  var $R = (HttpWebRequest)$E;
+                                  ...
+                              - pattern-inside: |
+                                  var $R = WebRequest.CreateHttp(...);
+                                  ...
+                          - pattern: $R.ServerCertificateValidationCallback = $L1
+                      - pattern: WebRequest.CreateHttp(...).ServerCertificateValidationCallback = $L1
+                      # SocketsHttpHandler.SslOptions
+                      - patterns:
+                          - pattern-either:
+                              - pattern: ($SHT $SH).SslOptions.RemoteCertificateValidationCallback = $L1
+                              - pattern: ($SHT $SH).SslOptions.RemoteCertificateValidationCallback += $L1
+                              - patterns:
+                                  - pattern-inside: |
+                                      var $OPT = ($SHT $SH).SslOptions;
+                                      ...
+                                  - pattern: $OPT.RemoteCertificateValidationCallback = $L1
+                          - metavariable-regex:
+                              metavariable: $SHT
+                              regex: ^(System\.Net\.Http\.)?SocketsHttpHandler\??$
+                      - patterns:
+                          - pattern-inside: 'new $SHT { ..., SslOptions = { ... }, ... }'
+                          - metavariable-regex:
+                              metavariable: $SHT
+                              regex: ^(System\.Net\.Http\.)?SocketsHttpHandler$
+                          - pattern: RemoteCertificateValidationCallback = $L1
+                      # SslClientAuthenticationOptions and SslServerAuthenticationOptions
+                      - patterns:
+                          - pattern-either:
+                              - pattern: ($OT $O).RemoteCertificateValidationCallback = $L1
+                              - pattern: ($OT $O).RemoteCertificateValidationCallback += $L1
+                          - metavariable-regex:
+                              metavariable: $OT
+                              regex: ^(System\.Net\.Security\.)?Ssl(Client|Server)AuthenticationOptions\??$
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: 'new $OT { ... }'
+                              - pattern-inside: '$OT $O = new(...) { ... };'
+                          - metavariable-regex:
+                              metavariable: $OT
+                              regex: ^(System\.Net\.Security\.)?Ssl(Client|Server)AuthenticationOptions$
+                          - pattern: RemoteCertificateValidationCallback = $L1
+                      # ClientWebSocket.Options and ClientWebSocketOptions
+                      - patterns:
+                          - pattern-either:
+                              - pattern: ($WST $WS).Options.RemoteCertificateValidationCallback = $L1
+                              - pattern: ($WST $WS).Options.RemoteCertificateValidationCallback += $L1
+                              - patterns:
+                                  - pattern-inside: |
+                                      var $OPT = ($WST $WS).Options;
+                                      ...
+                                  - pattern: $OPT.RemoteCertificateValidationCallback = $L1
+                          - metavariable-regex:
+                              metavariable: $WST
+                              regex: ^(System\.Net\.WebSockets\.)?ClientWebSocket\??$
+                      - patterns:
+                          - pattern-either:
+                              - pattern: ($WOT $WO).RemoteCertificateValidationCallback = $L1
+                              - pattern: ($WOT $WO).RemoteCertificateValidationCallback += $L1
+                          - metavariable-regex:
+                              metavariable: $WOT
+                              regex: ^(System\.Net\.WebSockets\.)?ClientWebSocketOptions\??$
       - patterns:
           - pattern-either:
               - pattern: new RemoteCertificateValidationCallback($L2)

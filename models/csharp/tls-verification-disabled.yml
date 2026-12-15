@@ -27,9 +27,12 @@ misuse:
     # A lambda or anonymous method that accepts all, given to the validation callback of the real types (assigned,
     # `+=`, in an object initializer, also a nested one: `SslOptions = { RemoteCertificateValidationCallback = ... }`),
     # directly, through `new RemoteCertificateValidationCallback(...)`, or through a local assigned one in the same
-    # body. Differences: OpenGrep matches the property by name, so another library's class with a property of the same
-    # name is reported (a Known false positive), and a callback kept in a variable is missed (Known limit); the engine
-    # binds to these types and follows the local. Reported at the assignment (or the argument).
+    # body. Differences: OpenGrep binds the receiver to the real .NET handler/options types where it can see the type
+    # (typed parameters, fields, locals, constructors, casts, WebRequest.CreateHttp, and same-file HttpClientHandler
+    # subclasses), so look-alike classes with the same property names stay quiet, while an untyped `var` receiver
+    # returned from a factory helper or a callback kept in a variable is missed (Known limits); the engine resolves
+    # all receiver types and follows the local (pinned in engine/dotnet/expectations.yml must-find). Reported at the
+    # assignment (or the argument).
     - property-set: System.Net.Http.HttpClientHandler.ServerCertificateCustomValidationCallback
       accepts-all: true
     - property-set: System.Net.ServicePointManager.ServerCertificateValidationCallback

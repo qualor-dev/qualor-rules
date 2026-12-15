@@ -21,3 +21,22 @@ public class Widget
     public System.Func<object, object, object, object, bool> Filter { get; set; }
     public System.Func<object, object, object, object, bool> ValidationCallback { get; set; }
 }
+
+// Look-alike classes with the same certificate-validation property names as .NET TLS types.
+public class CustomSslOptions
+{
+    public System.Net.Security.RemoteCertificateValidationCallback RemoteCertificateValidationCallback { get; set; }
+}
+
+public class CustomHttpOptions
+{
+    public System.Func<System.Net.Http.HttpRequestMessage, System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography.X509Certificates.X509Chain, System.Net.Security.SslPolicyErrors, bool> ServerCertificateCustomValidationCallback { get; set; }
+    public System.Net.Security.RemoteCertificateValidationCallback ServerCertificateValidationCallback { get; set; }
+    public CustomSslOptions SslOptions { get; set; } = new CustomSslOptions();
+    public CustomSslOptions Options { get; } = new CustomSslOptions();
+}
+
+public static class CustomServicePoint
+{
+    public static System.Net.Security.RemoteCertificateValidationCallback ServerCertificateValidationCallback { get; set; }
+}
