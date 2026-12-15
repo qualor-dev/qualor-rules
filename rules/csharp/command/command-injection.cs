@@ -2294,6 +2294,24 @@ public class ShellReviewFixesController : ControllerBase
         // ruleid: csharp.command-injection
         pPsiShConst!.StandardInput.WriteLine(line);
 
+        // Split Process declaration + Process.Start(psi) assignment for StandardInput.
+        var splitLinkPsi = new ProcessStartInfo("cmd.exe") { RedirectStandardInput = true };
+        Process? splitLinkProc;
+        splitLinkProc = Process.Start(splitLinkPsi);
+        // ruleid: csharp.command-injection
+        splitLinkProc!.StandardInput.WriteLine(line);
+
+        var splitLinkSafePsi = new ProcessStartInfo("cmd.exe", "/c dir") { RedirectStandardInput = true };
+        Process? splitLinkSafeProc;
+        splitLinkSafeProc = Process.Start(splitLinkSafePsi);
+        // ok: csharp.command-injection
+        splitLinkSafeProc!.StandardInput.WriteLine(line);
+
+        // Verbatim string with trailing backslash inside a ternary condition.
+        var rootDir = @"C:\";
+        // ruleid: csharp.command-injection
+        Process.Start(rootDir == @"C:\" ? "cmd.exe" : "ping.exe", "/c " + host);
+
         return Ok();
     }
 }

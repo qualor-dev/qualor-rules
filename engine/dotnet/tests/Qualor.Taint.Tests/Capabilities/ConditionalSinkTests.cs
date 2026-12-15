@@ -221,4 +221,265 @@ public sealed class ConditionalSinkTests : ProbeModels
             }
         }
         """);
+
+    [Fact]
+    public void Local_constant_narrowing_stays_sound_across_nested_writes_closures_control_flow_and_gotos() => Expect(ArgumentModels(), """
+        using System;
+        using System.Diagnostics;
+        public class NarrowingController : ControllerBase
+        {
+            private static string Pick(string value) => value;
+            private static IDisposable Open(string value) => new MemoryStream();
+            private static object LockFor(string value) => new object();
+            private static void Use(string ignored, Process? p) { }
+
+            public void ChainedAssignment(string q)
+            {
+                var shell = "ping.exe";
+                string other;
+                other = shell = "cmd.exe";
+                Process.Start(shell, "/c " + q); /*sink*/
+            }
+
+            public void CallArgAndLocalDeclNestedWrite(string q)
+            {
+                var s1 = "ping.exe";
+                Pick(s1 = "cmd.exe");
+                Process.Start(s1, "/c " + q); /*sink*/
+
+                var s2 = "ping.exe";
+                var copy = (s2 = "cmd.exe");
+                Process.Start(s2, "/c " + q); /*sink*/
+
+                var s3 = "ping.exe";
+                using var d = Open(s3 = "cmd.exe");
+                Process.Start(s3, "/c " + q); /*sink*/
+            }
+
+            public void LambdaAndLocalFunctionWrites(string q)
+            {
+                var s1 = "ping.exe";
+                Action set = () => s1 = "cmd.exe";
+                set();
+                Process.Start(s1, "/c " + q); /*sink*/
+
+                var s2 = "ping.exe";
+                SetLater();
+                Process.Start(s2, "/c " + q); /*sink*/
+                void SetLater() { s2 = "cmd.exe"; }
+
+                var s3 = "ping.exe";
+                Action run = () => Process.Start(s3, "/c " + q); /*sink*/
+                s3 = "cmd.exe";
+                run();
+            }
+
+            public void TryCatchAndFinally(string q)
+            {
+                var s1 = "ping.exe";
+                try { s1 = "cmd.exe"; }
+                finally { Process.Start(s1, "/c " + q); /*sink*/ }
+
+                var s2 = "ping.exe";
+                try { s2 = "cmd.exe"; }
+                catch { Process.Start(s2, "/c " + q); /*sink*/ }
+
+                var s3 = "ping.exe";
+                try { Pick(s3); }
+                catch { s3 = "cmd.exe"; }
+                finally { Process.Start(s3, "/c " + q); /*sink*/ }
+            }
+
+            public void SwitchSectionAndHeaders(string q, int mode)
+            {
+                var s1 = "ping.exe";
+                switch (mode)
+                {
+                    case 1:
+                        s1 = "cmd.exe";
+                        Process.Start(s1, "/c " + q); /*sink*/
+                        break;
+                }
+
+                var s2 = "ping.exe";
+                if ((s2 = "cmd.exe") != null)
+                    Process.Start(s2, "/c " + q); /*sink*/
+
+                var s3 = "ping.exe";
+                using (var d = Open(s3 = "cmd.exe"))
+                {
+                    Process.Start(s3, "/c " + q); /*sink*/
+                }
+
+                var s4 = "ping.exe";
+                lock (LockFor(s4 = "cmd.exe"))
+                {
+                    Process.Start(s4, "/c " + q); /*sink*/
+                }
+
+                var s5 = "ping.exe";
+                Use(s5 = "cmd.exe", Process.Start(s5, "/c " + q)); /*sink*/
+            }
+
+            public void SwitchGotoCase(string q, int mode)
+            {
+                var s1b = "ping.exe";
+                switch (mode)
+                {
+                    case 0:
+                        Process.Start(s1b, "/c " + q); /*sink*/
+                        break;
+                    case 1:
+                        s1b = "cmd.exe";
+                        goto case 0;
+                }
+            }
+
+            public void BackwardGotoLoop(string q, bool again)
+            {
+                var shell = "ping.exe";
+                retry:
+                Process.Start(shell, "/c " + q); /*sink*/
+                shell = "cmd.exe";
+                if (again) goto retry;
+            }
+
+            public void SafeStraightLineAndMutualExclusion(string q, bool cond)
+            {
+                var s1 = "ping.exe";
+                Process.Start(s1, "/c " + q);
+                s1 = "cmd.exe";
+
+                var s2 = "cmd.exe";
+                s2 = "ping.exe";
+                Process.Start(s2, "/c " + q);
+
+                var s3 = "ping.exe";
+                if (cond) s3 = "cmd.exe";
+                else Process.Start(s3, "/c " + q);
+
+                var s4 = "ping.exe";
+                try { s4 = "cmd.exe"; }
+                finally
+                {
+                    s4 = "ping.exe";
+                    Process.Start(s4, "/c " + q);
+                }
+            }
+        }
+        """);
+
+    [Fact]
+    public void Property_constant_narrowing_stays_sound_across_nested_writes_closures_control_flow_and_gotos() => Expect(PropertyModels(), """
+        using System;
+        using System.Diagnostics;
+        public class PropertyNarrowingController : ControllerBase
+        {
+            private static string Pick(string value) => value;
+            private static IDisposable Open(string value) => new MemoryStream();
+
+            public void NestedAndClosureWrites(string q)
+            {
+                var p1 = new ProcessStartInfo("git");
+                p1.FileName = "git";
+                string other;
+                other = p1.FileName = "/bin/sh";
+                p1.ArgumentList.Add("-c");
+                p1.ArgumentList.Add(q); /*sink*/
+
+                var p2 = new ProcessStartInfo("git");
+                p2.FileName = "git";
+                Pick(p2.FileName = "/bin/sh");
+                p2.ArgumentList.Add("-c");
+                p2.ArgumentList.Add(q); /*sink*/
+
+                var p2b = new ProcessStartInfo("git");
+                p2b.FileName = "git";
+                using var d = Open(p2b.FileName = "/bin/sh");
+                p2b.ArgumentList.Add("-c");
+                p2b.ArgumentList.Add(q); /*sink*/
+
+                var p3 = new ProcessStartInfo("git");
+                p3.FileName = "git";
+                Action set = () => p3.FileName = "/bin/sh";
+                set();
+                p3.ArgumentList.Add("-c");
+                p3.ArgumentList.Add(q); /*sink*/
+
+                var p4 = new ProcessStartInfo("git");
+                p4.FileName = "git";
+                SetLater();
+                p4.ArgumentList.Add("-c");
+                p4.ArgumentList.Add(q); /*sink*/
+                void SetLater() { p4.FileName = "/bin/sh"; }
+            }
+
+            public void TrySwitchHeaderAndLoops(string q, int mode, bool again)
+            {
+                var p1 = new ProcessStartInfo("git");
+                p1.FileName = "git";
+                try { p1.FileName = "/bin/sh"; }
+                finally
+                {
+                    p1.ArgumentList.Add("-c");
+                    p1.ArgumentList.Add(q); /*sink*/
+                }
+
+                var p2 = new ProcessStartInfo("git");
+                p2.FileName = "git";
+                switch (mode)
+                {
+                    case 1:
+                        p2.FileName = "/bin/sh";
+                        p2.ArgumentList.Add("-c");
+                        p2.ArgumentList.Add(q); /*sink*/
+                        break;
+                }
+
+                var p3 = new ProcessStartInfo("git");
+                p3.FileName = "git";
+                if ((p3.FileName = "/bin/sh") != null)
+                {
+                    p3.ArgumentList.Add("-c");
+                    p3.ArgumentList.Add(q); /*sink*/
+                }
+
+                var p4 = new ProcessStartInfo("git");
+                p4.FileName = "git";
+                using (var d = Open(p4.FileName = "/bin/sh"))
+                {
+                    p4.ArgumentList.Add("-c");
+                    p4.ArgumentList.Add(q); /*sink*/
+                }
+
+                var p5 = new ProcessStartInfo("git");
+                p5.FileName = "git";
+                for (int i = 0; i < 2; i++)
+                {
+                    p5.ArgumentList.Add("-c");
+                    p5.ArgumentList.Add(q); /*sink*/
+                    p5.FileName = "/bin/sh";
+                }
+            }
+
+            public void PropertyBackwardGotoLoop(string q, bool again)
+            {
+                var p6 = new ProcessStartInfo("git");
+                p6.FileName = "git";
+                retry:
+                p6.ArgumentList.Add("-c");
+                p6.ArgumentList.Add(q); /*sink*/
+                p6.FileName = "/bin/sh";
+                if (again) goto retry;
+            }
+
+            public void SafeOverwrite(string q)
+            {
+                var p1 = new ProcessStartInfo("/bin/sh");
+                p1.FileName = "git";
+                p1.ArgumentList.Add("-c");
+                p1.ArgumentList.Add(q);
+            }
+        }
+        """);
 }

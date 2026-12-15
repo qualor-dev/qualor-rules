@@ -525,56 +525,162 @@ internal sealed class BodyFacts
         }
     }
 
-    /// When an unconditional declaration or simple assignment to `l.Local` in an enclosing block directly precedes
-    /// `l.Syntax` (with no intervening branch, loop or try block writing the same local, and no enclosing loop that
-    /// writes it on a later iteration), returns the constants of that nearest write; when a branch precedes `l.Syntax`
-    /// without an enclosing loop write, returns constants only from writes that precede `l.Syntax`. Otherwise null.
+    private static bool IsCallableBoundary(SyntaxNode node) =>
+        node is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.CompilationUnitSyntax;
+
+    private static SyntaxNode? EnclosingCallable(SyntaxNode node)
+    {
+        for (var n = node; n != null; n = n.Parent)
+            if (IsCallableBoundary(n)) return n;
+        return null;
+    }
+
+    private static bool HasGotoOrLabel(SyntaxNode callable)
+    {
+        foreach (var n in callable.DescendantNodes(child => child == callable || !IsCallableBoundary(child)))
+            if (n is Microsoft.CodeAnalysis.CSharp.Syntax.GotoStatementSyntax
+                or Microsoft.CodeAnalysis.CSharp.Syntax.LabeledStatementSyntax) return true;
+        return false;
+    }
+
+    private static bool IsLoop(SyntaxNode node) =>
+        node is Microsoft.CodeAnalysis.CSharp.Syntax.ForStatementSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachStatementSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachVariableStatementSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.WhileStatementSyntax
+            or Microsoft.CodeAnalysis.CSharp.Syntax.DoStatementSyntax;
+
+    private static bool ContainsWrite(SyntaxNode scope, IReadOnlyList<IOperation> writes) =>
+        writes.Any(w => w.Syntax.SyntaxTree == scope.SyntaxTree && scope.Span.Contains(w.Syntax.Span));
+
+    private static int CountWrites(SyntaxNode scope, IReadOnlyList<IOperation> writes) =>
+        writes.Count(w => w.Syntax.SyntaxTree == scope.SyntaxTree && scope.Span.Contains(w.Syntax.Span));
+
+    private static bool HasWriteBeforeInSameStatement(SyntaxNode statement, SyntaxNode site, IReadOnlyList<IOperation> writes) =>
+        writes.Any(w => w.Syntax.SyntaxTree == site.SyntaxTree
+            && statement.Span.Contains(w.Syntax.Span)
+            && w.Syntax.SpanStart < site.SpanStart
+            && !w.Syntax.Span.Contains(site.Span));
+
+    /// Whether narrowing across `site` is unsafe because any write lives in another callable (a lambda, local function
+    /// or enclosing method), a goto or label exists in `site`'s callable, or an enclosing loop contains a write.
+    private static bool CannotNarrow(SyntaxNode site, IReadOnlyList<IOperation> writes, out SyntaxNode callable)
+    {
+        var scope = EnclosingCallable(site);
+        callable = scope!;
+        if (scope == null) return true;
+        if (HasGotoOrLabel(scope)) return true;
+        if (writes.Any(w => EnclosingCallable(w.Syntax) != scope)) return true;
+        for (var n = site; n != null && n != scope; n = n.Parent)
+            if (IsLoop(n) && ContainsWrite(n, writes)) return true;
+        return false;
+    }
+
+    private static IEnumerable<Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax> PriorStatements(SyntaxNode node)
+    {
+        if (node is Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax statement)
+        {
+            if (statement.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax block)
+            {
+                for (var k = block.Statements.IndexOf(statement) - 1; k >= 0; k--) yield return block.Statements[k];
+            }
+            else if (statement.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.SwitchSectionSyntax section)
+            {
+                for (var k = section.Statements.IndexOf(statement) - 1; k >= 0; k--) yield return section.Statements[k];
+            }
+        }
+        if (node is Microsoft.CodeAnalysis.CSharp.Syntax.GlobalStatementSyntax global
+            && global.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.CompilationUnitSyntax unit)
+        {
+            for (var k = unit.Members.IndexOf(global) - 1; k >= 0; k--)
+                if (unit.Members[k] is Microsoft.CodeAnalysis.CSharp.Syntax.GlobalStatementSyntax priorGlobal)
+                    yield return priorGlobal.Statement;
+        }
+    }
+
+    /// Whether `parent` has any write in a part that executes before `child` (an `if`/`switch`/`using`/`lock`/`fixed`
+    /// header, a `catch` filter or `switch` pattern guard, or `try`/`catch` blocks before `catch`/`finally`).
+    private static bool HasPriorSiblingWriteInContainer(SyntaxNode parent, SyntaxNode child, IReadOnlyList<IOperation> writes)
+    {
+        switch (parent)
+        {
+            case Microsoft.CodeAnalysis.CSharp.Syntax.TryStatementSyntax tryStmt:
+                if (child == tryStmt.Block) return false;
+                if (ContainsWrite(tryStmt.Block, writes)) return true;
+                if (child == tryStmt.Finally)
+                    return tryStmt.Catches.Any(c => ContainsWrite(c, writes));
+                return false;
+            case Microsoft.CodeAnalysis.CSharp.Syntax.CatchClauseSyntax catchClause:
+                return catchClause.Filter != null && child != catchClause.Filter && ContainsWrite(catchClause.Filter, writes);
+            case Microsoft.CodeAnalysis.CSharp.Syntax.IfStatementSyntax ifStmt:
+                return child != ifStmt.Condition && ContainsWrite(ifStmt.Condition, writes);
+            case Microsoft.CodeAnalysis.CSharp.Syntax.UsingStatementSyntax usingStmt:
+                return (usingStmt.Declaration != null && child != usingStmt.Declaration && ContainsWrite(usingStmt.Declaration, writes))
+                    || (usingStmt.Expression != null && child != usingStmt.Expression && ContainsWrite(usingStmt.Expression, writes));
+            case Microsoft.CodeAnalysis.CSharp.Syntax.LockStatementSyntax lockStmt:
+                return child != lockStmt.Expression && ContainsWrite(lockStmt.Expression, writes);
+            case Microsoft.CodeAnalysis.CSharp.Syntax.FixedStatementSyntax fixedStmt:
+                return child != fixedStmt.Declaration && ContainsWrite(fixedStmt.Declaration, writes);
+            case Microsoft.CodeAnalysis.CSharp.Syntax.SwitchStatementSyntax switchStmt:
+                return child != switchStmt.Expression && ContainsWrite(switchStmt.Expression, writes);
+            case Microsoft.CodeAnalysis.CSharp.Syntax.SwitchSectionSyntax switchSection:
+                return switchSection.Labels.Any(lbl => child != lbl && ContainsWrite(lbl, writes));
+            default:
+                return false;
+        }
+    }
+
+    private IEnumerable<string> WritesBefore(IReadOnlyList<IOperation> values, SyntaxNode site, int depth) =>
+        values
+            .Where(v => v.Syntax.SyntaxTree != site.SyntaxTree || v.Syntax.SpanStart < site.SpanStart)
+            .SelectMany(v => Constants(v, depth + 1));
+
+    /// When an unconditional declaration or simple assignment to `l.Local` in an enclosing statement list directly
+    /// precedes `l.Syntax` (with no intervening nested write, branch, header write, try/catch/finally write, goto,
+    /// closure write, or enclosing loop write), returns the constants of that nearest write; when a non-direct write
+    /// precedes `l.Syntax` without closures/loops/gotos, returns constants only from writes that precede `l.Syntax`.
+    /// Otherwise null so the caller falls back to all writes in the body.
     private IEnumerable<string>? LocalConstantsBefore(ILocalReferenceOperation l, List<IOperation> values, int depth)
     {
         if (_otherWrites.Contains(l.Local)) return null;
         var site = l.Syntax;
-        for (var loop = site; loop != null; loop = loop.Parent)
+        if (CannotNarrow(site, values, out var callable)) return null;
+        var checkedInnerStmt = false;
+        for (SyntaxNode? child = site, parent = site.Parent; parent != null; child = parent, parent = parent.Parent)
         {
-            if (loop is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax) break;
-            if (loop is Microsoft.CodeAnalysis.CSharp.Syntax.ForStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachVariableStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.WhileStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.DoStatementSyntax
-                && values.Any(v => v.Syntax.SyntaxTree == loop.SyntaxTree && loop.Span.Contains(v.Syntax.Span)))
+            if (!checkedInnerStmt && child is Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax innerStmt)
             {
-                return null;
+                checkedInnerStmt = true;
+                if (HasWriteBeforeInSameStatement(innerStmt, site, values))
+                    return WritesBefore(values, site, depth);
             }
-        }
-        for (var node = site; node != null; node = node.Parent)
-        {
-            if (node is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax) break;
-            if (node is not Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax statement
-                || statement.Parent is not Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax block) continue;
-            for (var k = block.Statements.IndexOf(statement) - 1; k >= 0; k--)
+            foreach (var prior in PriorStatements(child))
             {
-                var prior = block.Statements[k];
-                if (prior is Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax
-                    or Microsoft.CodeAnalysis.CSharp.Syntax.LocalDeclarationStatementSyntax)
+                if (prior is Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax exprStmt
+                    && CountWrites(prior, values) == 1)
                 {
                     var direct = values.FirstOrDefault(v =>
-                        (v.Parent is ISimpleAssignmentOperation a && a.Syntax.Parent == prior)
-                        || (v.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation d } && d.Syntax.Parent?.Parent == prior));
+                        v.Parent is ISimpleAssignmentOperation a && a.Syntax == exprStmt.Expression);
                     if (direct != null) return Constants(direct, depth + 1);
                 }
-                else if (values.Any(v => v.Syntax.SyntaxTree == prior.SyntaxTree && prior.Span.Contains(v.Syntax.Span)))
+                else if (prior is Microsoft.CodeAnalysis.CSharp.Syntax.LocalDeclarationStatementSyntax
+                    && CountWrites(prior, values) == 1)
                 {
-                    return values
-                        .Where(v => v.Syntax.SyntaxTree != site.SyntaxTree || v.Syntax.SpanStart < site.SpanStart)
-                        .SelectMany(v => Constants(v, depth + 1));
+                    var direct = values.FirstOrDefault(v =>
+                        v.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation d }
+                        && d.Syntax.Parent?.Parent == prior);
+                    if (direct != null) return Constants(direct, depth + 1);
                 }
+                if (ContainsWrite(prior, values))
+                    return WritesBefore(values, site, depth);
             }
+            if (HasPriorSiblingWriteInContainer(parent, child, values))
+                return WritesBefore(values, site, depth);
+            if (parent == callable) break;
         }
         return null;
     }
@@ -588,24 +694,30 @@ internal sealed class BodyFacts
             .SelectMany(p => Constants(p.Value));
     }
 
-    /// When an unconditional assignment to `key.property` in an enclosing block directly precedes `site` (with no
-    /// intervening branch, loop or try block assigning the same property), returns the constants of that nearest
-    /// assignment; otherwise null so the caller falls back to the body-wide property constants.
+    /// When an unconditional assignment to `key.property` in an enclosing statement list directly precedes `site`
+    /// (with no intervening nested write, branch, header write, try/catch/finally write, goto, closure write, or
+    /// enclosing loop write), returns the constants of that nearest assignment; otherwise null so the caller falls
+    /// back to the body-wide property constants.
     public IEnumerable<string>? PropertyConstantsBefore(string key, string property, SyntaxNode site, SemanticModel model)
     {
         var canonical = Canonical(key);
-        for (var node = site; node != null; node = node.Parent)
+        var writes = _properties
+            .Where(prop => string.Equals(prop.Property, property, StringComparison.OrdinalIgnoreCase) && Canonical(prop.Key) == canonical)
+            .Select(prop => prop.Value)
+            .ToList();
+        if (writes.Count == 0 || CannotNarrow(site, writes, out var callable)) return null;
+        var checkedInnerStmt = false;
+        for (SyntaxNode? child = site, parent = site.Parent; parent != null; child = parent, parent = parent.Parent)
         {
-            if (node is Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax
-                or Microsoft.CodeAnalysis.CSharp.Syntax.AccessorDeclarationSyntax) return null;
-            if (node is not Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax statement
-                || statement.Parent is not Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax block) continue;
-            for (var k = block.Statements.IndexOf(statement) - 1; k >= 0; k--)
+            if (!checkedInnerStmt && child is Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax innerStmt)
             {
-                var prior = block.Statements[k];
+                checkedInnerStmt = true;
+                if (HasWriteBeforeInSameStatement(innerStmt, site, writes)) return null;
+            }
+            foreach (var prior in PriorStatements(child))
+            {
                 if (prior is Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax expr
+                    && CountWrites(prior, writes) == 1
                     && model.GetOperation(expr.Expression) is ISimpleAssignmentOperation assign
                     && SinkConditions.Unwrap(assign.Target) is IPropertyReferenceOperation { Arguments.Length: 0 } p
                     && string.Equals(p.Property.Name, property, StringComparison.OrdinalIgnoreCase)
@@ -614,16 +726,10 @@ internal sealed class BodyFacts
                 {
                     return Constants(assign.Value);
                 }
-                if (prior is not Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax
-                    && _properties.Any(prop =>
-                        string.Equals(prop.Property, property, StringComparison.OrdinalIgnoreCase)
-                        && Canonical(prop.Key) == canonical
-                        && prop.Value.Syntax.SyntaxTree == prior.SyntaxTree
-                        && prior.Span.Contains(prop.Value.Syntax.Span)))
-                {
-                    return null;
-                }
+                if (ContainsWrite(prior, writes)) return null;
             }
+            if (HasPriorSiblingWriteInContainer(parent, child, writes)) return null;
+            if (parent == callable) break;
         }
         return null;
     }
