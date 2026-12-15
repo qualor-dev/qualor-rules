@@ -345,6 +345,8 @@ namespace RequestChosenTypeTests
             var s10a = new System.Xml.Serialization.XmlSerializer(chosen!);
             // ruleid: csharp.unsafe-deserialization
             XmlSerializer s10t = new(chosen!);
+            // ruleid: csharp.unsafe-deserialization
+            var s10n = new XmlSerializer(type: chosen!);
 
             var fullName = "MyApp." + payloadType;
             // ruleid: csharp.unsafe-deserialization
@@ -360,6 +362,12 @@ namespace RequestChosenTypeTests
             var extraArr = new[] { Type.GetType(extra)! };
             // ruleid: csharp.unsafe-deserialization
             var s12 = new XmlSerializer(typeof(Order), extraArr);
+            // ruleid: csharp.unsafe-deserialization
+            var s12n = new XmlSerializer(typeof(Order), extraTypes: extraArr);
+            // ruleid: csharp.unsafe-deserialization
+            var s11n = new DataContractSerializer(typeof(Order), knownTypes: extraArr);
+            // ruleid: csharp.unsafe-deserialization
+            var s11m = new DataContractJsonSerializer(typeof(Order), knownTypes: extraArr);
 
             var extraSingle = Type.GetType(extra)!;
             var extraList = new[] { extraSingle };
@@ -381,6 +389,12 @@ namespace RequestChosenTypeTests
             var s13h = _factory.CreateSerializer(typeof(Order), extraList);
             // ruleid: csharp.unsafe-deserialization
             var s13i = XmlSerializer.FromTypes(extraList);
+            // ruleid: csharp.unsafe-deserialization
+            var s13j = new XmlSerializer(typeof(Order), extraTypes: extraList);
+            // ruleid: csharp.unsafe-deserialization
+            var s13k = new DataContractSerializer(typeof(Order), knownTypes: extraList);
+            // ruleid: csharp.unsafe-deserialization
+            var s13l = new DataContractJsonSerializer(typeof(Order), knownTypes: extraList);
 
             // ruleid: csharp.unsafe-deserialization
             var s14 = new XmlSerializerFactory().CreateSerializer(Type.GetType(payloadType)!);
@@ -408,6 +422,12 @@ namespace RequestChosenTypeTests
             var tSys = System.Type.GetType(payloadType);
             // ruleid: csharp.unsafe-deserialization
             var s20c = new XmlSerializer(tSys!);
+            var execAsm = Assembly.GetExecutingAssembly();
+            // ruleid: csharp.unsafe-deserialization
+            var s20d = new XmlSerializer(execAsm.GetType(payloadType)!);
+            var tExecAsm = execAsm.GetType(payloadType);
+            // ruleid: csharp.unsafe-deserialization
+            var s20e = new XmlSerializer(tExecAsm!);
 
             // ruleid: csharp.unsafe-deserialization
             var s21 = new DataContractSerializer(Type.GetType(payloadType)!);
@@ -444,6 +464,18 @@ namespace RequestChosenTypeTests
                 var s34 = new XmlSerializer(Type.GetType(payloadType)!);
             }
 
+            // A safe first argument must not mask a tainted extraTypes argument in the same call.
+            // ruleid: csharp.unsafe-deserialization
+            var s35 = new XmlSerializer(Type.GetType(AllowedMap[payloadType])!, new[] { Type.GetType(extra)! });
+            // ruleid: csharp.unsafe-deserialization
+            var s36 = new XmlSerializer(Type.GetType(flag ? "MyApp.Order" : "MyApp.SubOrder")!, new[] { Type.GetType(extra)! });
+            // ruleid: csharp.unsafe-deserialization
+            var s37 = new XmlSerializer(Type.GetType(AllowedMap[payloadType])!, new[] { Type.GetType(payloadType)! });
+            // ruleid: csharp.unsafe-deserialization
+            var s38 = new XmlSerializer(Type.GetType(AllowedMap[payloadType])!, new[] { Type.GetType(MutatedMap[extra])! });
+            // ruleid: csharp.unsafe-deserialization
+            var s39 = new XmlSerializer(Type.GetType(AllowedMap[payloadType] + extra)!);
+
             return Ok();
         }
 
@@ -461,6 +493,8 @@ namespace RequestChosenTypeTests
             var r1e = _factory.CreateSerializer(Type.GetType(Request.Query["fac"]!)!);
             // ruleid: csharp.unsafe-deserialization
             var r1f = XmlSerializer.FromTypes(new[] { Type.GetType(Request.Query["ft"]!)! });
+            // ruleid: csharp.unsafe-deserialization
+            var rMask = new XmlSerializer(Type.GetType(Request.Query["a"] == "sub" ? "MyApp.SubOrder" : "MyApp.Order")!, new[] { Type.GetType(Request.Query["extra"]!)! });
 
             // Request data in the XML root attribute (not in Type.GetType) is safe.
             // ok: csharp.unsafe-deserialization
@@ -480,12 +514,24 @@ namespace RequestChosenTypeTests
             var rOkSafeHop = AllowedMap[Request.Query["type"]!];
             // ok: csharp.unsafe-deserialization
             var rOkSafeHopUse = new XmlSerializer(Type.GetType(rOkSafeHop)!);
+            var rOkSafeHopBang = AllowedMap[Request.Query["type"]!]!;
+            // ok: csharp.unsafe-deserialization
+            var rOkSafeHopBangUse = new XmlSerializer(Type.GetType(rOkSafeHopBang)!);
             var rOkSafeDef1 = AllowedMap.GetValueOrDefault(Request.Query["type"]!);
             // ok: csharp.unsafe-deserialization
             var rOkSafeDef1Use = new XmlSerializer(Type.GetType(rOkSafeDef1!)!);
+            var rOkSafeDef1Bang = AllowedMap.GetValueOrDefault(Request.Query["type"]!)!;
+            // ok: csharp.unsafe-deserialization
+            var rOkSafeDef1BangUse = new XmlSerializer(Type.GetType(rOkSafeDef1Bang)!);
             var rOkSafeDef2 = AllowedMap.GetValueOrDefault(Request.Query["type"]!, "MyApp.Order");
             // ok: csharp.unsafe-deserialization
             var rOkSafeDef2Use = new XmlSerializer(Type.GetType(rOkSafeDef2)!);
+            var rOkSafeDef2Bang = AllowedMap.GetValueOrDefault(Request.Query["type"]!, "MyApp.Order")!;
+            // ok: csharp.unsafe-deserialization
+            var rOkSafeDef2BangUse = new XmlSerializer(Type.GetType(rOkSafeDef2Bang)!);
+            var rOkSafeContains = AllowedSet.Contains(Request.Path.Value!) ? Request.Path.Value! : "MyApp.Order";
+            // ok: csharp.unsafe-deserialization
+            var rOkSafeContainsUse = new XmlSerializer(Type.GetType(rOkSafeContains)!);
             var rOkSafeTern = Request.Query["type"] == "sub" ? "MyApp.SubOrder" : "MyApp.Order";
             // ok: csharp.unsafe-deserialization
             var rOkSafeTernUse = new XmlSerializer(Type.GetType(rOkSafeTern)!);
@@ -603,6 +649,9 @@ namespace RequestChosenTypeTests
             var mapped = AllowedMap[payloadType];
             // ok: csharp.unsafe-deserialization
             var ok15 = new XmlSerializer(Type.GetType(mapped)!);
+            var mappedBang = AllowedMap[payloadType]!;
+            // ok: csharp.unsafe-deserialization
+            var ok15b = new XmlSerializer(Type.GetType(mappedBang)!);
             // ok: csharp.unsafe-deserialization
             var ok16 = new XmlSerializer(Type.GetType(AllowedMap.GetValueOrDefault(payloadType, "MyApp.Order"))!);
             // ok: csharp.unsafe-deserialization
@@ -612,9 +661,15 @@ namespace RequestChosenTypeTests
             var mappedDefault1 = AllowedMap.GetValueOrDefault(payloadType);
             // ok: csharp.unsafe-deserialization
             var ok16c = new XmlSerializer(Type.GetType(mappedDefault1!)!);
+            var mappedDefault1Bang = AllowedMap.GetValueOrDefault(payloadType)!;
+            // ok: csharp.unsafe-deserialization
+            var ok16c2 = new XmlSerializer(Type.GetType(mappedDefault1Bang)!);
             var mappedDefault2 = AllowedMap.GetValueOrDefault(payloadType, "MyApp.Order");
             // ok: csharp.unsafe-deserialization
             var ok16d = new XmlSerializer(Type.GetType(mappedDefault2)!);
+            var mappedDefault2Bang = AllowedMap.GetValueOrDefault(payloadType, "MyApp.Order")!;
+            // ok: csharp.unsafe-deserialization
+            var ok16d2 = new XmlSerializer(Type.GetType(mappedDefault2Bang)!);
             var mappedContains = AllowedSet.Contains(payloadType) ? payloadType : "MyApp.Order";
             // ok: csharp.unsafe-deserialization
             var ok16e = new XmlSerializer(Type.GetType(mappedContains)!);
@@ -689,6 +744,28 @@ namespace RequestChosenTypeTests
             // ok: csharp.unsafe-deserialization
             var ok23c = new XmlSerializer(Type.GetType(requested)!);
             return Ok();
+        }
+
+        public IActionResult SafeGuardedDirectRequest()
+        {
+            if (!AllowedSet.Contains(Request.Path.Value!)) return BadRequest();
+            // ok: csharp.unsafe-deserialization
+            return Ok(new XmlSerializer(Type.GetType(Request.Path.Value!)!));
+        }
+
+        public IActionResult SafeGuardedDirectRequestLocalType()
+        {
+            if (!AllowedSet.Contains(Request.Path.Value!)) return BadRequest();
+            var t = Type.GetType(Request.Path.Value!)!;
+            // ok: csharp.unsafe-deserialization
+            return Ok(new XmlSerializer(t));
+        }
+
+        public IActionResult UnsafeGuardedRequestMaskedExtra(string extra)
+        {
+            if (!AllowedSet.Contains(Request.Path.Value!)) return BadRequest();
+            // ruleid: csharp.unsafe-deserialization
+            return Ok(new XmlSerializer(Type.GetType(Request.Path.Value!)!, new[] { Type.GetType(extra)! }));
         }
 
         public IActionResult SafeGuardedThrow(string payloadType)
@@ -950,6 +1027,13 @@ namespace RequestChosenTypeTests
                 if (!EndpointAllowedSet.Contains(requested)) return null!;
                 // ok: csharp.unsafe-deserialization
                 return new XmlSerializer(Type.GetType(requested)!);
+            });
+
+            app.MapPost("/import/req-direct-guarded", (HttpRequest req) =>
+            {
+                if (!EndpointAllowedSet.Contains(req.Path.Value!)) return null!;
+                // ok: csharp.unsafe-deserialization
+                return new XmlSerializer(Type.GetType(req.Path.Value!)!);
             });
 
             // ruleid: csharp.unsafe-deserialization
