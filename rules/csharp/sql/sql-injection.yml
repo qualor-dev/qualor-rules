@@ -767,18 +767,16 @@ rules:
               - pattern: $DT?.Select($FILTER, ...)
               - pattern: $DT!.Select($FILTER, ...)
               - pattern: '$DT.Select(..., filterExpression: $FILTER, ...)'
+              - pattern: '$DT?.Select(..., filterExpression: $FILTER, ...)'
+              - pattern: '$DT!.Select(..., filterExpression: $FILTER, ...)'
               - pattern: $DT.Compute($EXPR, $FILTER)
               - pattern: $DT?.Compute($EXPR, $FILTER)
               - pattern: $DT!.Compute($EXPR, $FILTER)
               - pattern: '$DT.Compute(..., filter: $FILTER, ...)'
+              - pattern: '$DT?.Compute(..., filter: $FILTER, ...)'
+              - pattern: '$DT!.Compute(..., filter: $FILTER, ...)'
               - pattern: $DV.RowFilter = $FILTER
               - pattern: $DV!.RowFilter = $FILTER
-              - pattern: 'new $DVTYPE(...) { ..., RowFilter = $FILTER, ... }'
-              - pattern: '$DVTYPE $DV = new(...) { ..., RowFilter = $FILTER, ... };'
-              - pattern: new DataView($TBL, $FILTER, $SORT, $STATE)
-              - pattern: 'new DataView(..., RowFilter: $FILTER, ...)'
-              - pattern: 'new System.Data.DataView($TBL, $FILTER, $SORT, $STATE)'
-              - pattern: 'DataView $DV = new($TBL, $FILTER, $SORT, $STATE);'
           - pattern-not:
               patterns:
                 - pattern-either: *dt-outer-sinks
@@ -792,6 +790,12 @@ rules:
                 - pattern-not: $DS.Tables[$K]?.Select($FILTER, ...)
                 - pattern-not: '(DataTable $DT).Select(..., filterExpression: $FILTER, ...)'
                 - pattern-not: '(System.Data.DataTable $DT).Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '(DataTable? $DT).Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '(DataTable? $DT)?.Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '(DataTable? $DT)!.Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '$DS.Tables[$K].Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '$DS.Tables[$K]!.Select(..., filterExpression: $FILTER, ...)'
+                - pattern-not: '$DS.Tables[$K]?.Select(..., filterExpression: $FILTER, ...)'
                 - pattern-not:
                     patterns:
                       - pattern-inside: |
@@ -801,14 +805,33 @@ rules:
                           - pattern: $DT.Select($FILTER, ...)
                           - pattern: $DT!.Select($FILTER, ...)
                           - pattern: $DT?.Select($FILTER, ...)
+                          - pattern: '$DT.Select(..., filterExpression: $FILTER, ...)'
+                          - pattern: '$DT!.Select(..., filterExpression: $FILTER, ...)'
+                          - pattern: '$DT?.Select(..., filterExpression: $FILTER, ...)'
+                          - pattern: $DT.Compute($EXPR, $FILTER)
                           - pattern: $DT!.Compute($EXPR, $FILTER)
+                          - pattern: $DT?.Compute($EXPR, $FILTER)
+                          - pattern: '$DT.Compute(..., filter: $FILTER, ...)'
+                          - pattern: '$DT!.Compute(..., filter: $FILTER, ...)'
+                          - pattern: '$DT?.Compute(..., filter: $FILTER, ...)'
+                          - pattern: $DT.DefaultView.RowFilter = $FILTER
+                          - pattern: $DT!.DefaultView.RowFilter = $FILTER
                 - pattern-not: (DataTable $DT).Compute($EXPR, $FILTER)
                 - pattern-not: (System.Data.DataTable $DT).Compute($EXPR, $FILTER)
+                - pattern-not: (DataTable? $DT).Compute($EXPR, $FILTER)
                 - pattern-not: (DataTable? $DT)?.Compute($EXPR, $FILTER)
                 - pattern-not: (DataTable? $DT)!.Compute($EXPR, $FILTER)
                 - pattern-not: $DS.Tables[$K].Compute($EXPR, $FILTER)
+                - pattern-not: $DS.Tables[$K]!.Compute($EXPR, $FILTER)
+                - pattern-not: $DS.Tables[$K]?.Compute($EXPR, $FILTER)
                 - pattern-not: '(DataTable $DT).Compute(..., filter: $FILTER, ...)'
                 - pattern-not: '(System.Data.DataTable $DT).Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '(DataTable? $DT).Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '(DataTable? $DT)?.Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '(DataTable? $DT)!.Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '$DS.Tables[$K].Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '$DS.Tables[$K]!.Compute(..., filter: $FILTER, ...)'
+                - pattern-not: '$DS.Tables[$K]?.Compute(..., filter: $FILTER, ...)'
                 - pattern-not: (DataView $DV).RowFilter = $FILTER
                 - pattern-not: (System.Data.DataView $DV).RowFilter = $FILTER
                 - pattern-not: (DataView? $DV).RowFilter = $FILTER
@@ -816,8 +839,10 @@ rules:
                 - pattern-not: (System.Data.DataView? $DV)!.RowFilter = $FILTER
                 - pattern-not: (DataTable $DT).DefaultView.RowFilter = $FILTER
                 - pattern-not: (System.Data.DataTable $DT).DefaultView.RowFilter = $FILTER
+                - pattern-not: (DataTable? $DT).DefaultView.RowFilter = $FILTER
                 - pattern-not: (DataTable? $DT)!.DefaultView.RowFilter = $FILTER
                 - pattern-not: $DS.Tables[$K].DefaultView.RowFilter = $FILTER
+                - pattern-not: $DS.Tables[$K]!.DefaultView.RowFilter = $FILTER
                 - pattern-not:
                     patterns:
                       - pattern-either:
@@ -828,14 +853,40 @@ rules:
                               var $DV = (System.Data.DataTable $DT).DefaultView;
                               ...
                           - pattern-inside: |
+                              var $DV = $DS.Tables[$K].DefaultView;
+                              ...
+                          - pattern-inside: |
                               var $DV = $DS.Tables[$K]!.DefaultView;
                               ...
-                      - pattern: $DV.RowFilter = $FILTER
+                          - pattern-inside: |
+                              var $DV = $DS.Tables[$K]?.DefaultView;
+                              ...
+                      - pattern-either:
+                          - pattern: $DV.RowFilter = $FILTER
+                          - pattern: $DV!.RowFilter = $FILTER
+          - focus-metavariable: $FILTER
+      - patterns:
+          - pattern-regex: (?s)\A.*\bDataView\b.*\z
+          - pattern-either: &dv-ctor-outer-sinks
+              - pattern: 'new $DVTYPE(...) { ..., RowFilter = $FILTER, ... }'
+              - pattern: '$DVTYPE $DV = new(...) { ..., RowFilter = $FILTER, ... };'
+              - pattern: new $DVTYPE($TBL, $FILTER, $SORT, $STATE)
+              - pattern: '$DVTYPE $DV = new($TBL, $FILTER, $SORT, $STATE);'
+              - pattern: 'new $DVTYPE(..., RowFilter: $FILTER, ...)'
+              - pattern: '$DVTYPE $DV = new(..., RowFilter: $FILTER, ...);'
+          - pattern-not:
+              patterns:
+                - pattern-either: *dv-ctor-outer-sinks
                 - pattern-not: 'new DataView(...) { ..., RowFilter = $FILTER, ... }'
                 - pattern-not: 'new System.Data.DataView(...) { ..., RowFilter = $FILTER, ... }'
                 - pattern-not: 'DataView $DV = new(...) { ..., RowFilter = $FILTER, ... };'
+                - pattern-not: 'System.Data.DataView $DV = new(...) { ..., RowFilter = $FILTER, ... };'
                 - pattern-not: new DataView($TBL, $FILTER, $SORT, $STATE)
                 - pattern-not: new System.Data.DataView($TBL, $FILTER, $SORT, $STATE)
                 - pattern-not: 'DataView $DV = new($TBL, $FILTER, $SORT, $STATE);'
+                - pattern-not: 'System.Data.DataView $DV = new($TBL, $FILTER, $SORT, $STATE);'
                 - pattern-not: 'new DataView(..., RowFilter: $FILTER, ...)'
+                - pattern-not: 'new System.Data.DataView(..., RowFilter: $FILTER, ...)'
+                - pattern-not: 'DataView $DV = new(..., RowFilter: $FILTER, ...);'
+                - pattern-not: 'System.Data.DataView $DV = new(..., RowFilter: $FILTER, ...);'
           - focus-metavariable: $FILTER

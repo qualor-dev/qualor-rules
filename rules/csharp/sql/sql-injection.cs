@@ -2054,4 +2054,146 @@ namespace DataTableFilterFixtures
             return rows.Length;
         }
     }
+
+    public class CustomNamedView
+    {
+        public string RowFilter { get; set; } = "";
+        public CustomNamedView() { }
+        public CustomNamedView(string RowFilter) => this.RowFilter = RowFilter;
+    }
+
+    public class DataTableParityController : ControllerBase
+    {
+        private readonly DataTable _users = new("Users");
+        private readonly DataSet _dataset = new();
+
+        [HttpGet("parity")]
+        public IActionResult FilterParity(
+            string user,
+            string role,
+            string sort,
+            string expr,
+            [FromServices] DataTable? maybeDt)
+        {
+            var fromDs = _dataset.Tables["Users"];
+            // ruleid: csharp.sql-injection
+            fromDs.Compute("Count(Id)", "Role = '" + role + "'");
+            // ruleid: csharp.sql-injection
+            fromDs?.Compute("Count(Id)", "Role = '" + role + "'");
+            // ruleid: csharp.sql-injection
+            fromDs.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            fromDs!.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            fromDs?.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            fromDs.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            fromDs!.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            fromDs?.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            fromDs.DefaultView.RowFilter = "User = '" + user + "'";
+            // ruleid: csharp.sql-injection
+            fromDs!.DefaultView.RowFilter = "User = '" + user + "'";
+
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]!.Compute("Count(Id)", "Role = '" + role + "'");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]?.Compute("Count(Id)", "Role = '" + role + "'");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables[0].Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]!.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]?.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables[0].Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]!.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]?.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            _dataset.Tables["Users"]!.DefaultView.RowFilter = "User = '" + user + "'";
+            var dsDefViewNoBang = _dataset.Tables[0].DefaultView;
+            // ruleid: csharp.sql-injection
+            dsDefViewNoBang.RowFilter = "User = '" + user + "'";
+            var dsDefViewMaybe = _dataset.Tables["Users"]?.DefaultView;
+            // ruleid: csharp.sql-injection
+            dsDefViewMaybe!.RowFilter = "User = '" + user + "'";
+
+            // ruleid: csharp.sql-injection
+            maybeDt.Compute("Sum(Amount)", "Role = '" + role + "'");
+            // ruleid: csharp.sql-injection
+            maybeDt.DefaultView.RowFilter = "User = '" + user + "'";
+            // ruleid: csharp.sql-injection
+            maybeDt.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            maybeDt?.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            maybeDt!.Select(sort: "Id", filterExpression: "User = '" + user + "'");
+            // ruleid: csharp.sql-injection
+            maybeDt.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            maybeDt?.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+            // ruleid: csharp.sql-injection
+            maybeDt!.Compute(filter: "Role = '" + role + "'", expression: "Count(Id)");
+
+            // ruleid: csharp.sql-injection
+            DataView ctorNamed = new(table: _users, Sort: "Id", RowFilter: "User = '" + user + "'", RowState: DataViewRowState.CurrentRows);
+
+            // Safe non-filter named arguments, LINQ, and look-alike DataView shapes must stay quiet.
+            // ok: csharp.sql-injection
+            maybeDt?.Select(sort: sort, filterExpression: "Active = 1");
+            // ok: csharp.sql-injection
+            maybeDt!.Select(sort: sort, filterExpression: "Active = 1");
+            // ok: csharp.sql-injection
+            _dataset.Tables["Users"]?.Select(sort: sort, filterExpression: "Active = 1");
+            // ok: csharp.sql-injection
+            fromDs?.Select(sort: sort, filterExpression: "Active = 1");
+            // ok: csharp.sql-injection
+            maybeDt?.Compute(filter: "Active = 1", expression: expr);
+            // ok: csharp.sql-injection
+            _dataset.Tables["Users"]!.Compute(filter: "Active = 1", expression: expr);
+            // ok: csharp.sql-injection
+            fromDs?.Compute(filter: "Active = 1", expression: expr);
+            // ok: csharp.sql-injection
+            DataView safeTargetNamed = new(table: _users, Sort: sort, RowFilter: "Active = 1", RowState: DataViewRowState.CurrentRows);
+            // ok: csharp.sql-injection
+            var linqNamed = _dataset.Tables["Users"]!.AsEnumerable().Select(selector: r => user).ToList();
+            // ok: csharp.sql-injection
+            var customNamed = new CustomNamedView(RowFilter: "User = '" + user + "'");
+            // ok: csharp.sql-injection
+            CustomNamedView customTargetNamed = new(RowFilter: "User = '" + user + "'");
+            // ok: csharp.sql-injection
+            CustomNamedView customTargetInit = new() { RowFilter = "User = '" + user + "'" };
+
+            return Ok(new { ctorNamed, safeTargetNamed, linqNamed, customNamed, customTargetNamed, customTargetInit });
+        }
+    }
+}
+
+public class FullyQualifiedDataTableParityController : ControllerBase
+{
+    private readonly System.Data.DataTable _fqTable = new();
+
+    [HttpGet("fq-parity")]
+    public IActionResult FilterFqParity(string code, string sort)
+    {
+        // ruleid: csharp.sql-injection
+        var fqCtorNamed = new System.Data.DataView(table: _fqTable, Sort: "Id", RowFilter: "Code = '" + code + "'", RowState: System.Data.DataViewRowState.CurrentRows);
+        // ruleid: csharp.sql-injection
+        System.Data.DataView fqTargetPos = new(_fqTable, "Code = '" + code + "'", "Id", System.Data.DataViewRowState.CurrentRows);
+        // ruleid: csharp.sql-injection
+        System.Data.DataView fqTargetNamed = new(table: _fqTable, Sort: "Id", RowFilter: "Code = '" + code + "'", RowState: System.Data.DataViewRowState.CurrentRows);
+        // ruleid: csharp.sql-injection
+        System.Data.DataView fqTargetInit = new(_fqTable) { RowFilter = "Code = '" + code + "'" };
+
+        // ok: csharp.sql-injection
+        var fqCtorSafe = new System.Data.DataView(table: _fqTable, Sort: sort, RowFilter: "Active = 1", RowState: System.Data.DataViewRowState.CurrentRows);
+        // ok: csharp.sql-injection
+        System.Data.DataView fqTargetSafe = new(table: _fqTable, Sort: sort, RowFilter: "Active = 1", RowState: System.Data.DataViewRowState.CurrentRows);
+
+        return Ok(new { fqCtorNamed, fqTargetPos, fqTargetNamed, fqTargetInit, fqCtorSafe, fqTargetSafe });
+    }
 }
